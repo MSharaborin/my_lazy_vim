@@ -133,7 +133,7 @@ return {
         { "<leader>hk", desc = "📚 Открыть справку" },
         { "<leader>K", desc = "📚 Открыть справку" },
         { "<F1>", desc = "📚 Открыть справку" },
-        { "<leader>cv", desc = "🐍 Выбрать Python venv" },
+        { "<leader>pv", desc = "🐍 Выбрать Python venv" },
         { "<leader>pr", desc = "🚀 Запустить Python файл" },
         { "<leader>pR", desc = "🚀 Python с аргументами" },
         { "<leader>pf", desc = "🔧 Ruff: исправить всё" },

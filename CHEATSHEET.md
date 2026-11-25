@@ -45,7 +45,7 @@
 
 | Клавиши / команда | Действие |
 |-------------------|----------|
-| `Space cv` | **выбрать venv** (список окружений) — работает в любом файле, не только `.py` |
+| `Space pv` | **выбрать venv** (список окружений) — работает в любом файле, не только `.py` |
 | `:VenvSelect` | то же самое |
 | `:!python3 -c "import sys; print(sys.executable)"` | какой Python сейчас используется |
 | `:lua =vim.fn.exepath("python3")` | путь к python из Neovim |
@@ -76,12 +76,12 @@
    # полезно для Neovim:
    pip install ipython debugpy pytest
    ```
-2. В Neovim открой `.py` файл → нажми `Space cv`
+2. В Neovim открой `.py` файл → нажми `Space pv`
 3. Выбери `.venv` (или conda / другое)
 4. Если автодополнение «старое»: `:LspRestart`
 
 По умолчанию ищется `./.venv/bin/python`, иначе системный `python3`.  
-Выбор через `Space cv` запоминается для проекта и подключает LSP (pyright/ruff) + отладку.
+Выбор через `Space pv` запоминается для проекта и подключает LSP (pyright/ruff) + отладку.
 
 ### Запуск и отладка
 

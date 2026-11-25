@@ -37,14 +37,17 @@ end
 
 return {
   -- ── Venv-selector: выбор окружения из любого буфера ─────────────────────────
+  -- Хоткей живёт в группе Python (<leader>p), а не в <leader>c.
   -- LazyVim вешает <leader>cv только на ft=python, поэтому в других файлах
-  -- хоткей не срабатывал. Дублируем маппинг без ft.
+  -- хоткей не срабатывал. Дублируем маппинг без ft, а старый <leader>cv
+  -- отключаем, чтобы не было двух клавиш для одного действия.
   -- Про uv: плагин умеет PEP-723 скрипты (# /// script → uv sync --script);
   -- в обычном uv-проекте (uv.lock + .venv) venv находится как .venv/bin/python.
   {
     "linux-cultist/venv-selector.nvim",
     keys = {
-      { "<leader>cv", "<cmd>VenvSelect<cr>", desc = "🐍 Выбрать Python venv" },
+      { "<leader>pv", "<cmd>VenvSelect<cr>", desc = "🐍 Выбрать Python venv" },
+      { "<leader>cv", false },
     },
   },
 
