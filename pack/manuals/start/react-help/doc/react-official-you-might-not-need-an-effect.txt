@@ -1,0 +1,2525 @@
+*react-learn-you-might-not-need-an-effect*
+You Might Not Need an Effect
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+Эффекты — это выходной люк из парадигмы React. Они позволяют вам «выйти» из
+React и синхронизировать свои компоненты с какой-либо внешней системой,
+такой как виджет, сеть или браузер DOM. Если нет внешней системы (например,
+если вы хотите обновить состояние компонента при некотором реквизите или
+изменении состояния), вам не нужен эффект. Удаление ненужных эффектов
+сделает ваш код легче следовать, быстрее запускать и менее подверженным
+ошибкам.
+
+Effects are an escape hatch from the React paradigm. They let you "step
+outside" of React and synchronize your components with some external system
+like a non-React widget, network, or the browser DOM. If there is no
+external system involved (for example, if you want to update a component's
+state when some props or state change), you shouldn't need an Effect.
+Removing unnecessary Effects will make your code easier to follow, faster to
+run, and less error-prone.
+
+* Зачем и как удалить ненужные эффекты из ваших компонентов * Как кэшировать
+дорогие вычисления без эффектов * Как сбросить и настроить состояние
+компонента без эффектов * Как поделиться логикой между обработчиками событий
+* Как перенести логику на обработчики событий * Как уведомить родительские
+компоненты об изменениях
+
+* Why and how to remove unnecessary Effects from your components * How to
+cache expensive computations without Effects * How to reset and adjust
+component state without Effects * How to share logic between event handlers
+* Which logic should be moved to event handlers * How to notify parent
+components about changes
+
+How to remove unnecessary Effects ~
+
+Есть два распространенных случая, когда вам не нужны эффекты:
+
+There are two common cases in which you don't need Effects:
+
+* **You don't need Effects to transform data for rendering.** For example,
+let's say you want to filter a list before displaying it. You might feel
+tempted to write an Effect that updates a state variable when the list
+changes. However, this is inefficient. When you update the state, React will
+first call your component functions to calculate what should be on the
+screen. Then React will "commit" these changes to the DOM, updating the
+screen. Then React will run your Effects. If your Effect also immediately
+updates the state, this restarts the whole process from scratch! To avoid
+the unnecessary render passes, transform all the data at the top level of
+your components. That code will automatically re-run whenever your props or
+state change. * **You don't need Effects to handle user events.** For
+example, let's say you want to send an `/api/buy` POST request and show a
+notification when the user buys a product. In the Buy button click event
+handler, you know exactly what happened. By the time an Effect runs, you
+don't know what the user did (for example, which button was clicked). This
+is why you'll usually handle user events in the corresponding event
+handlers.
+
+|react-learn-render-and-commit|
+
+Для синхронизации с внешними системами вам нужны эффекты. Например, вы
+можете написать эффект, который сохраняет виджет jQuery синхронизированным с
+состоянием React. Также вы можете получать данные с эффектами: например, вы
+можете синхронизировать результаты поиска с текущим поисковым запросом.
+Имейте в виду, что современные фреймворки обеспечивают более эффективные
+встроенные механизмы извлечения данных, чем запись эффектов непосредственно
+в ваших компонентах.
+
+You do need Effects to synchronize with external systems. For example, you
+can write an Effect that keeps a jQuery widget synchronized with the React
+state. You can also fetch data with Effects: for example, you can
+synchronize the search results with the current search query. Keep in mind
+that modern frameworks provide more efficient built-in data fetching
+mechanisms than writing Effects directly in your components.
+
+|react-learn-synchronizing-with-effects|  |react-learn-creating-a-react-app|
+
+Чтобы помочь вам получить правильную интуицию, давайте рассмотрим некоторые
+общие конкретные примеры!
+
+To help you gain the right intuition, let's look at some common concrete
+examples!
+
+Updating state based on props or state ~
+
+Предположим, у вас есть компонент с двумя переменными состояния: `firstName`
+и `lastName`. Вы хотите вычислить `fullName` из них, сцепив их. Кроме того,
+вы хотите, чтобы `fullName` обновлялся всякий раз, когда `firstName` или
+`lastName` меняются. Ваш первый инстинкт может заключаться в добавлении
+переменной состояния `fullName` и обновлении ее в Эффекте:
+
+Suppose you have a component with two state variables: `firstName` and
+`lastName`. You want to calculate a `fullName` from them by concatenating
+them. Moreover, you'd like `fullName` to update whenever `firstName` or
+`lastName` change. Your first instinct might be to add a `fullName` state
+variable and update it in an Effect:
+
+>
+    function Form() {
+      const [firstName, setFirstName] = useState('Taylor');
+      const [lastName, setLastName] = useState('Swift');
+    
+      // 🔴 Avoid: redundant state and unnecessary Effect
+      const [fullName, setFullName] = useState('');
+      useEffect(() => {
+        setFullName(firstName + ' ' + lastName);
+      }, [firstName, lastName]);
+      // ...
+    }
+<
+
+Это сложнее, чем необходимо. Это тоже неэффективно: он делает весь рендерный
+проход со несвежим значением для `fullName`, затем сразу же переоформляет с
+обновленным значением. Удалите переменную состояния и Эффект:
+
+This is more complicated than necessary. It is inefficient too: it does an
+entire render pass with a stale value for `fullName`, then immediately
+re-renders with the updated value. Remove the state variable and the Effect:
+
+>
+    function Form() {
+      const [firstName, setFirstName] = useState('Taylor');
+      const [lastName, setLastName] = useState('Swift');
+      // ✅ Good: calculated during rendering
+      const fullName = firstName + ' ' + lastName;
+      // ...
+    }
+<
+
+** Когда что-то можно вычислить из существующего реквизита или состояния, не
+помещайте его в состояние. Вместо этого вычислите его во время рендеринга.**
+Это делает ваш код быстрее (вы избегаете дополнительных «каскадных»
+обновлений), проще (вы удаляете некоторый код) и менее подверженным ошибкам
+(вы избегаете ошибок, вызванных различными переменными состояния, которые
+выходят из синхронизации друг с другом).
+
+**When something can be calculated from the existing props or state, don't
+put it in state. Instead, calculate it during rendering.** This makes your
+code faster (you avoid the extra "cascading" updates), simpler (you remove
+some code), and less error-prone (you avoid bugs caused by different state
+variables getting out of sync with each other). If this approach feels new
+to you, Thinking in React explains what should go into state.
+
+|react-learn-choosing-the-state-structure|  |react-learn-thinking-in-react|
+
+Caching expensive calculations ~
+
+Этот компонент вычисляет `visibleTodos`, принимая `todos`, который он
+получает, реквизитом и фильтруя их в соответствии с реквизитом `filter`. Вы
+можете почувствовать соблазн сохранить результат в состоянии и обновить его
+из Эффекта:
+
+This component computes `visibleTodos` by taking the `todos` it receives by
+props and filtering them according to the `filter` prop. You might feel
+tempted to store the result in state and update it from an Effect:
+
+>
+    function TodoList({ todos, filter }) {
+      const [newTodo, setNewTodo] = useState('');
+    
+      // 🔴 Avoid: redundant state and unnecessary Effect
+      const [visibleTodos, setVisibleTodos] = useState([]);
+      useEffect(() => {
+        setVisibleTodos(getFilteredTodos(todos, filter));
+      }, [todos, filter]);
+    
+      // ...
+    }
+<
+
+Как и в предыдущем примере, это и ненужно, и неэффективно. Во-первых,
+удалите состояние и эффект:
+
+Like in the earlier example, this is both unnecessary and inefficient.
+First, remove the state and the Effect:
+
+>
+    function TodoList({ todos, filter }) {
+      const [newTodo, setNewTodo] = useState('');
+      // ✅ This is fine if getFilteredTodos() is not slow.
+      const visibleTodos = getFilteredTodos(todos, filter);
+      // ...
+    }
+<
+
+Обычно этот код в порядке! Но, может быть, `getFilteredTodos()` медленный
+или у вас много `todos`. В этом случае вы не хотите пересчитывать
+`getFilteredTodos()`, если изменилась какая-то переменная состояния, не
+связанная с `newTodo`.
+
+Usually, this code is fine! But maybe `getFilteredTodos()` is slow or you
+have a lot of `todos`. In that case you don't want to recalculate
+`getFilteredTodos()` if some unrelated state variable like `newTodo` has
+changed.
+
+Вы можете кэшировать (или «запомнить») дорогостоящий расчет, обернув его в
+крюк `useMemo`:
+
+You can cache (or "memoize") an expensive calculation by wrapping it in a
+`useMemo` Hook:
+
+|react-api-useMemo|
+
+React Compiler может автоматически запоминать для вас дорогостоящие
+вычисления, устраняя необходимость в ручном `useMemo` во многих случаях.
+
+React Compiler can automatically memoize expensive calculations for you,
+eliminating the need for manual `useMemo` in many cases.
+
+>
+    import { useMemo, useState } from 'react';
+    
+    function TodoList({ todos, filter }) {
+      const [newTodo, setNewTodo] = useState('');
+      const visibleTodos = useMemo(() => {
+        // ✅ Does not re-run unless todos or filter change
+        return getFilteredTodos(todos, filter);
+      }, [todos, filter]);
+      // ...
+    }
+<
+
+Или, написанные как одна строка:
+
+Or, written as a single line:
+
+>
+    import { useMemo, useState } from 'react';
+    
+    function TodoList({ todos, filter }) {
+      const [newTodo, setNewTodo] = useState('');
+      // ✅ Does not re-run getFilteredTodos() unless todos or filter change
+      const visibleTodos = useMemo(() => getFilteredTodos(todos, filter), [todos, filter]);
+      // ...
+    }
+<
+
+** Это говорит React, что вы не хотите, чтобы внутренняя функция повторно
+запускалась, если только `todos` или `filter` не изменились.** React
+запомнит значение возврата `getFilteredTodos()` во время первоначального
+рендеринга. Во время следующих рендеров он проверит, отличаются ли `todos`
+или `filter`. Если они одинаковы с прошлым временем, `useMemo` вернет
+последний результат, который он сохранил. Но если они отличаются, React
+снова вызовет внутреннюю функцию (и сохранит ее результат).
+
+**This tells React that you don't want the inner function to re-run unless
+either `todos` or `filter` have changed.** React will remember the return
+value of `getFilteredTodos()` during the initial render. During the next
+renders, it will check if `todos` or `filter` are different. If they're the
+same as last time, `useMemo` will return the last result it has stored. But
+if they are different, React will call the inner function again (and store
+its result).
+
+Функция, которую вы заверните в `useMemo`, работает во время рендеринга,
+поэтому это работает только для чистых вычислений.
+
+The function you wrap in `useMemo` runs during rendering, so this only works
+for pure calculations.
+
+|react-api-useMemo|  |react-learn-keeping-components-pure|
+
+How to tell if a calculation is expensive? ~
+
+В общем, если вы не создаете или не зацикливаетесь на тысячах объектов, это,
+вероятно, не дорого. Если вы хотите получить больше уверенности, вы можете
+добавить журнал консоли для измерения времени, проведенного в фрагменте
+кода:
+
+In general, unless you're creating or looping over thousands of objects,
+it's probably not expensive. If you want to get more confidence, you can add
+a console log to measure the time spent in a piece of code:
+
+>
+    console.time('filter array');
+    const visibleTodos = getFilteredTodos(todos, filter);
+    console.timeEnd('filter array');
+<
+
+Выполните измеряемое вами взаимодействие (например, вводя ввод). Затем вы
+увидите журналы, такие как `filter array: 0.15ms` в вашей консоли. Если
+общее зарегистрированное время составляет значительную сумму (скажем, `1ms`
+или более), может быть целесообразно запомнить этот расчет. В качестве
+эксперимента вы можете затем обернуть расчет в `useMemo`, чтобы проверить,
+уменьшилось ли общее зарегистрированное время для этого взаимодействия или
+нет:
+
+Perform the interaction you're measuring (for example, typing into the
+input). You will then see logs like `filter array: 0.15ms` in your console.
+If the overall logged time adds up to a significant amount (say, `1ms` or
+more), it might make sense to memoize that calculation. As an experiment,
+you can then wrap the calculation in `useMemo` to verify whether the total
+logged time has decreased for that interaction or not:
+
+>
+    console.time('filter array');
+    const visibleTodos = useMemo(() => {
+      return getFilteredTodos(todos, filter); // Skipped if todos and filter haven't changed
+    }, [todos, filter]);
+    console.timeEnd('filter array');
+<
+
+`useMemo` не сделает первый рендер быстрее. Это только поможет вам
+пропустить ненужную работу над обновлениями.
+
+`useMemo` won't make the first render faster. It only helps you skip
+unnecessary work on updates.
+
+Имейте в виду, что ваша машина, вероятно, быстрее, чем у ваших
+пользователей, поэтому рекомендуется проверить производительность с
+искусственным замедлением. Например, Chrome предлагает опцию CPU Throttling
+для этого.
+
+Keep in mind that your machine is probably faster than your users' so it's a
+good idea to test the performance with an artificial slowdown. For example,
+Chrome offers a CPU Throttling option for this.
+
+Также обратите внимание, что измерение производительности в разработке не
+даст вам наиболее точных результатов. (например, при включенном режиме
+Strict Mode вы увидите, что каждый компонент отображается дважды, а не один
+раз.) Чтобы получить наиболее точные сроки, создайте свое приложение для
+производства и протестируйте его на устройстве, как у ваших пользователей.
+
+Also note that measuring performance in development will not give you the
+most accurate results. (For example, when Strict Mode is on, you will see
+each component render twice rather than once.) To get the most accurate
+timings, build your app for production and test it on a device like your
+users have.
+
+|react-api-StrictMode|
+
+Resetting all state when a prop changes ~
+
+Этот компонент `ProfilePage` получает реквизит `userId`. На странице
+содержится ввод комментария, и вы используете переменную состояния `comment`
+для удержания его значения. Однажды вы замечаете проблему: при переходе из
+одного профиля в другой состояние `comment` не сбрасывается. В результате
+легко случайно опубликовать комментарий на неправильный профиль
+пользователя. Чтобы исправить проблему, вы хотите очистить переменную
+состояния `comment` всякий раз, когда изменяется `userId`:
+
+This `ProfilePage` component receives a `userId` prop. The page contains a
+comment input, and you use a `comment` state variable to hold its value. One
+day, you notice a problem: when you navigate from one profile to another,
+the `comment` state does not get reset. As a result, it's easy to
+accidentally post a comment on a wrong user's profile. To fix the issue, you
+want to clear out the `comment` state variable whenever the `userId`
+changes:
+
+>
+    export default function ProfilePage({ userId }) {
+      const [comment, setComment] = useState('');
+    
+      // 🔴 Avoid: Resetting state on prop change in an Effect
+      useEffect(() => {
+        setComment('');
+      }, [userId]);
+      // ...
+    }
+<
+
+Это неэффективно, потому что `ProfilePage` и его дети сначала будут
+отображать с устаревшим значением, а затем снова. Это также сложно, потому
+что вам нужно будет делать это в каждом компоненте, который имеет некоторое
+состояние внутри `ProfilePage`. Например, если комментарий UI вложен, вы
+также захотите очистить вложенное состояние комментария.
+
+This is inefficient because `ProfilePage` and its children will first render
+with the stale value, and then render again. It is also complicated because
+you'd need to do this in every component that has some state inside
+`ProfilePage`. For example, if the comment UI is nested, you'd want to clear
+out nested comment state too.
+
+Вместо этого вы можете сказать React, что профиль каждого пользователя
+концептуально является _дифференцированным_ профилем, дав ему явный ключ.
+Разделите ваш компонент на два и передайте атрибут `key` от внешнего
+компонента к внутреннему:
+
+Instead, you can tell React that each user's profile is conceptually a
+_different_ profile by giving it an explicit key. Split your component in
+two and pass a `key` attribute from the outer component to the inner one:
+
+>
+    export default function ProfilePage({ userId }) {
+      return (
+        <Profile
+          userId={userId}
+          key={userId}
+        />
+      );
+    }
+    
+    function Profile({ userId }) {
+      // ✅ This and any other state below will reset on key change automatically
+      const [comment, setComment] = useState('');
+      // ...
+    }
+<
+
+Normally, React preserves the state when the same component is rendered in
+the same spot. **By passing `userId` as a `key` to the `Profile` component,
+you're asking React to treat two `Profile` components with different
+`userId` as two different components that should not share any state.**
+Whenever the key (which you've set to `userId`) changes, React will recreate
+the DOM and reset the state of the `Profile` component and all of its
+children. Now the `comment` field will clear out automatically when
+navigating between profiles.
+
+|react-learn-preserving-and-resetting-state|
+
+Обратите внимание, что в этом примере только внешний компонент `ProfilePage`
+экспортируется и виден другим файлам в проекте. Компонентам, отображающим
+`ProfilePage`, не нужно передавать ключ к нему: они передают `userId` в
+качестве обычной опции. Факт того, что `ProfilePage` передает его в качестве
+`key` во внутренний компонент `Profile`, является деталью реализации.
+
+Note that in this example, only the outer `ProfilePage` component is
+exported and visible to other files in the project. Components rendering
+`ProfilePage` don't need to pass the key to it: they pass `userId` as a
+regular prop. The fact `ProfilePage` passes it as a `key` to the inner
+`Profile` component is an implementation detail.
+
+Adjusting some state when a prop changes ~
+
+Иногда вы можете захотеть сбросить или отрегулировать часть состояния на
+изменении опоры, но не все.
+
+Sometimes, you might want to reset or adjust a part of the state on a prop
+change, but not all of it.
+
+Этот компонент `List` получает список `items` в качестве реквизита и
+поддерживает выбранный элемент в переменной состояния `selection`. Вы хотите
+сбросить `selection` в `null` всякий раз, когда реквизит `items` получает
+другой массив:
+
+This `List` component receives a list of `items` as a prop, and maintains
+the selected item in the `selection` state variable. You want to reset the
+`selection` to `null` whenever the `items` prop receives a different array:
+
+>
+    function List({ items }) {
+      const [isReverse, setIsReverse] = useState(false);
+      const [selection, setSelection] = useState(null);
+    
+      // 🔴 Avoid: Adjusting state on prop change in an Effect
+      useEffect(() => {
+        setSelection(null);
+      }, [items]);
+      // ...
+    }
+<
+
+Это тоже не идеально. Каждый раз, когда `items` меняется, `List` и его
+детские компоненты сначала будут отображаться с устаревшим значением
+`selection`. Затем React обновит DOM и запустит Эффекты. Наконец, вызов
+`setSelection(null)` вызовет еще один повторный рендер `List` и его детских
+компонентов, снова перезапустив весь этот процесс.
+
+This, too, is not ideal. Every time the `items` change, the `List` and its
+child components will render with a stale `selection` value at first. Then
+React will update the DOM and run the Effects. Finally, the
+`setSelection(null)` call will cause another re-render of the `List` and its
+child components, restarting this whole process again.
+
+Начните с удаления эффекта. Вместо этого, отрегулируйте состояние
+непосредственно во время рендеринга:
+
+Start by deleting the Effect. Instead, adjust the state directly during
+rendering:
+
+>
+    function List({ items }) {
+      const [isReverse, setIsReverse] = useState(false);
+      const [selection, setSelection] = useState(null);
+    
+      // Better: Adjust the state while rendering
+      const [prevItems, setPrevItems] = useState(items);
+      if (items !== prevItems) {
+        setPrevItems(items);
+        setSelection(null);
+      }
+      // ...
+    }
+<
+
+Хранение информации из предыдущих рендеров, подобных этому, может быть
+трудно понять, но это лучше, чем обновление того же состояния в Эффекте. В
+приведенном выше примере `setSelection` вызывается непосредственно во время
+рендеринга. React переоформит `List` сразу после его выхода с заявлением
+`return`. React еще не отображал детей `List` или обновил DOM, поэтому это
+позволяет детям `List` пропустить рендеринг устаревшего значения
+`selection`.
+
+Storing information from previous renders like this can be hard to
+understand, but it’s better than updating the same state in an Effect. In
+the above example, `setSelection` is called directly during a render. React
+will re-render the `List` immediately after it exits with a `return`
+statement. React has not rendered the `List` children or updated the DOM
+yet, so this lets the `List` children skip rendering the stale `selection`
+value.
+
+|react-api-useState|
+
+When you update a component during rendering, React throws away the returned
+JSX and immediately retries rendering. To avoid very slow cascading retries,
+React only lets you update the same component's state during a render. If
+you update another component's state during a render, you'll see an error. A
+condition like `items !== prevItems` is necessary to avoid loops. You may
+adjust state like this, but any other side effects (like changing the DOM or
+setting timeouts) should stay in event handlers or Effects to keep
+components pure.
+
+|react-learn-keeping-components-pure|
+
+** Хотя этот шаблон более эффективен, чем эффект, большинству компонентов он
+также не нужен.** Независимо от того, как вы это делаете, настройка
+состояния на основе реквизита или другого состояния затрудняет понимание и
+отладку вашего потока данных. Всегда проверяйте, можете ли вы сбросить все
+состояние с помощью ключа или рассчитать все во время рендеринга. Например,
+вместо хранения (и сброса) выбранного элемента вы можете сохранить выбранный
+пункт ID :*
+
+**Although this pattern is more efficient than an Effect, most components
+shouldn't need it either.** No matter how you do it, adjusting state based
+on props or other state makes your data flow more difficult to understand
+and debug. Always check whether you can reset all state with a key or
+calculate everything during rendering instead. For example, instead of
+storing (and resetting) the selected item, you can store the selected *item
+ID:*
+
+>
+    function List({ items }) {
+      const [isReverse, setIsReverse] = useState(false);
+      const [selectedId, setSelectedId] = useState(null);
+      // ✅ Best: Calculate everything during rendering
+      const selection = items.find(item => item.id === selectedId) ?? null;
+      // ...
+    }
+<
+
+Теперь нет необходимости "настраивать" состояние вообще. Если элемент с
+выбранным ID находится в списке, он остается выбранным. Если нет,
+`selection`, рассчитанный во время рендеринга, будет `null`, потому что не
+было найдено соответствующего элемента. Такое поведение отличается, но,
+возможно, лучше, потому что большинство изменений в `items` сохраняют выбор.
+
+Now there is no need to "adjust" the state at all. If the item with the
+selected ID is in the list, it remains selected. If it's not, the
+`selection` calculated during rendering will be `null` because no matching
+item was found. This behavior is different, but arguably better because most
+changes to `items` preserve the selection.
+
+Sharing logic between event handlers ~
+
+Предположим, у вас есть страница продукта с двумя кнопками (Купить и
+Кассовый сбор), которые позволяют вам купить этот продукт. Вы хотите
+показать уведомление, когда пользователь помещает продукт в корзину. Звонок
+`showNotification()` в обработчиках кликов обеих кнопок кажется
+повторяющимся, поэтому у вас может возникнуть соблазн поместить эту логику в
+Эффект:
+
+Let's say you have a product page with two buttons (Buy and Checkout) that
+both let you buy that product. You want to show a notification whenever the
+user puts the product in the cart. Calling `showNotification()` in both
+buttons' click handlers feels repetitive so you might be tempted to place
+this logic in an Effect:
+
+>
+    function ProductPage({ product, addToCart }) {
+      // 🔴 Avoid: Event-specific logic inside an Effect
+      useEffect(() => {
+        if (product.isInCart) {
+          showNotification(`Added ${product.name} to the shopping cart!`);
+        }
+      }, [product]);
+    
+      function handleBuyClick() {
+        addToCart(product);
+      }
+    
+      function handleCheckoutClick() {
+        addToCart(product);
+        navigateTo('/checkout');
+      }
+      // ...
+    }
+<
+
+Этот эффект не нужен. Он также, скорее всего, вызовет ошибки. Например,
+скажем, что ваше приложение «запомнит» корзину покупок между перезагрузками
+страницы. Если вы добавите продукт в корзину один раз и обновите страницу,
+уведомление появится снова. Оно будет появляться каждый раз, когда вы
+обновите страницу этого продукта. Это потому, что `product.isInCart` уже
+будет `true` на загрузке страницы, поэтому Эффект выше вызовет
+`showNotification()`.
+
+This Effect is unnecessary. It will also most likely cause bugs. For
+example, let's say that your app "remembers" the shopping cart between the
+page reloads. If you add a product to the cart once and refresh the page,
+the notification will appear again. It will keep appearing every time you
+refresh that product's page. This is because `product.isInCart` will already
+be `true` on the page load, so the Effect above will call
+`showNotification()`.
+
+** Если вы не уверены, должен ли какой-либо код быть в Эффекте или в
+обработчике событий, спросите себя, почему этот код должен работать.
+Используйте Эффекты только для кода, который должен работать, потому что
+компонент был отображен пользователю. ** В этом примере уведомление должно
+появиться, потому что пользователь * нажал кнопку *, а не потому, что
+страница была отображена! Удалите Эффект и поместите общую логику в функцию,
+вызванную обоими обработчиками событий:
+
+**When you're not sure whether some code should be in an Effect or in an
+event handler, ask yourself why this code needs to run. Use Effects only for
+code that should run because the component was displayed to the user.** In
+this example, the notification should appear because the user *pressed the
+button*, not because the page was displayed! Delete the Effect and put the
+shared logic into a function called from both event handlers:
+
+>
+    function ProductPage({ product, addToCart }) {
+      // ✅ Good: Event-specific logic is called from event handlers
+      function buyProduct() {
+        addToCart(product);
+        showNotification(`Added ${product.name} to the shopping cart!`);
+      }
+    
+      function handleBuyClick() {
+        buyProduct();
+      }
+    
+      function handleCheckoutClick() {
+        buyProduct();
+        navigateTo('/checkout');
+      }
+      // ...
+    }
+<
+
+Это как устраняет ненужный эффект, так и исправляет ошибку.
+
+This both removes the unnecessary Effect and fixes the bug.
+
+Sending a POST request ~
+
+Этот компонент `Form` отправляет два типа запросов POST. Он отправляет
+аналитическое событие при его установке. Когда вы заполняете форму и
+нажимаете кнопку Отправка, он отправляет запрос POST в конечную точку
+`/api/register`:
+
+This `Form` component sends two kinds of POST requests. It sends an
+analytics event when it mounts. When you fill in the form and click the
+Submit button, it will send a POST request to the `/api/register` endpoint:
+
+>
+    function Form() {
+      const [firstName, setFirstName] = useState('');
+      const [lastName, setLastName] = useState('');
+    
+      // ✅ Good: This logic should run because the component was displayed
+      useEffect(() => {
+        post('/analytics/event', { eventName: 'visit_form' });
+      }, []);
+    
+      // 🔴 Avoid: Event-specific logic inside an Effect
+      const [jsonToSubmit, setJsonToSubmit] = useState(null);
+      useEffect(() => {
+        if (jsonToSubmit !== null) {
+          post('/api/register', jsonToSubmit);
+        }
+      }, [jsonToSubmit]);
+    
+      function handleSubmit(e) {
+        e.preventDefault();
+        setJsonToSubmit({ firstName, lastName });
+      }
+      // ...
+    }
+<
+
+Приведем те же критерии, что и в предыдущем примере.
+
+Let's apply the same criteria as in the example before.
+
+Аналитический запрос POST должен оставаться в эффекте. Это связано с тем,
+что причина отправки аналитического события заключается в том, что форма
+была отображена. (Он будет дважды запущен в разработке, но посмотрите здесь,
+как с этим справиться.)
+
+The analytics POST request should remain in an Effect. This is because the
+_reason_ to send the analytics event is that the form was displayed. (It
+would fire twice in development, but see here for how to deal with that.)
+
+|react-learn-synchronizing-with-effects|
+
+Однако запрос `/api/register` POST не вызван формой _displayed_. Вы хотите
+отправить запрос только в один конкретный момент времени: когда пользователь
+нажимает кнопку. Это должно произойти только _на этом конкретном
+взаимодействии_. Удалить второй эффект и перенести этот запрос POST в
+обработчик событий:
+
+However, the `/api/register` POST request is not caused by the form being
+_displayed_. You only want to send the request at one specific moment in
+time: when the user presses the button. It should only ever happen _on that
+particular interaction_. Delete the second Effect and move that POST request
+into the event handler:
+
+>
+    function Form() {
+      const [firstName, setFirstName] = useState('');
+      const [lastName, setLastName] = useState('');
+    
+      // ✅ Good: This logic runs because the component was displayed
+      useEffect(() => {
+        post('/analytics/event', { eventName: 'visit_form' });
+      }, []);
+    
+      function handleSubmit(e) {
+        e.preventDefault();
+        // ✅ Good: Event-specific logic is in the event handler
+        post('/api/register', { firstName, lastName });
+      }
+      // ...
+    }
+<
+
+Когда вы выбираете, вставить ли какую-то логику в обработчик событий или в
+Эффект, главный вопрос, на который вам нужно ответить, - это _какой тип
+логики_ это с точки зрения пользователя. Если эта логика вызвана конкретным
+взаимодействием, сохраните ее в обработчике событий. Если это вызвано
+пользователем _видящим_ компонент на экране, сохраните ее в Эффекте.
+
+When you choose whether to put some logic into an event handler or an
+Effect, the main question you need to answer is _what kind of logic_ it is
+from the user's perspective. If this logic is caused by a particular
+interaction, keep it in the event handler. If it's caused by the user
+_seeing_ the component on the screen, keep it in the Effect.
+
+Chains of computations ~
+
+Иногда вы можете почувствовать соблазн цепной реакции, которая регулирует
+часть состояния на основе другого состояния:
+
+Sometimes you might feel tempted to chain Effects that each adjust a piece
+of state based on other state:
+
+>
+    function Game() {
+      const [card, setCard] = useState(null);
+      const [goldCardCount, setGoldCardCount] = useState(0);
+      const [round, setRound] = useState(1);
+      const [isGameOver, setIsGameOver] = useState(false);
+    
+      // 🔴 Avoid: Chains of Effects that adjust the state solely to trigger each other
+      useEffect(() => {
+        if (card !== null && card.gold) {
+          setGoldCardCount(c => c + 1);
+        }
+      }, [card]);
+    
+      useEffect(() => {
+        if (goldCardCount > 3) {
+          setRound(r => r + 1)
+          setGoldCardCount(0);
+        }
+      }, [goldCardCount]);
+    
+      useEffect(() => {
+        if (round > 5) {
+          setIsGameOver(true);
+        }
+      }, [round]);
+    
+      useEffect(() => {
+        alert('Good game!');
+      }, [isGameOver]);
+    
+      function handlePlaceCard(nextCard) {
+        if (isGameOver) {
+          throw Error('Game already ended.');
+        } else {
+          setCard(nextCard);
+        }
+      }
+    
+      // ...
+<
+
+С этим кодом есть две проблемы.
+
+There are two problems with this code.
+
+Первая проблема заключается в том, что он очень неэффективен: компоненту (и
+его детям) приходится пересдавать между каждым вызовом `set` в цепочке.В
+приведенном выше примере в худшем случае (`setCard` → рендер →
+`setGoldCardCount` → рендер → `setRound` → рендер → `setIsGameOver` →
+рендер) есть три ненужных пересдачи дерева ниже.
+
+The first problem is that it is very inefficient: the component (and its
+children) have to re-render between each `set` call in the chain. In the
+example above, in the worst case (`setCard` → render → `setGoldCardCount` →
+render → `setRound` → render → `setIsGameOver` → render) there are three
+unnecessary re-renders of the tree below.
+
+Вторая проблема заключается в том, что даже если бы это не было медленным,
+по мере развития вашего кода вы столкнетесь с случаями, когда «цепочка»,
+которую вы написали, не соответствует новым требованиям. Представьте, что вы
+добавляете способ шагнуть по истории ходов игры. Вы бы сделали это, обновив
+каждую переменную состояния до значения из прошлого. Однако установка
+состояния `card` на значение из прошлого снова запустит цепочку эффектов и
+изменит данные, которые вы показываете. Такой код часто жесткий и хрупкий.
+
+The second problem is that even if it weren't slow, as your code evolves,
+you will run into cases where the "chain" you wrote doesn't fit the new
+requirements. Imagine you are adding a way to step through the history of
+the game moves. You'd do it by updating each state variable to a value from
+the past. However, setting the `card` state to a value from the past would
+trigger the Effect chain again and change the data you're showing. Such code
+is often rigid and fragile.
+
+В этом случае лучше рассчитать, что можно при рендеринге, и настроить
+состояние в обработчике событий:
+
+In this case, it's better to calculate what you can during rendering, and
+adjust the state in the event handler:
+
+>
+    function Game() {
+      const [card, setCard] = useState(null);
+      const [goldCardCount, setGoldCardCount] = useState(0);
+      const [round, setRound] = useState(1);
+    
+      // ✅ Calculate what you can during rendering
+      const isGameOver = round > 5;
+    
+      function handlePlaceCard(nextCard) {
+        if (isGameOver) {
+          throw Error('Game already ended.');
+        }
+    
+        // ✅ Calculate all the next state in the event handler
+        setCard(nextCard);
+        if (nextCard.gold) {
+          if (goldCardCount < 3) {
+            setGoldCardCount(goldCardCount + 1);
+          } else {
+            setGoldCardCount(0);
+            setRound(round + 1);
+            if (round === 5) {
+              alert('Good game!');
+            }
+          }
+        }
+      }
+    
+      // ...
+<
+
+Это намного эффективнее. Также, если вы реализуете способ просмотра истории
+игр, теперь вы сможете установить каждую переменную состояния на движение из
+прошлого, не запуская цепочку эффектов, которая настраивает каждое другое
+значение. Если вам нужно повторно использовать логику между несколькими
+обработчиками событий, вы можете извлечь функцию и вызвать ее у этих
+обработчиков.
+
+This is a lot more efficient. Also, if you implement a way to view game
+history, now you will be able to set each state variable to a move from the
+past without triggering the Effect chain that adjusts every other value. If
+you need to reuse logic between several event handlers, you can extract a
+function and call it from those handlers.
+
+Помните, что внутри обработчиков событий состояние ведет себя как
+моментальный снимок. Например, даже после вызова `setRound(round + 1)`
+переменная `round` будет отражать значение в момент нажатия пользователем
+кнопки. Если нужно использовать следующее значение для расчетов, определите
+его вручную как `const nextRound = round + 1`.
+
+Remember that inside event handlers, state behaves like a snapshot. For
+example, even after you call `setRound(round + 1)`, the `round` variable
+will reflect the value at the time the user clicked the button. If you need
+to use the next value for calculations, define it manually like `const
+nextRound = round + 1`.
+
+|react-learn-state-as-a-snapshot|
+
+В некоторых случаях нельзя рассчитать следующее состояние непосредственно в
+обработчике событий. Например, представьте форму с несколькими выпадающими
+выпадениями, где варианты следующего выпадения зависят от выбранного
+значения предыдущего выпадения. Тогда цепочка Эффектов уместна, потому что
+вы синхронизируетесь с сетью.
+
+In some cases, you can't calculate the next state directly in the event
+handler. For example, imagine a form with multiple dropdowns where the
+options of the next dropdown depend on the selected value of the previous
+dropdown. Then, a chain of Effects is appropriate because you are
+synchronizing with network.
+
+Initializing the application ~
+
+Некоторая логика должна работать только один раз, когда приложение
+загружается.
+
+Some logic should only run once when the app loads.
+
+Вы можете попробовать поместить его в компонент верхнего уровня:
+
+You might be tempted to place it in an Effect in the top-level component:
+
+>
+    function App() {
+      // 🔴 Avoid: Effects with logic that should only ever run once
+      useEffect(() => {
+        loadDataFromLocalStorage();
+        checkAuthToken();
+      }, []);
+      // ...
+    }
+<
+
+Однако вы быстро обнаружите, что он работает дважды в разработке. Это может
+вызвать проблемы - например, может быть, он отменяет токен аутентификации,
+потому что функция не была разработана, чтобы называться дважды. В целом,
+ваши компоненты должны быть устойчивы к переустановке. Это включает в себя
+компонент `App` верхнего уровня.
+
+However, you'll quickly discover that it runs twice in development. This can
+cause issues--for example, maybe it invalidates the authentication token
+because the function wasn't designed to be called twice. In general, your
+components should be resilient to being remounted. This includes your
+top-level `App` component.
+
+|react-learn-synchronizing-with-effects|
+
+Хотя на практике в производстве он может и не быть перемонтирован, следуя
+одинаковым ограничениям во всех компонентах, он облегчает перемещение и
+повторное использование кода. Если какая-то логика должна выполняться *один
+раз за нагрузку приложения *, а не * один раз за установку компонента *,
+добавьте переменную верхнего уровня, чтобы отслеживать, выполнил ли он уже:
+
+Although it may not ever get remounted in practice in production, following
+the same constraints in all components makes it easier to move and reuse
+code. If some logic must run *once per app load* rather than *once per
+component mount*, add a top-level variable to track whether it has already
+executed:
+
+>
+    let didInit = false;
+    
+    function App() {
+      useEffect(() => {
+        if (!didInit) {
+          didInit = true;
+          // ✅ Only runs once per app load
+          loadDataFromLocalStorage();
+          checkAuthToken();
+        }
+      }, []);
+      // ...
+    }
+<
+
+Вы также можете запустить его во время инициализации модуля и перед
+рендерами приложения:
+
+You can also run it during module initialization and before the app renders:
+
+>
+    if (typeof window !== 'undefined') { // Check if we're running in the browser.
+       // ✅ Only runs once per app load
+      checkAuthToken();
+      loadDataFromLocalStorage();
+    }
+    
+    function App() {
+      // ...
+    }
+<
+
+Код на верхнем уровне запускается один раз, когда ваш компонент
+импортируется - даже если он не отображается. Чтобы избежать замедления или
+неожиданного поведения при импорте произвольных компонентов, не
+злоупотребляйте этим шаблоном. Сохраните логику инициализации в масштабах
+приложения для корневых модулей компонентов, таких как `App.js` или в точке
+входа вашего приложения.
+
+Code at the top level runs once when your component is imported--even if it
+doesn't end up being rendered. To avoid slowdown or surprising behavior when
+importing arbitrary components, don't overuse this pattern. Keep app-wide
+initialization logic to root component modules like `App.js` or in your
+application's entry point.
+
+Notifying parent components about state changes ~
+
+Допустим, вы пишете компонент `Toggle` с внутренним состоянием `isOn`,
+которое может быть либо `true`, либо `false`. Есть несколько различных
+способов переключения (нажатием или перетаскиванием). Вы хотите уведомить
+родительский компонент всякий раз, когда внутреннее состояние `Toggle`
+изменяется, поэтому вы обнаружите событие `onChange` и вызовите его из
+Эффекта:
+
+Let's say you're writing a `Toggle` component with an internal `isOn` state
+which can be either `true` or `false`. There are a few different ways to
+toggle it (by clicking or dragging). You want to notify the parent component
+whenever the `Toggle` internal state changes, so you expose an `onChange`
+event and call it from an Effect:
+
+>
+    function Toggle({ onChange }) {
+      const [isOn, setIsOn] = useState(false);
+    
+      // 🔴 Avoid: The onChange handler runs too late
+      useEffect(() => {
+        onChange(isOn);
+      }, [isOn, onChange])
+    
+      function handleClick() {
+        setIsOn(!isOn);
+      }
+    
+      function handleDragEnd(e) {
+        if (isCloserToRightEdge(e)) {
+          setIsOn(true);
+        } else {
+          setIsOn(false);
+        }
+      }
+    
+      // ...
+    }
+<
+
+Как и ранее, это не идеально. `Toggle` обновляет сначала свое состояние, а
+React обновляет экран. Затем React запускает эффект, который вызывает
+функцию `onChange`, переданную от родительского компонента. Теперь
+родительский компонент обновит собственное состояние, запустив еще один
+пропуск рендеринга. Лучше было бы сделать все за один проход.
+
+Like earlier, this is not ideal. The `Toggle` updates its state first, and
+React updates the screen. Then React runs the Effect, which calls the
+`onChange` function passed from a parent component. Now the parent component
+will update its own state, starting another render pass. It would be better
+to do everything in a single pass.
+
+Удалите эффект и обновите состояние обоих компонентов в одном и том же
+обработчике событий:
+
+Delete the Effect and instead update the state of both components within the
+same event handler:
+
+>
+    function Toggle({ onChange }) {
+      const [isOn, setIsOn] = useState(false);
+    
+      function updateToggle(nextIsOn) {
+        // ✅ Good: Perform all updates during the event that caused them
+        setIsOn(nextIsOn);
+        onChange(nextIsOn);
+      }
+    
+      function handleClick() {
+        updateToggle(!isOn);
+      }
+    
+      function handleDragEnd(e) {
+        if (isCloserToRightEdge(e)) {
+          updateToggle(true);
+        } else {
+          updateToggle(false);
+        }
+      }
+    
+      // ...
+    }
+<
+
+При таком подходе как компонент `Toggle`, так и его родительский компонент
+обновляют свое состояние во время мероприятия. Реагируют пакетами обновлений
+из разных компонентов вместе, поэтому будет только один пропуск рендеринга.
+
+With this approach, both the `Toggle` component and its parent component
+update their state during the event. React batches updates from different
+components together, so there will only be one render pass.
+
+|react-learn-queueing-a-series-of-state-updates|
+
+Вы также можете полностью удалить состояние и вместо этого получить `isOn`
+из родительского компонента:
+
+You might also be able to remove the state altogether, and instead receive
+`isOn` from the parent component:
+
+>
+    // ✅ Also good: the component is fully controlled by its parent
+    function Toggle({ isOn, onChange }) {
+      function handleClick() {
+        onChange(!isOn);
+      }
+    
+      function handleDragEnd(e) {
+        if (isCloserToRightEdge(e)) {
+          onChange(true);
+        } else {
+          onChange(false);
+        }
+      }
+    
+      // ...
+    }
+<
+
+"Подъем состояния вверх" позволяет родительскому компоненту полностью
+контролировать `Toggle`, переключая собственное состояние родителя. Это
+означает, что родительский компонент должен будет содержать больше логики,
+но в целом состояние будет меньше беспокоиться. Всякий раз, когда вы
+пытаетесь сохранить две разные переменные состояния синхронизированными,
+попробуйте поднять состояние вверх!
+
+"Lifting state up" lets the parent component fully control the `Toggle` by
+toggling the parent's own state. This means the parent component will have
+to contain more logic, but there will be less state overall to worry about.
+Whenever you try to keep two different state variables synchronized, try
+lifting state up instead!
+
+|react-learn-sharing-state-between-components|
+
+Passing data to the parent ~
+
+Этот компонент `Child` извлекает некоторые данные и затем передает их
+компоненту `Parent` в Эффекте:
+
+This `Child` component fetches some data and then passes it to the `Parent`
+component in an Effect:
+
+>
+    function Parent() {
+      const [data, setData] = useState(null);
+      // ...
+      return <Child onFetched={setData} />;
+    }
+    
+    function Child({ onFetched }) {
+      const data = useSomeAPI();
+      // 🔴 Avoid: Passing data to the parent in an Effect
+      useEffect(() => {
+        if (data) {
+          onFetched(data);
+        }
+      }, [onFetched, data]);
+      // ...
+    }
+<
+
+In React, data flows from the parent components to their children. When you
+see something wrong on the screen, you can trace where the information comes
+from by going up the component chain until you find which component passes
+the wrong prop or has the wrong state. When child components update the
+state of their parent components in Effects, the data flow becomes very
+difficult to trace. Since both the child and the parent need the same data,
+let the parent component fetch that data, and *pass it down* to the child
+instead:
+
+>
+    function Parent() {
+      const data = useSomeAPI();
+      // ...
+      // ✅ Good: Passing data down to the child
+      return <Child data={data} />;
+    }
+    
+    function Child({ data }) {
+      // ...
+    }
+<
+
+Это проще и делает поток данных предсказуемым: данные передаются от родителя
+к ребенку.
+
+This is simpler and keeps the data flow predictable: the data flows down
+from the parent to the child.
+
+Subscribing to an external store ~
+
+Иногда вашим компонентам может потребоваться подписаться на некоторые данные
+за пределами состояния React. Эти данные могут быть из сторонней библиотеки
+или встроенного браузера API. Поскольку эти данные могут изменяться без
+ведома React, вам нужно вручную подписаться на свои компоненты. Это часто
+делается с помощью эффекта, например:
+
+Sometimes, your components may need to subscribe to some data outside of the
+React state. This data could be from a third-party library or a built-in
+browser API. Since this data can change without React's knowledge, you need
+to manually subscribe your components to it. This is often done with an
+Effect, for example:
+
+>
+    function useOnlineStatus() {
+      // Not ideal: Manual store subscription in an Effect
+      const [isOnline, setIsOnline] = useState(true);
+      useEffect(() => {
+        function updateState() {
+          setIsOnline(navigator.onLine);
+        }
+    
+        updateState();
+    
+        window.addEventListener('online', updateState);
+        window.addEventListener('offline', updateState);
+        return () => {
+          window.removeEventListener('online', updateState);
+          window.removeEventListener('offline', updateState);
+        };
+      }, []);
+      return isOnline;
+    }
+    
+    function ChatIndicator() {
+      const isOnline = useOnlineStatus();
+      // ...
+    }
+<
+
+Здесь компонент подписывается на внешний хранилище данных (в данном случае
+на браузер `navigator.onLine` API).Так как этот API не существует на сервере
+(так что его нельзя использовать для начального HTML), изначально состояние
+устанавливается на `true`. Всякий раз, когда значение этого хранилища данных
+изменяется в браузере, компонент обновляет свое состояние.
+
+Here, the component subscribes to an external data store (in this case, the
+browser `navigator.onLine` API). Since this API does not exist on the server
+(so it can't be used for the initial HTML), initially the state is set to
+`true`. Whenever the value of that data store changes in the browser, the
+component updates its state.
+
+Хотя для этого обычно используют эффекты, React имеет специально созданный
+крюк для подписки на внешний магазин, который предпочтительнее. Удалите
+эффект и замените его вызовом `useSyncExternalStore` :
+
+Although it's common to use Effects for this, React has a purpose-built Hook
+for subscribing to an external store that is preferred instead. Delete the
+Effect and replace it with a call to `useSyncExternalStore`:
+
+|react-api-useSyncExternalStore|
+
+>
+    function subscribe(callback) {
+      window.addEventListener('online', callback);
+      window.addEventListener('offline', callback);
+      return () => {
+        window.removeEventListener('online', callback);
+        window.removeEventListener('offline', callback);
+      };
+    }
+    
+    function useOnlineStatus() {
+      // ✅ Good: Subscribing to an external store with a built-in Hook
+      return useSyncExternalStore(
+        subscribe, // React won't resubscribe for as long as you pass the same function
+        () => navigator.onLine, // How to get the value on the client
+        () => true // How to get the value on the server
+      );
+    }
+    
+    function ChatIndicator() {
+      const isOnline = useOnlineStatus();
+      // ...
+    }
+<
+
+Этот подход менее подвержен ошибкам, чем ручная синхронизация изменяемых
+данных в состояние React с эффектом. Как правило, вы напишете
+пользовательский крюк, подобный `useOnlineStatus()` выше, чтобы вам не нужно
+было повторять этот код в отдельных компонентах. Подробнее о подписке на
+внешние хранилища из компонентов React читайте в разделе «Система
+взаимодействия».
+
+This approach is less error-prone than manually syncing mutable data to
+React state with an Effect. Typically, you'll write a custom Hook like
+`useOnlineStatus()` above so that you don't need to repeat this code in the
+individual components. Read more about subscribing to external stores from
+React components.
+
+|react-api-useSyncExternalStore|
+
+Fetching data ~
+
+Многие приложения используют эффект, чтобы начать сбор данных. Довольно
+часто пишут эффект извлечения данных, как это:
+
+Many apps use Effects to kick off data fetching. It is quite common to write
+a data fetching Effect like this:
+
+>
+    function SearchResults({ query }) {
+      const [results, setResults] = useState([]);
+      const [page, setPage] = useState(1);
+    
+      useEffect(() => {
+        // 🔴 Avoid: Fetching without cleanup logic
+        fetchResults(query, page).then(json => {
+          setResults(json);
+        });
+      }, [query, page]);
+    
+      function handleNextPageClick() {
+        setPage(page + 1);
+      }
+      // ...
+    }
+<
+
+Вам не нужно переносить этот привкус на обработчика событий.
+
+You don't need to move this fetch to an event handler.
+
+Это может показаться противоречием с более ранними примерами, где вам нужно
+было вставить логику в обработчики событий! Однако, подумайте, что это не
+*событие ввода *, которое является основной причиной для получения. Входные
+данные поиска часто предварительно заселяются из URL, и пользователь может
+перемещаться назад и вперед, не касаясь ввода.
+
+This might seem like a contradiction with the earlier examples where you
+needed to put the logic into the event handlers! However, consider that it's
+not *the typing event* that's the main reason to fetch. Search inputs are
+often prepopulated from the URL, and the user might navigate Back and
+Forward without touching the input.
+
+Не имеет значения, откуда берутся `page` и `query`. Пока этот компонент
+виден, вы хотите, чтобы `results` синхронизировался с данными из сети для
+текущих `page` и `query`. Вот почему это эффект.
+
+It doesn't matter where `page` and `query` come from. While this component
+is visible, you want to keep `results` synchronized with data from the
+network for the current `page` and `query`. This is why it's an Effect.
+
+|react-learn-synchronizing-with-effects|
+
+However, the code above has a bug. Imagine you type `"hello"` fast. Then the
+`query` will change from `"h"`, to `"he"`, `"hel"`, `"hell"`, and `"hello"`.
+This will kick off separate fetches, but there is no guarantee about which
+order the responses will arrive in. For example, the `"hell"` response may
+arrive after the `"hello"` response. Since it will call `setResults()` last,
+you will be displaying the wrong search results. This is called a "race
+condition": two different requests "raced" against each other and came in a
+different order than you expected.
+
+** Чтобы исправить состояние гонки, вам нужно добавить функцию очистки,
+чтобы игнорировать устаревшие ответы: **
+
+**To fix the race condition, you need to add a cleanup function to ignore
+stale responses:**
+
+|react-learn-synchronizing-with-effects|
+
+>
+    function SearchResults({ query }) {
+      const [results, setResults] = useState([]);
+      const [page, setPage] = useState(1);
+      useEffect(() => {
+        let ignore = false;
+        fetchResults(query, page).then(json => {
+          if (!ignore) {
+            setResults(json);
+          }
+        });
+        return () => {
+          ignore = true;
+        };
+      }, [query, page]);
+    
+      function handleNextPageClick() {
+        setPage(page + 1);
+      }
+      // ...
+    }
+<
+
+Это гарантирует, что при получении данных, все ответы, кроме последнего
+запрошенного, будут проигнорированы.
+
+This ensures that when your Effect fetches data, all responses except the
+last requested one will be ignored.
+
+Вы также можете подумать о кэшировании ответов (чтобы пользователь мог
+мгновенно щелкнуть «Назад» и увидеть предыдущий экран), как получить данные
+на сервере (чтобы первоначальный HTML содержал извлеченный контент вместо
+спиннера) и как избежать сетевых водопадов (чтобы ребенок мог получать
+данные, не дожидаясь каждого родителя).
+
+Handling race conditions is not the only difficulty with implementing data
+fetching. You might also want to think about caching responses (so that the
+user can click Back and see the previous screen instantly), how to fetch
+data on the server (so that the initial server-rendered HTML contains the
+fetched content instead of a spinner), and how to avoid network waterfalls
+(so that a child can fetch data without waiting for every parent).
+
+** Эти проблемы относятся к любой библиотеке UI, а не только к React.
+Решение их не тривиально, поэтому современные фреймворки обеспечивают более
+эффективные встроенные механизмы извлечения данных, чем извлечение данных в
+Effects.
+
+**These issues apply to any UI library, not just React. Solving them is not
+trivial, which is why modern frameworks provide more efficient built-in data
+fetching mechanisms than fetching data in Effects.**
+
+|react-learn-creating-a-react-app|
+
+Если вы не используете фреймворк (и не хотите создавать свой собственный),
+но хотите сделать данные, извлекаемые из эффектов, более эргономичными,
+рассмотрите возможность извлечения вашей логики извлечения в
+пользовательский крюк, как в этом примере:
+
+If you don't use a framework (and don't want to build your own) but would
+like to make data fetching from Effects more ergonomic, consider extracting
+your fetching logic into a custom Hook like in this example:
+
+>
+    function SearchResults({ query }) {
+      const [page, setPage] = useState(1);
+      const params = new URLSearchParams({ query, page });
+      const results = useData(`/api/search?${params}`);
+    
+      function handleNextPageClick() {
+        setPage(page + 1);
+      }
+      // ...
+    }
+    
+    function useData(url) {
+      const [data, setData] = useState(null);
+      useEffect(() => {
+        let ignore = false;
+        fetch(url)
+          .then(response => response.json())
+          .then(json => {
+            if (!ignore) {
+              setData(json);
+            }
+          });
+        return () => {
+          ignore = true;
+        };
+      }, [url]);
+      return data;
+    }
+<
+
+Вы, вероятно, также захотите добавить некоторую логику для обработки ошибок
+и отслеживания загрузки контента. Вы можете создать такой крюк
+самостоятельно или использовать одно из многих решений, уже доступных в
+экосистеме React. ** Хотя это само по себе не будет столь эффективным, как
+использование встроенного механизма извлечения данных в фреймворке,
+перемещение логики извлечения данных в пользовательский крюк облегчит
+принятие эффективной стратегии извлечения данных позже. **
+
+You'll likely also want to add some logic for error handling and to track
+whether the content is loading. You can build a Hook like this yourself or
+use one of the many solutions already available in the React ecosystem.
+**Although this alone won't be as efficient as using a framework's built-in
+data fetching mechanism, moving the data fetching logic into a custom Hook
+will make it easier to adopt an efficient data fetching strategy later.**
+
+In general, whenever you have to resort to writing Effects, keep an eye out
+for when you can extract a piece of functionality into a custom Hook with a
+more declarative and purpose-built API like `useData` above. The fewer raw
+`useEffect` calls you have in your components, the easier you will find to
+maintain your application.
+
+- If you can calculate something during render, you don't need an Effect. -
+To cache expensive calculations, add `useMemo` instead of `useEffect`. - To
+reset the state of an entire component tree, pass a different `key` to it. -
+To reset a particular bit of state in response to a prop change, set it
+during rendering. - Code that runs because a component was displayed should
+be in Effects, the rest should be in events. - If you need to update the
+state of several components, it's better to do it during a single event. -
+Whenever you try to synchronize state variables in different components,
+consider lifting state up. - You can fetch data with Effects, but you need
+to implement cleanup to avoid race conditions.
+
+Transform data without Effects ~
+
+`TodoList` ниже отображает список тодо. Когда галочка «Показать только
+активные тодо» тикается, завершенные тодо не отображаются в списке.
+Независимо от того, какие тодо видны, нижний колонтитул отображает
+количество тодо, которые еще не завершены.
+
+The `TodoList` below displays a list of todos. When the "Show only active
+todos" checkbox is ticked, completed todos are not displayed in the list.
+Regardless of which todos are visible, the footer displays the count of
+todos that are not yet completed.
+
+Упростите этот компонент, удалив все ненужные состояния и эффекты.
+
+Simplify this component by removing all the unnecessary state and Effects.
+
+>
+    import { useState, useEffect } from 'react';
+    import { initialTodos, createTodo } from './todos.js';
+    
+    export default function TodoList() {
+      const [todos, setTodos] = useState(initialTodos);
+      const [showActive, setShowActive] = useState(false);
+      const [activeTodos, setActiveTodos] = useState([]);
+      const [visibleTodos, setVisibleTodos] = useState([]);
+      const [footer, setFooter] = useState(null);
+    
+      useEffect(() => {
+        setActiveTodos(todos.filter(todo => !todo.completed));
+      }, [todos]);
+    
+      useEffect(() => {
+        setVisibleTodos(showActive ? activeTodos : todos);
+      }, [showActive, todos, activeTodos]);
+    
+      useEffect(() => {
+        setFooter(
+          <footer>
+            {activeTodos.length} todos left
+          </footer>
+        );
+      }, [activeTodos]);
+    
+      return (
+        <>
+          <label>
+            <input
+              type="checkbox"
+              checked={showActive}
+              onChange={e => setShowActive(e.target.checked)}
+            />
+            Show only active todos
+          </label>
+          <NewTodo onAdd={newTodo => setTodos([...todos, newTodo])} />
+          <ul>
+            {visibleTodos.map(todo => (
+              <li key={todo.id}>
+                {todo.completed ? <s>{todo.text}</s> : todo.text}
+              </li>
+            ))}
+          </ul>
+          {footer}
+        </>
+      );
+    }
+    
+    function NewTodo({ onAdd }) {
+      const [text, setText] = useState('');
+    
+      function handleAddClick() {
+        setText('');
+        onAdd(createTodo(text));
+      }
+    
+      return (
+        <>
+          <input value={text} onChange={e => setText(e.target.value)} />
+          <button onClick={handleAddClick}>
+            Add
+          </button>
+        </>
+      );
+    }
+<
+
+>
+    let nextId = 0;
+    
+    export function createTodo(text, completed = false) {
+      return {
+        id: nextId++,
+        text,
+        completed
+      };
+    }
+    
+    export const initialTodos = [
+      createTodo('Get apples', true),
+      createTodo('Get oranges', true),
+      createTodo('Get carrots'),
+    ];
+<
+
+>
+    label { display: block; }
+    input { margin-top: 10px; }
+<
+
+<Hint>
+
+Если вы можете рассчитать что-то во время рендеринга, вам не нужно состояние
+или эффект, который обновляет его.
+
+If you can calculate something during rendering, you don't need state or an
+Effect that updates it.
+
+</Hint>
+
+В этом примере есть только две существенные части состояния: список `todos`
+и переменная состояния `showActive`, которая представляет собой, тикает ли
+галочка. Все другие переменные состояния являются избыточными и могут быть
+рассчитаны во время рендеринга. Это включает в себя `footer`, который вы
+можете перемещать непосредственно в окружающий JSX.
+
+There are only two essential pieces of state in this example: the list of
+`todos` and the `showActive` state variable which represents whether the
+checkbox is ticked. All of the other state variables are redundant and can
+be calculated during rendering instead. This includes the `footer` which you
+can move directly into the surrounding JSX.
+
+|react-learn-choosing-the-state-structure|
+
+Ваш результат должен выглядеть так:
+
+Your result should end up looking like this:
+
+>
+    import { useState } from 'react';
+    import { initialTodos, createTodo } from './todos.js';
+    
+    export default function TodoList() {
+      const [todos, setTodos] = useState(initialTodos);
+      const [showActive, setShowActive] = useState(false);
+      const activeTodos = todos.filter(todo => !todo.completed);
+      const visibleTodos = showActive ? activeTodos : todos;
+    
+      return (
+        <>
+          <label>
+            <input
+              type="checkbox"
+              checked={showActive}
+              onChange={e => setShowActive(e.target.checked)}
+            />
+            Show only active todos
+          </label>
+          <NewTodo onAdd={newTodo => setTodos([...todos, newTodo])} />
+          <ul>
+            {visibleTodos.map(todo => (
+              <li key={todo.id}>
+                {todo.completed ? <s>{todo.text}</s> : todo.text}
+              </li>
+            ))}
+          </ul>
+          <footer>
+            {activeTodos.length} todos left
+          </footer>
+        </>
+      );
+    }
+    
+    function NewTodo({ onAdd }) {
+      const [text, setText] = useState('');
+    
+      function handleAddClick() {
+        setText('');
+        onAdd(createTodo(text));
+      }
+    
+      return (
+        <>
+          <input value={text} onChange={e => setText(e.target.value)} />
+          <button onClick={handleAddClick}>
+            Add
+          </button>
+        </>
+      );
+    }
+<
+
+>
+    let nextId = 0;
+    
+    export function createTodo(text, completed = false) {
+      return {
+        id: nextId++,
+        text,
+        completed
+      };
+    }
+    
+    export const initialTodos = [
+      createTodo('Get apples', true),
+      createTodo('Get oranges', true),
+      createTodo('Get carrots'),
+    ];
+<
+
+>
+    label { display: block; }
+    input { margin-top: 10px; }
+<
+
+Cache a calculation without Effects ~
+
+В этом примере фильтрация тодо была извлечена в отдельную функцию под
+названием `getVisibleTodos()`. Эта функция содержит вызов `console.log()`
+внутри него, который помогает вам заметить, когда он называется. Toggle
+«Показать только активные тодо» и заметить, что он заставляет
+`getVisibleTodos()` повторно запускать. Это ожидается, потому что видимые
+тодо меняются, когда вы переключаете, какие из них отображать.
+
+In this example, filtering the todos was extracted into a separate function
+called `getVisibleTodos()`. This function contains a `console.log()` call
+inside of it which helps you notice when it's being called. Toggle "Show
+only active todos" and notice that it causes `getVisibleTodos()` to re-run.
+This is expected because visible todos change when you toggle which ones to
+display.
+
+Ваша задача состоит в том, чтобы удалить Эффект, который пересчитывает
+список `visibleTodos` в компоненте `TodoList`. Однако вам нужно убедиться,
+что `getVisibleTodos()` не перезапускается (и поэтому не печатает никаких
+журналов) при вводе.
+
+Your task is to remove the Effect that recomputes the `visibleTodos` list in
+the `TodoList` component. However, you need to make sure that
+`getVisibleTodos()` does not re-run (and so does not print any logs) when
+you type into the input.
+
+<Hint>
+
+Одно решение - добавить вызов `useMemo` для кэширования видимых тодо. Есть и
+другое, менее очевидное решение.
+
+One solution is to add a `useMemo` call to cache the visible todos. There is
+also another, less obvious solution.
+
+</Hint>
+
+>
+    import { useState, useEffect } from 'react';
+    import { initialTodos, createTodo, getVisibleTodos } from './todos.js';
+    
+    export default function TodoList() {
+      const [todos, setTodos] = useState(initialTodos);
+      const [showActive, setShowActive] = useState(false);
+      const [text, setText] = useState('');
+      const [visibleTodos, setVisibleTodos] = useState([]);
+    
+      useEffect(() => {
+        setVisibleTodos(getVisibleTodos(todos, showActive));
+      }, [todos, showActive]);
+    
+      function handleAddClick() {
+        setText('');
+        setTodos([...todos, createTodo(text)]);
+      }
+    
+      return (
+        <>
+          <label>
+            <input
+              type="checkbox"
+              checked={showActive}
+              onChange={e => setShowActive(e.target.checked)}
+            />
+            Show only active todos
+          </label>
+          <input value={text} onChange={e => setText(e.target.value)} />
+          <button onClick={handleAddClick}>
+            Add
+          </button>
+          <ul>
+            {visibleTodos.map(todo => (
+              <li key={todo.id}>
+                {todo.completed ? <s>{todo.text}</s> : todo.text}
+              </li>
+            ))}
+          </ul>
+        </>
+      );
+    }
+<
+
+>
+    let nextId = 0;
+    let calls = 0;
+    
+    export function getVisibleTodos(todos, showActive) {
+      console.log(`getVisibleTodos() was called ${++calls} times`);
+      const activeTodos = todos.filter(todo => !todo.completed);
+      const visibleTodos = showActive ? activeTodos : todos;
+      return visibleTodos;
+    }
+    
+    export function createTodo(text, completed = false) {
+      return {
+        id: nextId++,
+        text,
+        completed
+      };
+    }
+    
+    export const initialTodos = [
+      createTodo('Get apples', true),
+      createTodo('Get oranges', true),
+      createTodo('Get carrots'),
+    ];
+<
+
+>
+    label { display: block; }
+    input { margin-top: 10px; }
+<
+
+Удалите переменную состояния и эффект, а вместо этого добавьте вызов
+`useMemo`, чтобы кэшировать результат вызова `getVisibleTodos()`:
+
+Remove the state variable and the Effect, and instead add a `useMemo` call
+to cache the result of calling `getVisibleTodos()`:
+
+>
+    import { useState, useMemo } from 'react';
+    import { initialTodos, createTodo, getVisibleTodos } from './todos.js';
+    
+    export default function TodoList() {
+      const [todos, setTodos] = useState(initialTodos);
+      const [showActive, setShowActive] = useState(false);
+      const [text, setText] = useState('');
+      const visibleTodos = useMemo(
+        () => getVisibleTodos(todos, showActive),
+        [todos, showActive]
+      );
+    
+      function handleAddClick() {
+        setText('');
+        setTodos([...todos, createTodo(text)]);
+      }
+    
+      return (
+        <>
+          <label>
+            <input
+              type="checkbox"
+              checked={showActive}
+              onChange={e => setShowActive(e.target.checked)}
+            />
+            Show only active todos
+          </label>
+          <input value={text} onChange={e => setText(e.target.value)} />
+          <button onClick={handleAddClick}>
+            Add
+          </button>
+          <ul>
+            {visibleTodos.map(todo => (
+              <li key={todo.id}>
+                {todo.completed ? <s>{todo.text}</s> : todo.text}
+              </li>
+            ))}
+          </ul>
+        </>
+      );
+    }
+<
+
+>
+    let nextId = 0;
+    let calls = 0;
+    
+    export function getVisibleTodos(todos, showActive) {
+      console.log(`getVisibleTodos() was called ${++calls} times`);
+      const activeTodos = todos.filter(todo => !todo.completed);
+      const visibleTodos = showActive ? activeTodos : todos;
+      return visibleTodos;
+    }
+    
+    export function createTodo(text, completed = false) {
+      return {
+        id: nextId++,
+        text,
+        completed
+      };
+    }
+    
+    export const initialTodos = [
+      createTodo('Get apples', true),
+      createTodo('Get oranges', true),
+      createTodo('Get carrots'),
+    ];
+<
+
+>
+    label { display: block; }
+    input { margin-top: 10px; }
+<
+
+При этом изменении `getVisibleTodos()` будет называться только в том случае,
+если изменяется `todos` или `showActive`. Ввод во вход только изменяет
+переменную состояния `text`, поэтому он не вызывает вызов
+`getVisibleTodos()`.
+
+With this change, `getVisibleTodos()` will be called only if `todos` or
+`showActive` change. Typing into the input only changes the `text` state
+variable, so it does not trigger a call to `getVisibleTodos()`.
+
+Существует также другое решение, которое не требует `useMemo`. Поскольку
+переменная состояния `text` не может повлиять на список тодо, вы можете
+извлечь форму `NewTodo` в отдельный компонент и переместить переменную
+состояния `text` внутри нее:
+
+There is also another solution which does not need `useMemo`. Since the
+`text` state variable can't possibly affect the list of todos, you can
+extract the `NewTodo` form into a separate component, and move the `text`
+state variable inside of it:
+
+>
+    import { useState, useMemo } from 'react';
+    import { initialTodos, createTodo, getVisibleTodos } from './todos.js';
+    
+    export default function TodoList() {
+      const [todos, setTodos] = useState(initialTodos);
+      const [showActive, setShowActive] = useState(false);
+      const visibleTodos = getVisibleTodos(todos, showActive);
+    
+      return (
+        <>
+          <label>
+            <input
+              type="checkbox"
+              checked={showActive}
+              onChange={e => setShowActive(e.target.checked)}
+            />
+            Show only active todos
+          </label>
+          <NewTodo onAdd={newTodo => setTodos([...todos, newTodo])} />
+          <ul>
+            {visibleTodos.map(todo => (
+              <li key={todo.id}>
+                {todo.completed ? <s>{todo.text}</s> : todo.text}
+              </li>
+            ))}
+          </ul>
+        </>
+      );
+    }
+    
+    function NewTodo({ onAdd }) {
+      const [text, setText] = useState('');
+    
+      function handleAddClick() {
+        setText('');
+        onAdd(createTodo(text));
+      }
+    
+      return (
+        <>
+          <input value={text} onChange={e => setText(e.target.value)} />
+          <button onClick={handleAddClick}>
+            Add
+          </button>
+        </>
+      );
+    }
+<
+
+>
+    let nextId = 0;
+    let calls = 0;
+    
+    export function getVisibleTodos(todos, showActive) {
+      console.log(`getVisibleTodos() was called ${++calls} times`);
+      const activeTodos = todos.filter(todo => !todo.completed);
+      const visibleTodos = showActive ? activeTodos : todos;
+      return visibleTodos;
+    }
+    
+    export function createTodo(text, completed = false) {
+      return {
+        id: nextId++,
+        text,
+        completed
+      };
+    }
+    
+    export const initialTodos = [
+      createTodo('Get apples', true),
+      createTodo('Get oranges', true),
+      createTodo('Get carrots'),
+    ];
+<
+
+>
+    label { display: block; }
+    input { margin-top: 10px; }
+<
+
+Этот подход также удовлетворяет требованиям. Когда вы вводите в вход, только
+обновляется переменная состояния `text`. Поскольку переменная состояния
+`text` находится в компоненте `NewTodo` ребенка, родительский компонент
+`TodoList` не будет повторно рендериться. Вот почему `getVisibleTodos()` не
+вызывается при вводе. (Это все равно будет называться, если `TodoList`
+повторно рендерится по другой причине).
+
+This approach satisfies the requirements too. When you type into the input,
+only the `text` state variable updates. Since the `text` state variable is
+in the child `NewTodo` component, the parent `TodoList` component won't get
+re-rendered. This is why `getVisibleTodos()` doesn't get called when you
+type. (It would still be called if the `TodoList` re-renders for another
+reason.)
+
+Reset state without Effects ~
+
+Этот компонент `EditContact` получает контактный объект в форме `{ id, name,
+email }` в качестве опции `savedContact`. Попробуйте редактировать имя и
+поля ввода электронной почты. При нажатии Save кнопка контакта над
+обновлениями формы к отредактированным имени. При нажатии Reset любые
+ожидающие изменения формы отбрасываются. Играйте с этим UI, чтобы
+почувствовать его.
+
+This `EditContact` component receives a contact object shaped like `{ id,
+name, email }` as the `savedContact` prop. Try editing the name and email
+input fields. When you press Save, the contact's button above the form
+updates to the edited name. When you press Reset, any pending changes in the
+form are discarded. Play around with this UI to get a feel for it.
+
+Когда вы выбираете контакт с кнопками в верхней части, форма сбрасывается,
+чтобы отразить детали этого контакта. Это делается с помощью эффекта внутри
+`EditContact.js`. Удалите этот эффект. Найдите другой способ сброса формы
+при изменении `savedContact.id`.
+
+When you select a contact with the buttons at the top, the form resets to
+reflect that contact's details. This is done with an Effect inside
+`EditContact.js`. Remove this Effect. Find another way to reset the form
+when `savedContact.id` changes.
+
+>
+    import { useState } from 'react';
+    import ContactList from './ContactList.js';
+    import EditContact from './EditContact.js';
+    
+    export default function ContactManager() {
+      const [
+        contacts,
+        setContacts
+      ] = useState(initialContacts);
+      const [
+        selectedId,
+        setSelectedId
+      ] = useState(0);
+      const selectedContact = contacts.find(c =>
+        c.id === selectedId
+      );
+    
+      function handleSave(updatedData) {
+        const nextContacts = contacts.map(c => {
+          if (c.id === updatedData.id) {
+            return updatedData;
+          } else {
+            return c;
+          }
+        });
+        setContacts(nextContacts);
+      }
+    
+      return (
+        <div>
+          <ContactList
+            contacts={contacts}
+            selectedId={selectedId}
+            onSelect={id => setSelectedId(id)}
+          />
+          <hr />
+          <EditContact
+            savedContact={selectedContact}
+            onSave={handleSave}
+          />
+        </div>
+      )
+    }
+    
+    const initialContacts = [
+      { id: 0, name: 'Taylor', email: 'taylor@mail.com' },
+      { id: 1, name: 'Alice', email: 'alice@mail.com' },
+      { id: 2, name: 'Bob', email: 'bob@mail.com' }
+    ];
+<
+
+>
+    export default function ContactList({
+      contacts,
+      selectedId,
+      onSelect
+    }) {
+      return (
+        <section>
+          <ul>
+            {contacts.map(contact =>
+              <li key={contact.id}>
+                <button onClick={() => {
+                  onSelect(contact.id);
+                }}>
+                  {contact.id === selectedId ?
+                    <b>{contact.name}</b> :
+                    contact.name
+                  }
+                </button>
+              </li>
+            )}
+          </ul>
+        </section>
+      );
+    }
+<
+
+>
+    import { useState, useEffect } from 'react';
+    
+    export default function EditContact({ savedContact, onSave }) {
+      const [name, setName] = useState(savedContact.name);
+      const [email, setEmail] = useState(savedContact.email);
+    
+      useEffect(() => {
+        setName(savedContact.name);
+        setEmail(savedContact.email);
+      }, [savedContact]);
+    
+      return (
+        <section>
+          <label>
+            Name:{' '}
+            <input
+              type="text"
+              value={name}
+              onChange={e => setName(e.target.value)}
+            />
+          </label>
+          <label>
+            Email:{' '}
+            <input
+              type="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+            />
+          </label>
+          <button onClick={() => {
+            const updatedData = {
+              id: savedContact.id,
+              name: name,
+              email: email
+            };
+            onSave(updatedData);
+          }}>
+            Save
+          </button>
+          <button onClick={() => {
+            setName(savedContact.name);
+            setEmail(savedContact.email);
+          }}>
+            Reset
+          </button>
+        </section>
+      );
+    }
+<
+
+>
+    ul, li {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    li { display: inline-block; }
+    li button {
+      padding: 10px;
+    }
+    label {
+      display: block;
+      margin: 10px 0;
+    }
+    button {
+      margin-right: 10px;
+      margin-bottom: 10px;
+    }
+<
+
+<Hint>
+
+Было бы неплохо, если бы был способ сказать React, что когда
+`savedContact.id` отличается, форма `EditContact` концептуально является
+формой _другого контакта_ и не должна сохранять состояние.
+
+It would be nice if there was a way to tell React that when
+`savedContact.id` is different, the `EditContact` form is conceptually a
+_different contact's form_ and should not preserve state. Do you recall any
+such way?
+
+</Hint>
+
+Разделите компонент `EditContact` на два. Переместите все состояние формы во
+внутренний компонент `EditForm`. Экспортируйте внешний компонент
+`EditContact` и заставьте его передать `savedContact.id` в качестве `key` во
+внутренний компонент `EditForm`. В результате внутренний компонент
+`EditForm` сбрасывает все состояние формы и воссоздает DOM всякий раз, когда
+вы выбираете другой контакт.
+
+Split the `EditContact` component in two. Move all the form state into the
+inner `EditForm` component. Export the outer `EditContact` component, and
+make it pass `savedContact.id` as the `key` to the inner `EditForm`
+component. As a result, the inner `EditForm` component resets all of the
+form state and recreates the DOM whenever you select a different contact.
+
+>
+    import { useState } from 'react';
+    import ContactList from './ContactList.js';
+    import EditContact from './EditContact.js';
+    
+    export default function ContactManager() {
+      const [
+        contacts,
+        setContacts
+      ] = useState(initialContacts);
+      const [
+        selectedId,
+        setSelectedId
+      ] = useState(0);
+      const selectedContact = contacts.find(c =>
+        c.id === selectedId
+      );
+    
+      function handleSave(updatedData) {
+        const nextContacts = contacts.map(c => {
+          if (c.id === updatedData.id) {
+            return updatedData;
+          } else {
+            return c;
+          }
+        });
+        setContacts(nextContacts);
+      }
+    
+      return (
+        <div>
+          <ContactList
+            contacts={contacts}
+            selectedId={selectedId}
+            onSelect={id => setSelectedId(id)}
+          />
+          <hr />
+          <EditContact
+            savedContact={selectedContact}
+            onSave={handleSave}
+          />
+        </div>
+      )
+    }
+    
+    const initialContacts = [
+      { id: 0, name: 'Taylor', email: 'taylor@mail.com' },
+      { id: 1, name: 'Alice', email: 'alice@mail.com' },
+      { id: 2, name: 'Bob', email: 'bob@mail.com' }
+    ];
+<
+
+>
+    export default function ContactList({
+      contacts,
+      selectedId,
+      onSelect
+    }) {
+      return (
+        <section>
+          <ul>
+            {contacts.map(contact =>
+              <li key={contact.id}>
+                <button onClick={() => {
+                  onSelect(contact.id);
+                }}>
+                  {contact.id === selectedId ?
+                    <b>{contact.name}</b> :
+                    contact.name
+                  }
+                </button>
+              </li>
+            )}
+          </ul>
+        </section>
+      );
+    }
+<
+
+>
+    import { useState } from 'react';
+    
+    export default function EditContact(props) {
+      return (
+        <EditForm
+          {...props}
+          key={props.savedContact.id}
+        />
+      );
+    }
+    
+    function EditForm({ savedContact, onSave }) {
+      const [name, setName] = useState(savedContact.name);
+      const [email, setEmail] = useState(savedContact.email);
+    
+      return (
+        <section>
+          <label>
+            Name:{' '}
+            <input
+              type="text"
+              value={name}
+              onChange={e => setName(e.target.value)}
+            />
+          </label>
+          <label>
+            Email:{' '}
+            <input
+              type="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+            />
+          </label>
+          <button onClick={() => {
+            const updatedData = {
+              id: savedContact.id,
+              name: name,
+              email: email
+            };
+            onSave(updatedData);
+          }}>
+            Save
+          </button>
+          <button onClick={() => {
+            setName(savedContact.name);
+            setEmail(savedContact.email);
+          }}>
+            Reset
+          </button>
+        </section>
+      );
+    }
+<
+
+>
+    ul, li {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    li { display: inline-block; }
+    li button {
+      padding: 10px;
+    }
+    label {
+      display: block;
+      margin: 10px 0;
+    }
+    button {
+      margin-right: 10px;
+      margin-bottom: 10px;
+    }
+<
+
+Submit a form without Effects ~
+
+Этот компонент `Form` позволяет отправлять сообщение другу. При отправке
+формы переменная состояния `showForm` устанавливается на `false`. Это
+запускает эффект вызова `sendMessage(message)`, который отправляет сообщение
+(вы можете увидеть его в консоли). После отправки сообщения вы видите диалог
+«Спасибо» с кнопкой «Открытый чат», которая позволяет вернуться к форме.
+
+This `Form` component lets you send a message to a friend. When you submit
+the form, the `showForm` state variable is set to `false`. This triggers an
+Effect calling `sendMessage(message)`, which sends the message (you can see
+it in the console). After the message is sent, you see a "Thank you" dialog
+with an "Open chat" button that lets you get back to the form.
+
+Пользователи вашего приложения отправляют слишком много сообщений. Чтобы
+сделать общение немного сложнее, вы решили сначала показать диалог
+«Спасибо», а не форму. Измените переменную состояния `showForm`, чтобы
+инициализировать ее в `false` вместо `true`. Как только вы сделаете это
+изменение, консоль покажет, что было отправлено пустое сообщение. Что-то в
+этой логике не так!
+
+Your app's users are sending way too many messages. To make chatting a
+little bit more difficult, you've decided to show the "Thank you" dialog
+first rather than the form. Change the `showForm` state variable to
+initialize to `false` instead of `true`. As soon as you make that change,
+the console will show that an empty message was sent. Something in this
+logic is wrong!
+
+Какова первопричина этой проблемы и как вы можете ее исправить?
+
+What's the root cause of this problem? And how can you fix it?
+
+<Hint>
+
+Следует ли отправлять сообщение, потому что пользователь увидел диалог
+«Спасибо»?
+
+Should the message be sent _because_ the user saw the "Thank you" dialog? Or
+is it the other way around?
+
+</Hint>
+
+>
+    import { useState, useEffect } from 'react';
+    
+    export default function Form() {
+      const [showForm, setShowForm] = useState(true);
+      const [message, setMessage] = useState('');
+    
+      useEffect(() => {
+        if (!showForm) {
+          sendMessage(message);
+        }
+      }, [showForm, message]);
+    
+      function handleSubmit(e) {
+        e.preventDefault();
+        setShowForm(false);
+      }
+    
+      if (!showForm) {
+        return (
+          <>
+            <h1>Thanks for using our services!</h1>
+            <button onClick={() => {
+              setMessage('');
+              setShowForm(true);
+            }}>
+              Open chat
+            </button>
+          </>
+        );
+      }
+    
+      return (
+        <form onSubmit={handleSubmit}>
+          <textarea
+            placeholder="Message"
+            value={message}
+            onChange={e => setMessage(e.target.value)}
+          />
+          <button type="submit" disabled={message === ''}>
+            Send
+          </button>
+        </form>
+      );
+    }
+    
+    function sendMessage(message) {
+      console.log('Sending message: ' + message);
+    }
+<
+
+>
+    label, textarea { margin-bottom: 10px; display: block; }
+<
+
+Переменная состояния `showForm` определяет, показывать ли форму или диалог
+«Спасибо». Однако вы не отправляете сообщение, потому что диалог «Спасибо»
+был _отображаемым_. Вы хотите отправить сообщение, потому что пользователь
+отправил форму._ Удалить вводящий в заблуждение эффект и переместить вызов
+`sendMessage` внутри обработчика событий `handleSubmit`:
+
+The `showForm` state variable determines whether to show the form or the
+"Thank you" dialog. However, you aren't sending the message because the
+"Thank you" dialog was _displayed_. You want to send the message because the
+user has _submitted the form._ Delete the misleading Effect and move the
+`sendMessage` call inside the `handleSubmit` event handler:
+
+>
+    import { useState, useEffect } from 'react';
+    
+    export default function Form() {
+      const [showForm, setShowForm] = useState(true);
+      const [message, setMessage] = useState('');
+    
+      function handleSubmit(e) {
+        e.preventDefault();
+        setShowForm(false);
+        sendMessage(message);
+      }
+    
+      if (!showForm) {
+        return (
+          <>
+            <h1>Thanks for using our services!</h1>
+            <button onClick={() => {
+              setMessage('');
+              setShowForm(true);
+            }}>
+              Open chat
+            </button>
+          </>
+        );
+      }
+    
+      return (
+        <form onSubmit={handleSubmit}>
+          <textarea
+            placeholder="Message"
+            value={message}
+            onChange={e => setMessage(e.target.value)}
+          />
+          <button type="submit" disabled={message === ''}>
+            Send
+          </button>
+        </form>
+      );
+    }
+    
+    function sendMessage(message) {
+      console.log('Sending message: ' + message);
+    }
+<
+
+>
+    label, textarea { margin-bottom: 10px; display: block; }
+<
+
+Обратите внимание, что в этой версии только _submitting the form_ (что
+является событием) вызывает отправку сообщения. Он работает одинаково хорошо
+независимо от того, установлен ли `showForm` изначально на `true` или
+`false`. (Установите его на `false` и не замечайте никаких дополнительных
+сообщений консоли).
+
+Notice how in this version, only _submitting the form_ (which is an event)
+causes the message to be sent. It works equally well regardless of whether
+`showForm` is initially set to `true` or `false`. (Set it to `false` and
+notice no extra console messages.)
+
+vim:tw=78:ft=help:norl:

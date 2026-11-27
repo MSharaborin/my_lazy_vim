@@ -1,0 +1,103 @@
+ФАЙЛЫ И КАТАЛОГИ                                 *c-files* *c-файлы* *c-чтение*
+
+  fopen(path, "r") — открыть для чтения. При ошибке NULL.
+  fopen(path, "w") — создать или очистить файл. "a" пишет в конец.
+  "b" задаёт двоичный режим, "+" разрешает чтение и запись.
+  fgets(buf, capacity, f) — прочитать доступную часть строки.
+  ferror(f) и feof(f) — проверить флаг ошибки и достижения EOF.
+  fclose(f) — закрыть поток. При записи также проверяйте ошибку закрытия.
+
+Соберите как app. Передайте путь к новому тестовому файлу. Программа
+записывает две строки и выводит «первая» и «вторая».
+>
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    int main(int argc, char **argv)
+    {
+        if (argc != 2)
+            return EXIT_FAILURE;
+
+        FILE *f = fopen(argv[1], "w");
+        if (!f) {
+            perror("fopen");
+            return EXIT_FAILURE;
+        }
+        int written = fputs("первая\n", f);
+        int closed = fclose(f);
+        if (written == EOF || closed == EOF)
+            return EXIT_FAILURE;
+
+        f = fopen(argv[1], "a");
+        if (!f)
+            return EXIT_FAILURE;
+        written = fputs("вторая\n", f);
+        closed = fclose(f);
+        if (written == EOF || closed == EOF)
+            return EXIT_FAILURE;
+
+        f = fopen(argv[1], "r");
+        if (!f)
+            return EXIT_FAILURE;
+        char line[64];
+        while (fgets(line, sizeof line, f)) {
+            if (fputs(line, stdout) == EOF) {
+                fclose(f);
+                return EXIT_FAILURE;
+            }
+        }
+        int read_error = ferror(f);
+        closed = fclose(f);
+        return read_error || closed == EOF ? EXIT_FAILURE : EXIT_SUCCESS;
+    }
+<
+fgets сохраняет перевод строки, если он помещается в буфер. Длинная
+строка может занять несколько чтений. Проверяйте feof только после
+результата чтения, указывающего на EOF. Для обхода каталогов на POSIX
+есть opendir, readdir, closedir из <dirent.h>.
+
+См. |c-api-fopen|, |c-api-fgets|, |c-api-fputs| и |c-api-fclose|.
+
+БАЙТЫ И ПОЗИЦИЯ                            *c-file-binary* *c-байты-файла*
+
+  fread(ptr, size, count, f) — прочитать до count элементов размера size.
+  fwrite(ptr, size, count, f) — записать элементы.
+  fseek(f, offset, SEEK_SET) — установить позицию от начала.
+  ftell(f) — узнать позицию, -1L при ошибке.
+
+Временный файл закрывается при выходе. Вывод — «BC 3».
+>
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    int main(void)
+    {
+        FILE *f = tmpfile();
+        if (!f)
+            return EXIT_FAILURE;
+        char bytes[2];
+        if (fwrite("ABCD", 1, 4, f) != 4 ||
+            fseek(f, 1, SEEK_SET) != 0 ||
+            fread(bytes, 1, sizeof bytes, f) != sizeof bytes) {
+            fclose(f);
+            return EXIT_FAILURE;
+        }
+        long position = ftell(f);
+        int closed = fclose(f);
+        if (position < 0 || closed == EOF)
+            return EXIT_FAILURE;
+        printf("%c%c %ld\n", bytes[0], bytes[1], position);
+        return EXIT_SUCCESS;
+    }
+<
+При чередовании чтения и записи в потоке "+" соблюдайте правила
+позиционирования. После записи перед чтением нужен fflush или
+позиционирование. После чтения перед записью нужна операция
+позиционирования, кроме случая, когда чтение достигло EOF.
+
+В текстовом режиме ftell возвращает значение для последующего fseek,
+которое не обязано совпадать со счётчиком байтов. Для произвольных
+байтовых смещений используйте двоичный поток. См. |c-api-fread|,
+|c-api-fwrite| и |c-api-fseek|.
+
+vim:tw=78:ft=help:norl:

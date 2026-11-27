@@ -1,0 +1,713 @@
+*python-doc-c-api-gcsupport*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-c-api-gcsupport--supporting-cyclic-garbage-collection*
+
+Поддержка коллекции циклических мусоров
+
+Поддержка Python для обнаружения и сбора мусора, которая включает круговые
+ссылки, требует поддержки от типов объектов, которые являются «контейнерами»
+для других объектов, которые также могут быть контейнерами.Типы, которые не
+хранят ссылки на другие объекты или которые хранят только ссылки на атомные
+типы (например, числа или строки), не должны предоставлять какую-либо явную
+поддержку для сбора мусора.
+
+Для создания типа контейнера поле tp_flags объекта типа должно включать в себя
+Py_TPFLAGS_HAVE_GC и обеспечивать реализацию обработчика tp_traverse.Если
+экземпляры типа являются мутабельными, должна быть также обеспечена реализация
+tp_clear.
+|python-capi-PyTypeObject.tp_flags| |python-capi-Py_TPFLAGS_HAVE_GC|
+|python-capi-PyTypeObject.tp_traverse| |python-capi-PyTypeObject.tp_clear|
+
+Py_TPFLAGS_HAVE_GC
+|python-capi-Py_TPFLAGS_HAVE_GC|
+
+Объекты с типом с этим флагом должны соответствовать правилам,
+задокументированным здесь. Для удобства эти объекты будут называться
+контейнерными объектами.
+
+Конструкторы для типов контейнеров должны соответствовать двум правилам:
+
+Память для объекта должна быть выделена с использованием PyObject_GC_New или
+PyObject_GC_NewVar.
+|python-capi-PyObject_GC_New| |python-capi-PyObject_GC_NewVar|
+
+После инициализации всех полей, которые могут содержать ссылки на другие
+контейнеры, он должен называться PyObject_GC_Track().
+|python-capi-PyObject_GC_Track|
+
+Аналогично, договороустановщик для объекта должен соответствовать аналогичной
+паре правил:
+
+Перед тем, как поля, которые относятся к другим контейнерам, будут признаны
+недействительными, PyObject_GC_UnTrack() должен быть назван.
+|python-capi-PyObject_GC_UnTrack|
+
+Память объекта должна быть размещена с помощью PyObject_GC_Del().
+|python-capi-PyObject_GC_Del|
+
+Предупреждение
+
+Если тип добавляет Py_TPFLAGS_HAVE_GC, то must реализует по меньшей мере
+обработчик tp_traverse или явно использует его из базового класса.
+|python-capi-PyTypeObject.tp_traverse|
+
+При вызове PyType_Ready() или некоторых API, которые косвенно называют его как
+PyType_FromSpecWithBases() или PyType_FromSpec(), интерпретатор автоматически
+заполняет поля tp_flags, tp_traverse и tp_clear, если тип наследует от класса,
+который реализует протокол сбора мусора, а класс ребенка not включает флаг
+Py_TPFLAGS_HAVE_GC.
+|python-capi-PyType_Ready| |python-capi-PyType_FromSpecWithBases|
+|python-capi-PyType_FromSpec| |python-capi-PyTypeObject.tp_flags|
+|python-capi-PyTypeObject.tp_traverse| |python-capi-PyTypeObject.tp_clear|
+|python-capi-Py_TPFLAGS_HAVE_GC|
+
+*python-capi-PyObject_GC_New*
+
+PyObject_GC_New(TYPE, typeobj)
+
+Аналогично PyObject_New, но для контейнерных объектов с флагом
+Py_TPFLAGS_HAVE_GC.
+|python-capi-PyObject_New| |python-capi-Py_TPFLAGS_HAVE_GC|
+
+Не называйте это напрямую, чтобы выделить память для объекта; вместо этого
+позвоните в слот tp_alloc типа.
+|python-capi-PyTypeObject.tp_alloc|
+
+При заполнении слота tp_alloc типа PyType_GenericAlloc() предпочтительнее
+пользовательской функции, которая просто называет этот макрос.
+|python-capi-PyTypeObject.tp_alloc| |python-capi-PyType_GenericAlloc|
+
+Память, выделенная этим макросом, должна быть освобождена с помощью
+PyObject_GC_Del() (обычно называемого через слот объекта tp_free).
+|python-capi-PyObject_GC_Del| |python-capi-PyTypeObject.tp_free|
+
+См. также
+
+PyObject_GC_Del()
+|python-capi-PyObject_GC_Del|
+
+PyObject_New
+|python-capi-PyObject_New|
+
+PyType_GenericAlloc()
+|python-capi-PyType_GenericAlloc|
+
+tp_alloc
+|python-capi-PyTypeObject.tp_alloc|
+
+*python-capi-PyObject_GC_NewVar*
+
+PyObject_GC_NewVar(TYPE, typeobj, size)
+
+Аналогично PyObject_NewVar, но для контейнерных объектов с флагом
+Py_TPFLAGS_HAVE_GC.
+|python-capi-PyObject_NewVar| |python-capi-Py_TPFLAGS_HAVE_GC|
+
+Не называйте это напрямую, чтобы выделить память для объекта; вместо этого
+позвоните в слот tp_alloc типа.
+|python-capi-PyTypeObject.tp_alloc|
+
+При заполнении слота tp_alloc типа PyType_GenericAlloc() предпочтительнее
+пользовательской функции, которая просто называет этот макрос.
+|python-capi-PyTypeObject.tp_alloc| |python-capi-PyType_GenericAlloc|
+
+Память, выделенная этим макросом, должна быть освобождена с помощью
+PyObject_GC_Del() (обычно называемого через слот объекта tp_free).
+|python-capi-PyObject_GC_Del| |python-capi-PyTypeObject.tp_free|
+
+См. также
+
+PyObject_GC_Del()
+|python-capi-PyObject_GC_Del|
+
+PyObject_NewVar
+|python-capi-PyObject_NewVar|
+
+PyType_GenericAlloc()
+|python-capi-PyType_GenericAlloc|
+
+tp_alloc
+|python-capi-PyTypeObject.tp_alloc|
+
+*python-capi-PyUnstable_Object_GC_NewWithExtraData*
+
+PyObject *PyUnstable_Object_GC_NewWithExtraData(PyTypeObject *type, size_t
+extra_size)
+Это
+Нестабильный API
+. Это может измениться без предупреждения в минорных выпусках.
+
+Аналогично PyObject_GC_New, но выделяет extra_size байт на конце объекта (при
+смещении tp_basicsize). Выделенная память инициализируется до нулей, за
+исключением Python object header.
+|python-capi-PyObject_GC_New| |python-capi-PyTypeObject.tp_basicsize|
+|python-capi-PyObject|
+
+Дополнительные данные будут размещены на объекте, но в противном случае он не
+будет управляться Python.
+
+Память, выделенная этой функцией, должна быть освобождена с помощью
+PyObject_GC_Del() (обычно называемого через слот объекта tp_free).
+|python-capi-PyObject_GC_Del| |python-capi-PyTypeObject.tp_free|
+
+Предупреждение
+
+Функция помечена как нестабильная, поскольку окончательный механизм
+резервирования дополнительных данных после экземпляра еще не определен.Для
+выделения переменного числа полей предпочтительнее использовать PyVarObject и
+tp_itemsize.
+|python-capi-PyVarObject| |python-capi-PyTypeObject.tp_itemsize|
+
+Добавлено в версии 3.12.
+
+*python-capi-PyObject_GC_Resize*
+
+PyObject_GC_Resize(TYPE, op, newsize)
+
+Размер объекта, выделенного PyObject_GC_NewVar, возвращает объект с размером
+объекта типа TYPE* (относится к любому типу C) или NULL при отказе.
+|python-capi-PyObject_GC_NewVar|
+
+op должен быть типа PyVarObject * и не должен быть отслежен коллектором.
+newsize должен быть типа Py_ssize_t.
+|python-capi-PyVarObject| |python-capi-Py_ssize_t|
+
+*python-capi-PyObject_GC_Track*
+
+void PyObject_GC_Track(PyObject *op)
+Часть
+Стабильный ABI
+.
+
+Добавляет объект op к набору контейнерных объектов, отслеживаемых коллектором.
+Коллектор может работать в неожиданные моменты, поэтому объекты должны быть
+действительными во время отслеживания. Это следует назвать, как только все
+поля, за которыми следует обработчик tp_traverse, становятся действительными,
+обычно ближе к концу конструктора.
+|python-capi-PyTypeObject.tp_traverse|
+
+*python-capi-PyObject_IS_GC*
+
+int PyObject_IS_GC(PyObject *obj)
+
+Возвращается ненулевым, если объект реализует протокол сборщика мусора, в
+противном случае возвращается 0.
+
+Объект не может быть отслежен сборщиком мусора, если эта функция возвращается
+0.
+
+*python-capi-PyObject_GC_IsTracked*
+
+int PyObject_GC_IsTracked(PyObject *op)
+Часть
+Стабильный ABI
+начиная с версии 3.9.
+
+Возвращается 1, если объект типа op реализует протокол GC, а op в настоящее
+время отслеживается сборщиком мусора и 0 иначе.
+
+Это аналогично функции Python gc.is_tracked().
+|python-api-gc.is_tracked|
+
+Добавлено в версии 3.9.
+
+*python-capi-PyObject_GC_IsFinalized*
+
+int PyObject_GC_IsFinalized(PyObject *op)
+Часть
+Стабильный ABI
+начиная с версии 3.9.
+
+Возвращается 1, если объект типа op реализует протокол GC и op уже доработан
+сборщиком мусора и 0 иначе.
+
+Это аналогично функции Python gc.is_finalized().
+|python-api-gc.is_finalized|
+
+Добавлено в версии 3.9.
+
+*python-capi-PyObject_GC_Del*
+
+void PyObject_GC_Del(void *op)
+Часть
+Стабильный ABI
+.
+
+Высвобождает память, выделенную объекту с помощью PyObject_GC_New или
+PyObject_GC_NewVar.
+|python-capi-PyObject_GC_New| |python-capi-PyObject_GC_NewVar|
+
+Не звоните напрямую, чтобы освободить память объекта; вместо этого позвоните в
+слот tp_free.
+|python-capi-PyTypeObject.tp_free|
+
+Не используйте это для памяти, выделенной PyObject_New, PyObject_NewVar или
+соответствующими функциями распределения; вместо этого используйте
+PyObject_Free().
+|python-capi-PyObject_New| |python-capi-PyObject_NewVar|
+|python-capi-PyObject_Free|
+
+См. также
+
+PyObject_Free() является не-GC эквивалентом этой функции.
+|python-capi-PyObject_Free|
+
+PyObject_GC_New
+|python-capi-PyObject_GC_New|
+
+PyObject_GC_NewVar
+|python-capi-PyObject_GC_NewVar|
+
+PyType_GenericAlloc()
+|python-capi-PyType_GenericAlloc|
+
+tp_free
+|python-capi-PyTypeObject.tp_free|
+
+*python-capi-PyObject_GC_UnTrack*
+
+void PyObject_GC_UnTrack(void *op)
+Часть
+Стабильный ABI
+.
+
+Удалите объект op из набора контейнерных объектов, отслеживаемых коллектором.
+Обратите внимание, что PyObject_GC_Track() может быть вызван снова на этот
+объект, чтобы добавить его обратно в набор отслеживаемых объектов. Делокатор
+(обработчик tp_dealloc) должен вызвать это для объекта, прежде чем какое-либо
+из полей, используемых обработчиком tp_traverse, станет недействительным.
+|python-capi-PyObject_GC_Track| |python-capi-PyTypeObject.tp_dealloc|
+|python-capi-PyTypeObject.tp_traverse|
+
+Изменено в версии 3.8: Макросы _PyObject_GC_TRACK() и _PyObject_GC_UNTRACK()
+были удалены из общедоступного API C.
+
+Обработчик tp_traverse принимает функциональные параметры этого типа:
+|python-capi-PyTypeObject.tp_traverse|
+
+*python-capi-visitproc*
+
+typedef int (*visitproc)(PyObject *object, void *arg)
+Часть
+Стабильный ABI
+.
+
+Тип функции посетителя, переданной обработчику tp_traverse. Функция должна
+быть вызвана объектом для прохождения как object и третий параметр обработчику
+tp_traverse как arg. Ядро Python использует несколько функций посетителя для
+реализации циклического обнаружения мусора; не ожидается, что пользователям
+придется писать свои собственные функции посетителя.
+|python-capi-PyTypeObject.tp_traverse|
+
+Обработчик tp_clear должен быть типа inquiry или NULL, если объект неизменен.
+|python-capi-PyTypeObject.tp_clear| |python-capi-inquiry|
+
+*python-capi-inquiry*
+
+typedef int (*inquiry)(PyObject *self)
+Часть
+Стабильный ABI
+.
+
+Неизменяемые объекты не должны определять этот метод, поскольку они никогда не
+могут непосредственно создавать эталонные циклы. Обратите внимание, что объект
+должен быть действительным после вызова этого метода (не просто вызов
+Py_DECREF() на ссылку). Коллектор вызовет этот метод, если он обнаружит, что
+этот объект участвует в эталонном цикле.
+|python-capi-Py_DECREF|
+
+*python-doc-c-api-gcsupport--traversal*
+
+поворот
+
+Обработчик tp_traverse должен иметь следующий тип:
+|python-capi-PyTypeObject.tp_traverse|
+
+*python-capi-traverseproc*
+
+typedef int (*traverseproc)(PyObject *self, visitproc visit, void *arg)
+Часть
+Стабильный ABI
+.
+
+Функция обхода для объекта, собранного из мусора, используемая сборщиком
+мусора для обнаружения опорных циклов. Реализации должны вызывать функцию
+visit для каждого объекта, непосредственно содержащегося в self, причем
+параметры к visit являются содержащимся объектом, а значение arg передается
+обработчику. Функция visit не должна вызываться аргументом объекта NULL. Если
+visit возвращает ненулевое значение, то это значение должно быть возвращено
+немедленно. В противном случае возврат равен нулю.
+
+Типичная функция tp_traverse называет макрос удобства Py_VISIT() на каждом из
+членов экземпляра, которые являются объектами Python, которыми владеет
+экземпляр. Например, это (немного устаревшая) функция обхода для класса
+threading.local:
+|python-capi-Py_VISIT| |python-api-threading.local|
+
+>
+    static int
+    local_traverse(PyObject *op, visitproc visit, void *arg)
+    {
+        localobject *self = (localobject *) op;
+        Py_VISIT(Py_TYPE(self));
+        Py_VISIT(self->args);
+        Py_VISIT(self->kw);
+        Py_VISIT(self->dict);
+        return 0;
+    }
+<
+
+Примечание
+
+Py_VISIT() требует, чтобы параметры visit и arg были у local_traverse(), чтобы
+они имели эти конкретные имена.
+|python-capi-Py_VISIT|
+
+В примерах куча выделенных типов указывается тип, поэтому их функция
+прохождения должна быть такой:
+|python-doc-c-api-typeobj--heap-types|
+
+>
+    Py_VISIT(Py_TYPE(self));
+<
+
+В качестве альтернативы, этот тип может делегировать эту ответственность,
+называя tp_traverse куча выделенного суперкласса (или другой куча выделенного
+типа, если применимо).
+
+Если бит Py_TPFLAGS_MANAGED_DICT установлен в поле tp_flags, функция
+поперечного хода должна называть PyObject_VisitManagedDict() следующим
+образом:
+|python-capi-Py_TPFLAGS_MANAGED_DICT| |python-capi-PyTypeObject.tp_flags|
+|python-capi-PyObject_VisitManagedDict|
+
+>
+    int err = PyObject_VisitManagedDict((PyObject*)self, visit, arg);
+    if (err) {
+        return err;
+    }
+<
+
+Только те члены, которые должны быть посещены экземпляром owns (при наличии у
+них сильные ссылки). Например, если объект поддерживает слабые ссылки через
+слот tp_weaklist, указатель, поддерживающий связанный список (на что указывает
+tp_weaklist), должен быть посещен not, поскольку экземпляр не имеет
+непосредственно слабых ссылок на себя.
+|python-capi-PyTypeObject.tp_weaklist|
+
+Функция обхода имеет ограничение:
+
+Предупреждение
+
+Функция обхода не должна иметь никаких побочных эффектов.Реализации не могут
+изменять количество ссылок на какие-либо объекты Python, а также создавать или
+уничтожать любые объекты Python, прямо или косвенно.
+
+Это означает, что функции most Python C API могут не использоваться, поскольку
+они могут поднимать новое исключение, возвращать новую ссылку на объект
+результата, иметь внутреннюю логику, которая использует побочные эффекты.Кроме
+того, если не задокументировано иное, функции, которые не имеют побочных
+эффектов, могут начать их иметь в будущих версиях без предупреждения.
+
+Список безопасных функций см. в Отдельный раздел ниже.
+|python-doc-c-api-gcsupport--duringgc-functions|
+
+Если ошибка возникает во время прохождения, проигнорируйте ее и верните 0.
+Если tp_traverse не посещает некоторые сильные ссылки, то циклы отсчета мусора
+с пропущенными ссылками не будут надежно нарушены, но правильность не будет
+затронута. Например, если прохождение требует замка, который нельзя быстро
+приобрести, пропустите обход. Сборщик мусора снова посетит ваш объект в
+будущем проходе.
+
+Примечание
+
+Звонок Py_VISIT() может быть пропущен для тех членов, которые, вероятно, не
+могут участвовать в опорных циклах.В примере local_traverse выше также есть
+элемент self->key, но он может быть только NULL или строкой Python и,
+следовательно, не может быть частью опорного цикла.
+|python-capi-Py_VISIT|
+
+С другой стороны, даже если вы знаете, что пользователь никогда не может быть
+частью цикла, в качестве средства отладки вы можете захотеть посетить его в
+любом случае, чтобы функция get_referents() модуля gc включала его.
+|python-api-module-gc| |python-api-gc.get_referents|
+
+Примечание
+
+Функцию tp_traverse можно вызвать из любого потока.
+|python-capi-PyTypeObject.tp_traverse|
+
+Деталь реализации CPython: Сбор мусора — это операция «стоп-в-мире»: даже в
+сборках свободный стрейтинг только одно состояние потока — attached при работе
+обработчиков tp_traverse.
+
+Изменено в версии 3.9: Heap-allocated types are expected to visit
+Py_TYPE(self) in tp_traverse. In earlier versions of Python, due to bug 40217,
+doing this may lead to crashes in subclasses.
+
+Для упрощения написания обработчиков tp_traverse предусмотрен макрос
+Py_VISIT(). Для того чтобы использовать этот макрос, реализация tp_traverse
+должна назвать свои аргументы именно visit и arg:
+|python-capi-PyTypeObject.tp_traverse| |python-capi-Py_VISIT|
+
+*python-capi-Py_VISIT*
+
+Py_VISIT(o)
+
+Если PyObject * o не является NULL, позвоните в visit callback, аргументируя o
+и arg. Если visit возвращает ненулевое значение, то верните его.
+|python-capi-PyObject|
+
+Это примерно соответствует:
+
+>
+    #define Py_VISIT(o)                             \
+       if (o) {                                    \
+          int visit_result = visit(o, arg);         \
+          if (visit_result != 0) {                  \
+             return visit_result;                   \
+          }                                         \
+       }
+<
+
+*python-doc-c-api-gcsupport--traversal-safe-functions*
+
+Поперечные безопасные функции
+
+Следующие функции и макросы безопасны для использования в обработчике
+tp_traverse:
+|python-capi-PyTypeObject.tp_traverse|
+
+Функция visit перешла в tp_traverse
+
+Py_VISIT()
+|python-capi-Py_VISIT|
+
+Py_SIZE()
+|python-capi-Py_SIZE|
+
+Py_TYPE(): если звонок сделан с обработчика tp_traverse, результат "Py_TYPE()"
+будет действителен в течение всего времени вызова обработчика
+|python-capi-Py_TYPE|
+
+PyObject_VisitManagedDict()
+|python-capi-PyObject_VisitManagedDict|
+
+PyObject_TypeCheck(), PyType_IsSubtype(), PyType_HasFeature()
+|python-capi-PyObject_TypeCheck| |python-capi-PyType_IsSubtype|
+|python-capi-PyType_HasFeature|
+
+Py<type>_Check и Py<type>_CheckExact — например, PyTuple_Check()
+|python-capi-PyTuple_Check|
+
+Функции «DuringGC»
+|python-doc-c-api-gcsupport--duringgc-functions|
+
+*python-doc-c-api-gcsupport--duringgc-functions*
+
+Функции «DuringGC»
+
+Следующие функции должны only Используется в a tp_traverse Для обработчика;
+вызов их в других контекстах может иметь непредвиденные последствия.
+|python-capi-PyTypeObject.tp_traverse|
+
+Эти функции действуют как их аналоги без суффикса _DuringGC, но они
+гарантированно не имеют побочных эффектов, они не устанавливают исключение при
+отказе, и они возвращают/устанавливают заимствованные ссылки, как подробно
+описано в отдельной документации.
+
+Отметим, что эти функции могут выйти из строя (возврат NULL или -1), но так
+как они не устанавливают исключения, то никакой информации об ошибках не
+имеется.В некоторых случаях сбой не отличим от успешного результата NULL.
+
+*python-capi-PyObject_GetTypeData_DuringGC*
+
+void *PyObject_GetTypeData_DuringGC(PyObject *o, PyTypeObject *cls)
+
+*python-capi-PyObject_GetItemData_DuringGC*
+
+void *PyObject_GetItemData_DuringGC(PyObject *o)
+
+*python-capi-PyType_GetModuleState_DuringGC*
+
+void *PyType_GetModuleState_DuringGC(PyTypeObject *type)
+
+*python-capi-PyModule_GetState_DuringGC*
+
+void *PyModule_GetState_DuringGC(PyObject *module)
+
+*python-capi-PyModule_GetToken_DuringGC*
+
+int PyModule_GetToken_DuringGC(PyObject *module, void **result)
+Часть
+Стабильный ABI
+начиная с версии 3.15.
+
+См. Функции «DuringGC» для общей информации.
+|python-doc-c-api-gcsupport--duringgc-functions|
+
+Добавлено в версии 3.15.
+
+См. также
+
+PyObject_GetTypeData(), PyObject_GetItemData(), PyType_GetModuleState(),
+PyModule_GetState(), PyModule_GetToken(), PyType_GetBaseByToken()
+|python-capi-PyObject_GetTypeData| |python-capi-PyObject_GetItemData|
+|python-capi-PyType_GetModuleState| |python-capi-PyModule_GetState|
+|python-capi-PyModule_GetToken| |python-capi-PyType_GetBaseByToken|
+
+*python-capi-PyType_GetBaseByToken_DuringGC*
+
+int PyType_GetBaseByToken_DuringGC(PyTypeObject *type, void *tp_token,
+PyTypeObject **result)
+Часть
+Стабильный ABI
+начиная с версии 3.15.
+
+См. Функции «DuringGC» для общей информации.
+|python-doc-c-api-gcsupport--duringgc-functions|
+
+Наборы * приводят к заимствованная ссылка, а не к сильному. Ссылка
+действительна в течение всего времени вызова обработчика tp_traverse.
+
+Добавлено в версии 3.15.
+
+См. также
+
+PyType_GetBaseByToken()
+|python-capi-PyType_GetBaseByToken|
+
+*python-capi-PyType_GetModule_DuringGC*
+
+PyObject *PyType_GetModule_DuringGC(PyTypeObject *type)
+
+*python-capi-PyType_GetModuleByToken_DuringGC*
+
+PyObject *PyType_GetModuleByToken_DuringGC(PyTypeObject *type, const void
+*mod_token)
+Возвращаемое значение: Заимствованная ссылка.
+Часть
+Стабильный ABI
+начиная с версии 3.15.
+
+См. Функции «DuringGC» для общей информации.
+|python-doc-c-api-gcsupport--duringgc-functions|
+
+Эти функции возвращают заимствованная ссылка, который действителен в течение
+времени вызова обработчика tp_traverse.
+
+Добавлено в версии 3.15.
+
+См. также
+
+PyType_GetModule(), PyType_GetModuleByToken()
+|python-capi-PyType_GetModule| |python-capi-PyType_GetModuleByToken|
+
+*python-doc-c-api-gcsupport--controlling-the-garbage-collector-state*
+
+Контроль над государством сборщика мусора
+
+C-API предоставляет следующие функции для управления сбором мусора.
+
+*python-capi-PyGC_Collect*
+
+Py_ssize_t PyGC_Collect(void)
+Часть
+Стабильный ABI
+.
+
+Выполняйте полную сборку мусора, если включен сборщик мусора. (Обратите
+внимание, что gc.collect() работает без каких-либо условий.)
+|python-api-gc.collect|
+
+Возвращает количество собранных + недостижимых предметов, которые нельзя
+собрать. Если мусороуборщик отключен или уже собирает, возвращает 0
+немедленно. Ошибки при сборе мусора передаются sys.unraisablehook. Эта функция
+не вызывает исключений.
+|python-api-sys.unraisablehook|
+
+*python-capi-PyGC_Enable*
+
+int PyGC_Enable(void)
+Часть
+Стабильный ABI
+начиная с версии 3.10.
+
+Включите сборщик мусора: аналогично gc.enable(). Возвращает прежнее состояние,
+0 для инвалидов и 1 для включенных.
+|python-api-gc.enable|
+
+Добавлено в версии 3.10.
+
+*python-capi-PyGC_Disable*
+
+int PyGC_Disable(void)
+Часть
+Стабильный ABI
+начиная с версии 3.10.
+
+Отключите сборщик мусора: аналогично gc.disable(). Возвращает прежнее
+состояние, 0 для инвалидов и 1 для включенных.
+|python-api-gc.disable|
+
+Добавлено в версии 3.10.
+
+*python-capi-PyGC_IsEnabled*
+
+int PyGC_IsEnabled(void)
+Часть
+Стабильный ABI
+начиная с версии 3.10.
+
+Запросите состояние сборщика мусора: аналогично gc.isenabled(). Возвращает
+текущее состояние, 0 для инвалидов и 1 для включенных.
+|python-api-gc.isenabled|
+
+Добавлено в версии 3.10.
+
+*python-doc-c-api-gcsupport--querying-garbage-collector-state*
+
+Запросить мусор коллекционер государство
+
+C-API предоставляет следующий интерфейс для запроса информации о сборщике
+мусора.
+
+*python-capi-PyUnstable_GC_VisitObjects*
+
+void PyUnstable_GC_VisitObjects(gcvisitobjects_t callback, void *arg)
+Это
+Нестабильный API
+. Это может измениться без предупреждения в минорных выпусках.
+
+Запуск callback на всех живых объектах, способных к GC. arg передается на все
+вызовы callback.
+
+Предупреждение
+
+Если новые объекты (de) выделяются обратной связью, то не определено, будут ли
+они посещены.
+
+Явно запуск коллекции в обратном вызове может привести к неопределенному
+поведению, например, посещению одних и тех же объектов несколько раз или
+вообще не посещать.
+
+Добавлено в версии 3.12.
+
+*python-capi-gcvisitobjects_t*
+
+typedef int (*gcvisitobjects_t)(PyObject *object, void *arg)
+
+Тип функции посетителя, который должен быть передан
+PyUnstable_GC_VisitObjects(). arg такой же, как arg, переданный
+PyUnstable_GC_VisitObjects. Возвращение 1 для продолжения итерации,
+возвращение 0 для остановки итерации. Другие значения возврата пока
+зарезервированы, поэтому поведение при возвращении чего-либо еще не
+определено.
+|python-capi-PyUnstable_GC_VisitObjects|
+
+Добавлено в версии 3.12.
+
+
+vim:tw=78:ts=8:ft=help:norl:

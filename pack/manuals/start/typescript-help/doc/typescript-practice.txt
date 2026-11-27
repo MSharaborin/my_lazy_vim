@@ -1,0 +1,282 @@
+ПЕРВАЯ ПРОГРАММА                            *typescript-start* *typescript-запуск*
+
+Сохраните следующий код в main.ts.
+>
+    function twice(n: number): number {
+      return n * 2;
+    }
+    console.log(twice(21)); // 42
+<
+Команды для чистого каталога. Установка компилятора нужна для запуска
+примеров. Справка открывается в Neovim автономно.
+>
+    npm init -y
+    npm install --save-dev typescript@7.0.2
+    npx tsc --strict --target es2022 --outDir dist main.ts
+    node dist/main.js
+<
+tsc проверяет типы и может генерировать JavaScript. Для проверки без
+записи файлов используйте --noEmit. См. |typescript-project|.
+
+ТИПЫ, UNKNOWN И СУЖЕНИЕ                        *typescript-types* *typescript-типы*
+
+  unknown — значение с неизвестным типом, которое нужно проверить.
+  typeof v === "string" — сужение типа в соответствующей ветке.
+  v is T — предикат типа, объявляющий проверку.
+  type A = B | C — объединение. A & B — пересечение.
+  never — множество без допустимых значений. Подходит для проверки
+      исчерпывающего switch.
+>
+    type Result =
+      | { kind: "ok"; value: number }
+      | { kind: "error"; message: string };
+
+    function label(result: Result): string {
+      switch (result.kind) {
+        case "ok": return String(result.value);
+        case "error": return result.message;
+        default: {
+          const unreachable: never = result;
+          return unreachable;
+        }
+      }
+    }
+
+    const input: unknown = "42";
+    const result: Result = typeof input === "string"
+      ? { kind: "ok", value: Number(input) }
+      : { kind: "error", message: "ожидался текст" };
+    console.log(label(result)); // 42
+<
+any отключает часть проверок. Утверждение as T только меняет оценку
+компилятора. Для реальной проверки входа читайте |typescript-async|.
+
+СТРОКИ, МАССИВЫ И КОЛЛЕКЦИИ              *typescript-collections* *typescript-коллекции*
+
+  T[] — изменяемый массив, readonly T[] — чтение через этот тип.
+  [K, V] — кортеж. Частям можно присвоить имена, например [key: string, value: number].
+  Map<K, V> и Set<T> — типизированные коллекции JavaScript.
+  as const — литеральное сужение и readonly для частей литерала.
+>
+    const keys = ["name", "score"] as const;
+    type Key = typeof keys[number];
+    const values: Map<Key, string | number> = new Map<Key, string | number>();
+    values.set("name", "Аня");
+    values.set("score", 42);
+    console.log(keys.map(key => values.get(key)).join(" ")); // Аня 42
+<
+readonly не замораживает объект при выполнении. Map.get возвращает
+V | undefined при strictNullChecks. См. |typescript-api-Array|,
+|typescript-api-Map| и |javascript-arrays|.
+
+ОБОБЩЕНИЯ И ТИПЫ-ВЫРАЖЕНИЯ                   *typescript-generics* *typescript-обобщения*
+                                                             *typescript-keyof*
+
+  <T> — объявить параметр типа. T extends U — ограничить допустимые типы.
+  K extends keyof T — ограничить ключами T. T[K] — тип значения по ключу.
+  T extends U ? X : Y — условный тип.
+  {[K in keyof T]: T[K]} — отображаемый тип.
+  `${Prefix}-${Suffix}` — шаблонный литеральный тип.
+>
+    function pick<T, K extends keyof T>(item: T, key: K): T[K] {
+      return item[key];
+    }
+
+    type Wrapped<T> = { [K in keyof T]: Promise<T[K]> };
+    type Output<T> = T extends Promise<infer U> ? U : T;
+    type Event = `${"load" | "save"}:done`;
+
+    const value: Output<Wrapped<{ count: number }>["count"]> =
+      pick({ count: 42, title: "пример" }, "count");
+    const event: Event = "save:done";
+    console.log(event, value); // save:done 42
+<
+infer выводит часть типа, если условие совпало. Условный тип с голым T
+распределяется по объединению. Форма [T] extends [U] позволяет проверять
+объединение целиком. См. |typescript-operators|.
+
+UTILITY TYPES                                             *typescript-utility*
+
+  Partial<T> — все свойства необязательны. Required<T> — обратная операция.
+  Pick<T, K> — оставить выбранные поля. Omit<T, K> — убрать поля.
+  Readonly<T> — запретить присваивание через этот тип.
+  Record<K, V> — отображение известных ключей в значения.
+  Extract<T, U>, Exclude<T, U> — выбрать или отфильтровать члены объединения.
+  ReturnType<F>, Parameters<F> — результат и кортеж параметров F.
+  Awaited<T> — распаковать тип ожидаемого значения.
+
+>
+    interface User { name: string; score: number; active: boolean }
+    function patch(user: User, changes: Partial<Pick<User, "score" | "active">>): User {
+      return { ...user, ...changes };
+    }
+    const defaults: Record<"active" | "score", boolean | number> =
+      { active: true, score: 41 };
+    const result = patch({ name: "Аня", active: true, score: 1 },
+      { score: Number(defaults.score) + 1 });
+    console.log(result.name, result.score); // Аня 42
+<
+См. |typescript-api-Partial|, |typescript-api-Pick|, |typescript-api-Record|,
+|typescript-api-Awaited|, |typescript-api-NoInfer|.
+
+КЛАССЫ И ИНТЕРФЕЙСЫ                          *typescript-classes* *typescript-классы*
+
+  interface Shape { area(): number } — структурное описание контракта.
+  class Square implements Shape — проверить соответствие интерфейсу.
+  abstract class — базовый класс, который нельзя создать через new.
+  protected, private, public — видимость при проверке типов.
+  #field — закрытое поле JavaScript с проверкой в рантайме.
+>
+    interface Shape { area(): number }
+
+    class Rectangle implements Shape {
+      constructor(readonly width: number, readonly height: number) {}
+      area(): number { return this.width * this.height; }
+    }
+
+    function printArea(value: Shape): void {
+      console.log(value.area());
+    }
+    printArea(new Rectangle(6, 7)); // 42
+<
+Модификатор readonly у параметра конструктора создаёт одноимённое
+свойство. implements не добавляет методов. См. |typescript-keyword-implements|
+и |javascript-objects|.
+
+МОДУЛИ И ДЕКЛАРАЦИИ                          *typescript-modules* *typescript-модули*
+
+Сохраните первый блок как model.ts, второй как main.ts. Установите
+"type": "module" в package.json. С tsconfig из |typescript-project|
+скомпилируйте и запустите dist/main.js. Результат — 42.
+>
+    export interface Model { value: number }
+    export const model: Model = { value: 42 };
+<
+>
+    import { model, type Model } from "./model.js";
+    const local: Model = model;
+    console.log(local.value);
+<
+При NodeNext исходный импорт ./model.js сопоставляется с model.ts,
+а сгенерированный JavaScript использует реальное .js-расширение.
+import type и export type исчезают при выпуске JavaScript. Файл .d.ts
+описывает сигнатуры, предоставляемые другим модулем или средой.
+
+ASYNC И ПРОВЕРКА ВХОДНЫХ ДАННЫХ                *typescript-async* *typescript-ошибки*
+
+  async function f(): Promise<T> — асинхронная операция с результатом T.
+  const input: unknown = JSON.parse(text) — ограничить небезопасный any.
+  v is Score — сообщить компилятору, что проверяет предикат.
+>
+    interface Score { value: number }
+
+    function isScore(input: unknown): input is Score {
+      return typeof input === "object" && input !== null &&
+        "value" in input && typeof input.value === "number";
+    }
+    async function read(text: string): Promise<Score> {
+      const data: unknown = JSON.parse(text);
+      if (!isScore(data)) throw new TypeError("ожидался числовой value");
+      return data;
+    }
+
+    async function main(): Promise<void> {
+      console.log((await read('{"value":42}')).value);
+      try {
+        await read('{"value":"42"}');
+      } catch (error: unknown) {
+        if (error instanceof Error) console.log(error.message);
+      }
+    }
+    void main();
+<
+Вывод — 42 и «ожидался числовой value». JSON.parse также может вызвать
+SyntaxError. Аналогично проверяйте данные от fetch. См. |javascript-http|.
+
+ФАЙЛЫ, JSON И СЕТЬ                              *typescript-io* *typescript-файлы*
+                                                        *typescript-сокеты*
+
+В Node.js используются node:fs/promises, node:net, node:dgram и fetch.
+Для проверки типов Node.js добавьте @types/node в devDependencies и
+"types": ["node"] в tsconfig. Этот пример читает свой временный файл.
+>
+    import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+    import { tmpdir } from "node:os";
+    import { join } from "node:path";
+
+    async function main(): Promise<void> {
+      const dir = await mkdtemp(join(tmpdir(), "nvim-ts-"));
+      try {
+        const file = join(dir, "n.txt");
+        await writeFile(file, "42");
+        const value = Number(await readFile(file, "utf8"));
+        if (!Number.isFinite(value)) throw new TypeError("не число");
+        console.log(value); // 42
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    }
+    void main();
+<
+Рабочие клиенты и серверы см. в |javascript-network|. Типы API
+не меняют семантику потока, ошибки ввода-вывода или тайм-ауты.
+
+JSX С TYPESCRIPT                                             *typescript-jsx*
+
+Используйте расширение .tsx и "jsx": "react-jsx". Для React нужны react
+и react-dom, для проверки типов — @types/react и @types/react-dom.
+Сохраните компонент как Badge.tsx.
+>
+    type Props = { label: string; count?: number };
+
+    export function Badge({ label, count = 0 }: Props) {
+      return <button type="button">{label}: {count}</button>;
+    }
+<
+<Badge label="Счёт" count={42} /> показывает кнопку «Счёт: 42».
+<Badge count="42" /> не проходит проверку. События типизируются через
+React.MouseEvent, React.ChangeEvent или вывод из JSX.
+См. |react-start|, |react-props| и |react-forms|.
+
+ПРОЕКТ, ТЕСТЫ И ОТЛАДКА                     *typescript-project* *typescript-тесты*
+                                                      *typescript-отладка*
+
+Минимальный tsconfig.json для Node.js ESM. В package.json задайте
+"type": "module". Исходники хранятся в src, компиляция пишет в dist.
+>
+    {
+      "compilerOptions": {
+        "target": "ES2022",
+        "module": "NodeNext",
+        "moduleResolution": "NodeNext",
+        "strict": true,
+        "noUncheckedIndexedAccess": true,
+        "sourceMap": true,
+        "rootDir": "src",
+        "outDir": "dist",
+        "types": ["node"]
+      },
+      "include": ["src/**/*.ts"]
+    }
+<
+  npx tsc --noEmit — проверка типов.
+  npx tsc -p tsconfig.json — сборка.
+  node --test dist/main.test.js — выполнение скомпилированного теста.
+  node --enable-source-maps dist/main.js — стеки с исходными строками.
+
+Сохраните как src/main.test.ts. Сборка и node --test dist/main.test.js
+покажут один прошедший тест.
+>
+    import assert from "node:assert/strict";
+    import test from "node:test";
+
+    function twice(n: number): number { return n * 2; }
+
+    test("twice", () => {
+      assert.equal(twice(21), 42);
+    });
+<
+Параметры проекта см. в |typescript-config-index|. Для CLI и дочерних
+процессов см. |javascript-project| и |javascript-process|.
+
+vim:tw=78:ft=help:norl:

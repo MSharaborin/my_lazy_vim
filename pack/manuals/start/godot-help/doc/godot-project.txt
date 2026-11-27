@@ -1,0 +1,196 @@
+ПЕРВЫЙ ПРОЕКТ                                          *godot-start* *godot-старт*
+
+В терминале godot --version показывает версию. На macOS командой может
+быть путь к Godot.app/Contents/MacOS/Godot. Для GDScript подходит
+обычная сборка Godot. Создайте пустой каталог, сохраните в нём
+следующие три файла. Первый — project.godot.
+>
+    config_version=5
+
+    [application]
+    config/name="Godot Help Demo"
+    run/main_scene="res://main.tscn"
+
+    [rendering]
+    renderer/rendering_method="gl_compatibility"
+<
+Сохраните как main.tscn.
+>
+    [gd_scene load_steps=2 format=3]
+
+    [ext_resource type="Script" path="res://main.gd" id="1"]
+
+    [node name="Main" type="Node"]
+    script = ExtResource("1")
+<
+Сохраните как main.gd.
+>
+    extends Node
+
+    func _ready() -> void:
+        print("Первая сцена готова")
+        get_tree().quit()
+<
+Команда godot --headless --path . запустит сцену, выведет
+«Первая сцена готова» и завершится. Для GUI выполните
+godot --editor --path . и запустите проект через F6 для открытой сцены
+или F5 для главной. Пример завершится сразу после вывода.
+Без --headless обычный запуск использует окно и доступный renderer.
+
+res:// начинает путь от корня проекта. user:// предназначен для
+пользовательских данных. UID и импорт-метаданные Godot относятся к
+ссылкам на ресурсы. Для git добавляйте исходники, сцены, project.godot и
+файлы .uid. Рабочий кеш .godot/ обычно исключают из репозитория.
+См. |gdscript-start|, |godot-scenes| и |godot-tools|.
+
+УЗЛЫ, СЦЕНЫ И РЕСУРСЫ                                   *godot-scenes* *godot-сцены*
+
+Node занимает место в SceneTree. Сцена .tscn сохраняет узлы и ссылки
+на ресурсы. PackedScene.instantiate создаёт новое дерево экземпляра.
+Resource хранит данные и часто разделяется экземплярами. load читает
+ресурс во время выполнения, preload разрешает статический путь при
+разборе скрипта. Результат load проверяйте перед использованием.
+При повторном load возможен общий ресурс из кеша.
+
+Создайте marker.tscn и сохраните в корне проекта.
+>
+    [gd_scene format=3]
+
+    [node name="Marker" type="Node2D"]
+    position = Vector2(24, 32)
+<
+Замените main.gd в |godot-start|. Добавляется инстанс сцены Marker.
+>
+    extends Node
+
+    const MARKER: PackedScene = preload("res://marker.tscn")
+
+    func _ready() -> void:
+        var marker := MARKER.instantiate() as Node2D
+        if marker == null:
+            get_tree().quit(1)
+            return
+        add_child(marker)
+        print("%s: %d, %d" % [marker.name, marker.position.x, marker.position.y])
+        get_tree().quit()
+<
+Результат — Marker: 24, 32. Node._enter_tree вызывается сверху вниз,
+а _ready — сначала у детей. $Path — сокращение для get_node.
+%UniqueName ищет узел с уникальным именем в области владельца сцены.
+Перед подключением динамического узла удобно проверить get_node_or_null.
+
+Дерево освобождает детей вместе с родителем. queue_free планирует
+удаление позже в текущем кадре. remove_child отсоединяет узел, и
+освобождение остаётся задачей владельца. Для упаковки дерева в новую
+PackedScene настройте owner сохраняемых узлов, add_child сам его не задаёт.
+Для общего между сценами состояния доступен Autoload из Project Settings.
+См. |godot-api-Node.add_child|, |godot-api-Node.queue_free|,
+|godot-api-PackedScene.instantiate| и |godot-threads|.
+
+ДВИЖЕНИЕ И КОЛЛИЗИИ 2D                                     *godot-2d*
+
+Создайте сцену Player с корнем CharacterBody2D. Добавьте ему
+CollisionShape2D с RectangleShape2D и видимый элемент, например
+Sprite2D с текстурой. Поместите Player в основную сцену. Для стены
+используйте StaticBody2D и CollisionShape2D. Layer указывает группу
+объекта, mask — группы, которые он обнаруживает. Для упражнения
+задайте разные позиции игроку и стене.
+
+Прикрепите скрипт к Player. В Input Map используйте встроенные
+ui_left, ui_right, ui_up, ui_down или заведите свои игровые действия.
+>
+    extends CharacterBody2D
+
+    @export var speed: float = 180.0
+
+    func _physics_process(_delta: float) -> void:
+        var axis := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+        velocity = axis * speed
+        move_and_slide()
+<
+Стрелки двигают игрока в плоскости. Игрок скользит вдоль наклонной
+границы при совпадающих слоях и масках. В свойствах тела для вида
+сверху выберите Motion Mode Floating. Если вы вручную задаёте шаблон
+сцены, это motion_mode = 1. velocity измеряется в пикселях в секунду,
+а move_and_slide сам учитывает шаг физики. Для проверки движения без
+препятствий CollisionShape2D всё равно полезен при расширении сцены.
+
+Area2D подходит для триггера. Подключите body_entered для зоны подбора.
+При изменении коллизий из callback физики иногда требуется set_deferred.
+Движение делайте в _physics_process, визуальные эффекты могут жить
+в _process. TileMapLayer представляет один слой тайлов и его коллизии.
+См. |godot-api-CharacterBody2D.move_and_slide|, |godot-api-Input.get_vector|
+и |godot-signals|.
+
+ДВИЖЕНИЕ И СЦЕНА 3D                                        *godot-3d*
+
+Добавьте CharacterBody3D с CollisionShape3D и CapsuleShape3D.
+StaticBody3D с BoxShape3D даёт пол. MeshInstance3D обеспечивает
+видимость, а Camera3D должна видеть игрока и быть активной.
+Добавьте DirectionalLight3D и настройте окружение. По умолчанию
+положительное Y направлено вверх, а камера смотрит вдоль локальной -Z.
+
+Прикрепите скрипт к CharacterBody3D. Стрелки перемещают его по XZ,
+ui_accept прыгает при контакте с полом.
+>
+    extends CharacterBody3D
+
+    @export var speed: float = 4.0
+    @export var gravity: float = 18.0
+
+    func _physics_process(delta: float) -> void:
+        var axis := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+        velocity.x = axis.x * speed
+        velocity.z = axis.y * speed
+        if not is_on_floor():
+            velocity.y -= gravity * delta
+        elif Input.is_action_just_pressed("ui_accept"):
+            velocity.y = 5.0
+        move_and_slide()
+<
+velocity здесь измеряется в единицах сцены в секунду. is_on_floor
+отражает результат предыдущего move_and_slide. Для ориентации ввода
+по камере преобразуйте направление с помощью её basis и ограничьте
+до плоскости XZ. При 3D-поворотах используйте Transform3D, Basis
+и Quaternion. Предметы освещения зависят от выбранного renderer.
+См. |godot-api-CharacterBody3D.move_and_slide| и |godot-api-Camera3D|.
+
+ИНТЕРФЕЙС И ВВОД                                        *godot-ui* *godot-ввод*
+
+Control задаёт прямоугольную область интерфейса. Container распределяет
+место для детей. Anchor и offsets полезны вне Container, внутри
+учитывайте флаги размера. Для обработки игры без перехвата клавиш
+полями UI используют _unhandled_input. Для pointer-ввода Control
+используются _gui_input и mouse_filter.
+
+Создайте сцену с корнем Control и прикрепите следующий скрипт.
+>
+    extends Control
+
+    var total: int = 0
+    var output := Label.new()
+
+    func _ready() -> void:
+        set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+        var box := VBoxContainer.new()
+        add_child(box)
+        box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+        output.text = "Очки: 0"
+        box.add_child(output)
+        var button := Button.new()
+        button.text = "Добавить"
+        box.add_child(button)
+        button.pressed.connect(_add_point)
+        button.grab_focus()
+
+    func _add_point() -> void:
+        total += 1
+        output.text = "Очки: %d" % total
+<
+Нажатие меняет подпись на «Очки: 1». Button имеет встроенные фокус
+и сигнал pressed. Для полей используйте LineEdit, для списков —
+ItemList или ScrollContainer. Локализацию текста подключайте через tr
+и TranslationServer. Размеры и фокус проверяйте также с клавиатуры.
+См. |godot-api-Control|, |godot-api-Button| и |godot-signals|.
+
+vim:tw=78:ft=help:norl:

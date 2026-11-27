@@ -1,0 +1,1670 @@
+*go-api-module-os/exec*
+Пакет os/exec · Go 1.27.4
+
+|go-help|  |go-api-index|
+
+В пакете exec запускаются внешние команды. Он обертывает os.StartProcess,
+чтобы упростить переназначение stdin и stdout, подключение ввода/вывода к
+трубам и другие настройки.
+
+Package exec runs external commands. It wraps os.StartProcess to make it
+easier to remap stdin and stdout, connect I/O with pipes, and do other
+adjustments.
+
+В отличие от вызова библиотеки «системы» с C и других языков, пакет os/exec
+намеренно не вызывает системную оболочку и не расширяет какие-либо шаблоны
+глобуса или не обрабатывает другие расширения, трубопроводы или
+перенаправления, обычно выполняемые оболочками. Пакет ведет себя больше как
+семейство функций C «exec». Для расширения шаблонов глобуса либо звоните
+непосредственно, заботясь о том, чтобы избежать любого опасного ввода, либо
+используйте функцию Glob пакета пути/filepath. Для расширения переменных
+среды используйте ExpandEnv пакета os.
+
+Unlike the "system" library call from C and other languages, the os/exec
+package intentionally does not invoke the system shell and does not expand
+any glob patterns or handle other expansions, pipelines, or redirections
+typically done by shells. The package behaves more like C's "exec" family of
+functions. To expand glob patterns, either call the shell directly, taking
+care to escape any dangerous input, or use the path/filepath package's Glob
+function. To expand environment variables, use package os's ExpandEnv.
+
+|go-api-module-path/filepath|
+
+Обратите внимание, что примеры в этом пакете предполагают систему Unix. Они
+могут не работать на Windows, и они не работают на игровой площадке Go,
+используемой go.dev и pkg.go.dev.
+
+Note that the examples in this package assume a Unix system. They may not
+run on Windows, and they do not run in the Go Playground used by go.dev and
+pkg.go.dev.
+
+# Исполняемые в текущем каталоге
+
+# Executables in the current directory
+
+Функции Command и LookPath ищут программу в каталогах, перечисленных в
+текущем пути, следуя условностям операционной системы хоста. Операционные
+системы десятилетиями включали в этот поиск текущий каталог, иногда неявно и
+иногда явно настроенный таким образом по умолчанию. Современная практика
+заключается в том, что включение текущего каталога обычно неожиданно и часто
+приводит к проблемам безопасности.
+
+The functions Command and LookPath look for a program in the directories
+listed in the current path, following the conventions of the host operating
+system. Operating systems have for decades included the current directory in
+this search, sometimes implicitly and sometimes configured explicitly that
+way by default. Modern practice is that including the current directory is
+usually unexpected and often leads to security problems.
+
+|go-api-os/exec.Command|  |go-api-os/exec.LookPath|
+
+Чтобы избежать этих проблем безопасности, как на Go 1. 19, этот пакет не
+будет разрешать программу, используя неявный или явный вход пути
+относительно текущего каталога. То есть, если вы запустите LookPath («go»),
+он не будет успешно возвращать . / Go на Unix или . / Go.exe на Windows,
+независимо от того, как настроен путь. Вместо этого, если обычные алгоритмы
+пути приведут к этому ответу, эти функции возвращают ошибку, удовлетворяющую
+errors.Is (err, ErrDot).
+
+To avoid those security problems, as of Go 1.19, this package will not
+resolve a program using an implicit or explicit path entry relative to the
+current directory. That is, if you run LookPath("go"), it will not
+successfully return ./go on Unix nor .\go.exe on Windows, no matter how the
+path is configured. Instead, if the usual path algorithms would result in
+that answer, these functions return an error err satisfying errors.Is(err,
+ErrDot).
+
+|go-api-os/exec.LookPath|  |go-api-errors.Is|  |go-api-os/exec.ErrDot|
+
+Рассмотрим, например, эти два фрагмента программы:
+
+For example, consider these two program snippets:
+
+>
+    path, err := exec.LookPath("prog")
+    if err != nil {
+        log.Fatal(err)
+    }
+    use(path)
+<
+
+and
+
+>
+    cmd := exec.Command("prog")
+    if err := cmd.Run(); err != nil {
+        log.Fatal(err)
+    }
+<
+
+Они не будут находить и запускать ./prog или .\prog.exe, независимо от того,
+как настроен текущий путь.
+
+These will not find and run ./prog or .\prog.exe, no matter how the current
+path is configured.
+
+Код, который всегда хочет запустить программу из текущего каталога, может
+быть переписан, чтобы сказать «./prog» вместо «prog».
+
+Code that always wants to run a program from the current directory can be
+rewritten to say "./prog" instead of "prog".
+
+Код, который настаивает на включении результатов из относительных записей
+пути, может вместо этого переопределить ошибку с помощью проверки errors.Is:
+
+Code that insists on including results from relative path entries can
+instead override the error using an errors.Is check:
+
+>
+    path, err := exec.LookPath("prog")
+    if errors.Is(err, exec.ErrDot) {
+        err = nil
+    }
+    if err != nil {
+        log.Fatal(err)
+    }
+    use(path)
+<
+
+and
+
+>
+    cmd := exec.Command("prog")
+    if errors.Is(cmd.Err, exec.ErrDot) {
+        cmd.Err = nil
+    }
+    if err := cmd.Run(); err != nil {
+        log.Fatal(err)
+    }
+<
+
+Установка переменной среды GODEBUG =execerrdot=0 полностью отключает
+генерацию ErrDot, временно восстанавливая поведение предGo 1. 19 для
+программ, которые не могут применять более целенаправленные исправления.
+Будущая версия Go может удалить поддержку этой переменной.
+
+Setting the environment variable GODEBUG=execerrdot=0 disables generation of
+ErrDot entirely, temporarily restoring the pre-Go 1.19 behavior for programs
+that are unable to apply more targeted fixes. A future version of Go may
+remove support for this variable.
+
+Прежде чем добавлять такие переопределения, убедитесь, что вы понимаете
+последствия этого для безопасности.
+
+Before adding such overrides, make sure you understand the security
+implications of doing so. See  for more information.
+
+СОСТАВ ПАКЕТА ~
+
+  |go-api-os/exec.Cmd|  тип
+  |go-api-os/exec.Command|  функция
+  |go-api-os/exec.CommandContext|  функция
+  |go-api-os/exec.ErrDot|  переменная
+  |go-api-os/exec.ErrNotFound|  переменная
+  |go-api-os/exec.ErrWaitDelay|  переменная
+  |go-api-os/exec.Error|  тип
+  |go-api-os/exec.ExitError|  тип
+  |go-api-os/exec.LookPath|  функция
+
+============================================================================
+*go-api-os/exec.Cmd*
+os/exec.Cmd
+
+Поля и методы ~
+
+|go-api-os/exec.Cmd.Args|  |go-api-os/exec.Cmd.Cancel|
+|go-api-os/exec.Cmd.CombinedOutput|  |go-api-os/exec.Cmd.Dir|
+|go-api-os/exec.Cmd.Env|  |go-api-os/exec.Cmd.Environ|
+|go-api-os/exec.Cmd.Err|  |go-api-os/exec.Cmd.ExtraFiles|
+|go-api-os/exec.Cmd.Output|  |go-api-os/exec.Cmd.Path|
+|go-api-os/exec.Cmd.Process|  |go-api-os/exec.Cmd.ProcessState|
+|go-api-os/exec.Cmd.Run|  |go-api-os/exec.Cmd.Start|
+|go-api-os/exec.Cmd.Stderr|  |go-api-os/exec.Cmd.StderrPipe|
+|go-api-os/exec.Cmd.Stdin|  |go-api-os/exec.Cmd.StdinPipe|
+|go-api-os/exec.Cmd.Stdout|  |go-api-os/exec.Cmd.StdoutPipe|
+|go-api-os/exec.Cmd.String|  |go-api-os/exec.Cmd.SysProcAttr|
+|go-api-os/exec.Cmd.Wait|  |go-api-os/exec.Cmd.WaitDelay|
+
+>
+    type Cmd struct {
+        Path string
+    
+        Args []string
+    
+        Env []string
+    
+        Dir string
+    
+        Stdin io.Reader
+    
+        Stdout io.Writer
+        Stderr io.Writer
+    
+        ExtraFiles []*os.File
+    
+        SysProcAttr *syscall.SysProcAttr
+    
+        Process *os.Process
+    
+        ProcessState *os.ProcessState
+    
+        Err error
+    
+        Cancel func() error
+    
+        WaitDelay time.Duration
+    }
+<
+
+Cmd представляет собой внешнюю команду, готовящуюся или запущенную.
+
+Cmd represents an external command being prepared or run.
+
+Cmd не может быть повторно использован после вызова его методов Cmd.Start,
+Cmd.Run, Cmd.Output или Cmd.CombinedOutput.
+
+A Cmd cannot be reused after calling its Cmd.Start, Cmd.Run, Cmd.Output, or
+Cmd.CombinedOutput methods.
+
+|go-api-os/exec.Cmd.Start|  |go-api-os/exec.Cmd.Run|
+|go-api-os/exec.Cmd.Output|  |go-api-os/exec.Cmd.CombinedOutput|
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Cmd.Args*
+os/exec.Cmd.Args
+
+>
+    Args []string
+<
+
+Args содержит аргументы командной строки, включая команду как Args[0].Если
+поле Args пустое или nil, Run использует {Path}.
+
+Args holds command line arguments, including the command as Args[0]. If the
+Args field is empty or nil, Run uses {Path}.
+
+В типичном использовании, как Path, так и Args устанавливаются посредством
+вызова команд.
+
+In typical use, both Path and Args are set by calling Command.
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Cmd.Cancel*
+os/exec.Cmd.Cancel
+
+В перечне API с Go 1.20.
+
+>
+    Cancel func() error
+<
+
+Если Cancel не является nil, команда должна быть создана с помощью
+CommandContext, и Cancel будет вызываться, когда Контекст команды выполнен.
+По умолчанию CommandContext устанавливает Cancel для вызова метода Kill в
+процессе команды.
+
+If Cancel is non-nil, the command must have been created with CommandContext
+and Cancel will be called when the command's Context is done. By default,
+CommandContext sets Cancel to call the Kill method on the command's Process.
+
+Обычно пользовательская отмена посылает сигнал в процесс команды, но вместо
+этого она может предпринять другие действия для инициирования отмены, такие
+как закрытие штиновой или штопорной трубы или отправка запроса на выключение
+в сетевом гнезде.
+
+Typically a custom Cancel will send a signal to the command's Process, but
+it may instead take other actions to initiate cancellation, such as closing
+a stdin or stdout pipe or sending a shutdown request on a network socket.
+
+Если команда выходит со статусом успеха после вызова Cancel, и Cancel не
+возвращает ошибку, эквивалентную os.ErrProcessDone, то Wait и аналогичные
+методы возвращают ошибку, не являющуюся nil: либо ошибка, обертывающая
+возвращаемую Cancel, либо ошибка из контекста. (Если команда выходит с
+неуспешным статусом, либо Cancel возвращает ошибку, которая обертывает
+os.ErrProcessDone, Wait и подобные методы продолжают возвращать обычный
+статус выхода команды).
+
+If the command exits with a success status after Cancel is called, and
+Cancel does not return an error equivalent to os.ErrProcessDone, then Wait
+and similar methods will return a non-nil error: either an error wrapping
+the one returned by Cancel, or the error from the Context. (If the command
+exits with a non-success status, or Cancel returns an error that wraps
+os.ErrProcessDone, Wait and similar methods continue to return the command's
+usual exit status.)
+
+Если Cancel установлен на nil, то сразу после завершения работы над Context
+команды ничего не произойдет, но ненулевой WaitDelay все равно вступит в
+силу. Это может быть полезно, например, для работы с тупиками в командах,
+которые не поддерживают сигналы отключения, но, как ожидается, всегда быстро
+завершатся.
+
+If Cancel is set to nil, nothing will happen immediately when the command's
+Context is done, but a nonzero WaitDelay will still take effect. That may be
+useful, for example, to work around deadlocks in commands that do not
+support shutdown signals but are expected to always finish quickly.
+
+Отмена не будет называться, если Старт возвращает ошибку, не являющуюся nil.
+
+Cancel will not be called if Start returns a non-nil error.
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Cmd.CombinedOutput*
+os/exec.Cmd.CombinedOutput
+
+>
+    func (c *Cmd) CombinedOutput() ([]byte, error)
+<
+
+CombinedOutput запускает команду и возвращает ее комбинированный стандартный
+выход и стандартную ошибку.
+
+CombinedOutput runs the command and returns its combined standard output and
+standard error.
+
+Исходник: src/os/exec/exec.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "log"
+        "os/exec"
+    )
+    
+    func main() {
+        cmd := exec.Command("sh", "-c", "echo stdout; echo 1>&2 stderr")
+        stdoutStderr, err := cmd.CombinedOutput()
+        if err != nil {
+            log.Fatal(err)
+        }
+        fmt.Printf("%s\n", stdoutStderr)
+    }
+<
+
+============================================================================
+*go-api-os/exec.Cmd.Dir*
+os/exec.Cmd.Dir
+
+>
+    Dir string
+<
+
+Дир указывает рабочий каталог команды.Если Дир — пустая строка, Бег
+запускает команду в текущем каталоге процесса вызова.
+
+Dir specifies the working directory of the command. If Dir is the empty
+string, Run runs the command in the calling process's current directory.
+
+On Unix systems, the value of Dir also determines the child process's PWD
+environment variable if not otherwise specified. A Unix process represents
+its working directory not by name but as an implicit reference to a node in
+the file tree. So, if the child process obtains its working directory by
+calling a function such as C's getcwd, which computes the canonical name by
+walking up the file tree, it will not recover the original value of Dir if
+that value was an alias involving symbolic links. However, if the child
+process calls Go's os.Getwd or GNU C's get_current_dir_name, and the value
+of PWD is an alias for the current directory, those functions will return
+the value of PWD, which matches the value of Dir.
+
+|go-api-os.Getwd|
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Cmd.Env*
+os/exec.Cmd.Env
+
+>
+    Env []string
+<
+
+Env определяет среду процесса. Каждая запись имеет форму «ключ = значение».
+Если Env — nil, новый процесс использует среду текущего процесса. Если Env
+содержит дубликаты ключей среды, используется только последнее значение в
+срезе для каждого дубликата ключа. В качестве специального случая в Windows
+SYSTEMROOT всегда добавляется, если отсутствует и явно не установлена на
+пустую строку.
+
+Env specifies the environment of the process. Each entry is of the form
+"key=value". If Env is nil, the new process uses the current process's
+environment. If Env contains duplicate environment keys, only the last value
+in the slice for each duplicate key is used. As a special case on Windows,
+SYSTEMROOT is always added if missing and not explicitly set to the empty
+string.
+
+См. также поле Дир, которое может устанавливать PWD в окружающей среде.
+
+See also the Dir field, which may set PWD in the environment.
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Cmd.Environ*
+os/exec.Cmd.Environ
+
+В перечне API с Go 1.19.
+
+>
+    func (c *Cmd) Environ() []string
+<
+
+Environ возвращает копию среды, в которой команда будет работать, как она
+настроена в настоящее время.
+
+Environ returns a copy of the environment in which the command would be run
+as it is currently configured.
+
+Исходник: src/os/exec/exec.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "log"
+        "os/exec"
+    )
+    
+    func main() {
+        cmd := exec.Command("pwd")
+    
+        // Set Dir before calling cmd.Environ so that it will include an
+        // updated PWD variable (on platforms where that is used).
+        cmd.Dir = ".."
+        cmd.Env = append(cmd.Environ(), "POSIXLY_CORRECT=1")
+    
+        out, err := cmd.Output()
+        if err != nil {
+            log.Fatal(err)
+        }
+        fmt.Printf("%s\n", out)
+    }
+<
+
+============================================================================
+*go-api-os/exec.Cmd.Err*
+os/exec.Cmd.Err
+
+В перечне API с Go 1.19.
+
+>
+    Err error
+<
+
+Ошибка LookPath, если таковая имеется.
+
+LookPath error, if any.
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Cmd.ExtraFiles*
+os/exec.Cmd.ExtraFiles
+
+>
+    ExtraFiles []*os.File
+<
+
+ExtraFiles определяет дополнительные открытые файлы, которые будут
+унаследованы новым процессом. Он не включает стандартный ввод, стандартный
+вывод или стандартную ошибку. Если не nil, запись i становится описателем
+файла 3+i.
+
+ExtraFiles specifies additional open files to be inherited by the new
+process. It does not include standard input, standard output, or standard
+error. If non-nil, entry i becomes file descriptor 3+i.
+
+ExtraFiles не поддерживается в Windows.
+
+ExtraFiles is not supported on Windows.
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Cmd.Output*
+os/exec.Cmd.Output
+
+>
+    func (c *Cmd) Output() ([]byte, error)
+<
+
+Выход запускает команду и возвращает свой стандартный вывод. Любая
+возвращенная ошибка обычно будет типа [* ExitError]. Если c.Stderr был nil,
+а возвращенная ошибка - типа [* ExitError], выход заполняет поле Stderr
+возвращаемой ошибки.
+
+Output runs the command and returns its standard output. Any returned error
+will usually be of type [*ExitError]. If c.Stderr was nil and the returned
+error is of type [*ExitError], Output populates the Stderr field of the
+returned error.
+
+Исходник: src/os/exec/exec.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "log"
+        "os/exec"
+    )
+    
+    func main() {
+        out, err := exec.Command("date").Output()
+        if err != nil {
+            log.Fatal(err)
+        }
+        fmt.Printf("The date is %s\n", out)
+    }
+<
+
+============================================================================
+*go-api-os/exec.Cmd.Path*
+os/exec.Cmd.Path
+
+>
+    Path string
+<
+
+Путь — это путь, по которому следует идти.
+
+Path is the path of the command to run.
+
+Это единственное поле, которое должно быть установлено на ненулевое
+значение.Если Путь относительный, то он оценивается относительно Дира.
+
+This is the only field that must be set to a non-zero value. If Path is
+relative, it is evaluated relative to Dir.
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Cmd.Process*
+os/exec.Cmd.Process
+
+>
+    Process *os.Process
+<
+
+Процесс является основным процессом, когда-то начатым.
+
+Process is the underlying process, once started.
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Cmd.ProcessState*
+os/exec.Cmd.ProcessState
+
+>
+    ProcessState *os.ProcessState
+<
+
+ProcessState содержит информацию о выбывшем процессе.Если процесс был
+запущен успешно, Wait or Run заполнит его ProcessState, когда команда
+завершится.
+
+ProcessState contains information about an exited process. If the process
+was started successfully, Wait or Run will populate its ProcessState when
+the command completes.
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Cmd.Run*
+os/exec.Cmd.Run
+
+>
+    func (c *Cmd) Run() error
+<
+
+Бег запускает указанную команду и ждет ее завершения.
+
+Run starts the specified command and waits for it to complete.
+
+Возвращенная ошибка nil, если команда работает, не имеет проблем с
+копированием stdin, stdout и stderr, а также выходов с нулевым статусом
+выхода.
+
+The returned error is nil if the command runs, has no problems copying
+stdin, stdout, and stderr, and exits with a zero exit status.
+
+Если команда запускается, но не завершается успешно, ошибка имеет тип [*
+ExitError].
+
+If the command starts but does not complete successfully, the error is of
+type [*ExitError]. Other error types may be returned for other situations.
+
+Если алгоритм вызова заблокировал поток операционной системы с помощью
+runtime.LockOSThread и изменил любое наследуемое состояние потока OS-уровня
+(например, пространства имен Linux или Plan 9), новый процесс унаследует
+состояние потока вызывающего абонента.
+
+If the calling goroutine has locked the operating system thread with
+runtime.LockOSThread and modified any inheritable OS-level thread state (for
+example, Linux or Plan 9 name spaces), the new process will inherit the
+caller's thread state.
+
+|go-api-runtime.LockOSThread|
+
+Исходник: src/os/exec/exec.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "log"
+        "os/exec"
+    )
+    
+    func main() {
+        cmd := exec.Command("sleep", "1")
+        log.Printf("Running command and waiting for it to finish...")
+        err := cmd.Run()
+        log.Printf("Command finished with error: %v", err)
+    }
+<
+
+============================================================================
+*go-api-os/exec.Cmd.Start*
+os/exec.Cmd.Start
+
+>
+    func (c *Cmd) Start() error
+<
+
+Начинайте выполнять указанную команду, но не ждите ее завершения.
+
+Start starts the specified command but does not wait for it to complete.
+
+Если Старт успешно вернется, то будет установлено поле c.Process.
+
+If Start returns successfully, the c.Process field will be set.
+
+После успешного вызова на запуск необходимо вызвать метод Cmd.Wait для того,
+чтобы высвободить связанные с ним системные ресурсы.
+
+After a successful call to Start the Cmd.Wait method must be called in order
+to release associated system resources.
+
+|go-api-os/exec.Cmd.Wait|
+
+Исходник: src/os/exec/exec.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "log"
+        "os/exec"
+    )
+    
+    func main() {
+        cmd := exec.Command("sleep", "5")
+        err := cmd.Start()
+        if err != nil {
+            log.Fatal(err)
+        }
+        log.Printf("Waiting for command to finish...")
+        err = cmd.Wait()
+        log.Printf("Command finished with error: %v", err)
+    }
+<
+
+============================================================================
+*go-api-os/exec.Cmd.Stderr*
+os/exec.Cmd.Stderr
+
+>
+    Stderr io.Writer
+<
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Cmd.StderrPipe*
+os/exec.Cmd.StderrPipe
+
+>
+    func (c *Cmd) StderrPipe() (io.ReadCloser, error)
+<
+
+StderrPipe возвращает трубу, которая будет подключена к стандартной ошибке
+команды при запуске команды.
+
+StderrPipe returns a pipe that will be connected to the command's standard
+error when the command starts.
+
+Cmd.Wait закроет трубу после просмотра выхода команды, поэтому большинству
+абонентов не нужно закрывать трубу самостоятельно. Таким образом,
+неправильно звонить Wait, прежде чем все показания из трубы будут завершены.
+По той же причине неправильно использовать Cmd.Run при использовании
+StderrPipe. См. пример StdoutPipe для идиоматического использования.
+
+Cmd.Wait will close the pipe after seeing the command exit, so most callers
+need not close the pipe themselves. It is thus incorrect to call Wait before
+all reads from the pipe have completed. For the same reason, it is incorrect
+to use Cmd.Run when using StderrPipe. See the StdoutPipe example for
+idiomatic usage.
+
+|go-api-os/exec.Cmd.Wait|  |go-api-os/exec.Cmd.Run|
+
+Исходник: src/os/exec/exec.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "io"
+        "log"
+        "os/exec"
+    )
+    
+    func main() {
+        cmd := exec.Command("sh", "-c", "echo stdout; echo 1>&2 stderr")
+        stderr, err := cmd.StderrPipe()
+        if err != nil {
+            log.Fatal(err)
+        }
+    
+        if err := cmd.Start(); err != nil {
+            log.Fatal(err)
+        }
+    
+        slurp, _ := io.ReadAll(stderr)
+        fmt.Printf("%s\n", slurp)
+    
+        if err := cmd.Wait(); err != nil {
+            log.Fatal(err)
+        }
+    }
+<
+
+============================================================================
+*go-api-os/exec.Cmd.Stdin*
+os/exec.Cmd.Stdin
+
+>
+    Stdin io.Reader
+<
+
+Stdin определяет стандартный вход процесса.
+
+Stdin specifies the process's standard input.
+
+Если Stdin является nil, процесс считывает с нулевого устройства
+(os.DevNull).
+
+If Stdin is nil, the process reads from the null device (os.DevNull).
+
+Если Stdin является os.File, стандартный вход процесса подключается
+непосредственно к этому файлу.
+
+If Stdin is an *os.File, the process's standard input is connected directly
+to that file.
+
+В противном случае во время выполнения команды отдельный горутин считывает
+из Stdin и доставляет эти данные в команду по трубе.В этом случае Wait не
+завершается до тех пор, пока горутин не прекратит копирование, либо потому,
+что он достиг конца Stdin (EOF или ошибка чтения), либо потому, что запись в
+трубу вернула ошибку, либо потому, что был установлен и истек ненулевой
+WaitDelay.
+
+Otherwise, during the execution of the command a separate goroutine reads
+from Stdin and delivers that data to the command over a pipe. In this case,
+Wait does not complete until the goroutine stops copying, either because it
+has reached the end of Stdin (EOF or a read error), or because writing to
+the pipe returned an error, or because a nonzero WaitDelay was set and
+expired.
+
+Независимо от WaitDelay, Wait может блокировать до тех пор, пока не
+завершится Read from Stdin. Если вам нужно использовать блокирующий
+io.Reader, используйте метод StdinPipe, чтобы получить трубу, скопируйте из
+Reader в трубу и устройте закрытие Reader после возвращения Wait.
+
+Regardless of WaitDelay, Wait can block until a Read from Stdin completes.
+If you need to use a blocking io.Reader, use the StdinPipe method to get a
+pipe, copy from the Reader to the pipe, and arrange to close the Reader
+after Wait returns.
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Cmd.StdinPipe*
+os/exec.Cmd.StdinPipe
+
+>
+    func (c *Cmd) StdinPipe() (io.WriteCloser, error)
+<
+
+StdinPipe возвращает трубу, которая будет подключена к стандартному входу
+команды, когда команда запустится. Труба будет закрыта автоматически после
+того, как Cmd.Wait увидит выход команды. Абоненту нужно только позвонить
+Close, чтобы заставить трубу закрыться раньше. Например, если запущенная
+команда не выйдет до тех пор, пока стандартный вход не будет закрыт, абонент
+должен закрыть трубу.
+
+StdinPipe returns a pipe that will be connected to the command's standard
+input when the command starts. The pipe will be closed automatically after
+Cmd.Wait sees the command exit. A caller need only call Close to force the
+pipe to close sooner. For example, if the command being run will not exit
+until standard input is closed, the caller must close the pipe.
+
+|go-api-os/exec.Cmd.Wait|
+
+Исходник: src/os/exec/exec.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "io"
+        "log"
+        "os/exec"
+    )
+    
+    func main() {
+        cmd := exec.Command("cat")
+        stdin, err := cmd.StdinPipe()
+        if err != nil {
+            log.Fatal(err)
+        }
+    
+        go func() {
+            defer stdin.Close()
+            io.WriteString(stdin, "values written to stdin are passed to cmd's standard input")
+        }()
+    
+        out, err := cmd.CombinedOutput()
+        if err != nil {
+            log.Fatal(err)
+        }
+    
+        fmt.Printf("%s\n", out)
+    }
+<
+
+============================================================================
+*go-api-os/exec.Cmd.Stdout*
+os/exec.Cmd.Stdout
+
+>
+    Stdout io.Writer
+<
+
+Stdout и Stderr определяют стандартный выход процесса и ошибку.
+
+Stdout and Stderr specify the process's standard output and error.
+
+Если nil, Run подключает соответствующий дескриптор к нулю (os.DevNull).
+
+If either is nil, Run connects the corresponding file descriptor to the null
+device (os.DevNull).
+
+Если любой из них является * os.File, соответствующий вывод из процесса
+подключается непосредственно к этому файлу.
+
+If either is an *os.File, the corresponding output from the process is
+connected directly to that file.
+
+В противном случае во время выполнения команды отдельный горутин считывает
+из процесса по трубе и доставляет эти данные соответствующему Писателю.В
+этом случае Ждать не доводится, пока горутин не достигнет EOF или не
+столкнется с ошибкой или ненулевым WaitDelay истекает.
+
+Otherwise, during the execution of the command a separate goroutine reads
+from the process over a pipe and delivers that data to the corresponding
+Writer. In this case, Wait does not complete until the goroutine reaches EOF
+or encounters an error or a nonzero WaitDelay expires.
+
+Независимо от WaitDelay, Wait может блокировать до завершения Write to
+Stdout или Stderr. Если вам нужно использовать блокирующий io.Writer,
+используйте метод StdoutPipe или StderrPipe, чтобы получить трубу,
+скопировать из трубы на Writer и организовать закрытие Writer после
+возвращения Wait.
+
+Regardless of WaitDelay, Wait can block until a Write to Stdout or Stderr
+completes. If you need to use a blocking io.Writer, use the StdoutPipe or
+StderrPipe method to get a pipe, copy from the pipe to the Writer, and
+arrange to close the Writer after Wait returns.
+
+Если Стдаут и Стдерр — одни и те же писатели, и имеют тип, который можно
+сравнить с ==, то максимум один горутин за раз назовет Писать.
+
+If Stdout and Stderr are the same writer, and have a type that can be
+compared with ==, at most one goroutine at a time will call Write.
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Cmd.StdoutPipe*
+os/exec.Cmd.StdoutPipe
+
+>
+    func (c *Cmd) StdoutPipe() (io.ReadCloser, error)
+<
+
+StdoutPipe возвращает трубу, которая будет подключена к стандартному выходу
+команды при запуске команды.
+
+StdoutPipe returns a pipe that will be connected to the command's standard
+output when the command starts.
+
+Cmd.Wait закроет трубу после просмотра выхода команды, поэтому большинству
+абонентов не нужно закрывать трубу самостоятельно. Таким образом,
+неправильно звонить Wait, прежде чем все показания из трубы будут завершены.
+По той же причине неправильно звонить Cmd.Run при использовании StdoutPipe.
+См. пример для идиоматического использования.
+
+Cmd.Wait will close the pipe after seeing the command exit, so most callers
+need not close the pipe themselves. It is thus incorrect to call Wait before
+all reads from the pipe have completed. For the same reason, it is incorrect
+to call Cmd.Run when using StdoutPipe. See the example for idiomatic usage.
+
+|go-api-os/exec.Cmd.Wait|  |go-api-os/exec.Cmd.Run|
+
+Исходник: src/os/exec/exec.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "encoding/json"
+        "fmt"
+        "log"
+        "os/exec"
+    )
+    
+    func main() {
+        cmd := exec.Command("echo", "-n", `{"Name": "Bob", "Age": 32}`)
+        stdout, err := cmd.StdoutPipe()
+        if err != nil {
+            log.Fatal(err)
+        }
+        if err := cmd.Start(); err != nil {
+            log.Fatal(err)
+        }
+        var person struct {
+            Name string
+            Age  int
+        }
+        if err := json.NewDecoder(stdout).Decode(&person); err != nil {
+            log.Fatal(err)
+        }
+        if err := cmd.Wait(); err != nil {
+            log.Fatal(err)
+        }
+        fmt.Printf("%s is %d years old\n", person.Name, person.Age)
+    }
+<
+
+============================================================================
+*go-api-os/exec.Cmd.String*
+os/exec.Cmd.String
+
+В перечне API с Go 1.13.
+
+>
+    func (c *Cmd) String() string
+<
+
+Струна возвращает считываемое человеком описание c. Она предназначена только
+для отладки. В частности, она не подходит для использования в качестве входа
+в оболочку. Выход Струны может варьироваться в зависимости от выпусков Go.
+
+String returns a human-readable description of c. It is intended only for
+debugging. In particular, it is not suitable for use as input to a shell.
+The output of String may vary across Go releases.
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Cmd.SysProcAttr*
+os/exec.Cmd.SysProcAttr
+
+>
+    SysProcAttr *syscall.SysProcAttr
+<
+
+SysProcAttr имеет дополнительные атрибуты, специфичные для операционной
+системы. Run передает его в os.StartProcess в качестве поля Sys os.ProcAttr.
+
+SysProcAttr holds optional, operating system-specific attributes. Run passes
+it to os.StartProcess as the os.ProcAttr's Sys field.
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Cmd.Wait*
+os/exec.Cmd.Wait
+
+>
+    func (c *Cmd) Wait() error
+<
+
+Ждите, пока команда выйдет, и ждет, когда любое копирование будет выполнено
+или копирование из стаута или стадера будет завершено.
+
+Wait waits for the command to exit and waits for any copying to stdin or
+copying from stdout or stderr to complete.
+
+Командование должно было быть начато Cmd.Start.
+
+The command must have been started by Cmd.Start.
+
+|go-api-os/exec.Cmd.Start|
+
+Возвращенная ошибка nil, если команда работает, не имеет проблем с
+копированием stdin, stdout и stderr, а также выходов с нулевым статусом
+выхода.
+
+The returned error is nil if the command runs, has no problems copying
+stdin, stdout, and stderr, and exits with a zero exit status.
+
+Если команда не выполняется или не выполняется успешно, ошибка относится к
+типу [* ExitError].
+
+If the command fails to run or doesn't complete successfully, the error is
+of type [*ExitError]. Other error types may be returned for I/O problems.
+
+Если какой-либо из c.Stdin, c.Stdout или c.Stderr не является [* os.File],
+подождите также до завершения процесса копирования в цикл ввода/вывода.
+
+If any of c.Stdin, c.Stdout or c.Stderr are not an [*os.File], Wait also
+waits for the respective I/O loop copying to or from the process to
+complete.
+
+Ожидание не должно быть вызвано одновременно из нескольких горутин.
+Пользовательская функция Cmd.Cancel не должна вызывать Ожидание.
+
+Wait must not be called concurrently from multiple goroutines. A custom
+Cmd.Cancel function should not call Wait.
+
+Wait выпускает любые ресурсы, связанные с Cmd.
+
+Wait releases any resources associated with the Cmd.
+
+|go-api-os/exec.Cmd|
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Cmd.WaitDelay*
+os/exec.Cmd.WaitDelay
+
+В перечне API с Go 1.20.
+
+>
+    WaitDelay time.Duration
+<
+
+Если WaitDelay не равен нулю, он ограничивает время ожидания двумя
+источниками неожиданной задержки в Wait: детский процесс, который не выходит
+после отмены соответствующего контекста, и детский процесс, который выходит,
+но оставляет свои трубы ввода-вывода незакрытыми.
+
+If WaitDelay is non-zero, it bounds the time spent waiting on two sources of
+unexpected delay in Wait: a child process that fails to exit after the
+associated Context is canceled, and a child process that exits but leaves
+its I/O pipes unclosed.
+
+Таймер WaitDelay начинается, когда либо соответствующий контекст завершен,
+либо вызов Wait замечает, что процесс ребенка вышел, в зависимости от того,
+что произойдет первым. Когда задержка прошла, команда отключает процесс
+ребенка и / или его трубы ввода / вывода.
+
+The WaitDelay timer starts when either the associated Context is done or a
+call to Wait observes that the child process has exited, whichever occurs
+first. When the delay has elapsed, the command shuts down the child process
+and/or its I/O pipes.
+
+Если процесс не удалось выйти — возможно, потому, что он проигнорировал или
+не получил сигнал отключения от функции Отмены, или потому, что функция
+Отмены не была установлена — тогда он будет прекращен с использованием
+os.Process.Kill.
+
+If the child process has failed to exit — perhaps because it ignored or
+failed to receive a shutdown signal from a Cancel function, or because no
+Cancel function was set — then it will be terminated using os.Process.Kill.
+
+Затем, если трубы ввода/вывода, связывающиеся с процессом ребенка, все еще
+открыты, эти трубы закрыты, чтобы разблокировать любые горутины,
+заблокированные в настоящее время на звонках Read or Write.
+
+Then, if the I/O pipes communicating with the child process are still open,
+those pipes are closed in order to unblock any goroutines currently blocked
+on Read or Write calls.
+
+Если трубы закрыты из-за WaitDelay, не произошло отмену вызова, и команда в
+противном случае вышла с успешным статусом, Wait и аналогичные методы вернут
+ErrWaitDelay вместо nil.
+
+If pipes are closed due to WaitDelay, no Cancel call has occurred, and the
+command has otherwise exited with a successful status, Wait and similar
+methods will return ErrWaitDelay instead of nil.
+
+Если WaitDelay равен нулю (по умолчанию), то I/O трубы будут считываться до
+EOF, что может не произойти до тех пор, пока не будут закрыты дескрипторы
+для труб.
+
+If WaitDelay is zero (the default), I/O pipes will be read until EOF, which
+might not occur until orphaned subprocesses of the command have also closed
+their descriptors for the pipes.
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Command*
+os/exec.Command
+
+>
+    func Command(name string, arg ...string) *Cmd
+<
+
+Команда возвращает Cmd-структуру для выполнения названной программы с
+приведенными аргументами.
+
+Command returns the Cmd struct to execute the named program with the given
+arguments.
+
+|go-api-os/exec.Cmd|
+
+Он устанавливает только Путь и Арги в возвращенной структуре.
+
+It sets only the Path and Args in the returned structure.
+
+Если имя не содержит разделителей пути, команда использует LookPath для
+решения имени до полного пути, если это возможно.
+
+If name contains no path separators, Command uses LookPath to resolve name
+to a complete path if possible. Otherwise it uses name directly as Path.
+
+|go-api-os/exec.LookPath|
+
+Возвращенное поле Аргс в Cmd построено из командного имени, за которым
+следуют элементы арг, поэтому арг не должен включать само название команды.
+Например, Command("echo", "hello"). Аргс[0] всегда имя, а не возможно
+решенный Путь.
+
+The returned Cmd's Args field is constructed from the command name followed
+by the elements of arg, so arg should not include the command name itself.
+For example, Command("echo", "hello"). Args[0] is always name, not the
+possibly resolved Path.
+
+В Windows процессы получают всю командную строку как одну строку и делают
+свой собственный разбор.Командная строка объединяет и цитирует Args в строку
+командной строки с алгоритмом, совместимым с приложениями с использованием
+CommandLineToArgvW (что является наиболее распространенным способом).
+Заметными исключениями являются msiexec.exe и cmd.exe (и, таким образом, все
+пакетные файлы), которые имеют другой алгоритм нецитирования.В тех или иных
+подобных случаях можно сделать цитирование самостоятельно и предоставить
+полную командную строку в SysProcAttr.CmdLine, оставив Args пустым.
+
+On Windows, processes receive the whole command line as a single string and
+do their own parsing. Command combines and quotes Args into a command line
+string with an algorithm compatible with applications using
+CommandLineToArgvW (which is the most common way). Notable exceptions are
+msiexec.exe and cmd.exe (and thus, all batch files), which have a different
+unquoting algorithm. In these or other similar cases, you can do the quoting
+yourself and provide the full command line in SysProcAttr.CmdLine, leaving
+Args empty.
+
+Исходник: src/os/exec/exec.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "log"
+        "os/exec"
+        "strings"
+    )
+    
+    func main() {
+        cmd := exec.Command("tr", "a-z", "A-Z")
+        cmd.Stdin = strings.NewReader("some input")
+        var out strings.Builder
+        cmd.Stdout = &out
+        err := cmd.Run()
+        if err != nil {
+            log.Fatal(err)
+        }
+        fmt.Printf("in all caps: %q\n", out.String())
+    }
+<
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "log"
+        "os"
+        "os/exec"
+    )
+    
+    func main() {
+        cmd := exec.Command("prog")
+        cmd.Env = append(os.Environ(),
+            "FOO=duplicate_value", // ignored
+            "FOO=actual_value",    // this value is used
+        )
+        if err := cmd.Run(); err != nil {
+            log.Fatal(err)
+        }
+    }
+<
+
+============================================================================
+*go-api-os/exec.CommandContext*
+os/exec.CommandContext
+
+В перечне API с Go 1.7.
+
+>
+    func CommandContext(ctx context.Context, name string, arg ...string) *Cmd
+<
+
+CommandContext похож на Command, но включает в себя контекст.
+
+CommandContext is like Command but includes a context.
+
+|go-api-os/exec.Command|
+
+Предоставленный контекст используется для прерывания процесса (позвонив
+cmd.Cancel или os.Process.Kill), если контекст выполняется до того, как
+команда завершится самостоятельно.
+
+The provided context is used to interrupt the process (by calling cmd.Cancel
+or os.Process.Kill) if the context becomes done before the command completes
+on its own.
+
+|go-api-os.Process.Kill|
+
+CommandContext устанавливает функцию отмены команды, чтобы вызвать метод
+Kill в своем Процессе, и оставляет свой WaitDelay незагруженным. Звонящий
+может изменить поведение отмены, изменив эти поля перед началом команды.
+
+CommandContext sets the command's Cancel function to invoke the Kill method
+on its Process, and leaves its WaitDelay unset. The caller may change the
+cancellation behavior by modifying those fields before starting the command.
+
+Исходник: src/os/exec/exec.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "context"
+        "os/exec"
+        "time"
+    )
+    
+    func main() {
+        ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+        defer cancel()
+    
+        if err := exec.CommandContext(ctx, "sleep", "5").Run(); err != nil {
+            // This will fail after 100 milliseconds. The 5 second sleep
+            // will be interrupted.
+        }
+    }
+<
+
+============================================================================
+*go-api-os/exec.ErrDot*
+os/exec.ErrDot
+
+В перечне API с Go 1.19.
+
+>
+    var ErrDot
+<
+
+ErrDot указывает, что поиск пути решен в исполняемом файле в текущем
+каталоге из-за того, что «.» находится в пути, либо неявно, либо явно.
+
+ErrDot indicates that a path lookup resolved to an executable in the current
+directory due to ‘.’ being in the path, either implicitly or explicitly. See
+the package documentation for details.
+
+Обратите внимание, что функции в этом пакете не возвращают ErrDot
+напрямую.Код должен использовать errors.Is (err, ErrDot), а не err ==
+ErrDot, чтобы проверить, вызвано ли возвращенное ошибка ошибкой этим
+условием.
+
+Note that functions in this package do not return ErrDot directly. Code
+should use errors.Is(err, ErrDot), not err == ErrDot, to test whether a
+returned error err is due to this condition.
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.ErrNotFound*
+os/exec.ErrNotFound
+
+>
+    var ErrNotFound
+<
+
+Условия сборки: (unix) · plan9 · wasm && (wasm) · windows
+
+ErrNotFound — ошибка, возникающая в случае, если поиск пути не смог найти
+исполняемый файл.
+
+ErrNotFound is the error resulting if a path search failed to find an
+executable file.
+
+Исходник: src/os/exec/lp_plan9.go, src/os/exec/lp_unix.go,
+src/os/exec/lp_wasm.go, src/os/exec/lp_windows.go
+
+============================================================================
+*go-api-os/exec.ErrWaitDelay*
+os/exec.ErrWaitDelay
+
+В перечне API с Go 1.20.
+
+>
+    var ErrWaitDelay
+<
+
+ErrWaitDelay возвращается Cmd.Wait, если процесс выходит с успешным кодом
+состояния, но его выходные трубы не закрыты до истечения WaitDelay команды.
+
+ErrWaitDelay is returned by Cmd.Wait if the process exits with a successful
+status code but its output pipes are not closed before the command's
+WaitDelay expires.
+
+|go-api-os/exec.Cmd.Wait|
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Error*
+os/exec.Error
+
+Поля и методы ~
+
+|go-api-os/exec.Error.Err|  |go-api-os/exec.Error.Error|
+|go-api-os/exec.Error.Name|  |go-api-os/exec.Error.Unwrap|
+
+>
+    type Error struct {
+        Name string
+    
+        Err error
+    }
+<
+
+Ошибка возвращается LookPath, когда файл не классифицируется как исполняемый
+файл.
+
+Error is returned by LookPath when it fails to classify a file as an
+executable.
+
+|go-api-os/exec.LookPath|
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Error.Err*
+os/exec.Error.Err
+
+>
+    Err error
+<
+
+Ошибка является основной ошибкой.
+
+Err is the underlying error.
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Error.Error*
+os/exec.Error.Error
+
+>
+    func (e *Error) Error() string
+<
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Error.Name*
+os/exec.Error.Name
+
+>
+    Name string
+<
+
+Имя файла — это имя файла, для которого произошла ошибка.
+
+Name is the file name for which the error occurred.
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.Error.Unwrap*
+os/exec.Error.Unwrap
+
+В перечне API с Go 1.13.
+
+>
+    func (e *Error) Unwrap() error
+<
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.ExitError*
+os/exec.ExitError
+
+Поля и методы ~
+
+|go-api-os/exec.ExitError.Error|  |go-api-os/exec.ExitError.ExitCode|
+|go-api-os/exec.ExitError.Exited|  |go-api-os/exec.ExitError.Pid|
+|go-api-os/exec.ExitError.ProcessState|  |go-api-os/exec.ExitError.Stderr|
+|go-api-os/exec.ExitError.String|  |go-api-os/exec.ExitError.Success|
+|go-api-os/exec.ExitError.Sys|  |go-api-os/exec.ExitError.SysUsage|
+|go-api-os/exec.ExitError.SystemTime|  |go-api-os/exec.ExitError.UserTime|
+
+>
+    type ExitError struct {
+        *os.ProcessState
+    
+        Stderr []byte
+    }
+<
+
+ExitError сообщает о неудачном выходе команды.
+
+An ExitError reports an unsuccessful exit by a command.
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.ExitError.Error*
+os/exec.ExitError.Error
+
+>
+    func (e *ExitError) Error() string
+<
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.ExitError.ExitCode*
+os/exec.ExitError.ExitCode
+
+В перечне API с Go 1.12.
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-os.ProcessState.ExitCode|.
+
+============================================================================
+*go-api-os/exec.ExitError.Exited*
+os/exec.ExitError.Exited
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-os.ProcessState.Exited|.
+
+============================================================================
+*go-api-os/exec.ExitError.Pid*
+os/exec.ExitError.Pid
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-os.ProcessState.Pid|.
+
+============================================================================
+*go-api-os/exec.ExitError.ProcessState*
+os/exec.ExitError.ProcessState
+
+>
+    *os.ProcessState
+<
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.ExitError.Stderr*
+os/exec.ExitError.Stderr
+
+В перечне API с Go 1.6.
+
+>
+    Stderr []byte
+<
+
+Stderr содержит подмножество стандартного вывода ошибки из метода
+Cmd.Output, если стандартная ошибка не была собрана иным образом.
+
+Stderr holds a subset of the standard error output from the Cmd.Output
+method if standard error was not otherwise being collected.
+
+Если вывод ошибки длинный, Stderr может содержать только префикс и суффикс
+вывода, причем середина заменена текстом о количестве опущенных байтов.
+
+If the error output is long, Stderr may contain only a prefix and suffix of
+the output, with the middle replaced with text about the number of omitted
+bytes.
+
+Stderr предусмотрен для отладки, для включения в сообщения об
+ошибках.Пользователи с другими потребностями должны перенаправить Cmd.Stderr
+по мере необходимости.
+
+Stderr is provided for debugging, for inclusion in error messages. Users
+with other needs should redirect Cmd.Stderr as needed.
+
+Исходник: src/os/exec/exec.go
+
+============================================================================
+*go-api-os/exec.ExitError.String*
+os/exec.ExitError.String
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-os.ProcessState.String|.
+
+============================================================================
+*go-api-os/exec.ExitError.Success*
+os/exec.ExitError.Success
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-os.ProcessState.Success|.
+
+============================================================================
+*go-api-os/exec.ExitError.Sys*
+os/exec.ExitError.Sys
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-os.ProcessState.Sys|.
+
+============================================================================
+*go-api-os/exec.ExitError.SysUsage*
+os/exec.ExitError.SysUsage
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-os.ProcessState.SysUsage|.
+
+============================================================================
+*go-api-os/exec.ExitError.SystemTime*
+os/exec.ExitError.SystemTime
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-os.ProcessState.SystemTime|.
+
+============================================================================
+*go-api-os/exec.ExitError.UserTime*
+os/exec.ExitError.UserTime
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-os.ProcessState.UserTime|.
+
+============================================================================
+*go-api-os/exec.ExitError.embedded*
+os/exec.ExitError.embedded
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    type ExitError struct, embedded *os.ProcessState
+<
+
+============================================================================
+*go-api-os/exec.LookPath*
+os/exec.LookPath
+
+>
+    func LookPath(file string) (string, error)
+<
+
+LookPath ищет исполняемый файл с именем в текущем пути, следуя соглашениям
+операционной системы хоста. Если файл содержит слэш, он проверяется напрямую
+и путь по умолчанию не рассматривается. В противном случае, на успехе
+результат является абсолютным путем.
+
+LookPath searches for an executable named file in the current path,
+following the conventions of the host operating system. If file contains a
+slash, it is tried directly and the default path is not consulted.
+Otherwise, on success the result is an absolute path.
+
+LookPath возвращает ошибку, удовлетворяющую errors.Is (err, ErrDot), если
+разрешенный путь относится к текущему каталогу.
+
+LookPath returns an error satisfying errors.Is(err, ErrDot) if the resolved
+path is relative to the current directory. See the package documentation for
+more details.
+
+|go-api-errors.Is|  |go-api-os/exec.ErrDot|
+
+LookPath ищет исполняемый файл с именем в каталогах, названных переменной
+среды PATH, за исключением описанных ниже.
+
+LookPath looks for an executable named file in the directories named by the
+PATH environment variable, except as described below.
+
+>
+    - On Windows, the file must have an extension named by
+      the PATHEXT environment variable.
+      When PATHEXT is unset, the file must have
+      a ".com", ".exe", ".bat", or ".cmd" extension.
+    - On Plan 9, LookPath consults the path environment variable.
+      If file begins with "/", "#", "./", or "../", it is tried
+      directly and the path is not consulted.
+    - On Wasm, LookPath always returns an error.
+<
+
+Исходник: src/os/exec/lookpath.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "log"
+        "os/exec"
+    )
+    
+    func main() {
+        path, err := exec.LookPath("fortune")
+        if err != nil {
+            log.Fatal("installing fortune is in your future")
+        }
+        fmt.Printf("fortune is available at %s\n", path)
+    }
+<
+
+vim:tw=78:ft=help:norl:

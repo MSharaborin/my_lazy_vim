@@ -1,0 +1,185 @@
+СОКЕТЫ И ПРОЦЕССЫ POSIX                             *cpp-posix* *cpp-сокеты*
+
+ISO C++23 предоставляет файловые потоки, каталоги и потоки выполнения.
+Сокеты и создание процессов здесь используют POSIX. Примеры подходят
+для macOS и Linux. Для Windows понадобится Winsock и другой API
+создания процессов. Для асинхронных задач часто используют Asio.
+
+  |cpp-tcp|        TCP-клиент и сервер в одном процессе
+  |cpp-udp|        Отправка и приём датаграммы
+  |cpp-processes|  Аргументы дочернего процесса и код выхода
+
+TCP: СОЕДИНЕНИЕ НА LOOPBACK                                   *cpp-tcp*
+
+Сервер привязывается к 127.0.0.1 и свободному порту. Клиент
+подключается, отправляет два байта, затем завершает запись.
+Сервер читает до EOF. При ошибке system_error передаёт код errno,
+а деструкторы закрывают уже открытые сокеты. Вывод — «OK».
+>
+    #include <arpa/inet.h>
+    #include <cerrno>
+    #include <iostream>
+    #include <netinet/in.h>
+    #include <sys/socket.h>
+    #include <system_error>
+    #include <unistd.h>
+
+    void fail(const char* operation)
+    {
+        throw std::system_error(errno, std::generic_category(), operation);
+    }
+
+    struct Socket {
+        int fd;
+        explicit Socket(int descriptor) : fd(descriptor)
+        {
+            if (fd < 0)
+                fail("socket/accept");
+        }
+        Socket(const Socket&) = delete;
+        Socket& operator=(const Socket&) = delete;
+        ~Socket() { close(fd); }
+    };
+
+    int main() try
+    {
+        Socket server(socket(AF_INET, SOCK_STREAM, 0));
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(0x7f000001u); // 127.0.0.1
+        socklen_t size = sizeof address;
+        if (bind(server.fd, reinterpret_cast<sockaddr*>(&address), size) < 0 ||
+            listen(server.fd, 1) < 0 ||
+            getsockname(server.fd, reinterpret_cast<sockaddr*>(&address), &size) < 0)
+            fail("bind/listen/getsockname");
+
+        Socket client(socket(AF_INET, SOCK_STREAM, 0));
+        if (connect(client.fd, reinterpret_cast<sockaddr*>(&address), size) < 0)
+            fail("connect");
+        Socket peer(accept(server.fd, nullptr, nullptr));
+
+        for (auto p = "OK"; *p;) {
+            auto n = send(client.fd, p, 1, 0);
+            if (n < 0 && errno == EINTR)
+                continue;
+            if (n < 0)
+                fail("send");
+            if (n == 0)
+                return 1;
+            p += n;
+        }
+        if (shutdown(client.fd, SHUT_WR) < 0)
+            fail("shutdown");
+
+        for (;;) {
+            char buffer[16];
+            auto n = recv(peer.fd, buffer, sizeof buffer, 0);
+            if (n < 0 && errno == EINTR)
+                continue;
+            if (n < 0)
+                fail("recv");
+            if (n == 0)
+                break;
+            std::cout.write(buffer, n);
+        }
+        std::cout << '\n';
+        return std::cout ? 0 : 1;
+    } catch (const std::system_error& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+<
+TCP передаёт поток. Один send может потребовать нескольких recv,
+поэтому прикладной протокол задаёт длину или разделитель. Порт 0
+поручает ядру выбрать свободный порт, getsockname сообщает результат.
+В реальном сервисе обрабатывайте тайм-ауты, частичные операции
+и SIGPIPE для разорванного соединения. См. |cpp-raii|.
+
+UDP: ОДНА ДАТАГРАММА                                          *cpp-udp*
+
+UDP передаёт отдельные сообщения. При переполнении приёмного буфера
+лишние байты датаграммы теряются. Возможны потери и изменение порядка.
+Пример передаёт «ping» на локальный порт. Приём ждёт максимум 2 секунды.
+>
+    #include <arpa/inet.h>
+    #include <iostream>
+    #include <netinet/in.h>
+    #include <sys/socket.h>
+    #include <sys/time.h>
+    #include <unistd.h>
+
+    int main()
+    {
+        int server = socket(AF_INET, SOCK_DGRAM, 0);
+        int client = socket(AF_INET, SOCK_DGRAM, 0);
+        int status = 1;
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(0x7f000001u); // 127.0.0.1
+        socklen_t size = sizeof address;
+        const timeval timeout{2, 0};
+        if (server >= 0 && client >= 0 &&
+            setsockopt(server, SOL_SOCKET, SO_RCVTIMEO, &timeout,
+                       sizeof timeout) == 0 &&
+            bind(server, reinterpret_cast<sockaddr*>(&address), size) == 0 &&
+            getsockname(server, reinterpret_cast<sockaddr*>(&address), &size) == 0 &&
+            sendto(client, "ping", 4, 0, reinterpret_cast<sockaddr*>(&address),
+                   size) == 4) {
+            char buffer[16];
+            auto n = recvfrom(server, buffer, sizeof buffer, 0, nullptr, nullptr);
+            if (n >= 0) {
+                std::cout.write(buffer, n) << '\n';
+                status = std::cout ? 0 : 1;
+            }
+        }
+        if (client >= 0)
+            close(client);
+        if (server >= 0)
+            close(server);
+        return status;
+    }
+<
+ПРОЦЕССЫ И ТЕРМИНАЛ                         *cpp-processes* *cpp-процессы*
+
+В POSIX posix_spawnp запускает программу с отдельным массивом argv.
+waitpid ожидает её завершения. В отличие от std::system, posix_spawnp
+не передаёт строку команд оболочке. Пример выводит «child», затем «0».
+>
+    #include <cerrno>
+    #include <iostream>
+    #include <spawn.h>
+    #include <sys/wait.h>
+    #include <system_error>
+
+    extern char** environ;
+
+    int main()
+    {
+        char command[] = "printf";
+        char format[] = "%s\n";
+        char message[] = "child";
+        char* argv[] = {command, format, message, nullptr};
+        pid_t child{};
+        if (int error = posix_spawnp(&child, command, nullptr, nullptr,
+                                    argv, environ)) {
+            std::cerr << std::generic_category().message(error) << '\n';
+            return 1;
+        }
+        int status{};
+        pid_t result{};
+        do {
+            result = waitpid(child, &status, 0);
+        } while (result < 0 && errno == EINTR);
+        if (result < 0 || !WIFEXITED(status))
+            return 1;
+        std::cout << WEXITSTATUS(status) << '\n';
+        return WEXITSTATUS(status);
+    }
+<
+std::cin читает стандартный ввод, std::cerr пишет диагностику.
+Для интерактивного приглашения без '\n' можно вызвать std::flush.
+При перенаправлении потока терминальные функции могут отсутствовать.
+На POSIX isatty проверяет дескриптор, termios меняет режим терминала.
+Для обычного чтения строк используйте std::getline.
+
+vim:tw=78:ft=help:norl:

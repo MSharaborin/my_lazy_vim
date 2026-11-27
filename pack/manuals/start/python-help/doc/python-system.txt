@@ -1,0 +1,123 @@
+*python-system*                      Python и операционная система
+
+  |python-os|         Файловая система и окружение
+  |python-terminal|   Терминал и стандартные потоки
+  |python-process|    Дочерний процесс и его код завершения
+  |python-memory|     Ссылки и измерение выделений
+  |python-network|    Сети, адреса и сокеты
+  |python-embed|      Сборка программы с Python/C API
+
+ФАЙЛОВАЯ СИСТЕМА И ОКРУЖЕНИЕ                                    *python-os* *python-ос* *python-окружение*
+
+  Path.cwd() — получить путь рабочего каталога процесса.
+  root.glob(pattern) — перебрать пути по шаблону.
+  os.environ.get(key, default) — прочитать настройку из окружения.
+
+Path представляет путь. Для обхода каталога используйте iterdir(), для
+шаблонов — glob(). Порядок обхода зависит от файловой системы.
+TemporaryDirectory удалит созданные файлы при выходе из блока.
+>
+    import os
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "имя.txt").write_text("Аня", encoding="utf-8")
+        for path in sorted(root.glob("*.txt")):
+            print(path.name, path.read_text(encoding="utf-8"))  # имя.txt Аня
+
+    print(os.environ.get("PYTHON_HELP_MODE", "обычный"))
+<
+Последняя строка зависит от окружения. Отсутствующий путь при чтении
+даёт FileNotFoundError, недостаток прав — PermissionError.
+См. |python-api-module-pathlib|, |python-api-os.environ| и |python-files|.
+
+ТЕРМИНАЛ И СТАНДАРТНЫЕ ПОТОКИ                               *python-terminal* *python-терминал*
+
+  sys.stdout.isatty() — проверить, подключён ли терминал.
+  shutil.get_terminal_size() — получить размеры в столбцах и строках.
+  print(text, file=sys.stderr) — записать диагностическое сообщение.
+
+sys.stdin, sys.stdout и sys.stderr — текстовые потоки. isatty() показывает,
+привязан ли поток к терминалу. Это помогает выбрать интерактивный режим.
+>
+    import shutil
+    import sys
+
+    if sys.stdout.isatty():
+        print("Ширина:", shutil.get_terminal_size().columns)
+    else:
+        print("Вывод перенаправлен")
+    print("Готово", file=sys.stderr)
+<
+При перенаправлении stdout в файл первая строка попадёт в файл, а «Готово»
+останется в stderr. См. |python-api-shutil.get_terminal_size|, |python-api-sys.stdout| и
+|python-api-print|.
+
+ПРОЦЕССЫ                                                       *python-process* *python-процессы*
+
+  subprocess.run(args, ...) — запустить команду и дождаться результата.
+  result.stdout — собранный вывод при capture_output=True.
+  result.returncode — код завершения дочернего процесса.
+
+subprocess.run ожидает завершения программы. Передайте аргументы списком.
+sys.executable выберет текущий интерпретатор, capture_output соберёт оба
+потока, text=True вернёт строки. timeout задаётся в секундах.
+>
+    import subprocess
+    import sys
+
+    result = subprocess.run(
+        [sys.executable, "-c", "print(6 * 7)"],
+        capture_output=True, text=True, check=True, timeout=5,
+    )
+    print(result.returncode, result.stdout.strip())  # 0 42
+<
+При check=True ненулевой код вызывает CalledProcessError, а истечение
+timeout — TimeoutExpired. Для обмена с работающим процессом есть Popen.
+См. |python-api-subprocess.run|, |python-api-subprocess.Popen|.
+
+ПАМЯТЬ И ВРЕМЯ ЖИЗНИ ОБЪЕКТОВ                                   *python-memory* *python-память*
+
+  tracemalloc.start() — начать учёт выделений.
+  tracemalloc.get_traced_memory() — пара (текущий объём, максимум) в байтах.
+  tracemalloc.stop() — остановить учёт и удалить собранные трассировки.
+
+CPython использует подсчёт ссылок и сборку циклов. del удаляет привязку
+имени, а список с другой ссылкой продолжает существовать. Для оценки
+памяти, выделенной через распределители Python, используйте tracemalloc.
+>
+    import tracemalloc
+
+    tracemalloc.start()
+    data = bytearray(100_000)
+    other = data
+    del data
+    current, peak = tracemalloc.get_traced_memory()
+    print(len(other), peak >= current)  # 100000 True
+    tracemalloc.stop()
+<
+Размеры трассируемых выделений и всей памяти процесса измеряются по-разному.
+Для файлов и сокетов используйте with, чтобы закрыть ресурс при выходе
+из блока. См. |python-keyword-del| и |python-api-module-tracemalloc|.
+
+ВСТРАИВАНИЕ CPYTHON                                              *python-embed* *python-встраивание*
+
+  Py_Initialize() — запустить интерпретатор внутри процесса C.
+  PyLong_FromLong(n) — получить новую ссылку на объект int.
+  Py_DECREF(obj) — освободить принадлежащую коду ссылку.
+
+Для примеров на C нужны компилятор, Python.h и библиотека CPython 3.15.
+На macOS или Linux сохраните пример из |python-capi-PyLong_FromLong| как
+example.c и выполните в командной оболочке:
+>
+    cc example.c $(python3.15-config --embed --cflags --ldflags) -o example
+    ./example
+<
+Ожидаемый вывод — 42. Py_Initialize подготавливает интерпретатор,
+Py_DECREF освобождает принадлежащую вызывающему коду ссылку, а
+Py_FinalizeEx завершает работу интерпретатора. В Windows используйте
+заголовочные файлы и соответствующую библиотеку импорта своей сборки.
+
+vim:tw=78:ts=8:ft=help:norl:

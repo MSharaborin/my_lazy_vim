@@ -1,0 +1,217 @@
+ПЕРВАЯ ПРОГРАММА                                     *dart-start* *dart-старт*
+
+Проверьте dart --version. Сохраните код ниже в hello.dart, затем
+выполните dart run hello.dart Анна. Результат — Привет, Анна.
+>
+    void main(List<String> args) {
+      final name = args.isEmpty ? 'мир' : args.first;
+      print('Привет, $name');
+    }
+<
+Полноценный пакет создаётся командой dart create -t console hello.
+Точка входа лежит в bin/, код библиотеки в lib/, тесты в test/.
+Импорт package:hello/example.dart читает lib/example.dart.
+Настройте environment.sdk: '>=3.14.0 <4.0.0' в pubspec.yaml для кода,
+использующего текущий язык и Dart из Flutter 3.50.1. Нижняя граница SDK
+участвует в выборе версии языка пакета. dart pub get разрешает зависимости.
+Для приложения сохраняют pubspec.lock вместе с исходным кодом.
+
+См. |dart-functions|, |dart-files|, |dart-tooling|.
+
+ТИПЫ И NULL SAFETY                                     *dart-types* *dart-типы*
+
+К базовым типам относятся int, double, num, bool, String, Object,
+List<T>, Set<T>, Map<K,V>, Function, Record, Null и Never. Object?
+допускает объект или null. Never выражает отсутствие обычного результата,
+например после throw. void сообщает, что результат вызова не используют.
+
+var выводит тип и сохраняет его при последующих присваиваниях. dynamic
+откладывает проверки вызова до выполнения. Для данных внешнего происхождения
+предпочтительны Object? и проверки формы. final даёт однократное присвоение
+переменной, const требует константного выражения и делает литерал неизменяемым.
+>
+    String formatName(String? input) {
+      final text = input?.trim();
+      if (text == null || text.isEmpty) return 'гость';
+      return text.toUpperCase();
+    }
+
+    void main() {
+      print(formatName(null));     // гость
+      print(formatName(' anna ')); // ANNA
+      final items = <int>[1];
+      items.add(2);
+      print(items);               // [1, 2]
+    }
+<
+String? допускает null. Проверка локальной переменной сужает тип.
+?., ?[] и ?? обрабатывают null. Постфиксный ! требует ненулевое значение
+и останавливает выполнение с ошибкой при null. late отложит проверку
+инициализации на время выполнения. Для late final повторная запись тоже
+вызовет ошибку. См. |dart-keyword-late| и |dart-operators|.
+
+СТРОКИ И КОЛЛЕКЦИИ                        *dart-collections* *dart-коллекции*
+
+Строка неизменяема. length считает кодовые единицы UTF-16, runes обходят
+кодовые точки. Для видимых символов с диакритикой и emoji нужен обход
+графем через package:characters. Интерполяция поддерживает $var и
+выражения в фигурных скобках после знака доллара.
+
+List сохраняет порядок, Set убирает повторы, Map сопоставляет ключи со
+значениями. Выражения map и where создают ленивые Iterable. toList
+материализует результат. Map[key] возвращает null при отсутствии
+ключа. containsKey отличает отсутствие ключа от ключа со значением null.
+>
+    void main() {
+      final words = ' чай, кофе,чай '.split(',')
+          .map((s) => s.trim()).where((s) => s.isNotEmpty);
+      final unique = words.toSet();
+      final counts = <String, int>{};
+      for (final word in words) {
+        counts.update(word, (n) => n + 1, ifAbsent: () => 1);
+      }
+      print(unique.length); // 2
+      print(counts['чай']); // 2
+    }
+<
+Запись nullable-объявления и элементы коллекций проверяет отдельный пример.
+>
+    void main() {
+      List<String>? extras;
+      final colors = ['red', if (extras == null) 'blue', ...?extras];
+      print(colors); // [red, blue]
+    }
+<
+Индекс вне диапазона List вызывает RangeError. Изменение размера List
+при обходе может вызвать ConcurrentModificationError. Аргументы const
+и списки фиксированной длины ограничивают операции записи.
+См. |dart-api-List|, |dart-api-Map.update|, |dart-operators|.
+
+ФУНКЦИИ                                           *dart-functions* *dart-функции*
+
+Обязательные позиционные аргументы перечисляются первыми. Опциональные
+позиционные заключаются в [], именованные в {}. required делает
+именованный аргумент обязательным, а значение по умолчанию — константа.
+Функции могут быть значениями, аргументами и результатами вызова.
+>
+    String greet(String name, {String prefix = 'Привет'}) => '$prefix, $name';
+
+    int Function() counter() {
+      var value = 0;
+      return () => ++value;
+    }
+
+    void main() {
+      final next = counter();
+      print(greet('Анна'));
+      print([next(), next()]);
+    }
+<
+Ожидаются Привет, Анна и [1, 2]. Замыкание сохраняет доступ к локальной
+переменной. Указатель greet без скобок передаёт саму функцию.
+См. |dart-keyword-required|, |dart-keyword-Function|, |dart-async|.
+
+КЛАССЫ И ОБОБЩЕНИЯ                                  *dart-classes* *dart-классы*
+
+extends наследует реализацию одного родителя. implements требует
+реализовать интерфейс. with включает mixin. Имена с начальным _
+приватны для библиотеки. Каждая единица Dart является библиотекой,
+если не включена через part. Type bounds задаются T extends Object.
+Параметр типа сохраняется при выполнении. Проверка is List<int> возможна.
+
+Dart 3.13 добавил primary constructor. Параметр final в заголовке
+одновременно объявляет поле. Параметр без var и final остаётся
+обычным параметром конструктора. В примере Box использует эту форму. Для кода требуется версия 3.13.
+>
+    class Box<T>(final T value);
+
+    abstract interface class Reader {
+      String read();
+    }
+
+    class Message implements Reader {
+      Message(this.text);
+      final String text;
+      @override
+      String read() => text;
+    }
+
+    extension WordCount on String {
+      int get words => trim().split(RegExp(r'\s+')).where((s) => s.isNotEmpty).length;
+    }
+
+    void main() {
+      final box = Box<Reader>(Message('два слова'));
+      print(box.value.read().words); // 2
+    }
+<
+Расширение выбирается по статическому типу. extension type создаёт
+статический интерфейс поверх значения-представления. factory может вернуть
+уже созданный объект или экземпляр подтипа. final, base, interface и
+sealed ограничивают наследование между библиотеками. См.
+|dart-keyword-base|, |dart-keyword-interface|, |dart-keyword-sealed|,
+|dart-keyword-final| и |dart-keyword-type|.
+
+RECORDS И PATTERNS                                 *dart-patterns* *dart-шаблоны*
+
+Record — неизменяемое составное значение, форма которого входит в тип.
+Позиционные поля читаются как $1 и $2, именованные — по имени.
+Шаблоны извлекают значения из records, списков, карт и объектов,
+проверяют тип, константу или отношение. Guard when проверяется после
+успешного разбора. switch expression требует исчерпывающий набор ветвей.
+>
+    (String city, {int orders}) sample() => ('Якутск', orders: 2);
+
+    String summarize(Object data) => switch (data) {
+      (String city, orders: int count) when count > 0 => '$city $count',
+      [int first, ...] => 'список от $first',
+      _ => 'нет данных',
+    };
+
+    void main() {
+      final (city, orders: count) = sample();
+      print([city, count]);              // [Якутск, 2]
+      print(summarize(sample()));        // Якутск 2
+      print(summarize([3, 4]));            // список от 3
+    }
+<
+Во Flutter 3.50 и Dart 3.14 код с шаблонами подчиняется уточнению flow
+analysis. Тип вложенного подшаблона списка, карты или record сам по себе
+больше не сужает тип содержащего его свойства. Проверяйте нужный тип
+явным шаблоном и пользуйтесь связанными переменными.
+
+См. |dart-keyword-switch|, |dart-keyword-when| и |dart-keyword-_|.
+
+ИСКЛЮЧЕНИЯ                                         *dart-errors* *dart-ошибки*
+
+throw может передать любой ненулевой объект. Обычно используют Exception
+для ожидаемых проблем входа и Error для ошибок программы. on выбирает
+тип, catch связывает ошибку и при необходимости стек, finally выполняет
+очистку даже при выходе из блока. rethrow сохраняет исходный стек.
+>
+    int parseCount(String input) {
+      try {
+        return int.parse(input);
+      } on FormatException catch (error) {
+        print(error.source);
+        rethrow;
+      } finally {
+        print('готово');
+      }
+    }
+
+    void main() {
+      try {
+        parseCount('x');
+      } on FormatException {
+        print('нужно целое');
+      }
+    }
+<
+Вывод идёт в порядке x, готово, нужно целое. Если ошибка — обычный
+вариант входа, используйте int.tryParse. Исключение из Future
+ловится внутри try с await. assert предназначен для диагностики
+в режиме с включёнными проверками. См. |dart-keyword-assert| и
+|dart-async|.
+
+vim:tw=78:ft=help:norl:

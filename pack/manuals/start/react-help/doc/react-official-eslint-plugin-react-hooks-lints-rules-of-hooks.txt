@@ -1,0 +1,246 @@
+*react-api-eslint-plugin-react-hooks-lints-rules-of-hooks*
+rules-of-hooks
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+Проверяет, что компоненты и крючки следуют Правилам Крюков.
+
+Validates that components and hooks follow the Rules of Hooks.
+
+|react-api-rules-rules-of-hooks|
+
+Rule Details ~
+
+React полагается на порядок, в котором крючки вызываются, чтобы правильно
+сохранять состояние между рендерами. Каждый раз, когда ваш компонент
+рендеринга, React ожидает, что одни и те же крючки будут называться в одном
+и том же порядке. Когда крюки называются условно или в петлях, React теряет
+трек того, какое состояние соответствует тому, что крючок вызывает, что
+приводит к ошибкам, таким как несоответствия состояния и ошибки «Rendered
+less/more hooks than expected».
+
+React relies on the order in which hooks are called to correctly preserve
+state between renders. Each time your component renders, React expects the
+exact same hooks to be called in the exact same order. When hooks are called
+conditionally or in loops, React loses track of which state corresponds to
+which hook call, leading to bugs like state mismatches and "Rendered
+fewer/more hooks than expected" errors.
+
+Common Violations ~
+
+Эти шаблоны нарушают Правила Крюков:
+
+These patterns violate the Rules of Hooks:
+
+**Чуки в условиях** (`if`/`else`, тройной, `&&`/`||`) -**Чуки в циклах**
+(`for`, `while`, `do-while`) -**Чуки после ранних возвратов** -**Чуки в
+обратном вызове/обработчиках событий** -**Чуки в функциях асинхронизации**
+-**Чуки в классах** -**Чуки на уровне модулей**
+
+- **Hooks in conditions** (`if`/`else`, ternary, `&&`/`||`) - **Hooks in
+loops** (`for`, `while`, `do-while`) - **Hooks after early returns** -
+**Hooks in callbacks/event handlers** - **Hooks in async functions** -
+**Hooks in class methods** - **Hooks at module level**
+
+`use` hook ~
+
+Крюк `use` отличается от других крючков React. Его можно назвать условно и в
+петлях:
+
+The `use` hook is different from other React hooks. You can call it
+conditionally and in loops:
+
+>
+    // ✅ `use` can be conditional
+    if (shouldFetch) {
+      const data = use(fetchPromise);
+    }
+    
+    // ✅ `use` can be in loops
+    for (const promise of promises) {
+      results.push(use(promise));
+    }
+<
+
+Однако `use` все еще имеет ограничения: - Нельзя завернуть в пробу/прилов -
+Должен быть вызван внутри компонента или крючка
+
+However, `use` still has restrictions: - Can't be wrapped in try/catch -
+Must be called inside a component or hook
+
+Узнать больше: `use` API Ссылка
+
+Learn more: `use` API Reference
+
+|react-api-use|
+
+Invalid ~
+
+Примеры неправильного кода для этого правила:
+
+Examples of incorrect code for this rule:
+
+>
+    // ❌ Hook in condition
+    if (isLoggedIn) {
+      const [user, setUser] = useState(null);
+    }
+    
+    // ❌ Hook after early return
+    if (!data) return <Loading />;
+    const [processed, setProcessed] = useState(data);
+    
+    // ❌ Hook in callback
+    <button onClick={() => {
+      const [clicked, setClicked] = useState(false);
+    }}/>
+    
+    // ❌ `use` in try/catch
+    try {
+      const data = use(promise);
+    } catch (e) {
+      // error handling
+    }
+    
+    // ❌ Hook at module level
+    const globalState = useState(0); // Outside component
+<
+
+Valid ~
+
+Примеры правильного кода для этого правила:
+
+Examples of correct code for this rule:
+
+>
+    function Component({ isSpecial, shouldFetch, fetchPromise }) {
+      // ✅ Hooks at top level
+      const [count, setCount] = useState(0);
+      const [name, setName] = useState('');
+    
+      if (!isSpecial) {
+        return null;
+      }
+    
+      if (shouldFetch) {
+        // ✅ `use` can be conditional
+        const data = use(fetchPromise);
+        return <div>{data}</div>;
+      }
+    
+      return <div>{name}: {count}</div>;
+    }
+<
+
+Разбор ошибок ~
+
+I want to fetch data based on some condition ~
+
+Вы пытаетесь условно позвонить в useEffect:
+
+You're trying to conditionally call useEffect:
+
+>
+    // ❌ Conditional hook
+    if (isLoggedIn) {
+      useEffect(() => {
+        fetchUserData();
+      }, []);
+    }
+<
+
+Позвоните на крючок безоговорочно, проверьте состояние внутри:
+
+Call the hook unconditionally, check condition inside:
+
+>
+    // ✅ Condition inside hook
+    useEffect(() => {
+      if (isLoggedIn) {
+        fetchUserData();
+      }
+    }, [isLoggedIn]);
+<
+
+Есть лучшие способы получения данных, а не в useEffect. Рассмотрите
+возможность использования TanStack Query, useSWR или React Router 6.4+ для
+извлечения данных. Эти решения обрабатывают дублирование запросов,
+кэширование ответов и предотвращение сетевых водопадов.
+
+There are better ways to fetch data rather than in a useEffect. Consider
+using TanStack Query, useSWR, or React Router 6.4+ for data fetching. These
+solutions handle deduplicating requests, caching responses, and avoiding
+network waterfalls.
+
+Узнать больше: Получение данных
+
+Learn more: Fetching Data
+
+|react-learn-synchronizing-with-effects|
+
+I need different state for different scenarios ~
+
+Вы пытаетесь условно инициализировать состояние:
+
+You're trying to conditionally initialize state:
+
+>
+    // ❌ Conditional state
+    if (userType === 'admin') {
+      const [permissions, setPermissions] = useState(adminPerms);
+    } else {
+      const [permissions, setPermissions] = useState(userPerms);
+    }
+<
+
+Всегда звоните в useState, условно задавайте начальное значение:
+
+Always call useState, conditionally set the initial value:
+
+>
+    // ✅ Conditional initial value
+    const [permissions, setPermissions] = useState(
+      userType === 'admin' ? adminPerms : userPerms
+    );
+<
+
+Options ~
+
+Вы можете настроить пользовательские крючки эффектов с помощью общих
+настроек ESLint (доступно в `eslint-plugin-react-hooks` 6.1.1 и более
+поздней версии):
+
+You can configure custom effect hooks using shared ESLint settings
+(available in `eslint-plugin-react-hooks` 6.1.1 and later):
+
+>
+    {
+      "settings": {
+        "react-hooks": {
+          "additionalEffectHooks": "(useMyEffect|useCustomEffect)"
+        }
+      }
+    }
+<
+
+- `additionalEffectHooks`: шаблон Regex, соответствующий пользовательским
+крючкам, которые следует рассматривать как эффекты. Это позволяет вызывать
+`useEffectEvent` и аналогичные функции события из ваших пользовательских
+крючков эффектов.
+
+- `additionalEffectHooks`: Regex pattern matching custom hooks that should
+be treated as effects. This allows `useEffectEvent` and similar event
+functions to be called from your custom effect hooks.
+
+Эта общая конфигурация используется как правилами `rules-of-hooks`, так и
+правилами `exhaustive-deps`, обеспечивая последовательное поведение во всех
+подкладках, связанных с крючком.
+
+This shared configuration is used by both `rules-of-hooks` and
+`exhaustive-deps` rules, ensuring consistent behavior across all
+hook-related linting.
+
+vim:tw=78:ft=help:norl:

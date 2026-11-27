@@ -1,0 +1,122 @@
+*swift-workflow.txt*          Swift — инструменты, проект и отладка
+Оглавление |swift-help|. Аргументы и процессы |swift-process|.
+
+==============================================================================
+ПЕРВАЯ ПРОГРАММА                                    *swift-start* *swift-старт*
+
+В терминале проверьте swift --version и swiftc --version. На macOS
+xcrun --find swift показывает компилятор выбранного Xcode. Для
+проектов с возможностями 6.4 используйте инструментарий 6.4.x.
+Флаг -swift-version 6 выбирает режим языка, а не версию компилятора.
+
+Сохраните hello.swift со следующим содержимым.
+>swift
+    let name = CommandLine.arguments.dropFirst().first ?? "Swift"
+    print("Привет, \(name)!")
+<
+Запустите через интерпретацию или соберите исполняемый файл.
+>sh
+    swift hello.swift Мир
+    swiftc -swift-version 6 -g hello.swift -o hello
+    ./hello Мир
+<
+Обе команды напечатают Привет, Мир! Без аргумента получится
+Привет, Swift! В примере let связывает значение с именем, .first
+возвращает Optional, а ?? выбирает запасное значение. См.
+|swift-optionals|, |swift-process| и |swift-api-print|.
+
+Swift автоматически подключает стандартную библиотеку Swift.
+import Foundation добавляет отдельные API для файлов, дат, данных,
+сети и процессов. Для одного файла с кодом верхнего уровня можно
+использовать swiftc; для проекта с зависимостями используйте SwiftPM.
+
+==============================================================================
+ПРОЕКТ, SWIFTPM И ТЕСТЫ                        *swift-package* *swift-тесты*
+
+Новому каталогу проекта нужны Package.swift и Sources. Для каркаса
+используйте swift package init --type executable. Ниже проект с двумя
+целями кода и одной целью тестов. Он использует только инструментарий
+Swift и Swift Testing, встроенный начиная с Swift 6.
+
+Файл Package.swift определяет цели.
+>swift
+    // swift-tools-version: 6.0
+    import PackageDescription
+
+    let package = Package(
+        name: "SwiftHelpDemo",
+        products: [.executable(name: "swift-help-demo", targets: ["Demo"])],
+        targets: [
+            .target(name: "Core"),
+            .executableTarget(name: "Demo", dependencies: ["Core"]),
+            .testTarget(name: "CoreTests", dependencies: ["Core"]),
+        ]
+    )
+<
+Файл Sources/Core/Scores.swift.
+>swift
+    public func clampedScore(_ value: Int) -> Int {
+        min(100, max(0, value))
+    }
+<
+Файл Sources/Demo/main.swift.
+>swift
+    import Core
+
+    print(clampedScore(120))
+<
+Файл Tests/CoreTests/ScoresTests.swift.
+>swift
+    import Core
+    import Testing
+
+    @Test(arguments: [-3, 0, 5, 100, 120])
+    func scoreIsInRange(_ raw: Int) {
+        let expected = raw < 0 ? 0 : (raw > 100 ? 100 : raw)
+        #expect(clampedScore(raw) == expected)
+    }
+<
+swift run swift-help-demo печатает 100. swift test проверяет пять
+входов. swift test --filter scoreIsInRange запускает выбранный тест.
+swift build -c release собирает оптимизированную версию.
+swift build --show-bin-path показывает каталог двоичных файлов.
+У проекта нет внешних зависимостей. Для внешних пакетов SwiftPM
+разрешает версии и записывает их в Package.resolved. Закрепление
+версии и локальный кэш позволяют повторить конкретную сборку.
+
+В Swift 6.4 Swift Build стал механизмом сборки SwiftPM по умолчанию.
+Минимальная версия Package.swift зависит от использованных API
+PackageDescription. Манифест 6.0 выше допускает запуск и на 6.4.
+Обычные границы пакета выражайте через internal, package и public.
+Подробности синтаксиса |swift-keywords|.
+
+==============================================================================
+ОТЛАДКА В LLDB И ДИАГНОСТИКА                         *swift-debug* *swift-отладка*
+
+Соберите hello.swift из |swift-start| с -g без -O. Из терминала
+откройте lldb ./hello и введите команды.
+>
+    (lldb) breakpoint set --file hello.swift --line 2
+    (lldb) run Мир
+    (lldb) frame variable name
+    (lldb) po name
+    (lldb) thread backtrace
+    (lldb) next
+    (lldb) continue
+<
+На второй строке name уже равно "Мир". frame variable работает
+с данными отладчика, po вычисляет выражение и описывает значение.
+Оптимизация может убрать переменные. Для SwiftPM сначала выполните
+swift build, затем откройте двоичный файл из --show-bin-path.
+swiftc -typecheck файл.swift проверяет типы без линковки.
+swiftc -emit-sil -Onone файл.swift показывает SIL для случая,
+когда нужно разобраться в преобразованиях или владении.
+
+Для проверки значений используйте #expect или assert (проверка
+assert обычно выключена в -O), precondition для обязательного
+контракта с вызывающим кодом и throws/Optional для внешних данных.
+Если бинарник аварийно завершился, откройте первый кадр своего
+модуля и проверьте инварианты индексов, Optional и целых значений.
+См. |swift-errors|, |swift-memory| и |swift-concurrency|.
+
+vim:tw=78:ft=help:norl:

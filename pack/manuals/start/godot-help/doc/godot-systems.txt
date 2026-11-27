@@ -1,0 +1,349 @@
+СИГНАЛЫ И ВРЕМЯ                                       *godot-signals* *godot-сигналы*
+
+Связывайте события через Callable. Можно подключить именованный метод
+или лямбду. CONNECT_ONE_SHOT снимает подключение после первого сигнала.
+Непосредственная доставка выполняет обработчики в ходе emit.
+CONNECT_DEFERRED переносит вызов к отложенной обработке.
+
+Сохраните как signal_demo.gd и выполните godot --headless --path .
+--script signal_demo.gd одной строкой. Сигнал печатает «очки: 3».
+>
+    extends SceneTree
+
+    signal scored(points: int)
+
+    func _initialize() -> void:
+        scored.connect(_show_points, Object.CONNECT_ONE_SHOT)
+        _run.call_deferred()
+
+    func _run() -> void:
+        await create_timer(0.02).timeout
+        scored.emit(3)
+        scored.emit(5)
+        quit()
+
+    func _show_points(points: int) -> void:
+        print("очки: %d" % points)
+<
+Timer подходит для повторов, остановки, единичного срабатывания и
+настройки в Inspector. SceneTree.create_timer создаёт краткоживущий
+таймер. При паузе учитывайте process_mode узла и process_always
+у таймера SceneTree. При взаимодействии с физикой смотрите process_in_physics.
+См. |gdscript-api-Signal.connect| и |godot-api-SceneTree.create_timer|.
+
+АНИМАЦИИ И ЗВУК                                   *godot-media* *godot-анимации*
+
+Tween постепенно меняет свойства. Создавайте его через create_tween.
+Tween, полученный от узла, привязан к его времени жизни. finished
+сообщает об окончании конечной последовательности. Для анимаций,
+сохраняемых в ресурсах, создайте AnimationPlayer, AnimationLibrary
+и дорожки свойств. AnimationTree смешивает состояния и анимации.
+
+Замените корень main.tscn из |godot-start| на Node2D и сохраните скрипт
+ниже как main.gd. После завершения он выводит 32 и завершает проект.
+В GUI добавьте Sprite2D, чтобы увидеть перемещение.
+>
+    extends Node2D
+
+    func _ready() -> void:
+        var tween := create_tween()
+        tween.tween_property(self, "position:x", 32.0, 0.15)
+        await tween.finished
+        print(roundi(position.x))
+        get_tree().quit()
+<
+Для звука добавьте AudioStreamPlayer, назначьте stream из импортированного
+файла и вызовите play. Пространственный звук используют AudioStreamPlayer2D
+и AudioStreamPlayer3D. Для общей громкости настройте аудиошину, чтобы
+регулировать категорию звуков целиком. Поддерживаемые форматы импорта и
+возможности вывода зависят от сборки и платформы.
+См. |godot-api-Tween.tween_property|, |godot-api-AnimationPlayer.play| и
+|godot-api-AudioStreamPlayer.play|.
+
+ФАЙЛЫ, JSON И АРГУМЕНТЫ                                  *godot-files* *godot-файлы*
+
+FileAccess.open(path, mode_flags) возвращает FileAccess или null.
+В последнем случае сразу прочтите FileAccess.get_open_error.
+ModeFlags.WRITE заменяет содержимое файла. Сохраняйте состояние в user://.
+res:// в экспорте может быть упакован и доступен для чтения через
+загрузчик ресурсов. JSON.stringify преобразует значение, JSON.parse
+даёт Error, строку и сообщение диагностики. После разбора проверьте,
+что нужные типы и поля присутствуют. Числа JSON Godot разбирает как float.
+
+Сохраните как save_demo.gd. Без аргумента скрипт создаёт уникальный
+учебный файл в user://. Можно передать новый путь после --. Скрипт
+удаляет только файл, который сам создал и проверил.
+>
+    extends SceneTree
+
+    func _initialize() -> void:
+        var args := OS.get_cmdline_user_args()
+        var path := "user://help-%d-%d.json" % [
+            OS.get_process_id(), Time.get_ticks_usec()
+        ]
+        if not args.is_empty():
+            path = args[0]
+        if FileAccess.file_exists(path):
+            push_error("Учебный файл уже существует")
+            quit(1)
+            return
+        var writer := FileAccess.open(path, FileAccess.WRITE)
+        if writer == null:
+            push_error(error_string(FileAccess.get_open_error()))
+            quit(1)
+            return
+        var written := writer.store_string(JSON.stringify({"score": 42}))
+        writer.close()
+        if not written:
+            push_error("Не удалось записать очки")
+            quit(1)
+            return
+
+        var parser := JSON.new()
+        var err := parser.parse(FileAccess.get_file_as_string(path))
+        var value: Variant = parser.data
+        if err != OK or not value is Dictionary or not value.has("score"):
+            push_error("Не удалось прочитать очки")
+            quit(1)
+            return
+        print(int(value["score"]))
+        var removed := DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+        quit(0 if removed == OK else 1)
+<
+Запуск godot --headless --path . --script save_demo.gd печатает 42.
+Для рабочих сохранений проверяйте код записи и формат данных. При
+замене важного файла пишите в соседний временный файл и только потом
+перемещайте его. ConfigFile подходит для небольших настроек.
+
+OS.execute запускает нативную утилиту и ждёт её завершения. Аргументы
+передаются Array или PackedStringArray, статус и вывод проверяются
+отдельно. Пример запускает тот же Godot с --version и печатает «Godot
+4.7.2» при выполнении в закреплённой версии. Сохраните как process_demo.gd.
+>
+    extends SceneTree
+
+    func _initialize() -> void:
+        var output: Array = []
+        var status := OS.execute(OS.get_executable_path(),
+            ["--headless", "--version"], output, true)
+        if status != 0 or output.is_empty():
+            quit(1)
+            return
+        var version_text := str(output[0]).strip_edges()
+        print("Godot ", version_text.get_slice(".", 0), ".",
+            version_text.get_slice(".", 1), ".", version_text.get_slice(".", 2))
+        quit()
+<
+Для долгого процесса используйте отдельный поток или
+OS.create_process, в котором не получите вывод этим способом.
+На Web запуск внешних программ недоступен. На мобильных ОС действуют
+ограничения песочницы. Не храните секреты сервера в игровых ресурсах.
+См. |godot-api-FileAccess.open|, |godot-api-JSON.parse| и |godot-tools|.
+
+СОКЕТЫ И HTTP                                      *godot-network* *godot-сеть*
+
+StreamPeerTCP передаёт байты без отдельных границ сообщений.
+Задайте протокол, например длину сообщения. TCPServer.listen
+открывает порт. При порте 0 get_local_port сообщает выбранный ОС порт.
+При ожидании вызывайте poll. put_data может блокировать на больших
+данных, для неблокирующей отправки посмотрите put_partial_data.
+
+Упражнение запускает обе стороны на loopback. Здесь ровно 4 ASCII-байта
+от каждого участника. Сохраните как tcp_demo.gd и запустите как
+SceneTree-скрипт. Результат — PING.
+>
+    extends SceneTree
+
+    func _initialize() -> void:
+        _exchange.call_deferred()
+
+    func _exchange() -> void:
+        var server := TCPServer.new()
+        if server.listen(0, "127.0.0.1") != OK:
+            quit(1)
+            return
+        var client := StreamPeerTCP.new()
+        if client.connect_to_host("127.0.0.1", server.get_local_port()) != OK:
+            server.stop()
+            quit(1)
+            return
+
+        var peer: StreamPeerTCP
+        var sent := false
+        var deadline := Time.get_ticks_msec() + 2000
+        var answer := ""
+        while Time.get_ticks_msec() < deadline:
+            client.poll()
+            if peer == null and server.is_connection_available():
+                peer = server.take_connection()
+            if client.get_status() == StreamPeerTCP.STATUS_CONNECTED and not sent:
+                sent = client.put_data("ping".to_utf8_buffer()) == OK
+            if peer != null:
+                peer.poll()
+                if peer.get_available_bytes() >= 4:
+                    var request := peer.get_utf8_string(4)
+                    if peer.put_data(request.to_upper().to_utf8_buffer()) != OK:
+                        break
+            if client.get_available_bytes() >= 4:
+                answer = client.get_utf8_string(4)
+                break
+            await process_frame
+        if peer != null:
+            peer.disconnect_from_host()
+        client.disconnect_from_host()
+        server.stop()
+        print(answer)
+        quit(0 if answer == "PING" else 1)
+<
+UDP сохраняет границы датаграмм. PacketPeerUDP позволяет выбрать
+получателя и прочитать пакеты с адресом отправителя. Передача не
+гарантирует доставку и порядок. Пример отправляет local и печатает local.
+>
+    extends SceneTree
+
+    func _initialize() -> void:
+        _exchange.call_deferred()
+
+    func _exchange() -> void:
+        var receiver := PacketPeerUDP.new()
+        var sender := PacketPeerUDP.new()
+        if receiver.bind(0, "127.0.0.1") != OK:
+            quit(1)
+            return
+        var err := sender.set_dest_address("127.0.0.1", receiver.get_local_port())
+        if err != OK or sender.put_packet("local".to_utf8_buffer()) != OK:
+            receiver.close()
+            quit(1)
+            return
+        var deadline := Time.get_ticks_msec() + 2000
+        while receiver.get_available_packet_count() == 0 and Time.get_ticks_msec() < deadline:
+            await process_frame
+        var text := ""
+        if receiver.get_available_packet_count() > 0:
+            text = receiver.get_packet().get_string_from_utf8()
+        sender.close()
+        receiver.close()
+        print(text)
+        quit(0 if text == "local" else 1)
+<
+HTTPRequest — узел. request возвращает Error запуска, response
+приходит через request_completed с кодом транспорта, статусом HTTP
+и массивом байтов. Из корня отдельной папки с файлом data.json
+выполните python3 -m http.server 8099 --bind 127.0.0.1.
+Запишите в файл {"value":2}. Следующий скрипт выводит 2.
+>
+    extends SceneTree
+
+    func _initialize() -> void:
+        _request_demo.call_deferred()
+
+    func _request_demo() -> void:
+        var client := HTTPRequest.new()
+        root.add_child(client)
+        client.timeout = 2.0
+        var args := OS.get_cmdline_user_args()
+        var port := 8099 if args.is_empty() else int(args[0])
+        var address := "%s://127.0.0.1:%d/data.json" % ["http", port]
+        if client.request(address) != OK:
+            quit(1)
+            return
+        var response: Array = await client.request_completed
+        if response[0] != HTTPRequest.RESULT_SUCCESS or response[1] != 200:
+            quit(1)
+            return
+        var body: PackedByteArray = response[3]
+        var data: Variant = JSON.parse_string(body.get_string_from_utf8())
+        if not data is Dictionary or not data.has("value"):
+            quit(1)
+            return
+        print(int(data["value"]))
+        quit()
+<
+В Web нативные TCP и UDP ограничены браузером. Для обычных запросов
+учитывайте CORS и доступность API. Для многопользовательской игры
+изучите ENetMultiplayerPeer для нативных целей, WebSocket и WebRTC
+для соответствующих сценариев. Проверяйте Android INTERNET в экспорте.
+Для аккаунтов, таблиц лидеров и облачных сохранений клиент может
+отправлять запросы к вашему приложению через HTTPRequest. Подключения
+к PostgreSQL, MongoDB или Elasticsearch и их учётные данные держите
+на серверной стороне. Формат ответа выбирайте явно и проверяйте поля
+как в примере выше.
+См. |godot-api-TCPServer.listen|, |godot-api-StreamPeerTCP.connect_to_host|
+и |godot-api-HTTPRequest.request|.
+
+ПОТОКИ И ПАМЯТЬ                                     *godot-threads* *godot-потоки*
+
+RefCounted освобождается, когда исчезают сильные ссылки. Циклические
+ссылки могут мешать освобождению. Для обратных ссылок изучите WeakRef.
+Node удаляется явно или вместе с родителем. Resource обычно RefCounted,
+а данные ресурса могут быть общими. Встроенные числовые и векторные
+типы копируются как значения. Array и Dictionary могут разделять данные.
+
+Нельзя менять живое дерево узлов из рабочего потока напрямую.
+Сделайте чистое вычисление и примените результат на управляющем потоке.
+Для разделяемых структур используйте Mutex и короткие критические
+участки. WorkerThreadPool удобен для серий независимых задач.
+>
+    extends SceneTree
+
+    func _initialize() -> void:
+        var worker := Thread.new()
+        if worker.start(_sum.bind(100)) != OK:
+            quit(1)
+            return
+        print(int(worker.wait_to_finish()))
+        quit()
+
+    func _sum(limit: int) -> int:
+        var total: int = 0
+        for n in range(1, limit + 1):
+            total += n
+        return total
+<
+Результат — 5050. wait_to_finish блокирует вызывающий поток.
+В игре дождитесь is_alive с обработкой кадров и затем вызовите
+wait_to_finish, либо спроектируйте передачу результата через
+call_deferred. Доступность потоков Web зависит от настроек экспорта
+и окружения. См. |godot-api-Thread.start| и |gdscript-coroutines|.
+
+ТЕСТЫ, ОТЛАДКА И ЭКСПОРТ                            *godot-tools* *godot-тесты*
+
+  godot --headless --path . --editor --import
+  godot --headless --path . --script tests.gd --check-only
+  godot --headless --path . --script tests.gd
+  godot --path . --editor
+
+Импорт подготавливает кеш проекта. --check-only проверяет разбор
+переданного скрипта. Для автоматизации запускайте тестовый SceneTree
+с явным ненулевым quit, если ожидание нарушено. В Godot 4.7.2
+обычный запуск --script при ошибке разбора может завершиться с 0.
+В CI проверяйте статус, SCRIPT ERROR в журнале и ожидаемый вывод теста.
+Простой tests.gd.
+>
+    extends SceneTree
+
+    func _initialize() -> void:
+        var parsed: Variant = JSON.parse_string("[2, 3]")
+        if not parsed is Array or parsed.size() != 2 or int(parsed[0]) != 2:
+            push_error("Не прошёл тест разбора")
+            quit(1)
+            return
+        print("OK")
+        quit()
+<
+Ожидается OK и статус 0. Для зависимых от кадров тестов используйте
+process_frame, physics_frame и предел ожидания. В Godot Debugger
+проверяйте стек, переменные, Remote Scene Tree и профилировщик.
+breakpoint можно хранить в .gd. --debug запускает локальный отладчик
+в терминале, --debug-collisions рисует формы коллизий в режиме запуска.
+
+Для экспорта настройте preset в Project → Export и установите шаблоны той
+же версии. Выходной каталог должен уже существовать. Например, для
+preset «Linux» выполните godot --headless --path . --export-release
+"Linux" build/game.x86_64 одной строкой. Название preset и путь меняются
+по платформе. Для Android и iOS нужны их SDK и настройки подписи.
+Проектный файл, исходные сцены и ресурсы хранятся вместе. Для сценариев
+выделите отдельные scenes/, scripts/, assets/ и tests/ по мере роста.
+См. |godot-start|, |godot-files| и |gdscript-errors|.
+
+vim:tw=78:ft=help:norl:

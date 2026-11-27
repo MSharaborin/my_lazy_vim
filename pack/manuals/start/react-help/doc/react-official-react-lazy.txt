@@ -1,0 +1,280 @@
+*react-api-lazy*
+lazy
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+`lazy` позволяет отложить загрузку кода компонента до тех пор, пока он не
+будет визуализирован впервые.
+
+`lazy` lets you defer loading component's code until it is rendered for the
+first time.
+
+>
+    const SomeComponent = lazy(load)
+<
+
+Справка ~
+
+`lazy(load)` ~
+
+Позвоните в `lazy` вне ваших компонентов, чтобы объявить ленивую загруженную
+компоненту React:
+
+Call `lazy` outside your components to declare a lazy-loaded React
+component:
+
+>
+    import { lazy } from 'react';
+    
+    const MarkdownPreview = lazy(() => import('./MarkdownPreview.js'));
+<
+
+Смотрите больше примеров ниже.
+
+See more examples below.
+
+Параметры ~
+
+* `load`: A function that returns a Promise or another thenable (a
+Promise-like object with a `then` method). React will not call `load` until
+the first time you attempt to render the returned component. After React
+first calls `load`, it will wait for it to resolve, and then render the
+resolved value's `.default` as a React component. Both the returned Promise
+and the Promise's resolved value will be cached, so React will not call
+`load` more than once. If the Promise rejects, React will `throw` the
+rejection reason for the nearest Error Boundary to handle.
+
+Возвращаемое значение ~
+
+`lazy` возвращает компонент React, который вы можете визуализировать на
+своем дереве. Пока код для ленивого компонента все еще загружается, попытка
+рендеринга его приостанавливается. Используйте `<Suspense>` для отображения
+индикатора загрузки во время загрузки.
+
+`lazy` returns a React component you can render in your tree. While the code
+for the lazy component is still loading, attempting to render it will
+suspend. Use `<Suspense>` to display a loading indicator while it's loading.
+
+|react-api-Suspense|
+
+`load` function ~
+
+Параметры ~
+
+`load` не получает никаких параметров.
+
+`load` receives no parameters.
+
+Возвращаемое значение ~
+
+Вам нужно вернуть Обещание или какой-либо другой объект, подобный Обещанию,
+с помощью метода `then`. Он должен в конечном итоге решиться на объект,
+свойство `.default` которого является действительным типом компонента React,
+таким как функция, `memo` или компонент `forwardRef`.
+
+You need to return a Promise or some other thenable (a Promise-like object
+with a `then` method). It needs to eventually resolve to an object whose
+`.default` property is a valid React component type, such as a function,
+`memo`, or a `forwardRef` component.
+
+|react-api-memo|  |react-api-forwardRef|
+
+Использование ~
+
+Lazy-loading components with Suspense ~
+
+Обычно вы импортируете компоненты со статической декларацией `import`:
+
+Usually, you import components with the static `import` declaration:
+
+>
+    import MarkdownPreview from './MarkdownPreview.js';
+<
+
+Чтобы отложить загрузку кода этого компонента до его рендеринга в первый
+раз, замените этот импорт следующим:
+
+To defer loading this component's code until it's rendered for the first
+time, replace this import with:
+
+>
+    import { lazy } from 'react';
+    
+    const MarkdownPreview = lazy(() => import('./MarkdownPreview.js'));
+<
+
+Этот код основан на динамическом `import()`, который может потребовать
+поддержки от вашего пульвера или фреймворка. Использование этого шаблона
+требует, чтобы ленивый компонент, который вы импортируете, был экспортирован
+как экспорт `default`.
+
+This code relies on dynamic `import()`, which might require support from
+your bundler or framework. Using this pattern requires that the lazy
+component you're importing was exported as the `default` export.
+
+Теперь, когда код вашего компонента загружается по требованию, вам также
+нужно указать, что должно отображаться во время загрузки. Вы можете сделать
+это, завернув ленивый компонент или любого из его родителей в границу
+`<Suspense>`:
+
+Now that your component's code loads on demand, you also need to specify
+what should be displayed while it is loading. You can do this by wrapping
+the lazy component or any of its parents into a `<Suspense>` boundary:
+
+|react-api-Suspense|
+
+>
+    <Suspense fallback={<Loading />}>
+      <h2>Preview</h2>
+      <MarkdownPreview />
+    </Suspense>
+<
+
+В этом примере код `MarkdownPreview` не будет загружен до тех пор, пока вы
+не попытаетесь его отобразить. Если `MarkdownPreview` еще не загружен,
+`Loading` будет показан на его месте. Попробуйте тикать флажок:
+
+In this example, the code for `MarkdownPreview` won't be loaded until you
+attempt to render it. If `MarkdownPreview` hasn't loaded yet, `Loading` will
+be shown in its place. Try ticking the checkbox:
+
+>
+    import { useState, Suspense, lazy } from 'react';
+    import Loading from './Loading.js';
+    
+    const MarkdownPreview = lazy(() => delayForDemo(import('./MarkdownPreview.js')));
+    
+    export default function MarkdownEditor() {
+      const [showPreview, setShowPreview] = useState(false);
+      const [markdown, setMarkdown] = useState('Hello, **world**!');
+      return (
+        <>
+          <textarea value={markdown} onChange={e => setMarkdown(e.target.value)} />
+          <label>
+            <input type="checkbox" checked={showPreview} onChange={e => setShowPreview(e.target.checked)} />
+            Show preview
+          </label>
+          <hr />
+          {showPreview && (
+            <Suspense fallback={<Loading />}>
+              <h2>Preview</h2>
+              <MarkdownPreview markdown={markdown} />
+            </Suspense>
+          )}
+        </>
+      );
+    }
+    
+    // Add a fixed delay so you can see the loading state
+    function delayForDemo(promise) {
+      return new Promise(resolve => {
+        setTimeout(resolve, 2000);
+      }).then(() => promise);
+    }
+<
+
+>
+    export default function Loading() {
+      return <p><i>Loading...</i></p>;
+    }
+<
+
+>
+    import { Remarkable } from 'remarkable';
+    
+    const md = new Remarkable();
+    
+    export default function MarkdownPreview({ markdown }) {
+      return (
+        <div
+          className="content"
+          dangerouslySetInnerHTML={{__html: md.render(markdown)}}
+        />
+      );
+    }
+<
+
+>
+    {
+      "dependencies": {
+        "immer": "1.7.3",
+        "react": "latest",
+        "react-dom": "latest",
+        "react-scripts": "latest",
+        "remarkable": "2.0.1"
+      },
+      "scripts": {
+        "start": "react-scripts start",
+        "build": "react-scripts build",
+        "test": "react-scripts test --env=jsdom",
+        "eject": "react-scripts eject"
+      }
+    }
+<
+
+>
+    label {
+      display: block;
+    }
+    
+    input, textarea {
+      margin-bottom: 10px;
+    }
+    
+    body {
+      min-height: 200px;
+    }
+<
+
+Эта демо-загрузка с искусственной задержкой. В следующий раз, когда вы
+отцепите и пометите флажок, `Preview` будет кэшироваться, так что состояния
+загрузки не будет. Чтобы снова увидеть состояние загрузки, нажмите «Сброс»
+на песочнице.
+
+This demo loads with an artificial delay. The next time you untick and tick
+the checkbox, `Preview` will be cached, so there will be no loading state.
+To see the loading state again, click "Reset" on the sandbox.
+
+Узнайте больше об управлении состояниями загрузки с помощью Suspense.
+
+Learn more about managing loading states with Suspense.
+
+|react-api-Suspense|
+
+Разбор ошибок ~
+
+My `lazy` component's state gets reset unexpectedly ~
+
+Не декларируйте компоненты `lazy` внутри других компонентов:
+
+Do not declare `lazy` components inside other components:
+
+>
+    import { lazy } from 'react';
+    
+    function Editor() {
+      // 🔴 Bad: This will cause all state to be reset on re-renders
+      const MarkdownPreview = lazy(() => import('./MarkdownPreview.js'));
+      // ...
+    }
+<
+
+Всегда декларируйте их на верхнем уровне модуля:
+
+Instead, always declare them at the top level of your module:
+
+>
+    import { lazy } from 'react';
+    
+    // ✅ Good: Declare lazy components outside of your components
+    const MarkdownPreview = lazy(() => import('./MarkdownPreview.js'));
+    
+    function Editor() {
+      // ...
+    }
+<
+
+vim:tw=78:ft=help:norl:

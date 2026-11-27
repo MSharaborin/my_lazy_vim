@@ -1,0 +1,8646 @@
+Rust 1.100.0  |rust-help|  |rust-coverage|
+
+============================================================================
+*rust-api-core::marker::CoercePointee*
+core::marker::CoercePointee
+
+Погрузите макрос, который делает умный указатель пригодным для использования
+с объектами черт.
+
+>
+    #[derive(CoercePointee)]
+<
+
+🔬This is a nightly-only experimental API. (derive_coerce_pointee #123430)
+
+Derive macro that makes a smart pointer usable with trait objects.
+
+What this macro does ~
+
+This macro is intended to be used with user-defined pointer types, and makes
+it possible to perform coercions on the pointee of the user-defined pointer.
+There are two aspects to this:
+
+Unsizing coercions of the pointee ~
+
+By using the macro, the following example will compile:
+
+>
+    #![feature(derive_coerce_pointee)]
+    use std::marker::CoercePointee;
+    use std::ops::Deref;
+    
+    #[derive(CoercePointee)]
+    #[repr(transparent)]
+    struct MySmartPointer<T: ?Sized>(Box<T>);
+    
+    impl<T: ?Sized> Deref for MySmartPointer<T> {
+        type Target = T;
+        fn deref(&self) -> &T {
+            &self.0
+        }
+    }
+    
+    trait MyTrait {}
+    
+    impl MyTrait for i32 {}
+    
+    fn main() {
+        let ptr: MySmartPointer<i32> = MySmartPointer(Box::new(4));
+    
+        // This coercion would be an error without the derive.
+        let ptr: MySmartPointer<dyn MyTrait> = ptr;
+    }
+<
+
+Without the #[derive(CoercePointee)] macro, this example would fail with the
+following error:
+
+>
+    error[E0308]: mismatched types
+      --> src/main.rs:11:44
+       |
+    11 |     let ptr: MySmartPointer<dyn MyTrait> = ptr;
+       |              ---------------------------   ^^^ expected `MySmartPointer<dyn MyTrait>`, found `MySmartPointer<i32>`
+       |              |
+       |              expected due to this
+       |
+       = note: expected struct `MySmartPointer<dyn MyTrait>`
+                  found struct `MySmartPointer<i32>`
+       = help: `i32` implements `MyTrait` so you could box the found value and coerce it to the trait object `Box<dyn MyTrait>`, you will have to change the expected type as well
+<
+
+Dyn compatibility ~
+
+This macro allows you to dispatch on the user-defined pointer type. That is,
+traits using the type as a receiver are dyn-compatible. For example, this
+compiles:
+
+>
+    #![feature(arbitrary_self_types, derive_coerce_pointee)]
+    use std::marker::CoercePointee;
+    use std::ops::Deref;
+    
+    #[derive(CoercePointee)]
+    #[repr(transparent)]
+    struct MySmartPointer<T: ?Sized>(Box<T>);
+    
+    impl<T: ?Sized> Deref for MySmartPointer<T> {
+        type Target = T;
+        fn deref(&self) -> &T {
+            &self.0
+        }
+    }
+    
+    // You can always define this trait. (as long as you have #![feature(arbitrary_self_types)])
+    trait MyTrait {
+        fn func(self: MySmartPointer<Self>);
+    }
+    
+    // But using `dyn MyTrait` requires #[derive(CoercePointee)].
+    fn call_func(value: MySmartPointer<dyn MyTrait>) {
+        value.func();
+    }
+<
+
+If you remove the #[derive(CoercePointee)] annotation from the struct, then
+the above example will fail with this error message:
+
+>
+    error[E0038]: the trait `MyTrait` is not dyn compatible
+      --> src/lib.rs:21:36
+       |
+    17 |     fn func(self: MySmartPointer<Self>);
+       |                   -------------------- help: consider changing method `func`'s `self` parameter to be `&self`: `&Self`
+    ...
+    21 | fn call_func(value: MySmartPointer<dyn MyTrait>) {
+       |                                    ^^^^^^^^^^^ `MyTrait` is not dyn compatible
+       |
+    note: for a trait to be dyn compatible it needs to allow building a vtable
+          for more information, visit <http://localhost>
+      --> src/lib.rs:17:19
+       |
+    16 | trait MyTrait {
+       |       ------- this trait is not dyn compatible...
+    17 |     fn func(self: MySmartPointer<Self>);
+       |                   ^^^^^^^^^^^^^^^^^^^^ ...because method `func`'s `self` parameter cannot be dispatched on
+<
+
+Requirements for using the macro ~
+
+This macro can only be used if:
+
+• The type is a #[repr(transparent)] struct.
+
+• The type of its non-zero-sized field must either be a standard library
+pointer type (reference, raw pointer, NonNull, Box, Rc, Arc, etc.) or
+another user-defined type also using the #[derive(CoercePointee)] macro.
+
+• Zero-sized fields must not mention any generic parameters unless the
+zero-sized field has type PhantomData.
+
+|rust-api-core::marker::PhantomData|
+
+Multiple type parameters ~
+
+If the type has multiple type parameters, then you must explicitly specify
+which one should be used for dynamic dispatch. For example:
+
+>
+    #[derive(CoercePointee)]
+    #[repr(transparent)]
+    struct MySmartPointer<#[pointee] T: ?Sized, U> {
+        ptr: Box<T>,
+        _phantom: PhantomData<U>,
+    }
+<
+
+Specifying #[pointee] when the struct has only one type parameter is
+allowed, but not required.
+
+Примеры ~
+
+A custom implementation of the Rc type:
+
+>
+    #![feature(derive_coerce_pointee)]
+    use std::marker::CoercePointee;
+    use std::ops::Deref;
+    use std::ptr::NonNull;
+    
+    #[derive(CoercePointee)]
+    #[repr(transparent)]
+    pub struct Rc<T: ?Sized> {
+        inner: NonNull<RcInner<T>>,
+    }
+    
+    struct RcInner<T: ?Sized> {
+        refcount: usize,
+        value: T,
+    }
+    
+    impl<T: ?Sized> Deref for Rc<T> {
+        type Target = T;
+        fn deref(&self) -> &T {
+            let ptr = self.inner.as_ptr();
+            unsafe { &(*ptr).value }
+        }
+    }
+    
+    impl<T> Rc<T> {
+        pub fn new(value: T) -> Self {
+            let inner = Box::new(RcInner {
+                refcount: 1,
+                value,
+            });
+            Self {
+                inner: Box::into_non_null(inner),
+            }
+        }
+    }
+    
+    impl<T: ?Sized> Clone for Rc<T> {
+        fn clone(&self) -> Self {
+            // A real implementation would handle overflow here.
+            unsafe { (*self.inner.as_ptr()).refcount += 1 };
+            Self { inner: self.inner }
+        }
+    }
+    
+    impl<T: ?Sized> Drop for Rc<T> {
+        fn drop(&mut self) {
+            let ptr = self.inner.as_ptr();
+            unsafe { (*ptr).refcount -= 1 };
+            if unsafe { (*ptr).refcount } == 0 {
+                drop(unsafe { Box::from_raw(ptr) });
+            }
+        }
+    }
+<
+
+============================================================================
+*rust-api-core::marker::CoerceShared*
+core::marker::CoerceShared
+
+Порождаемый макрос генерирует имплея черти `CoerceShared`.
+
+>
+    #[derive(CoerceShared)]
+<
+
+🔬This is a nightly-only experimental API. (reborrow #145612)
+
+Derive macro generating an impl of the trait CoerceShared.
+
+The shared target type must be specified with #[coerce_shared(Target)].
+
+============================================================================
+*rust-api-core::marker::ConstParamTy*
+core::marker::ConstParamTy
+
+Порождаемый макрос генерирует имплея черти `ConstParamTy`.
+
+>
+    #[derive(ConstParamTy)]
+<
+
+🔬This is a nightly-only experimental API. (min_adt_const_params #154042)
+
+Derive macro generating an impl of the trait ConstParamTy.
+
+============================================================================
+*rust-api-core::marker::Copy*
+core::marker::Copy
+
+Порождаемый макрос генерирует имплея черти `Copy`.
+
+>
+    #[derive(Copy)]
+<
+
+Derive macro generating an impl of the trait Copy.
+
+============================================================================
+*rust-api-core::marker::Reborrow*
+core::marker::Reborrow
+
+Порождаемый макрос генерирует имплея черти `Reborrow`.
+
+>
+    #[derive(Reborrow)]
+<
+
+🔬This is a nightly-only experimental API. (reborrow #145612)
+
+Derive macro generating an impl of the trait Reborrow.
+
+============================================================================
+*rust-api-core::marker::variance*
+core::marker::variance
+
+Постройте маркер дисперсии, эквивалентный `Default::default`.
+
+>
+    pub const fn variance<T>() -> Twhere
+        T: Variance,
+<
+
+ ⁇  Это ночной эксперимент API. (phantom_variance_markers # 135806)
+
+🔬This is a nightly-only experimental API. (phantom_variance_markers #135806)
+
+Construct a variance marker; equivalent to Default::default.
+
+|rust-api-core::default::Default.trait::default|
+
+This type can be any of the following. You generally should not need to
+explicitly name the type, however.
+
+• PhantomCovariant
+
+|rust-api-core::marker::PhantomCovariant|
+
+• PhantomContravariant
+
+|rust-api-core::marker::PhantomContravariant|
+
+• PhantomInvariant
+
+|rust-api-core::marker::PhantomInvariant|
+
+• PhantomCovariantLifetime
+
+|rust-api-core::marker::PhantomCovariantLifetime|
+
+• PhantomContravariantLifetime
+
+|rust-api-core::marker::PhantomContravariantLifetime|
+
+• PhantomInvariantLifetime
+
+|rust-api-core::marker::PhantomInvariantLifetime|
+
+Example ~
+
+>
+    #![feature(phantom_variance_markers)]
+    
+    use core::marker::{PhantomCovariant, variance};
+    
+    struct BoundFn<F, P, R>
+    where
+        F: Fn(P) -> R,
+    {
+        function: F,
+        parameter: P,
+        return_value: PhantomCovariant<R>,
+    }
+    
+    let bound_fn = BoundFn {
+        function: core::convert::identity,
+        parameter: 5u8,
+        return_value: variance(),
+    };
+<
+
+============================================================================
+*rust-api-module-core::marker*
+core::marker
+
+Примитивные черты и типы, представляющие основные свойства типов.
+
+Содержимое модуля ~
+
+Primitive traits and types representing basic properties of types.
+
+Rust types can be classified in various useful ways according to their
+intrinsic properties. These classifications are represented as traits.
+
+Структуры ~
+
+|rust-api-core::marker::PhantomData|
+
+Zero-sized type used to mark things that “act like” they own a T.
+
+|rust-api-core::marker::PhantomPinned|
+
+A marker type which does not implement Unpin.
+
+|rust-api-core::marker::PhantomContravariant|
+
+Тип нулевого размера используется для обозначения параметра типа как
+контравариант.
+
+Zero-sized type used to mark a type parameter as contravariant.
+
+|rust-api-core::marker::PhantomContravariantLifetime|
+
+Тип нулевого размера, используемый для обозначения жизни как контравариант.
+
+Zero-sized type used to mark a lifetime as contravariant.
+
+|rust-api-core::marker::PhantomCovariant|
+
+Тип нулевого размера используется для обозначения параметра типа как
+ковариантного.
+
+Zero-sized type used to mark a type parameter as covariant.
+
+|rust-api-core::marker::PhantomCovariantLifetime|
+
+Тип нулевого размера, используемый для обозначения жизни как ковариант.
+
+Zero-sized type used to mark a lifetime as covariant.
+
+|rust-api-core::marker::PhantomInvariant|
+
+Тип нулевого размера используется для обозначения параметра типа как
+инвариантного.
+
+Zero-sized type used to mark a type parameter as invariant.
+
+|rust-api-core::marker::PhantomInvariantLifetime|
+
+Тип нулевого размера, используемый для обозначения жизни как инвариант.
+
+Zero-sized type used to mark a lifetime as invariant.
+
+Трейты ~
+
+|rust-api-core::marker::Copy.trait|
+
+Типы, значения которых можно дублировать, просто копируя биты.
+
+Types whose values can be duplicated simply by copying bits.
+
+|rust-api-core::marker::Send|
+
+Типы, которые могут быть переданы через границы резьбы.
+
+Types that can be transferred across thread boundaries.
+
+|rust-api-core::marker::Sized|
+
+Типы с постоянным размером, известные во время компиляции.
+
+Types with a constant size known at compile time.
+
+|rust-api-core::marker::Sync|
+
+Типы, для которых безопасно обмениваться ссылками между потоками.
+
+Types for which it is safe to share references between threads.
+
+|rust-api-core::marker::Unpin|
+
+Виды, которые не требуют каких-либо гарантий отжима.
+
+Types that do not require any pinning guarantees.
+
+|rust-api-core::marker::CoerceShared.trait|
+
+Позволяет повторно заимствовать ценность как совместно используемую,
+создавая копию, которая отключает источник для записи на протяжении всего
+срока действия копии.
+
+Allows reborrowable value to be reborrowed as shared, creating a copy that
+disables the source for writes for the lifetime of the copy.
+
+|rust-api-core::marker::ConstParamTy_|
+
+A marker for types which can be used as types of const generic parameters.
+
+|rust-api-core::marker::Destruct|
+
+Маркер для типов, которые можно уронить.
+
+A marker for types that can be dropped.
+
+|rust-api-core::marker::DiscriminantKind|
+
+Внутренняя черта компилятора используется для обозначения типа дискриминанта
+enum.
+
+Compiler-internal trait used to indicate the type of enum discriminants.
+
+|rust-api-core::marker::Freeze|
+
+Used to determine whether a type contains any UnsafeCell internally, but not
+through an indirection. This affects, for example, whether a static of that
+type is placed in read-only static memory or writable static memory. This
+can be used to declare that a constant with a generic type will not contain
+interior mutability, and subsequently allow placing the constant behind
+references.
+
+|rust-api-core::marker::MetaSized|
+
+Типы с размером, который можно определить по метаданным указателя.
+
+Types with a size that can be determined from pointer metadata.
+
+|rust-api-core::marker::PointeeSized|
+
+Типы, которые могут иметь или не иметь размер.
+
+Types that may or may not have a size.
+
+|rust-api-core::marker::Reborrow.trait|
+
+Позволяет перезаимствовать ценность как эксклюзивную, создавая копию
+стоимости, которая отключает источник для чтения и записи на протяжении
+всего срока действия копии.
+
+Allows value to be reborrowed as exclusive, creating a copy of the value
+that disables the source for reads and writes for the lifetime of the copy.
+
+|rust-api-core::marker::StructuralPartialEq|
+
+Требуемая черта для констант, используемых в шаблонных совпадениях.
+
+Required trait for constants used in pattern matches.
+
+|rust-api-core::marker::Tuple|
+
+Маркер для типов кукол.
+
+A marker for tuple types.
+
+|rust-api-core::marker::UnsafeUnpin|
+
+Used to determine whether a type contains any UnsafePinned (or
+PhantomPinned) internally, but not through an indirection. This affects, for
+example, whether we emit noalias metadata for &mut T or not.
+
+|rust-api-core::marker::Unsize|
+
+Типы, которые могут быть «неразмерными» для динамических типов.
+
+Types that can be “unsized” to a dynamically-sized type.
+
+|rust-api-core::marker::Variance|
+
+Маркерная черта для типов фантомной дисперсии.
+
+A marker trait for phantom variance types.
+
+Функции ~
+
+|rust-api-core::marker::variance|
+
+Construct a variance marker; equivalent to Default::default.
+
+|rust-api-core::default::Default.trait::default|
+
+Derive Macros ~
+
+|rust-api-core::marker::Copy|
+
+Derive macro generating an impl of the trait Copy.
+
+|rust-api-core::marker::CoercePointee|
+
+Погрузите макрос, который делает умный указатель пригодным для использования
+с объектами черт.
+
+Derive macro that makes a smart pointer usable with trait objects.
+
+|rust-api-core::marker::CoerceShared|
+
+Derive macro generating an impl of the trait CoerceShared.
+
+|rust-api-core::marker::ConstParamTy|
+
+Derive macro generating an impl of the trait ConstParamTy.
+
+|rust-api-core::marker::Reborrow|
+
+Derive macro generating an impl of the trait Reborrow.
+
+============================================================================
+*rust-api-core::marker::PhantomContravariant*
+core::marker::PhantomContravariant
+
+Тип нулевого размера используется для обозначения параметра типа как
+контравариант.
+
+Связанные элементы ~
+
+|rust-api-core::marker::PhantomContravariant::new|
+
+>
+    #[repr(transparent)]pub struct PhantomContravariant<T>(/* private fields */)
+    where
+        T: ?Sized;
+<
+
+ ⁇  Это ночной эксперимент API. (phantom_variance_markers # 135806)
+
+🔬This is a nightly-only experimental API. (phantom_variance_markers #135806)
+
+Zero-sized type used to mark a type parameter as contravariant.
+
+Types passed as arguments to a function are contravariant. If the type is
+also part of the return value from a function then it is invariant. See the
+reference for more information.
+
+|rust-api-core::marker::PhantomInvariant|  |rust-doc-reference-subtyping|
+
+Note: If T is otherwise covariant or invariant, the resulting type is
+invariant.
+
+Layout ~
+
+For all T, the following are guaranteed:
+
+• size_of::<PhantomContravariant<T>>() == 0
+
+• align_of::<PhantomContravariant<T>>() == 1
+
+Реализации ~
+
+impl<T> PhantomContravariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomContravariant::new*
+pub const fn new() -> Self ~
+
+ ⁇  Это ночной эксперимент API. (phantom_variance_markers # 135806)
+
+🔬This is a nightly-only experimental API. (phantom_variance_markers #135806)
+
+Constructs a new instance of the variance marker.
+
+Реализации трейтов ~
+
+impl<T> Clone for PhantomContravariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomContravariant::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-core::marker::PhantomContravariant::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self)where Self:, ~
+
+source
+
+Read more
+
+impl<T> Copy for PhantomContravariant<T>where T: ?Sized, ~
+
+impl<T> Debug for PhantomContravariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomContravariant::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<T> Default for PhantomContravariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomContravariant::default*
+fn default() -> Self ~
+
+Read more
+
+impl<T> Eq for PhantomContravariant<T>where T: ?Sized, ~
+
+impl<T> Hash for PhantomContravariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomContravariant::hash*
+fn hash<H: Hasher>(&self, _: &mut H) ~
+
+Hasher
+
+Read more
+
+*rust-api-core::marker::PhantomContravariant::hash_slice*
+1.3.0
+
+fn hash_slice<H: Hasher>(data: &[Self], state: &mut H)where Self: Sized, ~
+
+Hasher
+
+Read more
+
+impl<T> Ord for PhantomContravariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomContravariant::cmp*
+fn cmp(&self, _: &Self) -> Ordering ~
+
+Ordering
+
+self
+
+other
+
+Read more
+
+*rust-api-core::marker::PhantomContravariant::max*
+1.21.0 (const: unstable)
+
+fn max(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomContravariant::min*
+1.21.0 (const: unstable)
+
+fn min(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomContravariant::clamp*
+1.50.0 (const: unstable)
+
+fn clamp(self, min: Self, max: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomContravariant::clamp_to*
+fn clamp_to<R>(self, range: R) -> Selfwhere Self: Sized, R: ClampBounds<Self>, ~
+
+ ⁇  Это ночной эксперимент API. (зажим_to # 147781)
+
+🔬This is a nightly-only experimental API. (clamp_to #147781)
+
+Read more
+
+impl<T> PartialEq for PhantomContravariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomContravariant::eq*
+fn eq(&self, _: &Self) -> bool ~
+
+==
+
+Read more
+
+*rust-api-core::marker::PhantomContravariant::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+impl<T> PartialOrd for PhantomContravariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomContravariant::partial_cmp*
+fn partial_cmp(&self, _: &Self) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+*rust-api-core::marker::PhantomContravariant::lt*
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+*rust-api-core::marker::PhantomContravariant::le*
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+*rust-api-core::marker::PhantomContravariant::gt*
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+*rust-api-core::marker::PhantomContravariant::ge*
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl<T> Variance for PhantomContravariant<T>where T: ?Sized, ~
+
+============================================================================
+*rust-api-core::marker::PhantomContravariantLifetime*
+core::marker::PhantomContravariantLifetime
+
+Тип нулевого размера, используемый для обозначения жизни как контравариант.
+
+Связанные элементы ~
+
+|rust-api-core::marker::PhantomContravariantLifetime::new|
+
+>
+    #[repr(transparent)]pub struct PhantomContravariantLifetime<'a>(/* private fields */);
+<
+
+ ⁇  Это ночной эксперимент API. (phantom_variance_markers # 135806)
+
+🔬This is a nightly-only experimental API. (phantom_variance_markers #135806)
+
+Zero-sized type used to mark a lifetime as contravariant.
+
+Contravariant lifetimes must live at most as long as declared. See the
+reference for more information.
+
+|rust-doc-reference-subtyping|
+
+Note: If 'a is otherwise covariant or invariant, the resulting type is
+invariant.
+
+Layout ~
+
+For all 'a, the following are guaranteed:
+
+• size_of::<PhantomContravariantLifetime<'a>>() == 0
+
+• align_of::<PhantomContravariantLifetime<'a>>() == 1
+
+Реализации ~
+
+impl PhantomContravariantLifetime<'_> ~
+
+*rust-api-core::marker::PhantomContravariantLifetime::new*
+pub const fn new() -> Self ~
+
+ ⁇  Это ночной эксперимент API. (phantom_variance_markers # 135806)
+
+🔬This is a nightly-only experimental API. (phantom_variance_markers #135806)
+
+Constructs a new instance of the variance marker.
+
+Реализации трейтов ~
+
+impl<'a> Clone for PhantomContravariantLifetime<'a> ~
+
+*rust-api-core::marker::PhantomContravariantLifetime::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-core::marker::PhantomContravariantLifetime::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self)where Self:, ~
+
+source
+
+Read more
+
+impl<'a> Copy for PhantomContravariantLifetime<'a> ~
+
+impl Debug for PhantomContravariantLifetime<'_> ~
+
+*rust-api-core::marker::PhantomContravariantLifetime::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<'a> Default for PhantomContravariantLifetime<'a> ~
+
+*rust-api-core::marker::PhantomContravariantLifetime::default*
+fn default() -> Self ~
+
+Read more
+
+impl<'a> Eq for PhantomContravariantLifetime<'a> ~
+
+impl<'a> Hash for PhantomContravariantLifetime<'a> ~
+
+*rust-api-core::marker::PhantomContravariantLifetime::hash*
+fn hash<__H: Hasher>(&self, state: &mut __H) ~
+
+Hasher
+
+Read more
+
+*rust-api-core::marker::PhantomContravariantLifetime::hash_slice*
+1.3.0
+
+fn hash_slice<H: Hasher>(data: &[Self], state: &mut H)where Self: Sized, ~
+
+Hasher
+
+Read more
+
+impl<'a> Ord for PhantomContravariantLifetime<'a> ~
+
+*rust-api-core::marker::PhantomContravariantLifetime::cmp*
+fn cmp(&self, other: &Self) -> Ordering ~
+
+Ordering
+
+self
+
+other
+
+Read more
+
+*rust-api-core::marker::PhantomContravariantLifetime::max*
+1.21.0 (const: unstable)
+
+fn max(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomContravariantLifetime::min*
+1.21.0 (const: unstable)
+
+fn min(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomContravariantLifetime::clamp*
+1.50.0 (const: unstable)
+
+fn clamp(self, min: Self, max: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomContravariantLifetime::clamp_to*
+fn clamp_to<R>(self, range: R) -> Selfwhere Self: Sized, R: ClampBounds<Self>, ~
+
+ ⁇  Это ночной эксперимент API. (зажим_to # 147781)
+
+🔬This is a nightly-only experimental API. (clamp_to #147781)
+
+Read more
+
+impl<'a> PartialEq for PhantomContravariantLifetime<'a> ~
+
+*rust-api-core::marker::PhantomContravariantLifetime::eq*
+fn eq(&self, other: &Self) -> bool ~
+
+==
+
+Read more
+
+*rust-api-core::marker::PhantomContravariantLifetime::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+impl<'a> PartialOrd for PhantomContravariantLifetime<'a> ~
+
+*rust-api-core::marker::PhantomContravariantLifetime::partial_cmp*
+fn partial_cmp(&self, other: &Self) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+*rust-api-core::marker::PhantomContravariantLifetime::lt*
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+*rust-api-core::marker::PhantomContravariantLifetime::le*
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+*rust-api-core::marker::PhantomContravariantLifetime::gt*
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+*rust-api-core::marker::PhantomContravariantLifetime::ge*
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl<'a> StructuralPartialEq for PhantomContravariantLifetime<'a> ~
+
+impl Variance for PhantomContravariantLifetime<'_> ~
+
+============================================================================
+*rust-api-core::marker::PhantomCovariant*
+core::marker::PhantomCovariant
+
+Тип нулевого размера используется для обозначения параметра типа как
+ковариантного.
+
+Связанные элементы ~
+
+|rust-api-core::marker::PhantomCovariant::new|
+
+>
+    #[repr(transparent)]pub struct PhantomCovariant<T>(/* private fields */)
+    where
+        T: ?Sized;
+<
+
+ ⁇  Это ночной эксперимент API. (phantom_variance_markers # 135806)
+
+🔬This is a nightly-only experimental API. (phantom_variance_markers #135806)
+
+Zero-sized type used to mark a type parameter as covariant.
+
+Types used as part of the return value from a function are covariant. If the
+type is also passed as a parameter then it is invariant. See the reference
+for more information.
+
+|rust-api-core::marker::PhantomInvariant|  |rust-doc-reference-subtyping|
+
+Note: If T is otherwise contravariant or invariant, the resulting type is
+invariant.
+
+Layout ~
+
+For all T, the following are guaranteed:
+
+• size_of::<PhantomCovariant<T>>() == 0
+
+• align_of::<PhantomCovariant<T>>() == 1
+
+Реализации ~
+
+impl<T> PhantomCovariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomCovariant::new*
+pub const fn new() -> Self ~
+
+ ⁇  Это ночной эксперимент API. (phantom_variance_markers # 135806)
+
+🔬This is a nightly-only experimental API. (phantom_variance_markers #135806)
+
+Constructs a new instance of the variance marker.
+
+Реализации трейтов ~
+
+impl<T> Clone for PhantomCovariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomCovariant::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-core::marker::PhantomCovariant::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self)where Self:, ~
+
+source
+
+Read more
+
+impl<T> Copy for PhantomCovariant<T>where T: ?Sized, ~
+
+impl<T> Debug for PhantomCovariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomCovariant::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<T> Default for PhantomCovariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomCovariant::default*
+fn default() -> Self ~
+
+Read more
+
+impl<T> Eq for PhantomCovariant<T>where T: ?Sized, ~
+
+impl<T> Hash for PhantomCovariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomCovariant::hash*
+fn hash<H: Hasher>(&self, _: &mut H) ~
+
+Hasher
+
+Read more
+
+*rust-api-core::marker::PhantomCovariant::hash_slice*
+1.3.0
+
+fn hash_slice<H: Hasher>(data: &[Self], state: &mut H)where Self: Sized, ~
+
+Hasher
+
+Read more
+
+impl<T> Ord for PhantomCovariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomCovariant::cmp*
+fn cmp(&self, _: &Self) -> Ordering ~
+
+Ordering
+
+self
+
+other
+
+Read more
+
+*rust-api-core::marker::PhantomCovariant::max*
+1.21.0 (const: unstable)
+
+fn max(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomCovariant::min*
+1.21.0 (const: unstable)
+
+fn min(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomCovariant::clamp*
+1.50.0 (const: unstable)
+
+fn clamp(self, min: Self, max: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomCovariant::clamp_to*
+fn clamp_to<R>(self, range: R) -> Selfwhere Self: Sized, R: ClampBounds<Self>, ~
+
+ ⁇  Это ночной эксперимент API. (зажим_to # 147781)
+
+🔬This is a nightly-only experimental API. (clamp_to #147781)
+
+Read more
+
+impl<T> PartialEq for PhantomCovariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomCovariant::eq*
+fn eq(&self, _: &Self) -> bool ~
+
+==
+
+Read more
+
+*rust-api-core::marker::PhantomCovariant::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+impl<T> PartialOrd for PhantomCovariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomCovariant::partial_cmp*
+fn partial_cmp(&self, _: &Self) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+*rust-api-core::marker::PhantomCovariant::lt*
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+*rust-api-core::marker::PhantomCovariant::le*
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+*rust-api-core::marker::PhantomCovariant::gt*
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+*rust-api-core::marker::PhantomCovariant::ge*
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl<T> Variance for PhantomCovariant<T>where T: ?Sized, ~
+
+============================================================================
+*rust-api-core::marker::PhantomCovariantLifetime*
+core::marker::PhantomCovariantLifetime
+
+Тип нулевого размера, используемый для обозначения жизни как ковариант.
+
+Связанные элементы ~
+
+|rust-api-core::marker::PhantomCovariantLifetime::new|
+
+>
+    #[repr(transparent)]pub struct PhantomCovariantLifetime<'a>(/* private fields */);
+<
+
+ ⁇  Это ночной эксперимент API. (phantom_variance_markers # 135806)
+
+🔬This is a nightly-only experimental API. (phantom_variance_markers #135806)
+
+Zero-sized type used to mark a lifetime as covariant.
+
+Covariant lifetimes must live at least as long as declared. See the
+reference for more information.
+
+|rust-doc-reference-subtyping|
+
+Note: If 'a is otherwise contravariant or invariant, the resulting type is
+invariant.
+
+Layout ~
+
+For all 'a, the following are guaranteed:
+
+• size_of::<PhantomCovariantLifetime<'a>>() == 0
+
+• align_of::<PhantomCovariantLifetime<'a>>() == 1
+
+Реализации ~
+
+impl PhantomCovariantLifetime<'_> ~
+
+*rust-api-core::marker::PhantomCovariantLifetime::new*
+pub const fn new() -> Self ~
+
+ ⁇  Это ночной эксперимент API. (phantom_variance_markers # 135806)
+
+🔬This is a nightly-only experimental API. (phantom_variance_markers #135806)
+
+Constructs a new instance of the variance marker.
+
+Реализации трейтов ~
+
+impl<'a> Clone for PhantomCovariantLifetime<'a> ~
+
+*rust-api-core::marker::PhantomCovariantLifetime::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-core::marker::PhantomCovariantLifetime::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self)where Self:, ~
+
+source
+
+Read more
+
+impl<'a> Copy for PhantomCovariantLifetime<'a> ~
+
+impl Debug for PhantomCovariantLifetime<'_> ~
+
+*rust-api-core::marker::PhantomCovariantLifetime::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<'a> Default for PhantomCovariantLifetime<'a> ~
+
+*rust-api-core::marker::PhantomCovariantLifetime::default*
+fn default() -> Self ~
+
+Read more
+
+impl<'a> Eq for PhantomCovariantLifetime<'a> ~
+
+impl<'a> Hash for PhantomCovariantLifetime<'a> ~
+
+*rust-api-core::marker::PhantomCovariantLifetime::hash*
+fn hash<__H: Hasher>(&self, state: &mut __H) ~
+
+Hasher
+
+Read more
+
+*rust-api-core::marker::PhantomCovariantLifetime::hash_slice*
+1.3.0
+
+fn hash_slice<H: Hasher>(data: &[Self], state: &mut H)where Self: Sized, ~
+
+Hasher
+
+Read more
+
+impl<'a> Ord for PhantomCovariantLifetime<'a> ~
+
+*rust-api-core::marker::PhantomCovariantLifetime::cmp*
+fn cmp(&self, other: &Self) -> Ordering ~
+
+Ordering
+
+self
+
+other
+
+Read more
+
+*rust-api-core::marker::PhantomCovariantLifetime::max*
+1.21.0 (const: unstable)
+
+fn max(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomCovariantLifetime::min*
+1.21.0 (const: unstable)
+
+fn min(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomCovariantLifetime::clamp*
+1.50.0 (const: unstable)
+
+fn clamp(self, min: Self, max: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomCovariantLifetime::clamp_to*
+fn clamp_to<R>(self, range: R) -> Selfwhere Self: Sized, R: ClampBounds<Self>, ~
+
+ ⁇  Это ночной эксперимент API. (зажим_to # 147781)
+
+🔬This is a nightly-only experimental API. (clamp_to #147781)
+
+Read more
+
+impl<'a> PartialEq for PhantomCovariantLifetime<'a> ~
+
+*rust-api-core::marker::PhantomCovariantLifetime::eq*
+fn eq(&self, other: &Self) -> bool ~
+
+==
+
+Read more
+
+*rust-api-core::marker::PhantomCovariantLifetime::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+impl<'a> PartialOrd for PhantomCovariantLifetime<'a> ~
+
+*rust-api-core::marker::PhantomCovariantLifetime::partial_cmp*
+fn partial_cmp(&self, other: &Self) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+*rust-api-core::marker::PhantomCovariantLifetime::lt*
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+*rust-api-core::marker::PhantomCovariantLifetime::le*
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+*rust-api-core::marker::PhantomCovariantLifetime::gt*
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+*rust-api-core::marker::PhantomCovariantLifetime::ge*
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl<'a> StructuralPartialEq for PhantomCovariantLifetime<'a> ~
+
+impl Variance for PhantomCovariantLifetime<'_> ~
+
+============================================================================
+*rust-api-core::marker::PhantomData*
+core::marker::PhantomData
+
+Тип нулевого размера используется для обозначения вещей, которые «действуют
+как» у них есть `T`.
+
+>
+    pub struct PhantomData<T: PointeeSized>;
+<
+
+Zero-sized type used to mark things that “act like” they own a T.
+
+Adding a PhantomData<T> field to your type tells the compiler that your type
+acts as though it stores a value of type T, even though it doesn’t really.
+This information is used when computing certain safety properties.
+
+For a more in-depth explanation of how to use PhantomData<T>, please see the
+Nomicon.
+
+A ghastly note 👻👻👻 ~
+
+Though they both have scary names, PhantomData and ‘phantom types’ are
+related, but not identical. A phantom type parameter is simply a type
+parameter which is never used. In Rust, this often causes the compiler to
+complain, and the solution is to add a “dummy” use by way of PhantomData.
+
+Примеры ~
+
+Unused lifetime parameters ~
+
+Perhaps the most common use case for PhantomData is a struct that has an
+unused lifetime parameter, typically as part of some unsafe code. For
+example, here is a struct Slice that has two pointers of type *const T,
+presumably pointing into an array somewhere:
+
+ⓘ
+
+>
+    struct Slice<'a, T> {
+        start: *const T,
+        end: *const T,
+    }
+<
+
+The intention is that the underlying data is only valid for the lifetime 'a,
+so Slice should not outlive 'a. However, this intent is not expressed in the
+code, since there are no uses of the lifetime 'a and hence it is not clear
+what data it applies to. We can correct this by telling the compiler to act
+as if the Slice struct contained a reference &'a T:
+
+>
+    use std::marker::PhantomData;
+    
+    struct Slice<'a, T> {
+        start: *const T,
+        end: *const T,
+        phantom: PhantomData<&'a T>,
+    }
+<
+
+This also in turn infers the lifetime bound T: 'a, indicating that any
+references in T are valid over the lifetime 'a.
+
+When initializing a Slice you simply provide the value PhantomData for the
+field phantom:
+
+>
+    fn borrow_vec<T>(vec: &Vec<T>) -> Slice<'_, T> {
+        let ptr = vec.as_ptr();
+        Slice {
+            start: ptr,
+            end: unsafe { ptr.add(vec.len()) },
+            phantom: PhantomData,
+        }
+    }
+<
+
+Unused type parameters ~
+
+It sometimes happens that you have unused type parameters which indicate
+what type of data a struct is “tied” to, even though that data is not
+actually found in the struct itself. Here is an example where this arises
+with FFI. The foreign interface uses handles of type *mut () to refer to
+Rust values of different types. We track the Rust type using a phantom type
+parameter on the struct ExternalResource which wraps a handle.
+
+>
+    use std::marker::PhantomData;
+    
+    struct ExternalResource<R> {
+       resource_handle: *mut (),
+       resource_type: PhantomData<R>,
+    }
+    
+    impl<R: ResType> ExternalResource<R> {
+        fn new() -> Self {
+            let size_of_res = size_of::<R>();
+            Self {
+                resource_handle: foreign_lib::new(size_of_res),
+                resource_type: PhantomData,
+            }
+        }
+    
+        fn do_stuff(&self, param: ParamType) {
+            let foreign_params = convert_params(param);
+            foreign_lib::do_stuff(self.resource_handle, foreign_params);
+        }
+    }
+<
+
+Ownership and the drop check ~
+
+The exact interaction of PhantomData with drop check may change in the
+future.
+
+Currently, adding a field of type PhantomData<T> indicates that your type
+owns data of type T in very rare circumstances. This in turn has effects on
+the Rust compiler’s drop check analysis. For the exact rules, see the drop
+check documentation.
+
+|rust-api-core::ops::Drop|
+
+Layout ~
+
+For all T, the following are guaranteed:
+
+• size_of::<PhantomData<T>>() == 0
+
+• align_of::<PhantomData<T>>() == 1
+
+Реализации трейтов ~
+
+1.0.0
+
+impl<T: PointeeSized> Clone for PhantomData<T> ~
+
+*rust-api-core::marker::PhantomData::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-core::marker::PhantomData::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self)where Self:, ~
+
+source
+
+Read more
+
+impl<T: ?Sized> CloneFromCell for PhantomData<T> ~
+
+1.0.0
+
+impl<T: PointeeSized> Copy for PhantomData<T> ~
+
+1.0.0
+
+impl<T: ?Sized> Debug for PhantomData<T> ~
+
+*rust-api-core::marker::PhantomData::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.0.0 (const: unstable)
+
+impl<T: PointeeSized> Default for PhantomData<T> ~
+
+*rust-api-core::marker::PhantomData::default*
+fn default() -> Self ~
+
+Read more
+
+1.0.0
+
+impl<T: PointeeSized> Eq for PhantomData<T> ~
+
+impl<T: PointeeSized> Freeze for PhantomData<T> ~
+
+1.0.0
+
+impl<T: PointeeSized> Hash for PhantomData<T> ~
+
+*rust-api-core::marker::PhantomData::hash*
+fn hash<H: Hasher>(&self, _: &mut H) ~
+
+Hasher
+
+Read more
+
+*rust-api-core::marker::PhantomData::hash_slice*
+1.3.0
+
+fn hash_slice<H: Hasher>(data: &[Self], state: &mut H)where Self: Sized, ~
+
+Hasher
+
+Read more
+
+1.0.0
+
+impl<T: PointeeSized> Ord for PhantomData<T> ~
+
+*rust-api-core::marker::PhantomData::cmp*
+fn cmp(&self, _other: &PhantomData<T>) -> Ordering ~
+
+Ordering
+
+self
+
+other
+
+Read more
+
+*rust-api-core::marker::PhantomData::max*
+1.21.0 (const: unstable)
+
+fn max(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomData::min*
+1.21.0 (const: unstable)
+
+fn min(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomData::clamp*
+1.50.0 (const: unstable)
+
+fn clamp(self, min: Self, max: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomData::clamp_to*
+fn clamp_to<R>(self, range: R) -> Selfwhere Self: Sized, R: ClampBounds<Self>, ~
+
+ ⁇  Это ночной эксперимент API. (зажим_to # 147781)
+
+🔬This is a nightly-only experimental API. (clamp_to #147781)
+
+Read more
+
+1.0.0
+
+impl<T: PointeeSized> PartialEq for PhantomData<T> ~
+
+*rust-api-core::marker::PhantomData::eq*
+fn eq(&self, _other: &PhantomData<T>) -> bool ~
+
+==
+
+Read more
+
+*rust-api-core::marker::PhantomData::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.0.0
+
+impl<T: PointeeSized> PartialOrd for PhantomData<T> ~
+
+*rust-api-core::marker::PhantomData::partial_cmp*
+fn partial_cmp(&self, _other: &PhantomData<T>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+*rust-api-core::marker::PhantomData::lt*
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+*rust-api-core::marker::PhantomData::le*
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+*rust-api-core::marker::PhantomData::gt*
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+*rust-api-core::marker::PhantomData::ge*
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl<T: PointeeSized> StructuralPartialEq for PhantomData<T> ~
+
+impl<T: PointeeSized> UnsafeUnpin for PhantomData<T> ~
+
+============================================================================
+*rust-api-core::marker::PhantomInvariant*
+core::marker::PhantomInvariant
+
+Тип нулевого размера используется для обозначения параметра типа как
+инвариантного.
+
+Связанные элементы ~
+
+|rust-api-core::marker::PhantomInvariant::new|
+
+>
+    #[repr(transparent)]pub struct PhantomInvariant<T>(/* private fields */)
+    where
+        T: ?Sized;
+<
+
+ ⁇  Это ночной эксперимент API. (phantom_variance_markers # 135806)
+
+🔬This is a nightly-only experimental API. (phantom_variance_markers #135806)
+
+Zero-sized type used to mark a type parameter as invariant.
+
+Types that are both passed as an argument and used as part of the return
+value from a function are invariant. See the reference for more information.
+
+|rust-doc-reference-subtyping|
+
+Layout ~
+
+For all T, the following are guaranteed:
+
+• size_of::<PhantomInvariant<T>>() == 0
+
+• align_of::<PhantomInvariant<T>>() == 1
+
+Реализации ~
+
+impl<T> PhantomInvariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomInvariant::new*
+pub const fn new() -> Self ~
+
+ ⁇  Это ночной эксперимент API. (phantom_variance_markers # 135806)
+
+🔬This is a nightly-only experimental API. (phantom_variance_markers #135806)
+
+Constructs a new instance of the variance marker.
+
+Реализации трейтов ~
+
+impl<T> Clone for PhantomInvariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomInvariant::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-core::marker::PhantomInvariant::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self)where Self:, ~
+
+source
+
+Read more
+
+impl<T> Copy for PhantomInvariant<T>where T: ?Sized, ~
+
+impl<T> Debug for PhantomInvariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomInvariant::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<T> Default for PhantomInvariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomInvariant::default*
+fn default() -> Self ~
+
+Read more
+
+impl<T> Eq for PhantomInvariant<T>where T: ?Sized, ~
+
+impl<T> Hash for PhantomInvariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomInvariant::hash*
+fn hash<H: Hasher>(&self, _: &mut H) ~
+
+Hasher
+
+Read more
+
+*rust-api-core::marker::PhantomInvariant::hash_slice*
+1.3.0
+
+fn hash_slice<H: Hasher>(data: &[Self], state: &mut H)where Self: Sized, ~
+
+Hasher
+
+Read more
+
+impl<T> Ord for PhantomInvariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomInvariant::cmp*
+fn cmp(&self, _: &Self) -> Ordering ~
+
+Ordering
+
+self
+
+other
+
+Read more
+
+*rust-api-core::marker::PhantomInvariant::max*
+1.21.0 (const: unstable)
+
+fn max(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomInvariant::min*
+1.21.0 (const: unstable)
+
+fn min(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomInvariant::clamp*
+1.50.0 (const: unstable)
+
+fn clamp(self, min: Self, max: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomInvariant::clamp_to*
+fn clamp_to<R>(self, range: R) -> Selfwhere Self: Sized, R: ClampBounds<Self>, ~
+
+ ⁇  Это ночной эксперимент API. (зажим_to # 147781)
+
+🔬This is a nightly-only experimental API. (clamp_to #147781)
+
+Read more
+
+impl<T> PartialEq for PhantomInvariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomInvariant::eq*
+fn eq(&self, _: &Self) -> bool ~
+
+==
+
+Read more
+
+*rust-api-core::marker::PhantomInvariant::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+impl<T> PartialOrd for PhantomInvariant<T>where T: ?Sized, ~
+
+*rust-api-core::marker::PhantomInvariant::partial_cmp*
+fn partial_cmp(&self, _: &Self) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+*rust-api-core::marker::PhantomInvariant::lt*
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+*rust-api-core::marker::PhantomInvariant::le*
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+*rust-api-core::marker::PhantomInvariant::gt*
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+*rust-api-core::marker::PhantomInvariant::ge*
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl<T> Variance for PhantomInvariant<T>where T: ?Sized, ~
+
+============================================================================
+*rust-api-core::marker::PhantomInvariantLifetime*
+core::marker::PhantomInvariantLifetime
+
+Тип нулевого размера, используемый для обозначения жизни как инвариант.
+
+Связанные элементы ~
+
+|rust-api-core::marker::PhantomInvariantLifetime::new|
+
+>
+    #[repr(transparent)]pub struct PhantomInvariantLifetime<'a>(/* private fields */);
+<
+
+ ⁇  Это ночной эксперимент API. (phantom_variance_markers # 135806)
+
+🔬This is a nightly-only experimental API. (phantom_variance_markers #135806)
+
+Zero-sized type used to mark a lifetime as invariant.
+
+Invariant lifetimes must be live for the exact length declared, neither
+shorter nor longer. See the reference for more information.
+
+|rust-doc-reference-subtyping|
+
+Layout ~
+
+For all 'a, the following are guaranteed:
+
+• size_of::<PhantomInvariantLifetime<'a>>() == 0
+
+• align_of::<PhantomInvariantLifetime<'a>>() == 1
+
+Реализации ~
+
+impl PhantomInvariantLifetime<'_> ~
+
+*rust-api-core::marker::PhantomInvariantLifetime::new*
+pub const fn new() -> Self ~
+
+ ⁇  Это ночной эксперимент API. (phantom_variance_markers # 135806)
+
+🔬This is a nightly-only experimental API. (phantom_variance_markers #135806)
+
+Constructs a new instance of the variance marker.
+
+Реализации трейтов ~
+
+impl<'a> Clone for PhantomInvariantLifetime<'a> ~
+
+*rust-api-core::marker::PhantomInvariantLifetime::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-core::marker::PhantomInvariantLifetime::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self)where Self:, ~
+
+source
+
+Read more
+
+impl<'a> Copy for PhantomInvariantLifetime<'a> ~
+
+impl Debug for PhantomInvariantLifetime<'_> ~
+
+*rust-api-core::marker::PhantomInvariantLifetime::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<'a> Default for PhantomInvariantLifetime<'a> ~
+
+*rust-api-core::marker::PhantomInvariantLifetime::default*
+fn default() -> Self ~
+
+Read more
+
+impl<'a> Eq for PhantomInvariantLifetime<'a> ~
+
+impl<'a> Hash for PhantomInvariantLifetime<'a> ~
+
+*rust-api-core::marker::PhantomInvariantLifetime::hash*
+fn hash<__H: Hasher>(&self, state: &mut __H) ~
+
+Hasher
+
+Read more
+
+*rust-api-core::marker::PhantomInvariantLifetime::hash_slice*
+1.3.0
+
+fn hash_slice<H: Hasher>(data: &[Self], state: &mut H)where Self: Sized, ~
+
+Hasher
+
+Read more
+
+impl<'a> Ord for PhantomInvariantLifetime<'a> ~
+
+*rust-api-core::marker::PhantomInvariantLifetime::cmp*
+fn cmp(&self, other: &Self) -> Ordering ~
+
+Ordering
+
+self
+
+other
+
+Read more
+
+*rust-api-core::marker::PhantomInvariantLifetime::max*
+1.21.0 (const: unstable)
+
+fn max(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomInvariantLifetime::min*
+1.21.0 (const: unstable)
+
+fn min(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomInvariantLifetime::clamp*
+1.50.0 (const: unstable)
+
+fn clamp(self, min: Self, max: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomInvariantLifetime::clamp_to*
+fn clamp_to<R>(self, range: R) -> Selfwhere Self: Sized, R: ClampBounds<Self>, ~
+
+ ⁇  Это ночной эксперимент API. (зажим_to # 147781)
+
+🔬This is a nightly-only experimental API. (clamp_to #147781)
+
+Read more
+
+impl<'a> PartialEq for PhantomInvariantLifetime<'a> ~
+
+*rust-api-core::marker::PhantomInvariantLifetime::eq*
+fn eq(&self, other: &Self) -> bool ~
+
+==
+
+Read more
+
+*rust-api-core::marker::PhantomInvariantLifetime::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+impl<'a> PartialOrd for PhantomInvariantLifetime<'a> ~
+
+*rust-api-core::marker::PhantomInvariantLifetime::partial_cmp*
+fn partial_cmp(&self, other: &Self) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+*rust-api-core::marker::PhantomInvariantLifetime::lt*
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+*rust-api-core::marker::PhantomInvariantLifetime::le*
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+*rust-api-core::marker::PhantomInvariantLifetime::gt*
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+*rust-api-core::marker::PhantomInvariantLifetime::ge*
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl<'a> StructuralPartialEq for PhantomInvariantLifetime<'a> ~
+
+impl Variance for PhantomInvariantLifetime<'_> ~
+
+============================================================================
+*rust-api-core::marker::PhantomPinned*
+core::marker::PhantomPinned
+
+Маркер, который не реализует `Unpin`.
+
+>
+    pub struct PhantomPinned;
+<
+
+A marker type which does not implement Unpin.
+
+If a type contains a PhantomPinned, it will not implement Unpin by default.
+
+Реализации трейтов ~
+
+1.33.0
+
+impl !Unpin for PhantomPinned ~
+
+impl !UnsafeUnpin for PhantomPinned ~
+
+1.33.0
+
+impl Clone for PhantomPinned ~
+
+*rust-api-core::marker::PhantomPinned::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-core::marker::PhantomPinned::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self)where Self:, ~
+
+source
+
+Read more
+
+1.33.0
+
+impl Copy for PhantomPinned ~
+
+1.33.0
+
+impl Debug for PhantomPinned ~
+
+*rust-api-core::marker::PhantomPinned::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.33.0
+
+impl Default for PhantomPinned ~
+
+*rust-api-core::marker::PhantomPinned::default*
+fn default() -> Self ~
+
+Read more
+
+1.33.0
+
+impl Eq for PhantomPinned ~
+
+1.33.0
+
+impl Hash for PhantomPinned ~
+
+*rust-api-core::marker::PhantomPinned::hash*
+fn hash<__H: Hasher>(&self, state: &mut __H) ~
+
+Hasher
+
+Read more
+
+*rust-api-core::marker::PhantomPinned::hash_slice*
+1.3.0
+
+fn hash_slice<H: Hasher>(data: &[Self], state: &mut H)where Self: Sized, ~
+
+Hasher
+
+Read more
+
+1.33.0
+
+impl Ord for PhantomPinned ~
+
+*rust-api-core::marker::PhantomPinned::cmp*
+fn cmp(&self, other: &Self) -> Ordering ~
+
+Ordering
+
+self
+
+other
+
+Read more
+
+*rust-api-core::marker::PhantomPinned::max*
+1.21.0 (const: unstable)
+
+fn max(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomPinned::min*
+1.21.0 (const: unstable)
+
+fn min(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomPinned::clamp*
+1.50.0 (const: unstable)
+
+fn clamp(self, min: Self, max: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::marker::PhantomPinned::clamp_to*
+fn clamp_to<R>(self, range: R) -> Selfwhere Self: Sized, R: ClampBounds<Self>, ~
+
+ ⁇  Это ночной эксперимент API. (зажим_to # 147781)
+
+🔬This is a nightly-only experimental API. (clamp_to #147781)
+
+Read more
+
+1.33.0
+
+impl PartialEq for PhantomPinned ~
+
+*rust-api-core::marker::PhantomPinned::eq*
+fn eq(&self, other: &Self) -> bool ~
+
+==
+
+Read more
+
+*rust-api-core::marker::PhantomPinned::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.33.0
+
+impl PartialOrd for PhantomPinned ~
+
+*rust-api-core::marker::PhantomPinned::partial_cmp*
+fn partial_cmp(&self, other: &Self) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+*rust-api-core::marker::PhantomPinned::lt*
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+*rust-api-core::marker::PhantomPinned::le*
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+*rust-api-core::marker::PhantomPinned::gt*
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+*rust-api-core::marker::PhantomPinned::ge*
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.33.0
+
+impl StructuralPartialEq for PhantomPinned ~
+
+============================================================================
+*rust-api-core::marker::CoerceShared.trait*
+core::marker::CoerceShared.trait
+
+Позволяет повторно заимствовать ценность как совместно используемую,
+создавая копию, которая отключает источник для записи на протяжении всего
+срока действия копии.
+
+>
+    pub trait CoerceShared<Target: Copy>: Reborrow { }
+<
+
+🔬This is a nightly-only experimental API. (reborrow #145612)
+
+Allows reborrowable value to be reborrowed as shared, creating a copy that
+disables the source for writes for the lifetime of the copy.
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-core::marker::ConstParamTy_*
+core::marker::ConstParamTy_
+
+Маркер для типов, который может использоваться в качестве типов общих
+параметров `const`.
+
+>
+    pub trait ConstParamTy_: StructuralPartialEq + Eq { }
+<
+
+🔬This is a nightly-only experimental API. (const_param_ty_trait #95174)
+
+A marker for types which can be used as types of const generic parameters.
+
+These types must have a proper equivalence relation (Eq) and it must be
+automatically derived (StructuralPartialEq). There’s a hard-coded check in
+the compiler ensuring that all fields are also ConstParamTy, which implies
+that recursively, all fields are StructuralPartialEq.
+
+Dyn Compatibility ~
+
+This trait is not dyn compatible.In older versions of Rust, dyn
+compatibility was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-core::marker::Copy.trait*
+core::marker::Copy.trait
+
+Типы, значения которых можно дублировать, просто копируя биты.
+
+>
+    pub trait Copy: Clone { }
+<
+
+Types whose values can be duplicated simply by copying bits.
+
+By default, variable bindings have ‘move semantics.’ In other words:
+
+>
+    #[derive(Debug)]
+    struct Foo;
+    
+    let x = Foo;
+    
+    let y = x;
+    
+    // `x` has moved into `y`, and so cannot be used
+    
+    // println!("{x:?}"); // error: use of moved value
+<
+
+However, if a type implements Copy, it instead has ‘copy semantics’:
+
+>
+    // We can derive a `Copy` implementation. `Clone` is also required, as it's
+    // a supertrait of `Copy`.
+    #[derive(Debug, Copy, Clone)]
+    struct Foo;
+    
+    let x = Foo;
+    
+    let y = x;
+    
+    // `y` is a copy of `x`
+    
+    println!("{x:?}"); // A-OK!
+<
+
+It’s important to note that in these two examples, the only difference is
+whether you are allowed to access x after the assignment. Under the hood,
+both a copy and a move can result in bits being copied in memory, although
+this is sometimes optimized away.
+
+How can I implement Copy? ~
+
+There are two ways to implement Copy on your type. The simplest is to use
+derive:
+
+>
+    #[derive(Copy, Clone)]
+    struct MyStruct;
+<
+
+You can also implement Copy and Clone manually:
+
+>
+    struct MyStruct;
+    
+    impl Copy for MyStruct { }
+    
+    impl Clone for MyStruct {
+        fn clone(&self) -> MyStruct {
+            *self
+        }
+    }
+<
+
+There is a small difference between the two. The derive strategy will also
+place a Copy bound on type parameters:
+
+>
+    #[derive(Clone)]
+    struct MyStruct<T>(T);
+    
+    impl<T: Copy> Copy for MyStruct<T> { }
+<
+
+This isn’t always desired. For example, shared references (&T) can be copied
+regardless of whether T is Copy. Likewise, a generic struct containing
+markers such as PhantomData could potentially be duplicated with a bit-wise
+copy.
+
+|rust-api-core::marker::PhantomData|
+
+What’s the difference between Copy and Clone? ~
+
+Copies happen implicitly, for example as part of an assignment y = x. The
+behavior of Copy is not overloadable; it is always a simple bit-wise copy.
+
+Cloning is an explicit action, x.clone(). The implementation of Clone can
+provide any type-specific behavior necessary to duplicate values safely. For
+example, the implementation of Clone for String needs to copy the pointed-to
+string buffer in the heap. A simple bitwise copy of String values would
+merely copy the pointer, leading to a double free down the line. For this
+reason, String is Clone but not Copy.
+
+|rust-api-core::clone::Clone.trait|  |rust-api-std::string::String|
+
+Clone is a supertrait of Copy, so everything which is Copy must also
+implement Clone. If a type is Copy then its Clone implementation only needs
+to return *self (see the example above).
+
+|rust-api-core::clone::Clone.trait|
+
+When can my type be Copy? ~
+
+A type can implement Copy if all of its components implement Copy. For
+example, this struct can be Copy:
+
+>
+    #[derive(Copy, Clone)]
+    struct Point {
+       x: i32,
+       y: i32,
+    }
+<
+
+A struct can be Copy, and i32 is Copy, therefore Point is eligible to be
+Copy. By contrast, consider
+
+|rust-api-core::i32|
+
+>
+    struct PointList {
+        points: Vec<Point>,
+    }
+<
+
+The struct PointList cannot implement Copy, because Vec<T> is not Copy. If
+we attempt to derive a Copy implementation, we’ll get an error:
+
+|rust-api-std::vec::Vec|
+
+>
+    the trait `Copy` cannot be implemented for this type; field `points` does not implement `Copy`
+<
+
+Shared references (&T) are also Copy, so a type can be Copy, even when it
+holds shared references of types T that are not Copy. Consider the following
+struct, which can implement Copy, because it only holds a shared reference
+to our non-Copy type PointList from above:
+
+>
+    #[derive(Copy, Clone)]
+    struct PointListWrapper<'a> {
+        point_list_ref: &'a PointList,
+    }
+<
+
+When can’t my type be Copy? ~
+
+Some types can’t be copied safely. For example, copying &mut T would create
+an aliased mutable reference. Copying String would duplicate responsibility
+for managing the String’s buffer, leading to a double free.
+
+|rust-api-std::string::String|
+
+Generalizing the latter case, any type implementing Drop can’t be Copy,
+because it’s managing some resource besides its own size_of::<T> bytes.
+
+|rust-api-core::ops::Drop|  |rust-api-core::mem::size_of|
+
+If you try to implement Copy on a struct or enum containing non-Copy data,
+you will get the error E0204.
+
+|rust-doc-error_codes-E0204|
+
+When should my type be Copy? ~
+
+Generally speaking, if your type can implement Copy, it should. Keep in
+mind, though, that implementing Copy is part of the public API of your type.
+If the type might become non-Copy in the future, it could be prudent to omit
+the Copy implementation now, to avoid a breaking API change.
+
+Additional implementors ~
+
+In addition to the implementors listed below, the following types also
+implement Copy:
+
+• Function item types (i.e., the distinct types defined for each function)
+
+• Function pointer types (e.g., fn() -> i32)
+
+• Closure types, if they capture no value from the environment or if all
+such captured values implement Copy themselves. Note that variables captured
+by shared reference always implement Copy (even if the referent doesn’t),
+while variables captured by mutable reference never implement Copy.
+
+Dyn Compatibility ~
+
+This trait is not dyn compatible.In older versions of Rust, dyn
+compatibility was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-core::marker::Destruct*
+core::marker::Destruct
+
+Маркер для типов, которые можно уронить.
+
+>
+    pub trait Destruct: PointeeSized { }
+<
+
+🔬This is a nightly-only experimental API. (const_destruct #133214)
+
+A marker for types that can be dropped.
+
+This should be used for [const] bounds, as non-const bounds will always hold
+for every type.
+
+Dyn Compatibility ~
+
+This trait is not dyn compatible.In older versions of Rust, dyn
+compatibility was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-core::marker::DiscriminantKind*
+core::marker::DiscriminantKind
+
+Внутренняя черта компилятора используется для обозначения типа дискриминанта
+enum.
+
+Связанные элементы ~
+
+|rust-api-core::marker::DiscriminantKind::Discriminant|
+
+>
+    pub trait DiscriminantKind {
+        type Discriminant: Clone + Copy + Debug + Eq + PartialEq + Hash + Send + Sync + Unpin;
+    }
+<
+
+Это ночной эксперимент API. (discriminant_kind)
+
+🔬This is a nightly-only experimental API. (discriminant_kind)
+
+Compiler-internal trait used to indicate the type of enum discriminants.
+
+This trait is automatically implemented for every type and does not add any
+guarantees to mem::Discriminant. It is undefined behavior to transmute
+between DiscriminantKind::Discriminant and mem::Discriminant.
+
+|rust-api-core::mem::Discriminant|
+
+Обязательные связанные типы ~
+
+*rust-api-core::marker::DiscriminantKind::Discriminant*
+type Discriminant: Clone + Copy + Debug + Eq + PartialEq + Hash + Send + Sync + Unpin ~
+
+Это ночной эксперимент API. (discriminant_kind)
+
+🔬This is a nightly-only experimental API. (discriminant_kind)
+
+The type of the discriminant, which must satisfy the trait bounds required
+by mem::Discriminant.
+
+Dyn Compatibility ~
+
+This trait is not dyn compatible.In older versions of Rust, dyn
+compatibility was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-core::marker::Freeze*
+core::marker::Freeze
+
+>
+    pub unsafe auto trait Freeze { }
+<
+
+🔬This is a nightly-only experimental API. (freeze #121675)
+
+Used to determine whether a type contains any UnsafeCell internally, but not
+through an indirection. This affects, for example, whether a static of that
+type is placed in read-only static memory or writable static memory. This
+can be used to declare that a constant with a generic type will not contain
+interior mutability, and subsequently allow placing the constant behind
+references.
+
+Условия безопасности ~
+
+This trait is a core part of the language, it is just expressed as a trait
+in libcore for convenience. Do not implement it for other types.
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+Auto implementors ~
+
+impl Freeze for ! ~
+
+impl Freeze for () ~
+
+impl Freeze for Abi ~
+
+impl Freeze for AddrParseError ~
+
+impl Freeze for core::mem::Alignment ~
+
+impl Freeze for core::fmt::Alignment ~
+
+impl Freeze for AllocError ~
+
+impl Freeze for AsciiChar ~
+
+impl Freeze for Assume ~
+
+impl Freeze for AtomicOrdering ~
+
+impl Freeze for BasicBlock ~
+
+impl Freeze for BorrowError ~
+
+impl Freeze for BorrowMutError ~
+
+impl Freeze for ByteStr ~
+
+impl Freeze for CStr ~
+
+impl Freeze for CastKind ~
+
+impl Freeze for CharCase ~
+
+impl Freeze for CharTryFromError ~
+
+impl Freeze for Const ~
+
+impl Freeze for CpuidResult ~
+
+impl Freeze for DebugAsHex ~
+
+impl Freeze for DecodeUtf16Error ~
+
+impl Freeze for Duration ~
+
+impl Freeze for DynTrait ~
+
+impl Freeze for DynTraitPredicate ~
+
+impl Freeze for core::io::Empty ~
+
+impl Freeze for core::io::Error ~
+
+impl Freeze for core::fmt::Error ~
+
+impl Freeze for ErrorKind ~
+
+impl Freeze for core::char::EscapeDebug ~
+
+impl Freeze for core::ascii::EscapeDefault ~
+
+impl Freeze for core::char::EscapeDefault ~
+
+impl Freeze for core::char::EscapeUnicode ~
+
+impl Freeze for FieldId ~
+
+impl Freeze for FnPtr ~
+
+impl Freeze for FormattingOptions ~
+
+impl Freeze for FpCategory ~
+
+impl Freeze for FromBytesUntilNulError ~
+
+impl Freeze for FromBytesWithNulError ~
+
+impl Freeze for Generic ~
+
+impl Freeze for GenericType ~
+
+impl Freeze for GetDisjointMutError ~
+
+impl Freeze for core::arch::hexagon::v64::HvxVector ~
+
+impl Freeze for core::arch::hexagon::v128::HvxVector ~
+
+impl Freeze for core::arch::hexagon::v64::HvxVectorPair ~
+
+impl Freeze for core::arch::hexagon::v128::HvxVectorPair ~
+
+impl Freeze for core::arch::hexagon::v64::HvxVectorPred ~
+
+impl Freeze for core::arch::hexagon::v128::HvxVectorPred ~
+
+impl Freeze for ISH ~
+
+impl Freeze for ISHLD ~
+
+impl Freeze for ISHST ~
+
+impl Freeze for IntErrorKind ~
+
+impl Freeze for IpAddr ~
+
+impl Freeze for Ipv4Addr ~
+
+impl Freeze for Ipv6Addr ~
+
+impl Freeze for Ipv6MulticastScope ~
+
+impl Freeze for LD ~
+
+impl Freeze for Last ~
+
+impl Freeze for Layout ~
+
+impl Freeze for LayoutError ~
+
+impl Freeze for Lifetime ~
+
+impl Freeze for LocalWaker ~
+
+impl Freeze for Locality ~
+
+impl Freeze for NSH ~
+
+impl Freeze for NSHLD ~
+
+impl Freeze for NSHST ~
+
+impl Freeze for OSH ~
+
+impl Freeze for OSHLD ~
+
+impl Freeze for OSHST ~
+
+impl Freeze for OneSidedRangeBound ~
+
+impl Freeze for core::cmp::Ordering ~
+
+impl Freeze for core::sync::atomic::Ordering ~
+
+impl Freeze for ParseBoolError ~
+
+impl Freeze for ParseCharError ~
+
+impl Freeze for ParseFloatError ~
+
+impl Freeze for ParseIntError ~
+
+impl Freeze for PhantomPinned ~
+
+impl Freeze for PointerCoercion ~
+
+impl Freeze for RangeFull ~
+
+impl Freeze for RawWaker ~
+
+impl Freeze for RawWakerVTable ~
+
+impl Freeze for core::io::Repeat ~
+
+impl Freeze for ReturnToArg ~
+
+impl Freeze for ST ~
+
+impl Freeze for SY ~
+
+impl Freeze for Safety ~
+
+impl Freeze for SearchStep ~
+
+impl Freeze for SeekFrom ~
+
+impl Freeze for Sign ~
+
+impl Freeze for SimdAlign ~
+
+impl Freeze for Sink ~
+
+impl Freeze for SipHasher ~
+
+impl Freeze for SocketAddr ~
+
+impl Freeze for SocketAddrV4 ~
+
+impl Freeze for SocketAddrV6 ~
+
+impl Freeze for Str ~
+
+impl Freeze for ToCasefold ~
+
+impl Freeze for ToLowercase ~
+
+impl Freeze for ToTitlecase ~
+
+impl Freeze for ToUppercase ~
+
+impl Freeze for Trait ~
+
+impl Freeze for TryFromCharError ~
+
+impl Freeze for TryFromFloatSecsError ~
+
+impl Freeze for TryFromIntError ~
+
+impl Freeze for TryFromSliceError ~
+
+impl Freeze for Type ~
+
+impl Freeze for TypeId ~
+
+impl Freeze for TypeKind ~
+
+impl Freeze for UnwindActionArg ~
+
+impl Freeze for UnwindTerminateReason ~
+
+impl Freeze for Utf8Error ~
+
+impl Freeze for VariantId ~
+
+impl Freeze for Waker ~
+
+impl Freeze for __m128 ~
+
+impl Freeze for __m256 ~
+
+impl Freeze for __m512 ~
+
+impl Freeze for __m128bh ~
+
+impl Freeze for __m128d ~
+
+impl Freeze for __m128h ~
+
+impl Freeze for __m128i ~
+
+impl Freeze for __m256bh ~
+
+impl Freeze for __m256d ~
+
+impl Freeze for __m256h ~
+
+impl Freeze for __m256i ~
+
+impl Freeze for __m512bh ~
+
+impl Freeze for __m512d ~
+
+impl Freeze for __m512h ~
+
+impl Freeze for __m512i ~
+
+impl Freeze for __tile1024i ~
+
+impl Freeze for bf16 ~
+
+impl Freeze for bool ~
+
+impl Freeze for c_void ~
+
+impl Freeze for char ~
+
+impl Freeze for f16 ~
+
+impl Freeze for f32 ~
+
+impl Freeze for f64 ~
+
+impl Freeze for f16b ~
+
+impl Freeze for f16x2 ~
+
+impl Freeze for f128 ~
+
+impl Freeze for float16x4_t ~
+
+impl Freeze for float16x4x2_t ~
+
+impl Freeze for float16x4x3_t ~
+
+impl Freeze for float16x4x4_t ~
+
+impl Freeze for float16x8_t ~
+
+impl Freeze for float16x8x2_t ~
+
+impl Freeze for float16x8x3_t ~
+
+impl Freeze for float16x8x4_t ~
+
+impl Freeze for float32x2_t ~
+
+impl Freeze for float32x2x2_t ~
+
+impl Freeze for float32x2x3_t ~
+
+impl Freeze for float32x2x4_t ~
+
+impl Freeze for float32x4_t ~
+
+impl Freeze for float32x4x2_t ~
+
+impl Freeze for float32x4x3_t ~
+
+impl Freeze for float32x4x4_t ~
+
+impl Freeze for float64x1_t ~
+
+impl Freeze for float64x1x2_t ~
+
+impl Freeze for float64x1x3_t ~
+
+impl Freeze for float64x1x4_t ~
+
+impl Freeze for float64x2_t ~
+
+impl Freeze for float64x2x2_t ~
+
+impl Freeze for float64x2x3_t ~
+
+impl Freeze for float64x2x4_t ~
+
+impl Freeze for i8 ~
+
+impl Freeze for i16 ~
+
+impl Freeze for i32 ~
+
+impl Freeze for i64 ~
+
+impl Freeze for i128 ~
+
+impl Freeze for int8x8_t ~
+
+impl Freeze for int8x8x2_t ~
+
+impl Freeze for int8x8x3_t ~
+
+impl Freeze for int8x8x4_t ~
+
+impl Freeze for int8x16_t ~
+
+impl Freeze for int8x16x2_t ~
+
+impl Freeze for int8x16x3_t ~
+
+impl Freeze for int8x16x4_t ~
+
+impl Freeze for int16x4_t ~
+
+impl Freeze for int16x4x2_t ~
+
+impl Freeze for int16x4x3_t ~
+
+impl Freeze for int16x4x4_t ~
+
+impl Freeze for int16x8_t ~
+
+impl Freeze for int16x8x2_t ~
+
+impl Freeze for int16x8x3_t ~
+
+impl Freeze for int16x8x4_t ~
+
+impl Freeze for int32x2_t ~
+
+impl Freeze for int32x2x2_t ~
+
+impl Freeze for int32x2x3_t ~
+
+impl Freeze for int32x2x4_t ~
+
+impl Freeze for int32x4_t ~
+
+impl Freeze for int32x4x2_t ~
+
+impl Freeze for int32x4x3_t ~
+
+impl Freeze for int32x4x4_t ~
+
+impl Freeze for int64x1_t ~
+
+impl Freeze for int64x1x2_t ~
+
+impl Freeze for int64x1x3_t ~
+
+impl Freeze for int64x1x4_t ~
+
+impl Freeze for int64x2_t ~
+
+impl Freeze for int64x2x2_t ~
+
+impl Freeze for int64x2x3_t ~
+
+impl Freeze for int64x2x4_t ~
+
+impl Freeze for isize ~
+
+impl Freeze for m128 ~
+
+impl Freeze for m256 ~
+
+impl Freeze for m128d ~
+
+impl Freeze for m128i ~
+
+impl Freeze for m256d ~
+
+impl Freeze for m256i ~
+
+impl Freeze for objc_class ~
+
+impl Freeze for objc_selector ~
+
+impl Freeze for poly8x8_t ~
+
+impl Freeze for poly8x8x2_t ~
+
+impl Freeze for poly8x8x3_t ~
+
+impl Freeze for poly8x8x4_t ~
+
+impl Freeze for poly8x16_t ~
+
+impl Freeze for poly8x16x2_t ~
+
+impl Freeze for poly8x16x3_t ~
+
+impl Freeze for poly8x16x4_t ~
+
+impl Freeze for poly16x4_t ~
+
+impl Freeze for poly16x4x2_t ~
+
+impl Freeze for poly16x4x3_t ~
+
+impl Freeze for poly16x4x4_t ~
+
+impl Freeze for poly16x8_t ~
+
+impl Freeze for poly16x8x2_t ~
+
+impl Freeze for poly16x8x3_t ~
+
+impl Freeze for poly16x8x4_t ~
+
+impl Freeze for poly64x1_t ~
+
+impl Freeze for poly64x1x2_t ~
+
+impl Freeze for poly64x1x3_t ~
+
+impl Freeze for poly64x1x4_t ~
+
+impl Freeze for poly64x2_t ~
+
+impl Freeze for poly64x2x2_t ~
+
+impl Freeze for poly64x2x3_t ~
+
+impl Freeze for poly64x2x4_t ~
+
+impl Freeze for str ~
+
+impl Freeze for svbool_t ~
+
+impl Freeze for svfloat32_t ~
+
+impl Freeze for svfloat32x2_t ~
+
+impl Freeze for svfloat32x3_t ~
+
+impl Freeze for svfloat32x4_t ~
+
+impl Freeze for svfloat64_t ~
+
+impl Freeze for svfloat64x2_t ~
+
+impl Freeze for svfloat64x3_t ~
+
+impl Freeze for svfloat64x4_t ~
+
+impl Freeze for svint8_t ~
+
+impl Freeze for svint8x2_t ~
+
+impl Freeze for svint8x3_t ~
+
+impl Freeze for svint8x4_t ~
+
+impl Freeze for svint16_t ~
+
+impl Freeze for svint16x2_t ~
+
+impl Freeze for svint16x3_t ~
+
+impl Freeze for svint16x4_t ~
+
+impl Freeze for svint32_t ~
+
+impl Freeze for svint32x2_t ~
+
+impl Freeze for svint32x3_t ~
+
+impl Freeze for svint32x4_t ~
+
+impl Freeze for svint64_t ~
+
+impl Freeze for svint64x2_t ~
+
+impl Freeze for svint64x3_t ~
+
+impl Freeze for svint64x4_t ~
+
+impl Freeze for svpattern ~
+
+impl Freeze for svprfop ~
+
+impl Freeze for svuint8_t ~
+
+impl Freeze for svuint8x2_t ~
+
+impl Freeze for svuint8x3_t ~
+
+impl Freeze for svuint8x4_t ~
+
+impl Freeze for svuint16_t ~
+
+impl Freeze for svuint16x2_t ~
+
+impl Freeze for svuint16x3_t ~
+
+impl Freeze for svuint16x4_t ~
+
+impl Freeze for svuint32_t ~
+
+impl Freeze for svuint32x2_t ~
+
+impl Freeze for svuint32x3_t ~
+
+impl Freeze for svuint32x4_t ~
+
+impl Freeze for svuint64_t ~
+
+impl Freeze for svuint64x2_t ~
+
+impl Freeze for svuint64x3_t ~
+
+impl Freeze for svuint64x4_t ~
+
+impl Freeze for u8 ~
+
+impl Freeze for u16 ~
+
+impl Freeze for u32 ~
+
+impl Freeze for u64 ~
+
+impl Freeze for u128 ~
+
+impl Freeze for uint8x8_t ~
+
+impl Freeze for uint8x8x2_t ~
+
+impl Freeze for uint8x8x3_t ~
+
+impl Freeze for uint8x8x4_t ~
+
+impl Freeze for uint8x16_t ~
+
+impl Freeze for uint8x16x2_t ~
+
+impl Freeze for uint8x16x3_t ~
+
+impl Freeze for uint8x16x4_t ~
+
+impl Freeze for uint16x4_t ~
+
+impl Freeze for uint16x4x2_t ~
+
+impl Freeze for uint16x4x3_t ~
+
+impl Freeze for uint16x4x4_t ~
+
+impl Freeze for uint16x8_t ~
+
+impl Freeze for uint16x8x2_t ~
+
+impl Freeze for uint16x8x3_t ~
+
+impl Freeze for uint16x8x4_t ~
+
+impl Freeze for uint32x2_t ~
+
+impl Freeze for uint32x2x2_t ~
+
+impl Freeze for uint32x2x3_t ~
+
+impl Freeze for uint32x2x4_t ~
+
+impl Freeze for uint32x4_t ~
+
+impl Freeze for uint32x4x2_t ~
+
+impl Freeze for uint32x4x3_t ~
+
+impl Freeze for uint32x4x4_t ~
+
+impl Freeze for uint64x1_t ~
+
+impl Freeze for uint64x1x2_t ~
+
+impl Freeze for uint64x1x3_t ~
+
+impl Freeze for uint64x1x4_t ~
+
+impl Freeze for uint64x2_t ~
+
+impl Freeze for uint64x2x2_t ~
+
+impl Freeze for uint64x2x3_t ~
+
+impl Freeze for uint64x2x4_t ~
+
+impl Freeze for usize ~
+
+impl Freeze for v128 ~
+
+impl Freeze for core::arch::powerpc::vector_bool_char ~
+
+impl Freeze for core::arch::s390x::vector_bool_char ~
+
+impl Freeze for core::arch::powerpc::vector_bool_int ~
+
+impl Freeze for core::arch::s390x::vector_bool_int ~
+
+impl Freeze for vector_bool_long ~
+
+impl Freeze for vector_bool_long_long ~
+
+impl Freeze for core::arch::powerpc::vector_bool_short ~
+
+impl Freeze for core::arch::s390x::vector_bool_short ~
+
+impl Freeze for core::arch::powerpc::vector_double ~
+
+impl Freeze for core::arch::s390x::vector_double ~
+
+impl Freeze for core::arch::powerpc::vector_float ~
+
+impl Freeze for core::arch::s390x::vector_float ~
+
+impl Freeze for core::arch::powerpc::vector_signed_char ~
+
+impl Freeze for core::arch::s390x::vector_signed_char ~
+
+impl Freeze for core::arch::powerpc::vector_signed_int ~
+
+impl Freeze for core::arch::s390x::vector_signed_int ~
+
+impl Freeze for vector_signed_long ~
+
+impl Freeze for vector_signed_long_long ~
+
+impl Freeze for core::arch::powerpc::vector_signed_short ~
+
+impl Freeze for core::arch::s390x::vector_signed_short ~
+
+impl Freeze for core::arch::powerpc::vector_unsigned_char ~
+
+impl Freeze for core::arch::s390x::vector_unsigned_char ~
+
+impl Freeze for core::arch::powerpc::vector_unsigned_int ~
+
+impl Freeze for core::arch::s390x::vector_unsigned_int ~
+
+impl Freeze for vector_unsigned_long ~
+
+impl Freeze for vector_unsigned_long_long ~
+
+impl Freeze for core::arch::powerpc::vector_unsigned_short ~
+
+impl Freeze for core::arch::s390x::vector_unsigned_short ~
+
+impl<'a, 'b, const N: usize> Freeze for CharArrayRefSearcher<'a, 'b, N> ~
+
+impl<'a, 'b> Freeze for CharSliceSearcher<'a, 'b> ~
+
+impl<'a, 'b> Freeze for DebugList<'a, 'b> ~
+
+impl<'a, 'b> Freeze for DebugMap<'a, 'b> ~
+
+impl<'a, 'b> Freeze for DebugSet<'a, 'b> ~
+
+impl<'a, 'b> Freeze for DebugStruct<'a, 'b> ~
+
+impl<'a, 'b> Freeze for DebugTuple<'a, 'b> ~
+
+impl<'a, 'b> Freeze for StrSearcher<'a, 'b> ~
+
+impl<'a, A> Freeze for core::option::Iter<'a, A> ~
+
+impl<'a, A> Freeze for core::option::IterMut<'a, A> ~
+
+impl<'a, F> Freeze for CharPredicateSearcher<'a, F>where F: Freeze, ~
+
+impl<'a, I> Freeze for ByRefSized<'a, I> ~
+
+impl<'a, P> Freeze for MatchIndices<'a, P>where <P as Pattern>::Searcher<'a>: Freeze, ~
+
+impl<'a, P> Freeze for Matches<'a, P>where <P as Pattern>::Searcher<'a>: Freeze, ~
+
+impl<'a, P> Freeze for RMatchIndices<'a, P>where <P as Pattern>::Searcher<'a>: Freeze, ~
+
+impl<'a, P> Freeze for RMatches<'a, P>where <P as Pattern>::Searcher<'a>: Freeze, ~
+
+impl<'a, P> Freeze for core::str::RSplit<'a, P>where <P as Pattern>::Searcher<'a>: Freeze, ~
+
+impl<'a, P> Freeze for core::str::RSplitN<'a, P>where <P as Pattern>::Searcher<'a>: Freeze, ~
+
+impl<'a, P> Freeze for RSplitTerminator<'a, P>where <P as Pattern>::Searcher<'a>: Freeze, ~
+
+impl<'a, P> Freeze for core::str::Split<'a, P>where <P as Pattern>::Searcher<'a>: Freeze, ~
+
+impl<'a, P> Freeze for core::str::SplitInclusive<'a, P>where <P as Pattern>::Searcher<'a>: Freeze, ~
+
+impl<'a, P> Freeze for core::str::SplitN<'a, P>where <P as Pattern>::Searcher<'a>: Freeze, ~
+
+impl<'a, P> Freeze for SplitTerminator<'a, P>where <P as Pattern>::Searcher<'a>: Freeze, ~
+
+impl<'a, T, P> Freeze for ChunkBy<'a, T, P>where P: Freeze, ~
+
+impl<'a, T, P> Freeze for ChunkByMut<'a, T, P>where P: Freeze, ~
+
+impl<'a, T, P> Freeze for core::slice::RSplit<'a, T, P>where P: Freeze, ~
+
+impl<'a, T, P> Freeze for RSplitMut<'a, T, P>where P: Freeze, ~
+
+impl<'a, T, P> Freeze for core::slice::RSplitN<'a, T, P>where P: Freeze, ~
+
+impl<'a, T, P> Freeze for RSplitNMut<'a, T, P>where P: Freeze, ~
+
+impl<'a, T, P> Freeze for core::slice::Split<'a, T, P>where P: Freeze, ~
+
+impl<'a, T, P> Freeze for core::slice::SplitInclusive<'a, T, P>where P: Freeze, ~
+
+impl<'a, T, P> Freeze for SplitInclusiveMut<'a, T, P>where P: Freeze, ~
+
+impl<'a, T, P> Freeze for SplitMut<'a, T, P>where P: Freeze, ~
+
+impl<'a, T, P> Freeze for core::slice::SplitN<'a, T, P>where P: Freeze, ~
+
+impl<'a, T, P> Freeze for SplitNMut<'a, T, P>where P: Freeze, ~
+
+impl<'a, T, const N: usize> Freeze for ArrayWindows<'a, T, N> ~
+
+impl<'a, T> Freeze for BorrowedCursor<'a, T> ~
+
+impl<'a, T> Freeze for Chunks<'a, T> ~
+
+impl<'a, T> Freeze for ChunksExact<'a, T> ~
+
+impl<'a, T> Freeze for ChunksExactMut<'a, T> ~
+
+impl<'a, T> Freeze for ChunksMut<'a, T> ~
+
+impl<'a, T> Freeze for core::result::Iter<'a, T> ~
+
+impl<'a, T> Freeze for core::slice::Iter<'a, T> ~
+
+impl<'a, T> Freeze for core::result::IterMut<'a, T> ~
+
+impl<'a, T> Freeze for core::slice::IterMut<'a, T> ~
+
+impl<'a, T> Freeze for RChunks<'a, T> ~
+
+impl<'a, T> Freeze for RChunksExact<'a, T> ~
+
+impl<'a, T> Freeze for RChunksExactMut<'a, T> ~
+
+impl<'a, T> Freeze for RChunksMut<'a, T> ~
+
+impl<'a, T> Freeze for Windows<'a, T> ~
+
+impl<'a, const N: usize> Freeze for CharArraySearcher<'a, N> ~
+
+impl<'a> !Freeze for Request<'a> ~
+
+impl<'a> Freeze for Arguments<'a> ~
+
+impl<'a> Freeze for core::ffi::c_str::Bytes<'a> ~
+
+impl<'a> Freeze for core::str::Bytes<'a> ~
+
+impl<'a> Freeze for CharIndices<'a> ~
+
+impl<'a> Freeze for CharSearcher<'a> ~
+
+impl<'a> Freeze for Chars<'a> ~
+
+impl<'a> Freeze for Context<'a> ~
+
+impl<'a> Freeze for ContextBuilder<'a> ~
+
+impl<'a> Freeze for Display<'a> ~
+
+impl<'a> Freeze for EncodeUtf16<'a> ~
+
+impl<'a> Freeze for EscapeAscii<'a> ~
+
+impl<'a> Freeze for core::str::EscapeDebug<'a> ~
+
+impl<'a> Freeze for core::str::EscapeDefault<'a> ~
+
+impl<'a> Freeze for core::str::EscapeUnicode<'a> ~
+
+impl<'a> Freeze for Formatter<'a> ~
+
+impl<'a> Freeze for IoSlice<'a> ~
+
+impl<'a> Freeze for IoSliceMut<'a> ~
+
+impl<'a> Freeze for Lines<'a> ~
+
+impl<'a> Freeze for LinesAny<'a> ~
+
+impl<'a> Freeze for Location<'a> ~
+
+impl<'a> Freeze for PanicInfo<'a> ~
+
+impl<'a> Freeze for PanicMessage<'a> ~
+
+impl<'a> Freeze for PhantomContravariantLifetime<'a> ~
+
+impl<'a> Freeze for PhantomCovariantLifetime<'a> ~
+
+impl<'a> Freeze for PhantomInvariantLifetime<'a> ~
+
+impl<'a> Freeze for Source<'a> ~
+
+impl<'a> Freeze for core::slice::SplitAsciiWhitespace<'a> ~
+
+impl<'a> Freeze for core::str::SplitAsciiWhitespace<'a> ~
+
+impl<'a> Freeze for SplitWhitespace<'a> ~
+
+impl<'a> Freeze for Utf8Chunk<'a> ~
+
+impl<'a> Freeze for Utf8Chunks<'a> ~
+
+impl<'a> Freeze for Utf8Pattern<'a> ~
+
+impl<'a> Freeze for VaList<'a> ~
+
+impl<'b, T> Freeze for Ref<'b, T>where T: ?Sized, ~
+
+impl<'b, T> Freeze for RefMut<'b, T>where T: ?Sized, ~
+
+impl<'data, T> Freeze for BorrowedBuf<'data, T> ~
+
+impl<A, B> Freeze for core::iter::Chain<A, B>where A: Freeze, B: Freeze, ~
+
+impl<A, B> Freeze for Zip<A, B>where A: Freeze, B: Freeze, ~
+
+impl<A> Freeze for core::option::IntoIter<A>where A: Freeze, ~
+
+impl<A> Freeze for OptionFlatten<A>where A: Freeze, ~
+
+impl<A> Freeze for RangeFromIter<A>where A: Freeze, ~
+
+impl<A> Freeze for RangeInclusiveIter<A>where A: Freeze, ~
+
+impl<A> Freeze for RangeIter<A>where A: Freeze, ~
+
+impl<A> Freeze for core::iter::Repeat<A>where A: Freeze, ~
+
+impl<A> Freeze for RepeatN<A>where A: Freeze, ~
+
+impl<B, C> Freeze for ControlFlow<B, C>where C: Freeze, B: Freeze, ~
+
+impl<Dyn> Freeze for DynMetadata<Dyn>where Dyn: ?Sized, ~
+
+impl<F> Freeze for core::iter::FromFn<F>where F: Freeze, ~
+
+impl<F> Freeze for core::fmt::FromFn<F>where F: Freeze, ~
+
+impl<F> Freeze for OnceWith<F>where F: Freeze, ~
+
+impl<F> Freeze for PollFn<F>where F: Freeze, ~
+
+impl<F> Freeze for RepeatWith<F>where F: Freeze, ~
+
+impl<G> Freeze for FromCoroutine<G>where G: Freeze, ~
+
+impl<H> Freeze for BuildHasherDefault<H> ~
+
+impl<I, F, const N: usize> Freeze for MapWindows<I, F, N>where F: Freeze, I: Freeze, <I as Iterator>::Item: Freeze, ~
+
+impl<I, F> Freeze for FilterMap<I, F>where I: Freeze, F: Freeze, ~
+
+impl<I, F> Freeze for Inspect<I, F>where I: Freeze, F: Freeze, ~
+
+impl<I, F> Freeze for Map<I, F>where I: Freeze, F: Freeze, ~
+
+impl<I, G> Freeze for IntersperseWith<I, G>where G: Freeze, I: Freeze, <I as Iterator>::Item: Freeze, ~
+
+impl<I, P> Freeze for Filter<I, P>where I: Freeze, P: Freeze, ~
+
+impl<I, P> Freeze for MapWhile<I, P>where I: Freeze, P: Freeze, ~
+
+impl<I, P> Freeze for SkipWhile<I, P>where I: Freeze, P: Freeze, ~
+
+impl<I, P> Freeze for TakeWhile<I, P>where I: Freeze, P: Freeze, ~
+
+impl<I, St, F> Freeze for Scan<I, St, F>where I: Freeze, F: Freeze, St: Freeze, ~
+
+impl<I, U, F> Freeze for FlatMap<I, U, F>where <U as IntoIterator>::IntoIter: Freeze, I: Freeze, F: Freeze, ~
+
+impl<I, const N: usize> Freeze for ArrayChunks<I, N>where I: Freeze, <I as Iterator>::Item: Freeze, ~
+
+impl<I> Freeze for Cloned<I>where I: Freeze, ~
+
+impl<I> Freeze for Copied<I>where I: Freeze, ~
+
+impl<I> Freeze for Cycle<I>where I: Freeze, ~
+
+impl<I> Freeze for DecodeUtf16<I>where I: Freeze, ~
+
+impl<I> Freeze for Enumerate<I>where I: Freeze, ~
+
+impl<I> Freeze for Flatten<I>where <<I as Iterator>::Item as IntoIterator>::IntoIter: Freeze, I: Freeze, ~
+
+impl<I> Freeze for FromIter<I>where I: Freeze, ~
+
+impl<I> Freeze for Fuse<I>where I: Freeze, ~
+
+impl<I> Freeze for Intersperse<I>where <I as Iterator>::Item: Sized + Freeze, I: Freeze, ~
+
+impl<I> Freeze for Peekable<I>where I: Freeze, <I as Iterator>::Item: Freeze, ~
+
+impl<I> Freeze for Skip<I>where I: Freeze, ~
+
+impl<I> Freeze for StepBy<I>where I: Freeze, ~
+
+impl<I> Freeze for core::iter::Take<I>where I: Freeze, ~
+
+impl<Idx> Freeze for Clamp<Idx>where Idx: Freeze, ~
+
+impl<Idx> Freeze for core::ops::Range<Idx>where Idx: Freeze, ~
+
+impl<Idx> Freeze for core::range::Range<Idx>where Idx: Freeze, ~
+
+impl<Idx> Freeze for core::ops::RangeFrom<Idx>where Idx: Freeze, ~
+
+impl<Idx> Freeze for core::range::RangeFrom<Idx>where Idx: Freeze, ~
+
+impl<Idx> Freeze for core::ops::RangeInclusive<Idx>where Idx: Freeze, ~
+
+impl<Idx> Freeze for core::range::RangeInclusive<Idx>where Idx: Freeze, ~
+
+impl<Idx> Freeze for RangeTo<Idx>where Idx: Freeze, ~
+
+impl<Idx> Freeze for core::ops::RangeToInclusive<Idx>where Idx: Freeze, ~
+
+impl<Idx> Freeze for core::range::RangeToInclusive<Idx>where Idx: Freeze, ~
+
+impl<P> Freeze for MaybeDangling<P>where P: Freeze + ?Sized, ~
+
+impl<Ptr> Freeze for Pin<Ptr>where Ptr: Freeze, ~
+
+impl<Ret, T> Freeze for fn(T₁, T₂, …, Tₙ) -> Ret ~
+
+impl<T, E> Freeze for Result<T, E>where T: Freeze, E: Freeze, ~
+
+impl<T, F = fn() -> T> !Freeze for LazyCell<T, F> ~
+
+impl<T, F> Freeze for DropGuard<T, F>where T: Freeze, F: Freeze, ~
+
+impl<T, F> Freeze for Successors<T, F>where F: Freeze, T: Freeze, ~
+
+impl<T, U> Freeze for core::io::Chain<T, U>where T: Freeze, U: Freeze, ~
+
+impl<T, const N: usize> Freeze for core::array::IntoIter<T, N>where T: Freeze, ~
+
+impl<T, const N: usize> Freeze for Mask<T, N>where T: Freeze, ~
+
+impl<T, const N: usize> Freeze for Simd<T, N>where T: Freeze, ~
+
+impl<T, const N: usize> Freeze for [MaybeUninit<T>; N]where T: Freeze, ~
+
+impl<T, const N: usize> Freeze for [Option<T>; N]where T: Freeze, ~
+
+impl<T, const N: usize> Freeze for [T; N]where T: Freeze, ~
+
+impl<T, const VARIANT: u32, const FIELD: u32> Freeze for FieldRepresentingType<T, VARIANT, FIELD>where T: ?Sized, ~
+
+impl<T> !Freeze for Atomic<T> ~
+
+impl<T> !Freeze for Cell<T> ~
+
+impl<T> !Freeze for CovariantUnsafeCell<T> ~
+
+impl<T> !Freeze for OnceCell<T> ~
+
+impl<T> !Freeze for RefCell<T> ~
+
+impl<T> !Freeze for SyncUnsafeCell<T> ~
+
+impl<T> !Freeze for UnsafePinned<T> ~
+
+impl<T> Freeze for (T₁, T₂, …, Tₙ)where T: Freeze, ~
+
+impl<T> Freeze for AssertUnwindSafe<T>where T: Freeze, ~
+
+impl<T> Freeze for Bound<T>where T: Freeze, ~
+
+impl<T> Freeze for Complex<T>where T: Freeze, ~
+
+impl<T> Freeze for Cursor<T>where T: Freeze, ~
+
+impl<T> Freeze for Discriminant<T>where <T as DiscriminantKind>::Discriminant: Freeze, ~
+
+impl<T> Freeze for core::iter::Empty<T> ~
+
+impl<T> Freeze for core::result::IntoIter<T>where T: Freeze, ~
+
+impl<T> Freeze for ManuallyDrop<T>where T: Freeze + ?Sized, ~
+
+impl<T> Freeze for MaybeUninit<T>where T: Freeze, ~
+
+impl<T> Freeze for NonNull<T>where T: ?Sized, ~
+
+impl<T> Freeze for NumBuffer<T>where <T as NumBufferTrait>::Buf: Freeze, ~
+
+impl<T> Freeze for Once<T>where T: Freeze, ~
+
+impl<T> Freeze for Option<T>where T: Freeze, ~
+
+impl<T> Freeze for Pending<T> ~
+
+impl<T> Freeze for PhantomContravariant<T>where T: ?Sized, ~
+
+impl<T> Freeze for PhantomCovariant<T>where T: ?Sized, ~
+
+impl<T> Freeze for PhantomInvariant<T>where T: ?Sized, ~
+
+impl<T> Freeze for Poll<T>where T: Freeze, ~
+
+impl<T> Freeze for Ready<T>where T: Freeze, ~
+
+impl<T> Freeze for Rev<T>where T: Freeze, ~
+
+impl<T> Freeze for Reverse<T>where T: Freeze, ~
+
+impl<T> Freeze for Saturating<T>where T: Freeze, ~
+
+impl<T> Freeze for SyncView<T>where T: Freeze + ?Sized, ~
+
+impl<T> Freeze for core::io::Take<T>where T: Freeze, ~
+
+impl<T> Freeze for TraitImpl<T>where T: ?Sized, ~
+
+impl<T> Freeze for Wrapping<T>where T: Freeze, ~
+
+impl<T> Freeze for Yeet<T>where T: Freeze, ~
+
+impl<T> Freeze for [T]where T: Freeze, ~
+
+impl<Y, R> Freeze for CoroutineState<Y, R>where Y: Freeze, R: Freeze, ~
+
+impl<const N: usize> Freeze for [u8; N] ~
+
+============================================================================
+*rust-api-core::marker::MetaSized*
+core::marker::MetaSized
+
+Типы с размером, который можно определить по метаданным указателя.
+
+>
+    pub trait MetaSized: PointeeSized { }
+<
+
+🔬This is a nightly-only experimental API. (sized_hierarchy #144404)
+
+Types with a size that can be determined from pointer metadata.
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-core::marker::PointeeSized*
+core::marker::PointeeSized
+
+Типы, которые могут иметь или не иметь размер.
+
+>
+    pub trait PointeeSized { }
+<
+
+🔬This is a nightly-only experimental API. (sized_hierarchy #144404)
+
+Types that may or may not have a size.
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-core::marker::Reborrow.trait*
+core::marker::Reborrow.trait
+
+Позволяет перезаимствовать ценность как эксклюзивную, создавая копию
+стоимости, которая отключает источник для чтения и записи на протяжении
+всего срока действия копии.
+
+>
+    pub trait Reborrow { }
+<
+
+🔬This is a nightly-only experimental API. (reborrow #145612)
+
+Allows value to be reborrowed as exclusive, creating a copy of the value
+that disables the source for reads and writes for the lifetime of the copy.
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-core::marker::Send*
+core::marker::Send
+
+Типы, которые могут быть переданы через границы резьбы.
+
+>
+    pub unsafe auto trait Send { }
+<
+
+Types that can be transferred across thread boundaries.
+
+This trait is automatically implemented when the compiler determines it’s
+appropriate.
+
+An example of a non-Send type is the reference-counting pointer rc::Rc. If
+two threads attempt to clone Rcs that point to the same reference-counted
+value, they might try to update the reference count at the same time, which
+is undefined behavior because Rc doesn’t use atomic operations. Its cousin
+sync::Arc does use atomic operations (incurring some overhead) and thus is
+Send.
+
+|rust-api-std::rc::Rc|  |rust-doc-reference-behavior-considered-undefined|
+|rust-api-std::sync::Arc|
+
+See the Nomicon and the Sync trait for more details.
+
+|rust-api-core::marker::Sync|
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+Auto implementors ~
+
+impl !Send for RawWaker ~
+
+impl Send for ! ~
+
+impl Send for () ~
+
+impl Send for Abi ~
+
+impl Send for AddrParseError ~
+
+impl Send for core::mem::Alignment ~
+
+impl Send for core::fmt::Alignment ~
+
+impl Send for AllocError ~
+
+impl Send for AsciiChar ~
+
+impl Send for Assume ~
+
+impl Send for AtomicOrdering ~
+
+impl Send for BasicBlock ~
+
+impl Send for BorrowError ~
+
+impl Send for BorrowMutError ~
+
+impl Send for ByteStr ~
+
+impl Send for CStr ~
+
+impl Send for CastKind ~
+
+impl Send for CharCase ~
+
+impl Send for CharTryFromError ~
+
+impl Send for Const ~
+
+impl Send for CpuidResult ~
+
+impl Send for DebugAsHex ~
+
+impl Send for DecodeUtf16Error ~
+
+impl Send for Duration ~
+
+impl Send for DynTrait ~
+
+impl Send for DynTraitPredicate ~
+
+impl Send for core::io::Empty ~
+
+impl Send for core::io::Error ~
+
+impl Send for core::fmt::Error ~
+
+impl Send for ErrorKind ~
+
+impl Send for core::char::EscapeDebug ~
+
+impl Send for core::ascii::EscapeDefault ~
+
+impl Send for core::char::EscapeDefault ~
+
+impl Send for core::char::EscapeUnicode ~
+
+impl Send for FieldId ~
+
+impl Send for FnPtr ~
+
+impl Send for FormattingOptions ~
+
+impl Send for FpCategory ~
+
+impl Send for FromBytesUntilNulError ~
+
+impl Send for FromBytesWithNulError ~
+
+impl Send for Generic ~
+
+impl Send for GenericType ~
+
+impl Send for GetDisjointMutError ~
+
+impl Send for core::arch::hexagon::v64::HvxVector ~
+
+impl Send for core::arch::hexagon::v128::HvxVector ~
+
+impl Send for core::arch::hexagon::v64::HvxVectorPair ~
+
+impl Send for core::arch::hexagon::v128::HvxVectorPair ~
+
+impl Send for core::arch::hexagon::v64::HvxVectorPred ~
+
+impl Send for core::arch::hexagon::v128::HvxVectorPred ~
+
+impl Send for ISH ~
+
+impl Send for ISHLD ~
+
+impl Send for ISHST ~
+
+impl Send for IntErrorKind ~
+
+impl Send for IpAddr ~
+
+impl Send for Ipv4Addr ~
+
+impl Send for Ipv6Addr ~
+
+impl Send for Ipv6MulticastScope ~
+
+impl Send for LD ~
+
+impl Send for Last ~
+
+impl Send for Layout ~
+
+impl Send for LayoutError ~
+
+impl Send for Lifetime ~
+
+impl Send for Locality ~
+
+impl Send for NSH ~
+
+impl Send for NSHLD ~
+
+impl Send for NSHST ~
+
+impl Send for OSH ~
+
+impl Send for OSHLD ~
+
+impl Send for OSHST ~
+
+impl Send for OneSidedRangeBound ~
+
+impl Send for core::cmp::Ordering ~
+
+impl Send for core::sync::atomic::Ordering ~
+
+impl Send for ParseBoolError ~
+
+impl Send for ParseCharError ~
+
+impl Send for ParseFloatError ~
+
+impl Send for ParseIntError ~
+
+impl Send for PhantomPinned ~
+
+impl Send for PointerCoercion ~
+
+impl Send for RangeFull ~
+
+impl Send for RawWakerVTable ~
+
+impl Send for core::io::Repeat ~
+
+impl Send for ReturnToArg ~
+
+impl Send for ST ~
+
+impl Send for SY ~
+
+impl Send for Safety ~
+
+impl Send for SearchStep ~
+
+impl Send for SeekFrom ~
+
+impl Send for Sign ~
+
+impl Send for SimdAlign ~
+
+impl Send for Sink ~
+
+impl Send for SipHasher ~
+
+impl Send for SocketAddr ~
+
+impl Send for SocketAddrV4 ~
+
+impl Send for SocketAddrV6 ~
+
+impl Send for Str ~
+
+impl Send for ToCasefold ~
+
+impl Send for ToLowercase ~
+
+impl Send for ToTitlecase ~
+
+impl Send for ToUppercase ~
+
+impl Send for Trait ~
+
+impl Send for TryFromCharError ~
+
+impl Send for TryFromFloatSecsError ~
+
+impl Send for TryFromIntError ~
+
+impl Send for TryFromSliceError ~
+
+impl Send for Type ~
+
+impl Send for TypeKind ~
+
+impl Send for UnwindActionArg ~
+
+impl Send for UnwindTerminateReason ~
+
+impl Send for Utf8Error ~
+
+impl Send for VariantId ~
+
+impl Send for __m128 ~
+
+impl Send for __m256 ~
+
+impl Send for __m512 ~
+
+impl Send for __m128bh ~
+
+impl Send for __m128d ~
+
+impl Send for __m128h ~
+
+impl Send for __m128i ~
+
+impl Send for __m256bh ~
+
+impl Send for __m256d ~
+
+impl Send for __m256h ~
+
+impl Send for __m256i ~
+
+impl Send for __m512bh ~
+
+impl Send for __m512d ~
+
+impl Send for __m512h ~
+
+impl Send for __m512i ~
+
+impl Send for __tile1024i ~
+
+impl Send for bf16 ~
+
+impl Send for bool ~
+
+impl Send for c_void ~
+
+impl Send for char ~
+
+impl Send for f16 ~
+
+impl Send for f32 ~
+
+impl Send for f64 ~
+
+impl Send for f16b ~
+
+impl Send for f16x2 ~
+
+impl Send for f128 ~
+
+impl Send for float16x4_t ~
+
+impl Send for float16x4x2_t ~
+
+impl Send for float16x4x3_t ~
+
+impl Send for float16x4x4_t ~
+
+impl Send for float16x8_t ~
+
+impl Send for float16x8x2_t ~
+
+impl Send for float16x8x3_t ~
+
+impl Send for float16x8x4_t ~
+
+impl Send for float32x2_t ~
+
+impl Send for float32x2x2_t ~
+
+impl Send for float32x2x3_t ~
+
+impl Send for float32x2x4_t ~
+
+impl Send for float32x4_t ~
+
+impl Send for float32x4x2_t ~
+
+impl Send for float32x4x3_t ~
+
+impl Send for float32x4x4_t ~
+
+impl Send for float64x1_t ~
+
+impl Send for float64x1x2_t ~
+
+impl Send for float64x1x3_t ~
+
+impl Send for float64x1x4_t ~
+
+impl Send for float64x2_t ~
+
+impl Send for float64x2x2_t ~
+
+impl Send for float64x2x3_t ~
+
+impl Send for float64x2x4_t ~
+
+impl Send for i8 ~
+
+impl Send for i16 ~
+
+impl Send for i32 ~
+
+impl Send for i64 ~
+
+impl Send for i128 ~
+
+impl Send for int8x8_t ~
+
+impl Send for int8x8x2_t ~
+
+impl Send for int8x8x3_t ~
+
+impl Send for int8x8x4_t ~
+
+impl Send for int8x16_t ~
+
+impl Send for int8x16x2_t ~
+
+impl Send for int8x16x3_t ~
+
+impl Send for int8x16x4_t ~
+
+impl Send for int16x4_t ~
+
+impl Send for int16x4x2_t ~
+
+impl Send for int16x4x3_t ~
+
+impl Send for int16x4x4_t ~
+
+impl Send for int16x8_t ~
+
+impl Send for int16x8x2_t ~
+
+impl Send for int16x8x3_t ~
+
+impl Send for int16x8x4_t ~
+
+impl Send for int32x2_t ~
+
+impl Send for int32x2x2_t ~
+
+impl Send for int32x2x3_t ~
+
+impl Send for int32x2x4_t ~
+
+impl Send for int32x4_t ~
+
+impl Send for int32x4x2_t ~
+
+impl Send for int32x4x3_t ~
+
+impl Send for int32x4x4_t ~
+
+impl Send for int64x1_t ~
+
+impl Send for int64x1x2_t ~
+
+impl Send for int64x1x3_t ~
+
+impl Send for int64x1x4_t ~
+
+impl Send for int64x2_t ~
+
+impl Send for int64x2x2_t ~
+
+impl Send for int64x2x3_t ~
+
+impl Send for int64x2x4_t ~
+
+impl Send for isize ~
+
+impl Send for m128 ~
+
+impl Send for m256 ~
+
+impl Send for m128d ~
+
+impl Send for m128i ~
+
+impl Send for m256d ~
+
+impl Send for m256i ~
+
+impl Send for objc_class ~
+
+impl Send for objc_selector ~
+
+impl Send for poly8x8_t ~
+
+impl Send for poly8x8x2_t ~
+
+impl Send for poly8x8x3_t ~
+
+impl Send for poly8x8x4_t ~
+
+impl Send for poly8x16_t ~
+
+impl Send for poly8x16x2_t ~
+
+impl Send for poly8x16x3_t ~
+
+impl Send for poly8x16x4_t ~
+
+impl Send for poly16x4_t ~
+
+impl Send for poly16x4x2_t ~
+
+impl Send for poly16x4x3_t ~
+
+impl Send for poly16x4x4_t ~
+
+impl Send for poly16x8_t ~
+
+impl Send for poly16x8x2_t ~
+
+impl Send for poly16x8x3_t ~
+
+impl Send for poly16x8x4_t ~
+
+impl Send for poly64x1_t ~
+
+impl Send for poly64x1x2_t ~
+
+impl Send for poly64x1x3_t ~
+
+impl Send for poly64x1x4_t ~
+
+impl Send for poly64x2_t ~
+
+impl Send for poly64x2x2_t ~
+
+impl Send for poly64x2x3_t ~
+
+impl Send for poly64x2x4_t ~
+
+impl Send for str ~
+
+impl Send for svbool_t ~
+
+impl Send for svfloat32_t ~
+
+impl Send for svfloat32x2_t ~
+
+impl Send for svfloat32x3_t ~
+
+impl Send for svfloat32x4_t ~
+
+impl Send for svfloat64_t ~
+
+impl Send for svfloat64x2_t ~
+
+impl Send for svfloat64x3_t ~
+
+impl Send for svfloat64x4_t ~
+
+impl Send for svint8_t ~
+
+impl Send for svint8x2_t ~
+
+impl Send for svint8x3_t ~
+
+impl Send for svint8x4_t ~
+
+impl Send for svint16_t ~
+
+impl Send for svint16x2_t ~
+
+impl Send for svint16x3_t ~
+
+impl Send for svint16x4_t ~
+
+impl Send for svint32_t ~
+
+impl Send for svint32x2_t ~
+
+impl Send for svint32x3_t ~
+
+impl Send for svint32x4_t ~
+
+impl Send for svint64_t ~
+
+impl Send for svint64x2_t ~
+
+impl Send for svint64x3_t ~
+
+impl Send for svint64x4_t ~
+
+impl Send for svpattern ~
+
+impl Send for svprfop ~
+
+impl Send for svuint8_t ~
+
+impl Send for svuint8x2_t ~
+
+impl Send for svuint8x3_t ~
+
+impl Send for svuint8x4_t ~
+
+impl Send for svuint16_t ~
+
+impl Send for svuint16x2_t ~
+
+impl Send for svuint16x3_t ~
+
+impl Send for svuint16x4_t ~
+
+impl Send for svuint32_t ~
+
+impl Send for svuint32x2_t ~
+
+impl Send for svuint32x3_t ~
+
+impl Send for svuint32x4_t ~
+
+impl Send for svuint64_t ~
+
+impl Send for svuint64x2_t ~
+
+impl Send for svuint64x3_t ~
+
+impl Send for svuint64x4_t ~
+
+impl Send for u8 ~
+
+impl Send for u16 ~
+
+impl Send for u32 ~
+
+impl Send for u64 ~
+
+impl Send for u128 ~
+
+impl Send for uint8x8_t ~
+
+impl Send for uint8x8x2_t ~
+
+impl Send for uint8x8x3_t ~
+
+impl Send for uint8x8x4_t ~
+
+impl Send for uint8x16_t ~
+
+impl Send for uint8x16x2_t ~
+
+impl Send for uint8x16x3_t ~
+
+impl Send for uint8x16x4_t ~
+
+impl Send for uint16x4_t ~
+
+impl Send for uint16x4x2_t ~
+
+impl Send for uint16x4x3_t ~
+
+impl Send for uint16x4x4_t ~
+
+impl Send for uint16x8_t ~
+
+impl Send for uint16x8x2_t ~
+
+impl Send for uint16x8x3_t ~
+
+impl Send for uint16x8x4_t ~
+
+impl Send for uint32x2_t ~
+
+impl Send for uint32x2x2_t ~
+
+impl Send for uint32x2x3_t ~
+
+impl Send for uint32x2x4_t ~
+
+impl Send for uint32x4_t ~
+
+impl Send for uint32x4x2_t ~
+
+impl Send for uint32x4x3_t ~
+
+impl Send for uint32x4x4_t ~
+
+impl Send for uint64x1_t ~
+
+impl Send for uint64x1x2_t ~
+
+impl Send for uint64x1x3_t ~
+
+impl Send for uint64x1x4_t ~
+
+impl Send for uint64x2_t ~
+
+impl Send for uint64x2x2_t ~
+
+impl Send for uint64x2x3_t ~
+
+impl Send for uint64x2x4_t ~
+
+impl Send for usize ~
+
+impl Send for v128 ~
+
+impl Send for core::arch::powerpc::vector_bool_char ~
+
+impl Send for core::arch::s390x::vector_bool_char ~
+
+impl Send for core::arch::powerpc::vector_bool_int ~
+
+impl Send for core::arch::s390x::vector_bool_int ~
+
+impl Send for vector_bool_long ~
+
+impl Send for vector_bool_long_long ~
+
+impl Send for core::arch::powerpc::vector_bool_short ~
+
+impl Send for core::arch::s390x::vector_bool_short ~
+
+impl Send for core::arch::powerpc::vector_double ~
+
+impl Send for core::arch::s390x::vector_double ~
+
+impl Send for core::arch::powerpc::vector_float ~
+
+impl Send for core::arch::s390x::vector_float ~
+
+impl Send for core::arch::powerpc::vector_signed_char ~
+
+impl Send for core::arch::s390x::vector_signed_char ~
+
+impl Send for core::arch::powerpc::vector_signed_int ~
+
+impl Send for core::arch::s390x::vector_signed_int ~
+
+impl Send for vector_signed_long ~
+
+impl Send for vector_signed_long_long ~
+
+impl Send for core::arch::powerpc::vector_signed_short ~
+
+impl Send for core::arch::s390x::vector_signed_short ~
+
+impl Send for core::arch::powerpc::vector_unsigned_char ~
+
+impl Send for core::arch::s390x::vector_unsigned_char ~
+
+impl Send for core::arch::powerpc::vector_unsigned_int ~
+
+impl Send for core::arch::s390x::vector_unsigned_int ~
+
+impl Send for vector_unsigned_long ~
+
+impl Send for vector_unsigned_long_long ~
+
+impl Send for core::arch::powerpc::vector_unsigned_short ~
+
+impl Send for core::arch::s390x::vector_unsigned_short ~
+
+impl<'a, 'b, const N: usize> Send for CharArrayRefSearcher<'a, 'b, N> ~
+
+impl<'a, 'b> !Send for DebugList<'a, 'b> ~
+
+impl<'a, 'b> !Send for DebugMap<'a, 'b> ~
+
+impl<'a, 'b> !Send for DebugSet<'a, 'b> ~
+
+impl<'a, 'b> !Send for DebugStruct<'a, 'b> ~
+
+impl<'a, 'b> !Send for DebugTuple<'a, 'b> ~
+
+impl<'a, 'b> Send for CharSliceSearcher<'a, 'b> ~
+
+impl<'a, 'b> Send for StrSearcher<'a, 'b> ~
+
+impl<'a, A> Send for core::option::Iter<'a, A>where A: Sync, ~
+
+impl<'a, A> Send for core::option::IterMut<'a, A>where A: Send, ~
+
+impl<'a, F> Send for CharPredicateSearcher<'a, F>where F: Send, ~
+
+impl<'a, I> Send for ByRefSized<'a, I>where I: Send, ~
+
+impl<'a, P> Send for MatchIndices<'a, P>where <P as Pattern>::Searcher<'a>: Send, ~
+
+impl<'a, P> Send for Matches<'a, P>where <P as Pattern>::Searcher<'a>: Send, ~
+
+impl<'a, P> Send for RMatchIndices<'a, P>where <P as Pattern>::Searcher<'a>: Send, ~
+
+impl<'a, P> Send for RMatches<'a, P>where <P as Pattern>::Searcher<'a>: Send, ~
+
+impl<'a, P> Send for core::str::RSplit<'a, P>where <P as Pattern>::Searcher<'a>: Send, ~
+
+impl<'a, P> Send for core::str::RSplitN<'a, P>where <P as Pattern>::Searcher<'a>: Send, ~
+
+impl<'a, P> Send for RSplitTerminator<'a, P>where <P as Pattern>::Searcher<'a>: Send, ~
+
+impl<'a, P> Send for core::str::Split<'a, P>where <P as Pattern>::Searcher<'a>: Send, ~
+
+impl<'a, P> Send for core::str::SplitInclusive<'a, P>where <P as Pattern>::Searcher<'a>: Send, ~
+
+impl<'a, P> Send for core::str::SplitN<'a, P>where <P as Pattern>::Searcher<'a>: Send, ~
+
+impl<'a, P> Send for SplitTerminator<'a, P>where <P as Pattern>::Searcher<'a>: Send, ~
+
+impl<'a, T, P> Send for ChunkBy<'a, T, P>where P: Send, T: Sync, ~
+
+impl<'a, T, P> Send for ChunkByMut<'a, T, P>where P: Send, T: Send, ~
+
+impl<'a, T, P> Send for core::slice::RSplit<'a, T, P>where P: Send, T: Sync, ~
+
+impl<'a, T, P> Send for RSplitMut<'a, T, P>where P: Send, T: Send, ~
+
+impl<'a, T, P> Send for core::slice::RSplitN<'a, T, P>where P: Send, T: Sync, ~
+
+impl<'a, T, P> Send for RSplitNMut<'a, T, P>where P: Send, T: Send, ~
+
+impl<'a, T, P> Send for core::slice::Split<'a, T, P>where P: Send, T: Sync, ~
+
+impl<'a, T, P> Send for core::slice::SplitInclusive<'a, T, P>where P: Send, T: Sync, ~
+
+impl<'a, T, P> Send for SplitInclusiveMut<'a, T, P>where P: Send, T: Send, ~
+
+impl<'a, T, P> Send for SplitMut<'a, T, P>where P: Send, T: Send, ~
+
+impl<'a, T, P> Send for core::slice::SplitN<'a, T, P>where P: Send, T: Sync, ~
+
+impl<'a, T, P> Send for SplitNMut<'a, T, P>where P: Send, T: Send, ~
+
+impl<'a, T, const N: usize> Send for ArrayWindows<'a, T, N>where T: Sync, ~
+
+impl<'a, T> Send for Chunks<'a, T>where T: Sync, ~
+
+impl<'a, T> Send for ChunksExact<'a, T>where T: Sync, ~
+
+impl<'a, T> Send for core::result::Iter<'a, T>where T: Sync, ~
+
+impl<'a, T> Send for core::result::IterMut<'a, T>where T: Send, ~
+
+impl<'a, T> Send for RChunks<'a, T>where T: Sync, ~
+
+impl<'a, T> Send for RChunksExact<'a, T>where T: Sync, ~
+
+impl<'a, T> Send for Windows<'a, T>where T: Sync, ~
+
+impl<'a, const N: usize> Send for CharArraySearcher<'a, N> ~
+
+impl<'a> !Send for Context<'a> ~
+
+impl<'a> !Send for ContextBuilder<'a> ~
+
+impl<'a> !Send for Formatter<'a> ~
+
+impl<'a> !Send for PanicInfo<'a> ~
+
+impl<'a> !Send for PanicMessage<'a> ~
+
+impl<'a> !Send for Request<'a> ~
+
+impl<'a> !Send for Source<'a> ~
+
+impl<'a> !Send for VaList<'a> ~
+
+impl<'a> Send for core::str::Bytes<'a> ~
+
+impl<'a> Send for CharIndices<'a> ~
+
+impl<'a> Send for CharSearcher<'a> ~
+
+impl<'a> Send for Chars<'a> ~
+
+impl<'a> Send for Display<'a> ~
+
+impl<'a> Send for EncodeUtf16<'a> ~
+
+impl<'a> Send for EscapeAscii<'a> ~
+
+impl<'a> Send for core::str::EscapeDebug<'a> ~
+
+impl<'a> Send for core::str::EscapeDefault<'a> ~
+
+impl<'a> Send for core::str::EscapeUnicode<'a> ~
+
+impl<'a> Send for Lines<'a> ~
+
+impl<'a> Send for LinesAny<'a> ~
+
+impl<'a> Send for PhantomContravariantLifetime<'a> ~
+
+impl<'a> Send for PhantomCovariantLifetime<'a> ~
+
+impl<'a> Send for PhantomInvariantLifetime<'a> ~
+
+impl<'a> Send for core::slice::SplitAsciiWhitespace<'a> ~
+
+impl<'a> Send for core::str::SplitAsciiWhitespace<'a> ~
+
+impl<'a> Send for SplitWhitespace<'a> ~
+
+impl<'a> Send for Utf8Chunk<'a> ~
+
+impl<'a> Send for Utf8Chunks<'a> ~
+
+impl<'a> Send for Utf8Pattern<'a> ~
+
+impl<'b, T> !Send for Ref<'b, T> ~
+
+impl<'b, T> !Send for RefMut<'b, T> ~
+
+impl<'data, T> Send for BorrowedBuf<'data, T>where T: Send, ~
+
+impl<A, B> Send for core::iter::Chain<A, B>where A: Send, B: Send, ~
+
+impl<A, B> Send for Zip<A, B>where A: Send, B: Send, ~
+
+impl<A> Send for core::option::IntoIter<A>where A: Send, ~
+
+impl<A> Send for OptionFlatten<A>where A: Send, ~
+
+impl<A> Send for RangeFromIter<A>where A: Send, ~
+
+impl<A> Send for RangeInclusiveIter<A>where A: Send, ~
+
+impl<A> Send for RangeIter<A>where A: Send, ~
+
+impl<A> Send for core::iter::Repeat<A>where A: Send, ~
+
+impl<A> Send for RepeatN<A>where A: Send, ~
+
+impl<B, C> Send for ControlFlow<B, C>where C: Send, B: Send, ~
+
+impl<F> Send for core::iter::FromFn<F>where F: Send, ~
+
+impl<F> Send for core::fmt::FromFn<F>where F: Send, ~
+
+impl<F> Send for OnceWith<F>where F: Send, ~
+
+impl<F> Send for PollFn<F>where F: Send, ~
+
+impl<F> Send for RepeatWith<F>where F: Send, ~
+
+impl<G> Send for FromCoroutine<G>where G: Send, ~
+
+impl<H> Send for BuildHasherDefault<H> ~
+
+impl<I, F, const N: usize> Send for MapWindows<I, F, N>where F: Send, I: Send, <I as Iterator>::Item: Send, ~
+
+impl<I, F> Send for FilterMap<I, F>where I: Send, F: Send, ~
+
+impl<I, F> Send for Inspect<I, F>where I: Send, F: Send, ~
+
+impl<I, F> Send for Map<I, F>where I: Send, F: Send, ~
+
+impl<I, G> Send for IntersperseWith<I, G>where G: Send, I: Send, <I as Iterator>::Item: Send, ~
+
+impl<I, P> Send for Filter<I, P>where I: Send, P: Send, ~
+
+impl<I, P> Send for MapWhile<I, P>where I: Send, P: Send, ~
+
+impl<I, P> Send for SkipWhile<I, P>where I: Send, P: Send, ~
+
+impl<I, P> Send for TakeWhile<I, P>where I: Send, P: Send, ~
+
+impl<I, St, F> Send for Scan<I, St, F>where I: Send, F: Send, St: Send, ~
+
+impl<I, U, F> Send for FlatMap<I, U, F>where <U as IntoIterator>::IntoIter: Send, I: Send, F: Send, ~
+
+impl<I, const N: usize> Send for ArrayChunks<I, N>where I: Send, <I as Iterator>::Item: Send, ~
+
+impl<I> Send for Cloned<I>where I: Send, ~
+
+impl<I> Send for Copied<I>where I: Send, ~
+
+impl<I> Send for Cycle<I>where I: Send, ~
+
+impl<I> Send for DecodeUtf16<I>where I: Send, ~
+
+impl<I> Send for Enumerate<I>where I: Send, ~
+
+impl<I> Send for Flatten<I>where <<I as Iterator>::Item as IntoIterator>::IntoIter: Send, I: Send, ~
+
+impl<I> Send for FromIter<I>where I: Send, ~
+
+impl<I> Send for Fuse<I>where I: Send, ~
+
+impl<I> Send for Intersperse<I>where <I as Iterator>::Item: Sized + Send, I: Send, ~
+
+impl<I> Send for Peekable<I>where I: Send, <I as Iterator>::Item: Send, ~
+
+impl<I> Send for Skip<I>where I: Send, ~
+
+impl<I> Send for StepBy<I>where I: Send, ~
+
+impl<I> Send for core::iter::Take<I>where I: Send, ~
+
+impl<Idx> Send for Clamp<Idx>where Idx: Send, ~
+
+impl<Idx> Send for core::ops::Range<Idx>where Idx: Send, ~
+
+impl<Idx> Send for core::range::Range<Idx>where Idx: Send, ~
+
+impl<Idx> Send for core::ops::RangeFrom<Idx>where Idx: Send, ~
+
+impl<Idx> Send for core::range::RangeFrom<Idx>where Idx: Send, ~
+
+impl<Idx> Send for core::ops::RangeInclusive<Idx>where Idx: Send, ~
+
+impl<Idx> Send for core::range::RangeInclusive<Idx>where Idx: Send, ~
+
+impl<Idx> Send for RangeTo<Idx>where Idx: Send, ~
+
+impl<Idx> Send for core::ops::RangeToInclusive<Idx>where Idx: Send, ~
+
+impl<Idx> Send for core::range::RangeToInclusive<Idx>where Idx: Send, ~
+
+impl<P> Send for MaybeDangling<P>where P: Send + ?Sized, ~
+
+impl<Ptr> Send for Pin<Ptr>where Ptr: Send, ~
+
+impl<Ret, T> Send for fn(T₁, T₂, …, Tₙ) -> Ret ~
+
+impl<T, E> Send for Result<T, E>where T: Send, E: Send, ~
+
+impl<T, F> Send for DropGuard<T, F>where T: Send, F: Send, ~
+
+impl<T, F> Send for LazyCell<T, F>where F: Send, T: Send, ~
+
+impl<T, F> Send for Successors<T, F>where F: Send, T: Send, ~
+
+impl<T, U> Send for core::io::Chain<T, U>where T: Send, U: Send, ~
+
+impl<T, const N: usize> Send for core::array::IntoIter<T, N>where T: Send, ~
+
+impl<T, const N: usize> Send for Mask<T, N>where T: Send, ~
+
+impl<T, const N: usize> Send for Simd<T, N>where T: Send, ~
+
+impl<T, const N: usize> Send for [MaybeUninit<T>; N]where T: Send, ~
+
+impl<T, const N: usize> Send for [Option<T>; N]where T: Send, ~
+
+impl<T, const N: usize> Send for [T; N]where T: Send, ~
+
+impl<T, const VARIANT: u32, const FIELD: u32> Send for FieldRepresentingType<T, VARIANT, FIELD>where T: ?Sized, ~
+
+impl<T> Send for (T₁, T₂, …, Tₙ)where T: Send, ~
+
+impl<T> Send for AssertUnwindSafe<T>where T: Send, ~
+
+impl<T> Send for Bound<T>where T: Send, ~
+
+impl<T> Send for Complex<T>where T: Send, ~
+
+impl<T> Send for CovariantUnsafeCell<T>where T: Send + ?Sized, ~
+
+impl<T> Send for Cursor<T>where T: Send, ~
+
+impl<T> Send for Discriminant<T> ~
+
+impl<T> Send for core::iter::Empty<T> ~
+
+impl<T> Send for core::result::IntoIter<T>where T: Send, ~
+
+impl<T> Send for ManuallyDrop<T>where T: Send + ?Sized, ~
+
+impl<T> Send for MaybeUninit<T>where T: Send, ~
+
+impl<T> Send for NumBuffer<T>where <T as NumBufferTrait>::Buf: Send, T: Send, ~
+
+impl<T> Send for Once<T>where T: Send, ~
+
+impl<T> Send for OnceCell<T>where T: Send, ~
+
+impl<T> Send for Option<T>where T: Send, ~
+
+impl<T> Send for Pending<T> ~
+
+impl<T> Send for PhantomContravariant<T>where T: ?Sized, ~
+
+impl<T> Send for PhantomCovariant<T>where T: ?Sized, ~
+
+impl<T> Send for PhantomData<T>where T: Send + ?Sized, ~
+
+impl<T> Send for PhantomInvariant<T>where T: ?Sized, ~
+
+impl<T> Send for Poll<T>where T: Send, ~
+
+impl<T> Send for Ready<T>where T: Send, ~
+
+impl<T> Send for Rev<T>where T: Send, ~
+
+impl<T> Send for Reverse<T>where T: Send, ~
+
+impl<T> Send for Saturating<T>where T: Send, ~
+
+impl<T> Send for SyncUnsafeCell<T>where T: Send + ?Sized, ~
+
+impl<T> Send for SyncView<T>where T: Send + ?Sized, ~
+
+impl<T> Send for core::io::Take<T>where T: Send, ~
+
+impl<T> Send for TraitImpl<T>where T: ?Sized, ~
+
+impl<T> Send for UnsafeCell<T>where T: Send + ?Sized, ~
+
+impl<T> Send for UnsafePinned<T>where T: Send + ?Sized, ~
+
+impl<T> Send for Wrapping<T>where T: Send, ~
+
+impl<T> Send for Yeet<T>where T: Send, ~
+
+impl<T> Send for [T]where T: Send, ~
+
+impl<Y, R> Send for CoroutineState<Y, R>where Y: Send, R: Send, ~
+
+impl<const N: usize> Send for [u8; N] ~
+
+============================================================================
+*rust-api-core::marker::Sized*
+core::marker::Sized
+
+Типы с постоянным размером, известные во время компиляции.
+
+>
+    pub trait Sized: MetaSized { }
+<
+
+Types with a constant size known at compile time.
+
+All type parameters have an implicit bound of Sized. The special syntax
+?Sized can be used to remove this bound if it’s not appropriate.
+
+>
+    struct Foo<T>(T);
+    struct Bar<T: ?Sized>(T);
+    
+    // struct FooUse(Foo<[i32]>); // error: Sized is not implemented for [i32]
+    struct BarUse(Bar<[i32]>); // OK
+<
+
+The one exception is the implicit Self type of a trait. A trait does not
+have an implicit Sized bound as this is incompatible with trait objects
+where, by definition, the trait needs to work with all possible
+implementors, and thus could be any size.
+
+Although Rust will let you bind Sized to a trait, you won’t be able to use
+it to form a trait object later:
+
+>
+    trait Foo { }
+    trait Bar: Sized { }
+    
+    struct Impl;
+    impl Foo for Impl { }
+    impl Bar for Impl { }
+    
+    let x: &dyn Foo = &Impl;    // OK
+    // let y: &dyn Bar = &Impl; // error: the trait `Bar` cannot be made into an object
+<
+
+Dyn Compatibility ~
+
+This trait is not dyn compatible.In older versions of Rust, dyn
+compatibility was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-core::marker::StructuralPartialEq*
+core::marker::StructuralPartialEq
+
+Требуемая черта для констант, используемых в шаблонных совпадениях.
+
+>
+    pub trait StructuralPartialEq { }
+<
+
+🔬This is a nightly-only experimental API. (structural_match #31434)
+
+Required trait for constants used in pattern matches.
+
+Constants are only allowed as patterns if (a) their type implements
+PartialEq, and (b) interpreting the value of the constant as a pattern is
+equivalent to calling PartialEq. This ensures that constants used as
+patterns cannot expose implementation details in an unexpected way or cause
+semver hazards.
+
+This trait ensures point (b). Any type that derives PartialEq automatically
+implements this trait.
+
+Implementing this trait (which is unstable) is a way for type authors to
+explicitly allow comparing const values of this type; that operation will
+recursively compare all fields (including private fields), even if that
+behavior differs from PartialEq. This can make it semver-breaking to add
+further private fields to a type.
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-core::marker::Sync*
+core::marker::Sync
+
+Типы, для которых безопасно обмениваться ссылками между потоками.
+
+>
+    pub unsafe auto trait Sync { }
+<
+
+Types for which it is safe to share references between threads.
+
+This trait is automatically implemented when the compiler determines it’s
+appropriate.
+
+The precise definition is: a type T is Sync if and only if &T is Send. In
+other words, if there is no possibility of undefined behavior (including
+data races) when passing &T references between threads.
+
+|rust-api-core::marker::Send|
+|rust-doc-reference-behavior-considered-undefined|
+
+As one would expect, primitive types like u8 and f64 are all Sync, and so
+are simple aggregate types containing them, like tuples, structs and enums.
+More examples of basic Sync types include “immutable” types like &T, and
+those with simple inherited mutability, such as Box<T>, Vec<T> and most
+other collection types. (Generic parameters need to be Sync for their
+container to be Sync.)
+
+|rust-api-core::u8|  |rust-api-core::f64|  |rust-api-std::boxed::Box|
+|rust-api-std::vec::Vec|
+
+A somewhat surprising consequence of the definition is that &mut T is Sync
+(if T is Sync) even though it seems like that might provide unsynchronized
+mutation. The trick is that a mutable reference behind a shared reference
+(that is, & &mut T) becomes read-only, as if it were a & &T. Hence there is
+no risk of a data race.
+
+A shorter overview of how Sync and Send relate to referencing:
+
+|rust-api-core::marker::Send|
+
+• &T is Send if and only if T is Sync
+
+|rust-api-core::marker::Send|
+
+• &mut T is Send if and only if T is Send
+
+|rust-api-core::marker::Send|
+
+• &T and &mut T are Sync if and only if T is Sync
+
+Types that are not Sync are those that have “interior mutability” in a
+non-thread-safe form, such as Cell and RefCell. These types allow for
+mutation of their contents even through an immutable, shared reference. For
+example the set method on Cell<T> takes &self, so it requires only a shared
+reference &Cell<T>. The method performs no synchronization, thus Cell cannot
+be Sync.
+
+|rust-api-core::cell::Cell|  |rust-api-core::cell::RefCell|
+
+Another example of a non-Sync type is the reference-counting pointer Rc.
+Given any reference &Rc<T>, you can clone a new Rc<T>, modifying the
+reference counts in a non-atomic way.
+
+|rust-api-std::rc::Rc|
+
+For cases when one does need thread-safe interior mutability, Rust provides
+atomic data types, as well as explicit locking via sync::Mutex and
+sync::RwLock. These types ensure that any mutation cannot cause data races,
+hence the types are Sync. Likewise, sync::Arc provides a thread-safe
+analogue of Rc.
+
+|rust-api-module-core::sync::atomic|  |rust-api-std::sync::Mutex|
+|rust-api-std::sync::RwLock|  |rust-api-std::sync::Arc|
+|rust-api-std::rc::Rc|
+
+Any types with interior mutability must also use the cell::UnsafeCell
+wrapper around the value(s) which can be mutated through a shared reference.
+Failing to doing this is undefined behavior. For example, transmute-ing from
+&T to &mut T is invalid.
+
+|rust-api-core::cell::UnsafeCell|
+|rust-doc-reference-behavior-considered-undefined|
+|rust-api-core::mem::transmute|
+
+See the Nomicon for more details about Sync.
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+Auto implementors ~
+
+impl !Sync for RawWaker ~
+
+impl Sync for ! ~
+
+impl Sync for () ~
+
+impl Sync for Abi ~
+
+impl Sync for AddrParseError ~
+
+impl Sync for core::mem::Alignment ~
+
+impl Sync for core::fmt::Alignment ~
+
+impl Sync for AllocError ~
+
+impl Sync for AsciiChar ~
+
+impl Sync for Assume ~
+
+impl Sync for AtomicOrdering ~
+
+impl Sync for BasicBlock ~
+
+impl Sync for BorrowError ~
+
+impl Sync for BorrowMutError ~
+
+impl Sync for ByteStr ~
+
+impl Sync for CStr ~
+
+impl Sync for CastKind ~
+
+impl Sync for CharCase ~
+
+impl Sync for CharTryFromError ~
+
+impl Sync for Const ~
+
+impl Sync for CpuidResult ~
+
+impl Sync for DebugAsHex ~
+
+impl Sync for DecodeUtf16Error ~
+
+impl Sync for Duration ~
+
+impl Sync for DynTrait ~
+
+impl Sync for DynTraitPredicate ~
+
+impl Sync for core::io::Empty ~
+
+impl Sync for core::io::Error ~
+
+impl Sync for core::fmt::Error ~
+
+impl Sync for ErrorKind ~
+
+impl Sync for core::char::EscapeDebug ~
+
+impl Sync for core::ascii::EscapeDefault ~
+
+impl Sync for core::char::EscapeDefault ~
+
+impl Sync for core::char::EscapeUnicode ~
+
+impl Sync for FieldId ~
+
+impl Sync for FnPtr ~
+
+impl Sync for FormattingOptions ~
+
+impl Sync for FpCategory ~
+
+impl Sync for FromBytesUntilNulError ~
+
+impl Sync for FromBytesWithNulError ~
+
+impl Sync for Generic ~
+
+impl Sync for GenericType ~
+
+impl Sync for GetDisjointMutError ~
+
+impl Sync for core::arch::hexagon::v64::HvxVector ~
+
+impl Sync for core::arch::hexagon::v128::HvxVector ~
+
+impl Sync for core::arch::hexagon::v64::HvxVectorPair ~
+
+impl Sync for core::arch::hexagon::v128::HvxVectorPair ~
+
+impl Sync for core::arch::hexagon::v64::HvxVectorPred ~
+
+impl Sync for core::arch::hexagon::v128::HvxVectorPred ~
+
+impl Sync for ISH ~
+
+impl Sync for ISHLD ~
+
+impl Sync for ISHST ~
+
+impl Sync for IntErrorKind ~
+
+impl Sync for IpAddr ~
+
+impl Sync for Ipv4Addr ~
+
+impl Sync for Ipv6Addr ~
+
+impl Sync for Ipv6MulticastScope ~
+
+impl Sync for LD ~
+
+impl Sync for Last ~
+
+impl Sync for Layout ~
+
+impl Sync for LayoutError ~
+
+impl Sync for Lifetime ~
+
+impl Sync for Locality ~
+
+impl Sync for NSH ~
+
+impl Sync for NSHLD ~
+
+impl Sync for NSHST ~
+
+impl Sync for OSH ~
+
+impl Sync for OSHLD ~
+
+impl Sync for OSHST ~
+
+impl Sync for OneSidedRangeBound ~
+
+impl Sync for core::cmp::Ordering ~
+
+impl Sync for core::sync::atomic::Ordering ~
+
+impl Sync for ParseBoolError ~
+
+impl Sync for ParseCharError ~
+
+impl Sync for ParseFloatError ~
+
+impl Sync for ParseIntError ~
+
+impl Sync for PhantomPinned ~
+
+impl Sync for PointerCoercion ~
+
+impl Sync for RangeFull ~
+
+impl Sync for RawWakerVTable ~
+
+impl Sync for core::io::Repeat ~
+
+impl Sync for ReturnToArg ~
+
+impl Sync for ST ~
+
+impl Sync for SY ~
+
+impl Sync for Safety ~
+
+impl Sync for SearchStep ~
+
+impl Sync for SeekFrom ~
+
+impl Sync for Sign ~
+
+impl Sync for SimdAlign ~
+
+impl Sync for Sink ~
+
+impl Sync for SipHasher ~
+
+impl Sync for SocketAddr ~
+
+impl Sync for SocketAddrV4 ~
+
+impl Sync for SocketAddrV6 ~
+
+impl Sync for Str ~
+
+impl Sync for ToCasefold ~
+
+impl Sync for ToLowercase ~
+
+impl Sync for ToTitlecase ~
+
+impl Sync for ToUppercase ~
+
+impl Sync for Trait ~
+
+impl Sync for TryFromCharError ~
+
+impl Sync for TryFromFloatSecsError ~
+
+impl Sync for TryFromIntError ~
+
+impl Sync for TryFromSliceError ~
+
+impl Sync for Type ~
+
+impl Sync for TypeKind ~
+
+impl Sync for UnwindActionArg ~
+
+impl Sync for UnwindTerminateReason ~
+
+impl Sync for Utf8Error ~
+
+impl Sync for VariantId ~
+
+impl Sync for __m128 ~
+
+impl Sync for __m256 ~
+
+impl Sync for __m512 ~
+
+impl Sync for __m128bh ~
+
+impl Sync for __m128d ~
+
+impl Sync for __m128h ~
+
+impl Sync for __m128i ~
+
+impl Sync for __m256bh ~
+
+impl Sync for __m256d ~
+
+impl Sync for __m256h ~
+
+impl Sync for __m256i ~
+
+impl Sync for __m512bh ~
+
+impl Sync for __m512d ~
+
+impl Sync for __m512h ~
+
+impl Sync for __m512i ~
+
+impl Sync for __tile1024i ~
+
+impl Sync for bf16 ~
+
+impl Sync for bool ~
+
+impl Sync for c_void ~
+
+impl Sync for char ~
+
+impl Sync for f16 ~
+
+impl Sync for f32 ~
+
+impl Sync for f64 ~
+
+impl Sync for f16b ~
+
+impl Sync for f16x2 ~
+
+impl Sync for f128 ~
+
+impl Sync for float16x4_t ~
+
+impl Sync for float16x4x2_t ~
+
+impl Sync for float16x4x3_t ~
+
+impl Sync for float16x4x4_t ~
+
+impl Sync for float16x8_t ~
+
+impl Sync for float16x8x2_t ~
+
+impl Sync for float16x8x3_t ~
+
+impl Sync for float16x8x4_t ~
+
+impl Sync for float32x2_t ~
+
+impl Sync for float32x2x2_t ~
+
+impl Sync for float32x2x3_t ~
+
+impl Sync for float32x2x4_t ~
+
+impl Sync for float32x4_t ~
+
+impl Sync for float32x4x2_t ~
+
+impl Sync for float32x4x3_t ~
+
+impl Sync for float32x4x4_t ~
+
+impl Sync for float64x1_t ~
+
+impl Sync for float64x1x2_t ~
+
+impl Sync for float64x1x3_t ~
+
+impl Sync for float64x1x4_t ~
+
+impl Sync for float64x2_t ~
+
+impl Sync for float64x2x2_t ~
+
+impl Sync for float64x2x3_t ~
+
+impl Sync for float64x2x4_t ~
+
+impl Sync for i8 ~
+
+impl Sync for i16 ~
+
+impl Sync for i32 ~
+
+impl Sync for i64 ~
+
+impl Sync for i128 ~
+
+impl Sync for int8x8_t ~
+
+impl Sync for int8x8x2_t ~
+
+impl Sync for int8x8x3_t ~
+
+impl Sync for int8x8x4_t ~
+
+impl Sync for int8x16_t ~
+
+impl Sync for int8x16x2_t ~
+
+impl Sync for int8x16x3_t ~
+
+impl Sync for int8x16x4_t ~
+
+impl Sync for int16x4_t ~
+
+impl Sync for int16x4x2_t ~
+
+impl Sync for int16x4x3_t ~
+
+impl Sync for int16x4x4_t ~
+
+impl Sync for int16x8_t ~
+
+impl Sync for int16x8x2_t ~
+
+impl Sync for int16x8x3_t ~
+
+impl Sync for int16x8x4_t ~
+
+impl Sync for int32x2_t ~
+
+impl Sync for int32x2x2_t ~
+
+impl Sync for int32x2x3_t ~
+
+impl Sync for int32x2x4_t ~
+
+impl Sync for int32x4_t ~
+
+impl Sync for int32x4x2_t ~
+
+impl Sync for int32x4x3_t ~
+
+impl Sync for int32x4x4_t ~
+
+impl Sync for int64x1_t ~
+
+impl Sync for int64x1x2_t ~
+
+impl Sync for int64x1x3_t ~
+
+impl Sync for int64x1x4_t ~
+
+impl Sync for int64x2_t ~
+
+impl Sync for int64x2x2_t ~
+
+impl Sync for int64x2x3_t ~
+
+impl Sync for int64x2x4_t ~
+
+impl Sync for isize ~
+
+impl Sync for m128 ~
+
+impl Sync for m256 ~
+
+impl Sync for m128d ~
+
+impl Sync for m128i ~
+
+impl Sync for m256d ~
+
+impl Sync for m256i ~
+
+impl Sync for objc_class ~
+
+impl Sync for objc_selector ~
+
+impl Sync for poly8x8_t ~
+
+impl Sync for poly8x8x2_t ~
+
+impl Sync for poly8x8x3_t ~
+
+impl Sync for poly8x8x4_t ~
+
+impl Sync for poly8x16_t ~
+
+impl Sync for poly8x16x2_t ~
+
+impl Sync for poly8x16x3_t ~
+
+impl Sync for poly8x16x4_t ~
+
+impl Sync for poly16x4_t ~
+
+impl Sync for poly16x4x2_t ~
+
+impl Sync for poly16x4x3_t ~
+
+impl Sync for poly16x4x4_t ~
+
+impl Sync for poly16x8_t ~
+
+impl Sync for poly16x8x2_t ~
+
+impl Sync for poly16x8x3_t ~
+
+impl Sync for poly16x8x4_t ~
+
+impl Sync for poly64x1_t ~
+
+impl Sync for poly64x1x2_t ~
+
+impl Sync for poly64x1x3_t ~
+
+impl Sync for poly64x1x4_t ~
+
+impl Sync for poly64x2_t ~
+
+impl Sync for poly64x2x2_t ~
+
+impl Sync for poly64x2x3_t ~
+
+impl Sync for poly64x2x4_t ~
+
+impl Sync for str ~
+
+impl Sync for svbool_t ~
+
+impl Sync for svfloat32_t ~
+
+impl Sync for svfloat32x2_t ~
+
+impl Sync for svfloat32x3_t ~
+
+impl Sync for svfloat32x4_t ~
+
+impl Sync for svfloat64_t ~
+
+impl Sync for svfloat64x2_t ~
+
+impl Sync for svfloat64x3_t ~
+
+impl Sync for svfloat64x4_t ~
+
+impl Sync for svint8_t ~
+
+impl Sync for svint8x2_t ~
+
+impl Sync for svint8x3_t ~
+
+impl Sync for svint8x4_t ~
+
+impl Sync for svint16_t ~
+
+impl Sync for svint16x2_t ~
+
+impl Sync for svint16x3_t ~
+
+impl Sync for svint16x4_t ~
+
+impl Sync for svint32_t ~
+
+impl Sync for svint32x2_t ~
+
+impl Sync for svint32x3_t ~
+
+impl Sync for svint32x4_t ~
+
+impl Sync for svint64_t ~
+
+impl Sync for svint64x2_t ~
+
+impl Sync for svint64x3_t ~
+
+impl Sync for svint64x4_t ~
+
+impl Sync for svpattern ~
+
+impl Sync for svprfop ~
+
+impl Sync for svuint8_t ~
+
+impl Sync for svuint8x2_t ~
+
+impl Sync for svuint8x3_t ~
+
+impl Sync for svuint8x4_t ~
+
+impl Sync for svuint16_t ~
+
+impl Sync for svuint16x2_t ~
+
+impl Sync for svuint16x3_t ~
+
+impl Sync for svuint16x4_t ~
+
+impl Sync for svuint32_t ~
+
+impl Sync for svuint32x2_t ~
+
+impl Sync for svuint32x3_t ~
+
+impl Sync for svuint32x4_t ~
+
+impl Sync for svuint64_t ~
+
+impl Sync for svuint64x2_t ~
+
+impl Sync for svuint64x3_t ~
+
+impl Sync for svuint64x4_t ~
+
+impl Sync for u8 ~
+
+impl Sync for u16 ~
+
+impl Sync for u32 ~
+
+impl Sync for u64 ~
+
+impl Sync for u128 ~
+
+impl Sync for uint8x8_t ~
+
+impl Sync for uint8x8x2_t ~
+
+impl Sync for uint8x8x3_t ~
+
+impl Sync for uint8x8x4_t ~
+
+impl Sync for uint8x16_t ~
+
+impl Sync for uint8x16x2_t ~
+
+impl Sync for uint8x16x3_t ~
+
+impl Sync for uint8x16x4_t ~
+
+impl Sync for uint16x4_t ~
+
+impl Sync for uint16x4x2_t ~
+
+impl Sync for uint16x4x3_t ~
+
+impl Sync for uint16x4x4_t ~
+
+impl Sync for uint16x8_t ~
+
+impl Sync for uint16x8x2_t ~
+
+impl Sync for uint16x8x3_t ~
+
+impl Sync for uint16x8x4_t ~
+
+impl Sync for uint32x2_t ~
+
+impl Sync for uint32x2x2_t ~
+
+impl Sync for uint32x2x3_t ~
+
+impl Sync for uint32x2x4_t ~
+
+impl Sync for uint32x4_t ~
+
+impl Sync for uint32x4x2_t ~
+
+impl Sync for uint32x4x3_t ~
+
+impl Sync for uint32x4x4_t ~
+
+impl Sync for uint64x1_t ~
+
+impl Sync for uint64x1x2_t ~
+
+impl Sync for uint64x1x3_t ~
+
+impl Sync for uint64x1x4_t ~
+
+impl Sync for uint64x2_t ~
+
+impl Sync for uint64x2x2_t ~
+
+impl Sync for uint64x2x3_t ~
+
+impl Sync for uint64x2x4_t ~
+
+impl Sync for usize ~
+
+impl Sync for v128 ~
+
+impl Sync for core::arch::powerpc::vector_bool_char ~
+
+impl Sync for core::arch::s390x::vector_bool_char ~
+
+impl Sync for core::arch::powerpc::vector_bool_int ~
+
+impl Sync for core::arch::s390x::vector_bool_int ~
+
+impl Sync for vector_bool_long ~
+
+impl Sync for vector_bool_long_long ~
+
+impl Sync for core::arch::powerpc::vector_bool_short ~
+
+impl Sync for core::arch::s390x::vector_bool_short ~
+
+impl Sync for core::arch::powerpc::vector_double ~
+
+impl Sync for core::arch::s390x::vector_double ~
+
+impl Sync for core::arch::powerpc::vector_float ~
+
+impl Sync for core::arch::s390x::vector_float ~
+
+impl Sync for core::arch::powerpc::vector_signed_char ~
+
+impl Sync for core::arch::s390x::vector_signed_char ~
+
+impl Sync for core::arch::powerpc::vector_signed_int ~
+
+impl Sync for core::arch::s390x::vector_signed_int ~
+
+impl Sync for vector_signed_long ~
+
+impl Sync for vector_signed_long_long ~
+
+impl Sync for core::arch::powerpc::vector_signed_short ~
+
+impl Sync for core::arch::s390x::vector_signed_short ~
+
+impl Sync for core::arch::powerpc::vector_unsigned_char ~
+
+impl Sync for core::arch::s390x::vector_unsigned_char ~
+
+impl Sync for core::arch::powerpc::vector_unsigned_int ~
+
+impl Sync for core::arch::s390x::vector_unsigned_int ~
+
+impl Sync for vector_unsigned_long ~
+
+impl Sync for vector_unsigned_long_long ~
+
+impl Sync for core::arch::powerpc::vector_unsigned_short ~
+
+impl Sync for core::arch::s390x::vector_unsigned_short ~
+
+impl<'a, 'b, const N: usize> Sync for CharArrayRefSearcher<'a, 'b, N> ~
+
+impl<'a, 'b> !Sync for DebugList<'a, 'b> ~
+
+impl<'a, 'b> !Sync for DebugMap<'a, 'b> ~
+
+impl<'a, 'b> !Sync for DebugSet<'a, 'b> ~
+
+impl<'a, 'b> !Sync for DebugStruct<'a, 'b> ~
+
+impl<'a, 'b> !Sync for DebugTuple<'a, 'b> ~
+
+impl<'a, 'b> Sync for CharSliceSearcher<'a, 'b> ~
+
+impl<'a, 'b> Sync for StrSearcher<'a, 'b> ~
+
+impl<'a, A> Sync for core::option::Iter<'a, A>where A: Sync, ~
+
+impl<'a, A> Sync for core::option::IterMut<'a, A>where A: Sync, ~
+
+impl<'a, F> Sync for CharPredicateSearcher<'a, F>where F: Sync, ~
+
+impl<'a, I> Sync for ByRefSized<'a, I>where I: Sync, ~
+
+impl<'a, P> Sync for MatchIndices<'a, P>where <P as Pattern>::Searcher<'a>: Sync, ~
+
+impl<'a, P> Sync for Matches<'a, P>where <P as Pattern>::Searcher<'a>: Sync, ~
+
+impl<'a, P> Sync for RMatchIndices<'a, P>where <P as Pattern>::Searcher<'a>: Sync, ~
+
+impl<'a, P> Sync for RMatches<'a, P>where <P as Pattern>::Searcher<'a>: Sync, ~
+
+impl<'a, P> Sync for core::str::RSplit<'a, P>where <P as Pattern>::Searcher<'a>: Sync, ~
+
+impl<'a, P> Sync for core::str::RSplitN<'a, P>where <P as Pattern>::Searcher<'a>: Sync, ~
+
+impl<'a, P> Sync for RSplitTerminator<'a, P>where <P as Pattern>::Searcher<'a>: Sync, ~
+
+impl<'a, P> Sync for core::str::Split<'a, P>where <P as Pattern>::Searcher<'a>: Sync, ~
+
+impl<'a, P> Sync for core::str::SplitInclusive<'a, P>where <P as Pattern>::Searcher<'a>: Sync, ~
+
+impl<'a, P> Sync for core::str::SplitN<'a, P>where <P as Pattern>::Searcher<'a>: Sync, ~
+
+impl<'a, P> Sync for SplitTerminator<'a, P>where <P as Pattern>::Searcher<'a>: Sync, ~
+
+impl<'a, T, P> Sync for ChunkBy<'a, T, P>where P: Sync, T: Sync, ~
+
+impl<'a, T, P> Sync for ChunkByMut<'a, T, P>where P: Sync, T: Sync, ~
+
+impl<'a, T, P> Sync for core::slice::RSplit<'a, T, P>where P: Sync, T: Sync, ~
+
+impl<'a, T, P> Sync for RSplitMut<'a, T, P>where P: Sync, T: Sync, ~
+
+impl<'a, T, P> Sync for core::slice::RSplitN<'a, T, P>where P: Sync, T: Sync, ~
+
+impl<'a, T, P> Sync for RSplitNMut<'a, T, P>where P: Sync, T: Sync, ~
+
+impl<'a, T, P> Sync for core::slice::Split<'a, T, P>where P: Sync, T: Sync, ~
+
+impl<'a, T, P> Sync for core::slice::SplitInclusive<'a, T, P>where P: Sync, T: Sync, ~
+
+impl<'a, T, P> Sync for SplitInclusiveMut<'a, T, P>where P: Sync, T: Sync, ~
+
+impl<'a, T, P> Sync for SplitMut<'a, T, P>where P: Sync, T: Sync, ~
+
+impl<'a, T, P> Sync for core::slice::SplitN<'a, T, P>where P: Sync, T: Sync, ~
+
+impl<'a, T, P> Sync for SplitNMut<'a, T, P>where P: Sync, T: Sync, ~
+
+impl<'a, T, const N: usize> Sync for ArrayWindows<'a, T, N>where T: Sync, ~
+
+impl<'a, T> Sync for Chunks<'a, T>where T: Sync, ~
+
+impl<'a, T> Sync for ChunksExact<'a, T>where T: Sync, ~
+
+impl<'a, T> Sync for core::result::Iter<'a, T>where T: Sync, ~
+
+impl<'a, T> Sync for core::result::IterMut<'a, T>where T: Sync, ~
+
+impl<'a, T> Sync for RChunks<'a, T>where T: Sync, ~
+
+impl<'a, T> Sync for RChunksExact<'a, T>where T: Sync, ~
+
+impl<'a, T> Sync for Windows<'a, T>where T: Sync, ~
+
+impl<'a, const N: usize> Sync for CharArraySearcher<'a, N> ~
+
+impl<'a> !Sync for Context<'a> ~
+
+impl<'a> !Sync for ContextBuilder<'a> ~
+
+impl<'a> !Sync for Formatter<'a> ~
+
+impl<'a> !Sync for PanicInfo<'a> ~
+
+impl<'a> !Sync for PanicMessage<'a> ~
+
+impl<'a> !Sync for Request<'a> ~
+
+impl<'a> !Sync for Source<'a> ~
+
+impl<'a> !Sync for VaList<'a> ~
+
+impl<'a> Sync for core::str::Bytes<'a> ~
+
+impl<'a> Sync for CharIndices<'a> ~
+
+impl<'a> Sync for CharSearcher<'a> ~
+
+impl<'a> Sync for Chars<'a> ~
+
+impl<'a> Sync for Display<'a> ~
+
+impl<'a> Sync for EncodeUtf16<'a> ~
+
+impl<'a> Sync for EscapeAscii<'a> ~
+
+impl<'a> Sync for core::str::EscapeDebug<'a> ~
+
+impl<'a> Sync for core::str::EscapeDefault<'a> ~
+
+impl<'a> Sync for core::str::EscapeUnicode<'a> ~
+
+impl<'a> Sync for Lines<'a> ~
+
+impl<'a> Sync for LinesAny<'a> ~
+
+impl<'a> Sync for PhantomContravariantLifetime<'a> ~
+
+impl<'a> Sync for PhantomCovariantLifetime<'a> ~
+
+impl<'a> Sync for PhantomInvariantLifetime<'a> ~
+
+impl<'a> Sync for core::slice::SplitAsciiWhitespace<'a> ~
+
+impl<'a> Sync for core::str::SplitAsciiWhitespace<'a> ~
+
+impl<'a> Sync for SplitWhitespace<'a> ~
+
+impl<'a> Sync for Utf8Chunk<'a> ~
+
+impl<'a> Sync for Utf8Chunks<'a> ~
+
+impl<'a> Sync for Utf8Pattern<'a> ~
+
+impl<'b, T> !Sync for Ref<'b, T> ~
+
+impl<'b, T> !Sync for RefMut<'b, T> ~
+
+impl<'data, T> Sync for BorrowedBuf<'data, T>where T: Sync, ~
+
+impl<A, B> Sync for core::iter::Chain<A, B>where A: Sync, B: Sync, ~
+
+impl<A, B> Sync for Zip<A, B>where A: Sync, B: Sync, ~
+
+impl<A> Sync for core::option::IntoIter<A>where A: Sync, ~
+
+impl<A> Sync for OptionFlatten<A>where A: Sync, ~
+
+impl<A> Sync for RangeFromIter<A>where A: Sync, ~
+
+impl<A> Sync for RangeInclusiveIter<A>where A: Sync, ~
+
+impl<A> Sync for RangeIter<A>where A: Sync, ~
+
+impl<A> Sync for core::iter::Repeat<A>where A: Sync, ~
+
+impl<A> Sync for RepeatN<A>where A: Sync, ~
+
+impl<B, C> Sync for ControlFlow<B, C>where C: Sync, B: Sync, ~
+
+impl<F> Sync for core::iter::FromFn<F>where F: Sync, ~
+
+impl<F> Sync for core::fmt::FromFn<F>where F: Sync, ~
+
+impl<F> Sync for OnceWith<F>where F: Sync, ~
+
+impl<F> Sync for PollFn<F>where F: Sync, ~
+
+impl<F> Sync for RepeatWith<F>where F: Sync, ~
+
+impl<G> Sync for FromCoroutine<G>where G: Sync, ~
+
+impl<H> Sync for BuildHasherDefault<H> ~
+
+impl<I, F, const N: usize> Sync for MapWindows<I, F, N>where F: Sync, I: Sync, <I as Iterator>::Item: Sync, ~
+
+impl<I, F> Sync for FilterMap<I, F>where I: Sync, F: Sync, ~
+
+impl<I, F> Sync for Inspect<I, F>where I: Sync, F: Sync, ~
+
+impl<I, F> Sync for Map<I, F>where I: Sync, F: Sync, ~
+
+impl<I, G> Sync for IntersperseWith<I, G>where G: Sync, I: Sync, <I as Iterator>::Item: Sync, ~
+
+impl<I, P> Sync for Filter<I, P>where I: Sync, P: Sync, ~
+
+impl<I, P> Sync for MapWhile<I, P>where I: Sync, P: Sync, ~
+
+impl<I, P> Sync for SkipWhile<I, P>where I: Sync, P: Sync, ~
+
+impl<I, P> Sync for TakeWhile<I, P>where I: Sync, P: Sync, ~
+
+impl<I, St, F> Sync for Scan<I, St, F>where I: Sync, F: Sync, St: Sync, ~
+
+impl<I, U, F> Sync for FlatMap<I, U, F>where <U as IntoIterator>::IntoIter: Sync, I: Sync, F: Sync, ~
+
+impl<I, const N: usize> Sync for ArrayChunks<I, N>where I: Sync, <I as Iterator>::Item: Sync, ~
+
+impl<I> Sync for Cloned<I>where I: Sync, ~
+
+impl<I> Sync for Copied<I>where I: Sync, ~
+
+impl<I> Sync for Cycle<I>where I: Sync, ~
+
+impl<I> Sync for DecodeUtf16<I>where I: Sync, ~
+
+impl<I> Sync for Enumerate<I>where I: Sync, ~
+
+impl<I> Sync for Flatten<I>where <<I as Iterator>::Item as IntoIterator>::IntoIter: Sync, I: Sync, ~
+
+impl<I> Sync for FromIter<I>where I: Sync, ~
+
+impl<I> Sync for Fuse<I>where I: Sync, ~
+
+impl<I> Sync for Intersperse<I>where <I as Iterator>::Item: Sized + Sync, I: Sync, ~
+
+impl<I> Sync for Peekable<I>where I: Sync, <I as Iterator>::Item: Sync, ~
+
+impl<I> Sync for Skip<I>where I: Sync, ~
+
+impl<I> Sync for StepBy<I>where I: Sync, ~
+
+impl<I> Sync for core::iter::Take<I>where I: Sync, ~
+
+impl<Idx> Sync for Clamp<Idx>where Idx: Sync, ~
+
+impl<Idx> Sync for core::ops::Range<Idx>where Idx: Sync, ~
+
+impl<Idx> Sync for core::range::Range<Idx>where Idx: Sync, ~
+
+impl<Idx> Sync for core::ops::RangeFrom<Idx>where Idx: Sync, ~
+
+impl<Idx> Sync for core::range::RangeFrom<Idx>where Idx: Sync, ~
+
+impl<Idx> Sync for core::ops::RangeInclusive<Idx>where Idx: Sync, ~
+
+impl<Idx> Sync for core::range::RangeInclusive<Idx>where Idx: Sync, ~
+
+impl<Idx> Sync for RangeTo<Idx>where Idx: Sync, ~
+
+impl<Idx> Sync for core::ops::RangeToInclusive<Idx>where Idx: Sync, ~
+
+impl<Idx> Sync for core::range::RangeToInclusive<Idx>where Idx: Sync, ~
+
+impl<P> Sync for MaybeDangling<P>where P: Sync + ?Sized, ~
+
+impl<Ptr> Sync for Pin<Ptr>where Ptr: Sync, ~
+
+impl<Ret, T> Sync for fn(T₁, T₂, …, Tₙ) -> Ret ~
+
+impl<T, E> Sync for Result<T, E>where T: Sync, E: Sync, ~
+
+impl<T, F = fn() -> T> !Sync for LazyCell<T, F> ~
+
+impl<T, F> Sync for DropGuard<T, F>where T: Sync, F: Sync, ~
+
+impl<T, F> Sync for Successors<T, F>where F: Sync, T: Sync, ~
+
+impl<T, U> Sync for core::io::Chain<T, U>where T: Sync, U: Sync, ~
+
+impl<T, const N: usize> Sync for core::array::IntoIter<T, N>where T: Sync, ~
+
+impl<T, const N: usize> Sync for Mask<T, N>where T: Sync, ~
+
+impl<T, const N: usize> Sync for Simd<T, N>where T: Sync, ~
+
+impl<T, const N: usize> Sync for [MaybeUninit<T>; N]where T: Sync, ~
+
+impl<T, const N: usize> Sync for [Option<T>; N]where T: Sync, ~
+
+impl<T, const N: usize> Sync for [T; N]where T: Sync, ~
+
+impl<T, const VARIANT: u32, const FIELD: u32> Sync for FieldRepresentingType<T, VARIANT, FIELD>where T: ?Sized, ~
+
+impl<T> Sync for (T₁, T₂, …, Tₙ)where T: Sync, ~
+
+impl<T> Sync for AssertUnwindSafe<T>where T: Sync, ~
+
+impl<T> Sync for Bound<T>where T: Sync, ~
+
+impl<T> Sync for Complex<T>where T: Sync, ~
+
+impl<T> Sync for Cursor<T>where T: Sync, ~
+
+impl<T> Sync for Discriminant<T> ~
+
+impl<T> Sync for core::iter::Empty<T> ~
+
+impl<T> Sync for core::result::IntoIter<T>where T: Sync, ~
+
+impl<T> Sync for ManuallyDrop<T>where T: Sync + ?Sized, ~
+
+impl<T> Sync for MaybeUninit<T>where T: Sync, ~
+
+impl<T> Sync for NumBuffer<T>where <T as NumBufferTrait>::Buf: Sync, T: Sync, ~
+
+impl<T> Sync for Once<T>where T: Sync, ~
+
+impl<T> Sync for Option<T>where T: Sync, ~
+
+impl<T> Sync for Pending<T> ~
+
+impl<T> Sync for PhantomContravariant<T>where T: ?Sized, ~
+
+impl<T> Sync for PhantomCovariant<T>where T: ?Sized, ~
+
+impl<T> Sync for PhantomData<T>where T: Sync + ?Sized, ~
+
+impl<T> Sync for PhantomInvariant<T>where T: ?Sized, ~
+
+impl<T> Sync for Poll<T>where T: Sync, ~
+
+impl<T> Sync for Ready<T>where T: Sync, ~
+
+impl<T> Sync for Rev<T>where T: Sync, ~
+
+impl<T> Sync for Reverse<T>where T: Sync, ~
+
+impl<T> Sync for Saturating<T>where T: Sync, ~
+
+impl<T> Sync for core::io::Take<T>where T: Sync, ~
+
+impl<T> Sync for TraitImpl<T>where T: ?Sized, ~
+
+impl<T> Sync for Wrapping<T>where T: Sync, ~
+
+impl<T> Sync for Yeet<T>where T: Sync, ~
+
+impl<T> Sync for [T]where T: Sync, ~
+
+impl<Y, R> Sync for CoroutineState<Y, R>where Y: Sync, R: Sync, ~
+
+impl<const N: usize> Sync for [u8; N] ~
+
+============================================================================
+*rust-api-core::marker::Tuple*
+core::marker::Tuple
+
+Маркер для типов кукол.
+
+>
+    pub trait Tuple { }
+<
+
+🔬This is a nightly-only experimental API. (tuple_trait #157987)
+
+A marker for tuple types.
+
+The implementation of this trait is built-in and cannot be implemented for
+any user type.
+
+Dyn Compatibility ~
+
+This trait is not dyn compatible.In older versions of Rust, dyn
+compatibility was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-core::marker::Unpin*
+core::marker::Unpin
+
+Виды, которые не требуют каких-либо гарантий отжима.
+
+>
+    pub auto trait Unpin { }
+<
+
+Types that do not require any pinning guarantees.
+
+For information on what “pinning” is, see the pin module documentation.
+
+|rust-api-module-core::pin|
+
+Implementing the Unpin trait for T expresses the fact that T is
+pinning-agnostic: it shall not expose nor rely on any pinning guarantees.
+This, in turn, means that a Pin-wrapped pointer to such a type can feature a
+fully unrestricted API. In other words, if T: Unpin, a value of type T will
+not be bound by the invariants which pinning otherwise offers, even when
+“pinned” by a Pin<Ptr> pointing at it. When a value of type T is pointed at
+by a Pin<Ptr>, Pin will not restrict access to the pointee value like it
+normally would, thus allowing the user to do anything that they normally
+could with a non-Pin-wrapped Ptr to that value.
+
+|rust-api-core::pin::Pin|
+
+The idea of this trait is to alleviate the reduced ergonomics of APIs that
+require the use of Pin for soundness for some types, but which also want to
+be used by other types that don’t care about pinning. The prime example of
+such an API is Future::poll. There are many Future types that don’t care
+about pinning. These futures can implement Unpin and therefore get around
+the pinning related restrictions in the API, while still allowing the subset
+of Futures which do require pinning to be implemented soundly.
+
+|rust-api-core::pin::Pin|  |rust-api-core::future::Future::poll|
+|rust-api-core::future::Future|
+
+For more discussion on the consequences of Unpin within the wider scope of
+the pinning system, see the section about Unpin in the pin module.
+
+|rust-api-module-core::pin|
+
+Unpin has no consequence at all for non-pinned data. In particular,
+mem::replace happily moves !Unpin data, which would be immovable when pinned
+(mem::replace works for any &mut T, not just when T: Unpin).
+
+|rust-api-core::mem::replace|
+
+However, you cannot use mem::replace on !Unpin data which is pinned by being
+wrapped inside a Pin<Ptr> pointing at it. This is because you cannot
+(safely) use a Pin<Ptr> to get a &mut T to its pointee value, which you
+would need to call mem::replace, and that is what makes this system work.
+
+|rust-api-core::mem::replace|  |rust-api-core::pin::Pin|
+
+So this, for example, can only be done on types implementing Unpin:
+
+>
+    use std::mem;
+    use std::pin::Pin;
+    
+    let mut string = "this".to_string();
+    let mut pinned_string = Pin::new(&mut string);
+    
+    // We need a mutable reference to call `mem::replace`.
+    // We can obtain such a reference by (implicitly) invoking `Pin::deref_mut`,
+    // but that is only possible because `String` implements `Unpin`.
+    mem::replace(&mut *pinned_string, "other".to_string());
+<
+
+This trait is automatically implemented for almost every type. The compiler
+is free to take the conservative stance of marking types as Unpin so long as
+all of the types that compose its fields are also Unpin. This is because if
+a type implements Unpin, then it is unsound for that type’s implementation
+to rely on pinning-related guarantees for soundness, even when viewed
+through a “pinning” pointer! It is the responsibility of the implementor of
+a type that relies upon pinning for soundness to ensure that type is not
+marked as Unpin by adding PhantomPinned field. For more details, see the pin
+module docs.
+
+|rust-api-core::marker::PhantomPinned|  |rust-api-module-core::pin|
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+Auto implementors ~
+
+impl Unpin for ! ~
+
+impl Unpin for () ~
+
+impl Unpin for Abi ~
+
+impl Unpin for AddrParseError ~
+
+impl Unpin for core::mem::Alignment ~
+
+impl Unpin for core::fmt::Alignment ~
+
+impl Unpin for AllocError ~
+
+impl Unpin for AsciiChar ~
+
+impl Unpin for Assume ~
+
+impl Unpin for AtomicOrdering ~
+
+impl Unpin for BasicBlock ~
+
+impl Unpin for BorrowError ~
+
+impl Unpin for BorrowMutError ~
+
+impl Unpin for ByteStr ~
+
+impl Unpin for CStr ~
+
+impl Unpin for CastKind ~
+
+impl Unpin for CharCase ~
+
+impl Unpin for CharTryFromError ~
+
+impl Unpin for Const ~
+
+impl Unpin for CpuidResult ~
+
+impl Unpin for DebugAsHex ~
+
+impl Unpin for DecodeUtf16Error ~
+
+impl Unpin for Duration ~
+
+impl Unpin for DynTrait ~
+
+impl Unpin for DynTraitPredicate ~
+
+impl Unpin for core::io::Empty ~
+
+impl Unpin for core::io::Error ~
+
+impl Unpin for core::fmt::Error ~
+
+impl Unpin for ErrorKind ~
+
+impl Unpin for core::char::EscapeDebug ~
+
+impl Unpin for core::ascii::EscapeDefault ~
+
+impl Unpin for core::char::EscapeDefault ~
+
+impl Unpin for core::char::EscapeUnicode ~
+
+impl Unpin for FieldId ~
+
+impl Unpin for FnPtr ~
+
+impl Unpin for FormattingOptions ~
+
+impl Unpin for FpCategory ~
+
+impl Unpin for FromBytesUntilNulError ~
+
+impl Unpin for FromBytesWithNulError ~
+
+impl Unpin for Generic ~
+
+impl Unpin for GenericType ~
+
+impl Unpin for GetDisjointMutError ~
+
+impl Unpin for core::arch::hexagon::v64::HvxVector ~
+
+impl Unpin for core::arch::hexagon::v128::HvxVector ~
+
+impl Unpin for core::arch::hexagon::v64::HvxVectorPair ~
+
+impl Unpin for core::arch::hexagon::v128::HvxVectorPair ~
+
+impl Unpin for core::arch::hexagon::v64::HvxVectorPred ~
+
+impl Unpin for core::arch::hexagon::v128::HvxVectorPred ~
+
+impl Unpin for ISH ~
+
+impl Unpin for ISHLD ~
+
+impl Unpin for ISHST ~
+
+impl Unpin for IntErrorKind ~
+
+impl Unpin for IpAddr ~
+
+impl Unpin for Ipv4Addr ~
+
+impl Unpin for Ipv6Addr ~
+
+impl Unpin for Ipv6MulticastScope ~
+
+impl Unpin for LD ~
+
+impl Unpin for Last ~
+
+impl Unpin for Layout ~
+
+impl Unpin for LayoutError ~
+
+impl Unpin for Lifetime ~
+
+impl Unpin for Locality ~
+
+impl Unpin for NSH ~
+
+impl Unpin for NSHLD ~
+
+impl Unpin for NSHST ~
+
+impl Unpin for OSH ~
+
+impl Unpin for OSHLD ~
+
+impl Unpin for OSHST ~
+
+impl Unpin for OneSidedRangeBound ~
+
+impl Unpin for core::cmp::Ordering ~
+
+impl Unpin for core::sync::atomic::Ordering ~
+
+impl Unpin for ParseBoolError ~
+
+impl Unpin for ParseCharError ~
+
+impl Unpin for ParseFloatError ~
+
+impl Unpin for ParseIntError ~
+
+impl Unpin for PointerCoercion ~
+
+impl Unpin for RangeFull ~
+
+impl Unpin for RawWaker ~
+
+impl Unpin for RawWakerVTable ~
+
+impl Unpin for core::io::Repeat ~
+
+impl Unpin for ReturnToArg ~
+
+impl Unpin for ST ~
+
+impl Unpin for SY ~
+
+impl Unpin for Safety ~
+
+impl Unpin for SearchStep ~
+
+impl Unpin for SeekFrom ~
+
+impl Unpin for Sign ~
+
+impl Unpin for SimdAlign ~
+
+impl Unpin for Sink ~
+
+impl Unpin for SipHasher ~
+
+impl Unpin for SocketAddr ~
+
+impl Unpin for SocketAddrV4 ~
+
+impl Unpin for SocketAddrV6 ~
+
+impl Unpin for Str ~
+
+impl Unpin for ToCasefold ~
+
+impl Unpin for ToLowercase ~
+
+impl Unpin for ToTitlecase ~
+
+impl Unpin for ToUppercase ~
+
+impl Unpin for Trait ~
+
+impl Unpin for TryFromCharError ~
+
+impl Unpin for TryFromFloatSecsError ~
+
+impl Unpin for TryFromIntError ~
+
+impl Unpin for TryFromSliceError ~
+
+impl Unpin for Type ~
+
+impl Unpin for TypeId ~
+
+impl Unpin for TypeKind ~
+
+impl Unpin for UnwindActionArg ~
+
+impl Unpin for UnwindTerminateReason ~
+
+impl Unpin for Utf8Error ~
+
+impl Unpin for VariantId ~
+
+impl Unpin for __m128 ~
+
+impl Unpin for __m256 ~
+
+impl Unpin for __m512 ~
+
+impl Unpin for __m128bh ~
+
+impl Unpin for __m128d ~
+
+impl Unpin for __m128h ~
+
+impl Unpin for __m128i ~
+
+impl Unpin for __m256bh ~
+
+impl Unpin for __m256d ~
+
+impl Unpin for __m256h ~
+
+impl Unpin for __m256i ~
+
+impl Unpin for __m512bh ~
+
+impl Unpin for __m512d ~
+
+impl Unpin for __m512h ~
+
+impl Unpin for __m512i ~
+
+impl Unpin for __tile1024i ~
+
+impl Unpin for bf16 ~
+
+impl Unpin for bool ~
+
+impl Unpin for c_void ~
+
+impl Unpin for char ~
+
+impl Unpin for f16 ~
+
+impl Unpin for f32 ~
+
+impl Unpin for f64 ~
+
+impl Unpin for f16b ~
+
+impl Unpin for f16x2 ~
+
+impl Unpin for f128 ~
+
+impl Unpin for float16x4_t ~
+
+impl Unpin for float16x4x2_t ~
+
+impl Unpin for float16x4x3_t ~
+
+impl Unpin for float16x4x4_t ~
+
+impl Unpin for float16x8_t ~
+
+impl Unpin for float16x8x2_t ~
+
+impl Unpin for float16x8x3_t ~
+
+impl Unpin for float16x8x4_t ~
+
+impl Unpin for float32x2_t ~
+
+impl Unpin for float32x2x2_t ~
+
+impl Unpin for float32x2x3_t ~
+
+impl Unpin for float32x2x4_t ~
+
+impl Unpin for float32x4_t ~
+
+impl Unpin for float32x4x2_t ~
+
+impl Unpin for float32x4x3_t ~
+
+impl Unpin for float32x4x4_t ~
+
+impl Unpin for float64x1_t ~
+
+impl Unpin for float64x1x2_t ~
+
+impl Unpin for float64x1x3_t ~
+
+impl Unpin for float64x1x4_t ~
+
+impl Unpin for float64x2_t ~
+
+impl Unpin for float64x2x2_t ~
+
+impl Unpin for float64x2x3_t ~
+
+impl Unpin for float64x2x4_t ~
+
+impl Unpin for i8 ~
+
+impl Unpin for i16 ~
+
+impl Unpin for i32 ~
+
+impl Unpin for i64 ~
+
+impl Unpin for i128 ~
+
+impl Unpin for int8x8_t ~
+
+impl Unpin for int8x8x2_t ~
+
+impl Unpin for int8x8x3_t ~
+
+impl Unpin for int8x8x4_t ~
+
+impl Unpin for int8x16_t ~
+
+impl Unpin for int8x16x2_t ~
+
+impl Unpin for int8x16x3_t ~
+
+impl Unpin for int8x16x4_t ~
+
+impl Unpin for int16x4_t ~
+
+impl Unpin for int16x4x2_t ~
+
+impl Unpin for int16x4x3_t ~
+
+impl Unpin for int16x4x4_t ~
+
+impl Unpin for int16x8_t ~
+
+impl Unpin for int16x8x2_t ~
+
+impl Unpin for int16x8x3_t ~
+
+impl Unpin for int16x8x4_t ~
+
+impl Unpin for int32x2_t ~
+
+impl Unpin for int32x2x2_t ~
+
+impl Unpin for int32x2x3_t ~
+
+impl Unpin for int32x2x4_t ~
+
+impl Unpin for int32x4_t ~
+
+impl Unpin for int32x4x2_t ~
+
+impl Unpin for int32x4x3_t ~
+
+impl Unpin for int32x4x4_t ~
+
+impl Unpin for int64x1_t ~
+
+impl Unpin for int64x1x2_t ~
+
+impl Unpin for int64x1x3_t ~
+
+impl Unpin for int64x1x4_t ~
+
+impl Unpin for int64x2_t ~
+
+impl Unpin for int64x2x2_t ~
+
+impl Unpin for int64x2x3_t ~
+
+impl Unpin for int64x2x4_t ~
+
+impl Unpin for isize ~
+
+impl Unpin for m128 ~
+
+impl Unpin for m256 ~
+
+impl Unpin for m128d ~
+
+impl Unpin for m128i ~
+
+impl Unpin for m256d ~
+
+impl Unpin for m256i ~
+
+impl Unpin for objc_class ~
+
+impl Unpin for objc_selector ~
+
+impl Unpin for poly8x8_t ~
+
+impl Unpin for poly8x8x2_t ~
+
+impl Unpin for poly8x8x3_t ~
+
+impl Unpin for poly8x8x4_t ~
+
+impl Unpin for poly8x16_t ~
+
+impl Unpin for poly8x16x2_t ~
+
+impl Unpin for poly8x16x3_t ~
+
+impl Unpin for poly8x16x4_t ~
+
+impl Unpin for poly16x4_t ~
+
+impl Unpin for poly16x4x2_t ~
+
+impl Unpin for poly16x4x3_t ~
+
+impl Unpin for poly16x4x4_t ~
+
+impl Unpin for poly16x8_t ~
+
+impl Unpin for poly16x8x2_t ~
+
+impl Unpin for poly16x8x3_t ~
+
+impl Unpin for poly16x8x4_t ~
+
+impl Unpin for poly64x1_t ~
+
+impl Unpin for poly64x1x2_t ~
+
+impl Unpin for poly64x1x3_t ~
+
+impl Unpin for poly64x1x4_t ~
+
+impl Unpin for poly64x2_t ~
+
+impl Unpin for poly64x2x2_t ~
+
+impl Unpin for poly64x2x3_t ~
+
+impl Unpin for poly64x2x4_t ~
+
+impl Unpin for str ~
+
+impl Unpin for svbool_t ~
+
+impl Unpin for svfloat32_t ~
+
+impl Unpin for svfloat32x2_t ~
+
+impl Unpin for svfloat32x3_t ~
+
+impl Unpin for svfloat32x4_t ~
+
+impl Unpin for svfloat64_t ~
+
+impl Unpin for svfloat64x2_t ~
+
+impl Unpin for svfloat64x3_t ~
+
+impl Unpin for svfloat64x4_t ~
+
+impl Unpin for svint8_t ~
+
+impl Unpin for svint8x2_t ~
+
+impl Unpin for svint8x3_t ~
+
+impl Unpin for svint8x4_t ~
+
+impl Unpin for svint16_t ~
+
+impl Unpin for svint16x2_t ~
+
+impl Unpin for svint16x3_t ~
+
+impl Unpin for svint16x4_t ~
+
+impl Unpin for svint32_t ~
+
+impl Unpin for svint32x2_t ~
+
+impl Unpin for svint32x3_t ~
+
+impl Unpin for svint32x4_t ~
+
+impl Unpin for svint64_t ~
+
+impl Unpin for svint64x2_t ~
+
+impl Unpin for svint64x3_t ~
+
+impl Unpin for svint64x4_t ~
+
+impl Unpin for svpattern ~
+
+impl Unpin for svprfop ~
+
+impl Unpin for svuint8_t ~
+
+impl Unpin for svuint8x2_t ~
+
+impl Unpin for svuint8x3_t ~
+
+impl Unpin for svuint8x4_t ~
+
+impl Unpin for svuint16_t ~
+
+impl Unpin for svuint16x2_t ~
+
+impl Unpin for svuint16x3_t ~
+
+impl Unpin for svuint16x4_t ~
+
+impl Unpin for svuint32_t ~
+
+impl Unpin for svuint32x2_t ~
+
+impl Unpin for svuint32x3_t ~
+
+impl Unpin for svuint32x4_t ~
+
+impl Unpin for svuint64_t ~
+
+impl Unpin for svuint64x2_t ~
+
+impl Unpin for svuint64x3_t ~
+
+impl Unpin for svuint64x4_t ~
+
+impl Unpin for u8 ~
+
+impl Unpin for u16 ~
+
+impl Unpin for u32 ~
+
+impl Unpin for u64 ~
+
+impl Unpin for u128 ~
+
+impl Unpin for uint8x8_t ~
+
+impl Unpin for uint8x8x2_t ~
+
+impl Unpin for uint8x8x3_t ~
+
+impl Unpin for uint8x8x4_t ~
+
+impl Unpin for uint8x16_t ~
+
+impl Unpin for uint8x16x2_t ~
+
+impl Unpin for uint8x16x3_t ~
+
+impl Unpin for uint8x16x4_t ~
+
+impl Unpin for uint16x4_t ~
+
+impl Unpin for uint16x4x2_t ~
+
+impl Unpin for uint16x4x3_t ~
+
+impl Unpin for uint16x4x4_t ~
+
+impl Unpin for uint16x8_t ~
+
+impl Unpin for uint16x8x2_t ~
+
+impl Unpin for uint16x8x3_t ~
+
+impl Unpin for uint16x8x4_t ~
+
+impl Unpin for uint32x2_t ~
+
+impl Unpin for uint32x2x2_t ~
+
+impl Unpin for uint32x2x3_t ~
+
+impl Unpin for uint32x2x4_t ~
+
+impl Unpin for uint32x4_t ~
+
+impl Unpin for uint32x4x2_t ~
+
+impl Unpin for uint32x4x3_t ~
+
+impl Unpin for uint32x4x4_t ~
+
+impl Unpin for uint64x1_t ~
+
+impl Unpin for uint64x1x2_t ~
+
+impl Unpin for uint64x1x3_t ~
+
+impl Unpin for uint64x1x4_t ~
+
+impl Unpin for uint64x2_t ~
+
+impl Unpin for uint64x2x2_t ~
+
+impl Unpin for uint64x2x3_t ~
+
+impl Unpin for uint64x2x4_t ~
+
+impl Unpin for usize ~
+
+impl Unpin for v128 ~
+
+impl Unpin for core::arch::powerpc::vector_bool_char ~
+
+impl Unpin for core::arch::s390x::vector_bool_char ~
+
+impl Unpin for core::arch::powerpc::vector_bool_int ~
+
+impl Unpin for core::arch::s390x::vector_bool_int ~
+
+impl Unpin for vector_bool_long ~
+
+impl Unpin for vector_bool_long_long ~
+
+impl Unpin for core::arch::powerpc::vector_bool_short ~
+
+impl Unpin for core::arch::s390x::vector_bool_short ~
+
+impl Unpin for core::arch::powerpc::vector_double ~
+
+impl Unpin for core::arch::s390x::vector_double ~
+
+impl Unpin for core::arch::powerpc::vector_float ~
+
+impl Unpin for core::arch::s390x::vector_float ~
+
+impl Unpin for core::arch::powerpc::vector_signed_char ~
+
+impl Unpin for core::arch::s390x::vector_signed_char ~
+
+impl Unpin for core::arch::powerpc::vector_signed_int ~
+
+impl Unpin for core::arch::s390x::vector_signed_int ~
+
+impl Unpin for vector_signed_long ~
+
+impl Unpin for vector_signed_long_long ~
+
+impl Unpin for core::arch::powerpc::vector_signed_short ~
+
+impl Unpin for core::arch::s390x::vector_signed_short ~
+
+impl Unpin for core::arch::powerpc::vector_unsigned_char ~
+
+impl Unpin for core::arch::s390x::vector_unsigned_char ~
+
+impl Unpin for core::arch::powerpc::vector_unsigned_int ~
+
+impl Unpin for core::arch::s390x::vector_unsigned_int ~
+
+impl Unpin for vector_unsigned_long ~
+
+impl Unpin for vector_unsigned_long_long ~
+
+impl Unpin for core::arch::powerpc::vector_unsigned_short ~
+
+impl Unpin for core::arch::s390x::vector_unsigned_short ~
+
+impl<'a, 'b, const N: usize> Unpin for CharArrayRefSearcher<'a, 'b, N> ~
+
+impl<'a, 'b> Unpin for CharSliceSearcher<'a, 'b> ~
+
+impl<'a, 'b> Unpin for DebugList<'a, 'b> ~
+
+impl<'a, 'b> Unpin for DebugMap<'a, 'b> ~
+
+impl<'a, 'b> Unpin for DebugSet<'a, 'b> ~
+
+impl<'a, 'b> Unpin for DebugStruct<'a, 'b> ~
+
+impl<'a, 'b> Unpin for DebugTuple<'a, 'b> ~
+
+impl<'a, 'b> Unpin for StrSearcher<'a, 'b> ~
+
+impl<'a, A> Unpin for core::option::Iter<'a, A> ~
+
+impl<'a, A> Unpin for core::option::IterMut<'a, A> ~
+
+impl<'a, F> Unpin for CharPredicateSearcher<'a, F>where F: Unpin, ~
+
+impl<'a, I> Unpin for ByRefSized<'a, I> ~
+
+impl<'a, P> Unpin for MatchIndices<'a, P>where <P as Pattern>::Searcher<'a>: Unpin, ~
+
+impl<'a, P> Unpin for Matches<'a, P>where <P as Pattern>::Searcher<'a>: Unpin, ~
+
+impl<'a, P> Unpin for RMatchIndices<'a, P>where <P as Pattern>::Searcher<'a>: Unpin, ~
+
+impl<'a, P> Unpin for RMatches<'a, P>where <P as Pattern>::Searcher<'a>: Unpin, ~
+
+impl<'a, P> Unpin for core::str::RSplit<'a, P>where <P as Pattern>::Searcher<'a>: Unpin, ~
+
+impl<'a, P> Unpin for core::str::RSplitN<'a, P>where <P as Pattern>::Searcher<'a>: Unpin, ~
+
+impl<'a, P> Unpin for RSplitTerminator<'a, P>where <P as Pattern>::Searcher<'a>: Unpin, ~
+
+impl<'a, P> Unpin for core::str::Split<'a, P>where <P as Pattern>::Searcher<'a>: Unpin, ~
+
+impl<'a, P> Unpin for core::str::SplitInclusive<'a, P>where <P as Pattern>::Searcher<'a>: Unpin, ~
+
+impl<'a, P> Unpin for core::str::SplitN<'a, P>where <P as Pattern>::Searcher<'a>: Unpin, ~
+
+impl<'a, P> Unpin for SplitTerminator<'a, P>where <P as Pattern>::Searcher<'a>: Unpin, ~
+
+impl<'a, T, P> Unpin for ChunkBy<'a, T, P>where P: Unpin, ~
+
+impl<'a, T, P> Unpin for ChunkByMut<'a, T, P>where P: Unpin, ~
+
+impl<'a, T, P> Unpin for core::slice::RSplit<'a, T, P>where P: Unpin, ~
+
+impl<'a, T, P> Unpin for RSplitMut<'a, T, P>where P: Unpin, ~
+
+impl<'a, T, P> Unpin for core::slice::RSplitN<'a, T, P>where P: Unpin, ~
+
+impl<'a, T, P> Unpin for RSplitNMut<'a, T, P>where P: Unpin, ~
+
+impl<'a, T, P> Unpin for core::slice::Split<'a, T, P>where P: Unpin, ~
+
+impl<'a, T, P> Unpin for core::slice::SplitInclusive<'a, T, P>where P: Unpin, ~
+
+impl<'a, T, P> Unpin for SplitInclusiveMut<'a, T, P>where P: Unpin, ~
+
+impl<'a, T, P> Unpin for SplitMut<'a, T, P>where P: Unpin, ~
+
+impl<'a, T, P> Unpin for core::slice::SplitN<'a, T, P>where P: Unpin, ~
+
+impl<'a, T, P> Unpin for SplitNMut<'a, T, P>where P: Unpin, ~
+
+impl<'a, T, const N: usize> Unpin for ArrayWindows<'a, T, N> ~
+
+impl<'a, T> Unpin for BorrowedCursor<'a, T> ~
+
+impl<'a, T> Unpin for Chunks<'a, T> ~
+
+impl<'a, T> Unpin for ChunksExact<'a, T> ~
+
+impl<'a, T> Unpin for ChunksExactMut<'a, T> ~
+
+impl<'a, T> Unpin for ChunksMut<'a, T> ~
+
+impl<'a, T> Unpin for core::result::Iter<'a, T> ~
+
+impl<'a, T> Unpin for core::slice::Iter<'a, T> ~
+
+impl<'a, T> Unpin for core::result::IterMut<'a, T> ~
+
+impl<'a, T> Unpin for core::slice::IterMut<'a, T> ~
+
+impl<'a, T> Unpin for RChunks<'a, T> ~
+
+impl<'a, T> Unpin for RChunksExact<'a, T> ~
+
+impl<'a, T> Unpin for RChunksExactMut<'a, T> ~
+
+impl<'a, T> Unpin for RChunksMut<'a, T> ~
+
+impl<'a, T> Unpin for Windows<'a, T> ~
+
+impl<'a, const N: usize> Unpin for CharArraySearcher<'a, N> ~
+
+impl<'a> !Unpin for Request<'a> ~
+
+impl<'a> Unpin for Arguments<'a> ~
+
+impl<'a> Unpin for core::ffi::c_str::Bytes<'a> ~
+
+impl<'a> Unpin for core::str::Bytes<'a> ~
+
+impl<'a> Unpin for CharIndices<'a> ~
+
+impl<'a> Unpin for CharSearcher<'a> ~
+
+impl<'a> Unpin for Chars<'a> ~
+
+impl<'a> Unpin for Context<'a> ~
+
+impl<'a> Unpin for ContextBuilder<'a> ~
+
+impl<'a> Unpin for Display<'a> ~
+
+impl<'a> Unpin for EncodeUtf16<'a> ~
+
+impl<'a> Unpin for EscapeAscii<'a> ~
+
+impl<'a> Unpin for core::str::EscapeDebug<'a> ~
+
+impl<'a> Unpin for core::str::EscapeDefault<'a> ~
+
+impl<'a> Unpin for core::str::EscapeUnicode<'a> ~
+
+impl<'a> Unpin for Formatter<'a> ~
+
+impl<'a> Unpin for IoSlice<'a> ~
+
+impl<'a> Unpin for IoSliceMut<'a> ~
+
+impl<'a> Unpin for Lines<'a> ~
+
+impl<'a> Unpin for LinesAny<'a> ~
+
+impl<'a> Unpin for Location<'a> ~
+
+impl<'a> Unpin for PanicInfo<'a> ~
+
+impl<'a> Unpin for PanicMessage<'a> ~
+
+impl<'a> Unpin for PhantomContravariantLifetime<'a> ~
+
+impl<'a> Unpin for PhantomCovariantLifetime<'a> ~
+
+impl<'a> Unpin for PhantomInvariantLifetime<'a> ~
+
+impl<'a> Unpin for Source<'a> ~
+
+impl<'a> Unpin for core::slice::SplitAsciiWhitespace<'a> ~
+
+impl<'a> Unpin for core::str::SplitAsciiWhitespace<'a> ~
+
+impl<'a> Unpin for SplitWhitespace<'a> ~
+
+impl<'a> Unpin for Utf8Chunk<'a> ~
+
+impl<'a> Unpin for Utf8Chunks<'a> ~
+
+impl<'a> Unpin for Utf8Pattern<'a> ~
+
+impl<'a> Unpin for VaList<'a> ~
+
+impl<'b, T> Unpin for Ref<'b, T>where T: ?Sized, ~
+
+impl<'b, T> Unpin for RefMut<'b, T>where T: ?Sized, ~
+
+impl<'data, T> Unpin for BorrowedBuf<'data, T> ~
+
+impl<A, B> Unpin for core::iter::Chain<A, B>where A: Unpin, B: Unpin, ~
+
+impl<A, B> Unpin for Zip<A, B>where A: Unpin, B: Unpin, ~
+
+impl<A> Unpin for core::option::IntoIter<A>where A: Unpin, ~
+
+impl<A> Unpin for OptionFlatten<A>where A: Unpin, ~
+
+impl<A> Unpin for RangeFromIter<A>where A: Unpin, ~
+
+impl<A> Unpin for RangeInclusiveIter<A>where A: Unpin, ~
+
+impl<A> Unpin for RangeIter<A>where A: Unpin, ~
+
+impl<A> Unpin for core::iter::Repeat<A>where A: Unpin, ~
+
+impl<A> Unpin for RepeatN<A>where A: Unpin, ~
+
+impl<B, C> Unpin for ControlFlow<B, C>where C: Unpin, B: Unpin, ~
+
+impl<F> Unpin for core::iter::FromFn<F>where F: Unpin, ~
+
+impl<F> Unpin for core::fmt::FromFn<F>where F: Unpin, ~
+
+impl<F> Unpin for OnceWith<F>where F: Unpin, ~
+
+impl<F> Unpin for RepeatWith<F>where F: Unpin, ~
+
+impl<G> Unpin for FromCoroutine<G>where G: Unpin, ~
+
+impl<H> Unpin for BuildHasherDefault<H> ~
+
+impl<I, F, const N: usize> Unpin for MapWindows<I, F, N>where F: Unpin, I: Unpin, <I as Iterator>::Item: Unpin, ~
+
+impl<I, F> Unpin for FilterMap<I, F>where I: Unpin, F: Unpin, ~
+
+impl<I, F> Unpin for Inspect<I, F>where I: Unpin, F: Unpin, ~
+
+impl<I, F> Unpin for Map<I, F>where I: Unpin, F: Unpin, ~
+
+impl<I, G> Unpin for IntersperseWith<I, G>where G: Unpin, I: Unpin, <I as Iterator>::Item: Unpin, ~
+
+impl<I, P> Unpin for Filter<I, P>where I: Unpin, P: Unpin, ~
+
+impl<I, P> Unpin for MapWhile<I, P>where I: Unpin, P: Unpin, ~
+
+impl<I, P> Unpin for SkipWhile<I, P>where I: Unpin, P: Unpin, ~
+
+impl<I, P> Unpin for TakeWhile<I, P>where I: Unpin, P: Unpin, ~
+
+impl<I, St, F> Unpin for Scan<I, St, F>where I: Unpin, F: Unpin, St: Unpin, ~
+
+impl<I, U, F> Unpin for FlatMap<I, U, F>where <U as IntoIterator>::IntoIter: Unpin, I: Unpin, F: Unpin, ~
+
+impl<I, const N: usize> Unpin for ArrayChunks<I, N>where I: Unpin, <I as Iterator>::Item: Unpin, ~
+
+impl<I> Unpin for Cloned<I>where I: Unpin, ~
+
+impl<I> Unpin for Copied<I>where I: Unpin, ~
+
+impl<I> Unpin for Cycle<I>where I: Unpin, ~
+
+impl<I> Unpin for DecodeUtf16<I>where I: Unpin, ~
+
+impl<I> Unpin for Enumerate<I>where I: Unpin, ~
+
+impl<I> Unpin for Flatten<I>where <<I as Iterator>::Item as IntoIterator>::IntoIter: Unpin, I: Unpin, ~
+
+impl<I> Unpin for Fuse<I>where I: Unpin, ~
+
+impl<I> Unpin for Intersperse<I>where <I as Iterator>::Item: Sized + Unpin, I: Unpin, ~
+
+impl<I> Unpin for Peekable<I>where I: Unpin, <I as Iterator>::Item: Unpin, ~
+
+impl<I> Unpin for Skip<I>where I: Unpin, ~
+
+impl<I> Unpin for StepBy<I>where I: Unpin, ~
+
+impl<I> Unpin for core::iter::Take<I>where I: Unpin, ~
+
+impl<Idx> Unpin for Clamp<Idx>where Idx: Unpin, ~
+
+impl<Idx> Unpin for core::ops::Range<Idx>where Idx: Unpin, ~
+
+impl<Idx> Unpin for core::range::Range<Idx>where Idx: Unpin, ~
+
+impl<Idx> Unpin for core::ops::RangeFrom<Idx>where Idx: Unpin, ~
+
+impl<Idx> Unpin for core::range::RangeFrom<Idx>where Idx: Unpin, ~
+
+impl<Idx> Unpin for core::ops::RangeInclusive<Idx>where Idx: Unpin, ~
+
+impl<Idx> Unpin for core::range::RangeInclusive<Idx>where Idx: Unpin, ~
+
+impl<Idx> Unpin for RangeTo<Idx>where Idx: Unpin, ~
+
+impl<Idx> Unpin for core::ops::RangeToInclusive<Idx>where Idx: Unpin, ~
+
+impl<Idx> Unpin for core::range::RangeToInclusive<Idx>where Idx: Unpin, ~
+
+impl<P> Unpin for MaybeDangling<P>where P: Unpin + ?Sized, ~
+
+impl<Ptr> Unpin for Pin<Ptr>where Ptr: Unpin, ~
+
+impl<Ret, T> Unpin for fn(T₁, T₂, …, Tₙ) -> Ret ~
+
+impl<T, E> Unpin for Result<T, E>where T: Unpin, E: Unpin, ~
+
+impl<T, F> Unpin for DropGuard<T, F>where T: Unpin, F: Unpin, ~
+
+impl<T, F> Unpin for LazyCell<T, F>where F: Unpin, T: Unpin, ~
+
+impl<T, F> Unpin for Successors<T, F>where F: Unpin, T: Unpin, ~
+
+impl<T, U> Unpin for core::io::Chain<T, U>where T: Unpin, U: Unpin, ~
+
+impl<T, const N: usize> Unpin for core::array::IntoIter<T, N>where T: Unpin, ~
+
+impl<T, const N: usize> Unpin for Mask<T, N>where T: Unpin, ~
+
+impl<T, const N: usize> Unpin for Simd<T, N>where T: Unpin, ~
+
+impl<T, const N: usize> Unpin for [MaybeUninit<T>; N]where T: Unpin, ~
+
+impl<T, const N: usize> Unpin for [Option<T>; N]where T: Unpin, ~
+
+impl<T, const N: usize> Unpin for [T; N]where T: Unpin, ~
+
+impl<T, const VARIANT: u32, const FIELD: u32> Unpin for FieldRepresentingType<T, VARIANT, FIELD>where T: ?Sized, ~
+
+impl<T> Unpin for (T₁, T₂, …, Tₙ)where T: Unpin, ~
+
+impl<T> Unpin for AssertUnwindSafe<T>where T: Unpin, ~
+
+impl<T> Unpin for Atomic<T>where <T as AtomicPrimitive>::Storage: Unpin, ~
+
+impl<T> Unpin for Bound<T>where T: Unpin, ~
+
+impl<T> Unpin for Cell<T>where T: Unpin + ?Sized, ~
+
+impl<T> Unpin for Complex<T>where T: Unpin, ~
+
+impl<T> Unpin for CovariantUnsafeCell<T>where T: Unpin + ?Sized, ~
+
+impl<T> Unpin for Cursor<T>where T: Unpin, ~
+
+impl<T> Unpin for Discriminant<T> ~
+
+impl<T> Unpin for core::iter::Empty<T> ~
+
+impl<T> Unpin for core::result::IntoIter<T>where T: Unpin, ~
+
+impl<T> Unpin for ManuallyDrop<T>where T: Unpin + ?Sized, ~
+
+impl<T> Unpin for MaybeUninit<T>where T: Unpin, ~
+
+impl<T> Unpin for NonNull<T>where T: ?Sized, ~
+
+impl<T> Unpin for NumBuffer<T>where <T as NumBufferTrait>::Buf: Unpin, T: Unpin, ~
+
+impl<T> Unpin for Once<T>where T: Unpin, ~
+
+impl<T> Unpin for OnceCell<T>where T: Unpin, ~
+
+impl<T> Unpin for Option<T>where T: Unpin, ~
+
+impl<T> Unpin for Pending<T> ~
+
+impl<T> Unpin for PhantomContravariant<T>where T: ?Sized, ~
+
+impl<T> Unpin for PhantomCovariant<T>where T: ?Sized, ~
+
+impl<T> Unpin for PhantomData<T>where T: Unpin + ?Sized, ~
+
+impl<T> Unpin for PhantomInvariant<T>where T: ?Sized, ~
+
+impl<T> Unpin for Poll<T>where T: Unpin, ~
+
+impl<T> Unpin for RefCell<T>where T: Unpin + ?Sized, ~
+
+impl<T> Unpin for Rev<T>where T: Unpin, ~
+
+impl<T> Unpin for Reverse<T>where T: Unpin, ~
+
+impl<T> Unpin for Saturating<T>where T: Unpin, ~
+
+impl<T> Unpin for SyncUnsafeCell<T>where T: Unpin + ?Sized, ~
+
+impl<T> Unpin for SyncView<T>where T: Unpin + ?Sized, ~
+
+impl<T> Unpin for core::io::Take<T>where T: Unpin, ~
+
+impl<T> Unpin for TraitImpl<T>where T: ?Sized, ~
+
+impl<T> Unpin for UnsafeCell<T>where T: Unpin + ?Sized, ~
+
+impl<T> Unpin for Wrapping<T>where T: Unpin, ~
+
+impl<T> Unpin for Yeet<T>where T: Unpin, ~
+
+impl<T> Unpin for [T]where T: Unpin, ~
+
+impl<Y, R> Unpin for CoroutineState<Y, R>where Y: Unpin, R: Unpin, ~
+
+impl<const N: usize> Unpin for [u8; N] ~
+
+============================================================================
+*rust-api-core::marker::UnsafeUnpin*
+core::marker::UnsafeUnpin
+
+Используется для определения того, содержит ли тип какие-либо `UnsafePinned`
+(или `PhantomPinned`) внутри, но не через опосредование. Это влияет,
+например, на то, излучаем ли мы метаданные `noalias` для `&mut T` или нет.
+
+>
+    pub unsafe auto trait UnsafeUnpin { }
+<
+
+🔬This is a nightly-only experimental API. (unsafe_unpin #125735)
+
+Used to determine whether a type contains any UnsafePinned (or
+PhantomPinned) internally, but not through an indirection. This affects, for
+example, whether we emit noalias metadata for &mut T or not.
+
+This is part of RFC 3467, and is tracked by #125735.
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+Auto implementors ~
+
+impl UnsafeUnpin for ! ~
+
+impl UnsafeUnpin for () ~
+
+impl UnsafeUnpin for Abi ~
+
+impl UnsafeUnpin for AddrParseError ~
+
+impl UnsafeUnpin for core::mem::Alignment ~
+
+impl UnsafeUnpin for core::fmt::Alignment ~
+
+impl UnsafeUnpin for AllocError ~
+
+impl UnsafeUnpin for AsciiChar ~
+
+impl UnsafeUnpin for Assume ~
+
+impl UnsafeUnpin for AtomicOrdering ~
+
+impl UnsafeUnpin for BasicBlock ~
+
+impl UnsafeUnpin for BorrowError ~
+
+impl UnsafeUnpin for BorrowMutError ~
+
+impl UnsafeUnpin for ByteStr ~
+
+impl UnsafeUnpin for CStr ~
+
+impl UnsafeUnpin for CastKind ~
+
+impl UnsafeUnpin for CharCase ~
+
+impl UnsafeUnpin for CharTryFromError ~
+
+impl UnsafeUnpin for Const ~
+
+impl UnsafeUnpin for CpuidResult ~
+
+impl UnsafeUnpin for DebugAsHex ~
+
+impl UnsafeUnpin for DecodeUtf16Error ~
+
+impl UnsafeUnpin for Duration ~
+
+impl UnsafeUnpin for DynTrait ~
+
+impl UnsafeUnpin for DynTraitPredicate ~
+
+impl UnsafeUnpin for core::io::Empty ~
+
+impl UnsafeUnpin for core::io::Error ~
+
+impl UnsafeUnpin for core::fmt::Error ~
+
+impl UnsafeUnpin for ErrorKind ~
+
+impl UnsafeUnpin for core::char::EscapeDebug ~
+
+impl UnsafeUnpin for core::ascii::EscapeDefault ~
+
+impl UnsafeUnpin for core::char::EscapeDefault ~
+
+impl UnsafeUnpin for core::char::EscapeUnicode ~
+
+impl UnsafeUnpin for FieldId ~
+
+impl UnsafeUnpin for FnPtr ~
+
+impl UnsafeUnpin for FormattingOptions ~
+
+impl UnsafeUnpin for FpCategory ~
+
+impl UnsafeUnpin for FromBytesUntilNulError ~
+
+impl UnsafeUnpin for FromBytesWithNulError ~
+
+impl UnsafeUnpin for Generic ~
+
+impl UnsafeUnpin for GenericType ~
+
+impl UnsafeUnpin for GetDisjointMutError ~
+
+impl UnsafeUnpin for core::arch::hexagon::v64::HvxVector ~
+
+impl UnsafeUnpin for core::arch::hexagon::v128::HvxVector ~
+
+impl UnsafeUnpin for core::arch::hexagon::v64::HvxVectorPair ~
+
+impl UnsafeUnpin for core::arch::hexagon::v128::HvxVectorPair ~
+
+impl UnsafeUnpin for core::arch::hexagon::v64::HvxVectorPred ~
+
+impl UnsafeUnpin for core::arch::hexagon::v128::HvxVectorPred ~
+
+impl UnsafeUnpin for ISH ~
+
+impl UnsafeUnpin for ISHLD ~
+
+impl UnsafeUnpin for ISHST ~
+
+impl UnsafeUnpin for IntErrorKind ~
+
+impl UnsafeUnpin for IpAddr ~
+
+impl UnsafeUnpin for Ipv4Addr ~
+
+impl UnsafeUnpin for Ipv6Addr ~
+
+impl UnsafeUnpin for Ipv6MulticastScope ~
+
+impl UnsafeUnpin for LD ~
+
+impl UnsafeUnpin for Last ~
+
+impl UnsafeUnpin for Layout ~
+
+impl UnsafeUnpin for LayoutError ~
+
+impl UnsafeUnpin for Lifetime ~
+
+impl UnsafeUnpin for LocalWaker ~
+
+impl UnsafeUnpin for Locality ~
+
+impl UnsafeUnpin for NSH ~
+
+impl UnsafeUnpin for NSHLD ~
+
+impl UnsafeUnpin for NSHST ~
+
+impl UnsafeUnpin for OSH ~
+
+impl UnsafeUnpin for OSHLD ~
+
+impl UnsafeUnpin for OSHST ~
+
+impl UnsafeUnpin for OneSidedRangeBound ~
+
+impl UnsafeUnpin for core::cmp::Ordering ~
+
+impl UnsafeUnpin for core::sync::atomic::Ordering ~
+
+impl UnsafeUnpin for ParseBoolError ~
+
+impl UnsafeUnpin for ParseCharError ~
+
+impl UnsafeUnpin for ParseFloatError ~
+
+impl UnsafeUnpin for ParseIntError ~
+
+impl UnsafeUnpin for PointerCoercion ~
+
+impl UnsafeUnpin for RangeFull ~
+
+impl UnsafeUnpin for RawWaker ~
+
+impl UnsafeUnpin for RawWakerVTable ~
+
+impl UnsafeUnpin for core::io::Repeat ~
+
+impl UnsafeUnpin for ReturnToArg ~
+
+impl UnsafeUnpin for ST ~
+
+impl UnsafeUnpin for SY ~
+
+impl UnsafeUnpin for Safety ~
+
+impl UnsafeUnpin for SearchStep ~
+
+impl UnsafeUnpin for SeekFrom ~
+
+impl UnsafeUnpin for Sign ~
+
+impl UnsafeUnpin for SimdAlign ~
+
+impl UnsafeUnpin for Sink ~
+
+impl UnsafeUnpin for SipHasher ~
+
+impl UnsafeUnpin for SocketAddr ~
+
+impl UnsafeUnpin for SocketAddrV4 ~
+
+impl UnsafeUnpin for SocketAddrV6 ~
+
+impl UnsafeUnpin for Str ~
+
+impl UnsafeUnpin for ToCasefold ~
+
+impl UnsafeUnpin for ToLowercase ~
+
+impl UnsafeUnpin for ToTitlecase ~
+
+impl UnsafeUnpin for ToUppercase ~
+
+impl UnsafeUnpin for Trait ~
+
+impl UnsafeUnpin for TryFromCharError ~
+
+impl UnsafeUnpin for TryFromFloatSecsError ~
+
+impl UnsafeUnpin for TryFromIntError ~
+
+impl UnsafeUnpin for TryFromSliceError ~
+
+impl UnsafeUnpin for Type ~
+
+impl UnsafeUnpin for TypeId ~
+
+impl UnsafeUnpin for TypeKind ~
+
+impl UnsafeUnpin for UnwindActionArg ~
+
+impl UnsafeUnpin for UnwindTerminateReason ~
+
+impl UnsafeUnpin for Utf8Error ~
+
+impl UnsafeUnpin for VariantId ~
+
+impl UnsafeUnpin for Waker ~
+
+impl UnsafeUnpin for __m128 ~
+
+impl UnsafeUnpin for __m256 ~
+
+impl UnsafeUnpin for __m512 ~
+
+impl UnsafeUnpin for __m128bh ~
+
+impl UnsafeUnpin for __m128d ~
+
+impl UnsafeUnpin for __m128h ~
+
+impl UnsafeUnpin for __m128i ~
+
+impl UnsafeUnpin for __m256bh ~
+
+impl UnsafeUnpin for __m256d ~
+
+impl UnsafeUnpin for __m256h ~
+
+impl UnsafeUnpin for __m256i ~
+
+impl UnsafeUnpin for __m512bh ~
+
+impl UnsafeUnpin for __m512d ~
+
+impl UnsafeUnpin for __m512h ~
+
+impl UnsafeUnpin for __m512i ~
+
+impl UnsafeUnpin for __tile1024i ~
+
+impl UnsafeUnpin for bf16 ~
+
+impl UnsafeUnpin for bool ~
+
+impl UnsafeUnpin for c_void ~
+
+impl UnsafeUnpin for char ~
+
+impl UnsafeUnpin for f16 ~
+
+impl UnsafeUnpin for f32 ~
+
+impl UnsafeUnpin for f64 ~
+
+impl UnsafeUnpin for f16b ~
+
+impl UnsafeUnpin for f16x2 ~
+
+impl UnsafeUnpin for f128 ~
+
+impl UnsafeUnpin for float16x4_t ~
+
+impl UnsafeUnpin for float16x4x2_t ~
+
+impl UnsafeUnpin for float16x4x3_t ~
+
+impl UnsafeUnpin for float16x4x4_t ~
+
+impl UnsafeUnpin for float16x8_t ~
+
+impl UnsafeUnpin for float16x8x2_t ~
+
+impl UnsafeUnpin for float16x8x3_t ~
+
+impl UnsafeUnpin for float16x8x4_t ~
+
+impl UnsafeUnpin for float32x2_t ~
+
+impl UnsafeUnpin for float32x2x2_t ~
+
+impl UnsafeUnpin for float32x2x3_t ~
+
+impl UnsafeUnpin for float32x2x4_t ~
+
+impl UnsafeUnpin for float32x4_t ~
+
+impl UnsafeUnpin for float32x4x2_t ~
+
+impl UnsafeUnpin for float32x4x3_t ~
+
+impl UnsafeUnpin for float32x4x4_t ~
+
+impl UnsafeUnpin for float64x1_t ~
+
+impl UnsafeUnpin for float64x1x2_t ~
+
+impl UnsafeUnpin for float64x1x3_t ~
+
+impl UnsafeUnpin for float64x1x4_t ~
+
+impl UnsafeUnpin for float64x2_t ~
+
+impl UnsafeUnpin for float64x2x2_t ~
+
+impl UnsafeUnpin for float64x2x3_t ~
+
+impl UnsafeUnpin for float64x2x4_t ~
+
+impl UnsafeUnpin for i8 ~
+
+impl UnsafeUnpin for i16 ~
+
+impl UnsafeUnpin for i32 ~
+
+impl UnsafeUnpin for i64 ~
+
+impl UnsafeUnpin for i128 ~
+
+impl UnsafeUnpin for int8x8_t ~
+
+impl UnsafeUnpin for int8x8x2_t ~
+
+impl UnsafeUnpin for int8x8x3_t ~
+
+impl UnsafeUnpin for int8x8x4_t ~
+
+impl UnsafeUnpin for int8x16_t ~
+
+impl UnsafeUnpin for int8x16x2_t ~
+
+impl UnsafeUnpin for int8x16x3_t ~
+
+impl UnsafeUnpin for int8x16x4_t ~
+
+impl UnsafeUnpin for int16x4_t ~
+
+impl UnsafeUnpin for int16x4x2_t ~
+
+impl UnsafeUnpin for int16x4x3_t ~
+
+impl UnsafeUnpin for int16x4x4_t ~
+
+impl UnsafeUnpin for int16x8_t ~
+
+impl UnsafeUnpin for int16x8x2_t ~
+
+impl UnsafeUnpin for int16x8x3_t ~
+
+impl UnsafeUnpin for int16x8x4_t ~
+
+impl UnsafeUnpin for int32x2_t ~
+
+impl UnsafeUnpin for int32x2x2_t ~
+
+impl UnsafeUnpin for int32x2x3_t ~
+
+impl UnsafeUnpin for int32x2x4_t ~
+
+impl UnsafeUnpin for int32x4_t ~
+
+impl UnsafeUnpin for int32x4x2_t ~
+
+impl UnsafeUnpin for int32x4x3_t ~
+
+impl UnsafeUnpin for int32x4x4_t ~
+
+impl UnsafeUnpin for int64x1_t ~
+
+impl UnsafeUnpin for int64x1x2_t ~
+
+impl UnsafeUnpin for int64x1x3_t ~
+
+impl UnsafeUnpin for int64x1x4_t ~
+
+impl UnsafeUnpin for int64x2_t ~
+
+impl UnsafeUnpin for int64x2x2_t ~
+
+impl UnsafeUnpin for int64x2x3_t ~
+
+impl UnsafeUnpin for int64x2x4_t ~
+
+impl UnsafeUnpin for isize ~
+
+impl UnsafeUnpin for m128 ~
+
+impl UnsafeUnpin for m256 ~
+
+impl UnsafeUnpin for m128d ~
+
+impl UnsafeUnpin for m128i ~
+
+impl UnsafeUnpin for m256d ~
+
+impl UnsafeUnpin for m256i ~
+
+impl UnsafeUnpin for objc_class ~
+
+impl UnsafeUnpin for objc_selector ~
+
+impl UnsafeUnpin for poly8x8_t ~
+
+impl UnsafeUnpin for poly8x8x2_t ~
+
+impl UnsafeUnpin for poly8x8x3_t ~
+
+impl UnsafeUnpin for poly8x8x4_t ~
+
+impl UnsafeUnpin for poly8x16_t ~
+
+impl UnsafeUnpin for poly8x16x2_t ~
+
+impl UnsafeUnpin for poly8x16x3_t ~
+
+impl UnsafeUnpin for poly8x16x4_t ~
+
+impl UnsafeUnpin for poly16x4_t ~
+
+impl UnsafeUnpin for poly16x4x2_t ~
+
+impl UnsafeUnpin for poly16x4x3_t ~
+
+impl UnsafeUnpin for poly16x4x4_t ~
+
+impl UnsafeUnpin for poly16x8_t ~
+
+impl UnsafeUnpin for poly16x8x2_t ~
+
+impl UnsafeUnpin for poly16x8x3_t ~
+
+impl UnsafeUnpin for poly16x8x4_t ~
+
+impl UnsafeUnpin for poly64x1_t ~
+
+impl UnsafeUnpin for poly64x1x2_t ~
+
+impl UnsafeUnpin for poly64x1x3_t ~
+
+impl UnsafeUnpin for poly64x1x4_t ~
+
+impl UnsafeUnpin for poly64x2_t ~
+
+impl UnsafeUnpin for poly64x2x2_t ~
+
+impl UnsafeUnpin for poly64x2x3_t ~
+
+impl UnsafeUnpin for poly64x2x4_t ~
+
+impl UnsafeUnpin for str ~
+
+impl UnsafeUnpin for svbool_t ~
+
+impl UnsafeUnpin for svfloat32_t ~
+
+impl UnsafeUnpin for svfloat32x2_t ~
+
+impl UnsafeUnpin for svfloat32x3_t ~
+
+impl UnsafeUnpin for svfloat32x4_t ~
+
+impl UnsafeUnpin for svfloat64_t ~
+
+impl UnsafeUnpin for svfloat64x2_t ~
+
+impl UnsafeUnpin for svfloat64x3_t ~
+
+impl UnsafeUnpin for svfloat64x4_t ~
+
+impl UnsafeUnpin for svint8_t ~
+
+impl UnsafeUnpin for svint8x2_t ~
+
+impl UnsafeUnpin for svint8x3_t ~
+
+impl UnsafeUnpin for svint8x4_t ~
+
+impl UnsafeUnpin for svint16_t ~
+
+impl UnsafeUnpin for svint16x2_t ~
+
+impl UnsafeUnpin for svint16x3_t ~
+
+impl UnsafeUnpin for svint16x4_t ~
+
+impl UnsafeUnpin for svint32_t ~
+
+impl UnsafeUnpin for svint32x2_t ~
+
+impl UnsafeUnpin for svint32x3_t ~
+
+impl UnsafeUnpin for svint32x4_t ~
+
+impl UnsafeUnpin for svint64_t ~
+
+impl UnsafeUnpin for svint64x2_t ~
+
+impl UnsafeUnpin for svint64x3_t ~
+
+impl UnsafeUnpin for svint64x4_t ~
+
+impl UnsafeUnpin for svpattern ~
+
+impl UnsafeUnpin for svprfop ~
+
+impl UnsafeUnpin for svuint8_t ~
+
+impl UnsafeUnpin for svuint8x2_t ~
+
+impl UnsafeUnpin for svuint8x3_t ~
+
+impl UnsafeUnpin for svuint8x4_t ~
+
+impl UnsafeUnpin for svuint16_t ~
+
+impl UnsafeUnpin for svuint16x2_t ~
+
+impl UnsafeUnpin for svuint16x3_t ~
+
+impl UnsafeUnpin for svuint16x4_t ~
+
+impl UnsafeUnpin for svuint32_t ~
+
+impl UnsafeUnpin for svuint32x2_t ~
+
+impl UnsafeUnpin for svuint32x3_t ~
+
+impl UnsafeUnpin for svuint32x4_t ~
+
+impl UnsafeUnpin for svuint64_t ~
+
+impl UnsafeUnpin for svuint64x2_t ~
+
+impl UnsafeUnpin for svuint64x3_t ~
+
+impl UnsafeUnpin for svuint64x4_t ~
+
+impl UnsafeUnpin for u8 ~
+
+impl UnsafeUnpin for u16 ~
+
+impl UnsafeUnpin for u32 ~
+
+impl UnsafeUnpin for u64 ~
+
+impl UnsafeUnpin for u128 ~
+
+impl UnsafeUnpin for uint8x8_t ~
+
+impl UnsafeUnpin for uint8x8x2_t ~
+
+impl UnsafeUnpin for uint8x8x3_t ~
+
+impl UnsafeUnpin for uint8x8x4_t ~
+
+impl UnsafeUnpin for uint8x16_t ~
+
+impl UnsafeUnpin for uint8x16x2_t ~
+
+impl UnsafeUnpin for uint8x16x3_t ~
+
+impl UnsafeUnpin for uint8x16x4_t ~
+
+impl UnsafeUnpin for uint16x4_t ~
+
+impl UnsafeUnpin for uint16x4x2_t ~
+
+impl UnsafeUnpin for uint16x4x3_t ~
+
+impl UnsafeUnpin for uint16x4x4_t ~
+
+impl UnsafeUnpin for uint16x8_t ~
+
+impl UnsafeUnpin for uint16x8x2_t ~
+
+impl UnsafeUnpin for uint16x8x3_t ~
+
+impl UnsafeUnpin for uint16x8x4_t ~
+
+impl UnsafeUnpin for uint32x2_t ~
+
+impl UnsafeUnpin for uint32x2x2_t ~
+
+impl UnsafeUnpin for uint32x2x3_t ~
+
+impl UnsafeUnpin for uint32x2x4_t ~
+
+impl UnsafeUnpin for uint32x4_t ~
+
+impl UnsafeUnpin for uint32x4x2_t ~
+
+impl UnsafeUnpin for uint32x4x3_t ~
+
+impl UnsafeUnpin for uint32x4x4_t ~
+
+impl UnsafeUnpin for uint64x1_t ~
+
+impl UnsafeUnpin for uint64x1x2_t ~
+
+impl UnsafeUnpin for uint64x1x3_t ~
+
+impl UnsafeUnpin for uint64x1x4_t ~
+
+impl UnsafeUnpin for uint64x2_t ~
+
+impl UnsafeUnpin for uint64x2x2_t ~
+
+impl UnsafeUnpin for uint64x2x3_t ~
+
+impl UnsafeUnpin for uint64x2x4_t ~
+
+impl UnsafeUnpin for usize ~
+
+impl UnsafeUnpin for v128 ~
+
+impl UnsafeUnpin for core::arch::powerpc::vector_bool_char ~
+
+impl UnsafeUnpin for core::arch::s390x::vector_bool_char ~
+
+impl UnsafeUnpin for core::arch::powerpc::vector_bool_int ~
+
+impl UnsafeUnpin for core::arch::s390x::vector_bool_int ~
+
+impl UnsafeUnpin for vector_bool_long ~
+
+impl UnsafeUnpin for vector_bool_long_long ~
+
+impl UnsafeUnpin for core::arch::powerpc::vector_bool_short ~
+
+impl UnsafeUnpin for core::arch::s390x::vector_bool_short ~
+
+impl UnsafeUnpin for core::arch::powerpc::vector_double ~
+
+impl UnsafeUnpin for core::arch::s390x::vector_double ~
+
+impl UnsafeUnpin for core::arch::powerpc::vector_float ~
+
+impl UnsafeUnpin for core::arch::s390x::vector_float ~
+
+impl UnsafeUnpin for core::arch::powerpc::vector_signed_char ~
+
+impl UnsafeUnpin for core::arch::s390x::vector_signed_char ~
+
+impl UnsafeUnpin for core::arch::powerpc::vector_signed_int ~
+
+impl UnsafeUnpin for core::arch::s390x::vector_signed_int ~
+
+impl UnsafeUnpin for vector_signed_long ~
+
+impl UnsafeUnpin for vector_signed_long_long ~
+
+impl UnsafeUnpin for core::arch::powerpc::vector_signed_short ~
+
+impl UnsafeUnpin for core::arch::s390x::vector_signed_short ~
+
+impl UnsafeUnpin for core::arch::powerpc::vector_unsigned_char ~
+
+impl UnsafeUnpin for core::arch::s390x::vector_unsigned_char ~
+
+impl UnsafeUnpin for core::arch::powerpc::vector_unsigned_int ~
+
+impl UnsafeUnpin for core::arch::s390x::vector_unsigned_int ~
+
+impl UnsafeUnpin for vector_unsigned_long ~
+
+impl UnsafeUnpin for vector_unsigned_long_long ~
+
+impl UnsafeUnpin for core::arch::powerpc::vector_unsigned_short ~
+
+impl UnsafeUnpin for core::arch::s390x::vector_unsigned_short ~
+
+impl<'a, 'b, const N: usize> UnsafeUnpin for CharArrayRefSearcher<'a, 'b, N> ~
+
+impl<'a, 'b> UnsafeUnpin for CharSliceSearcher<'a, 'b> ~
+
+impl<'a, 'b> UnsafeUnpin for DebugList<'a, 'b> ~
+
+impl<'a, 'b> UnsafeUnpin for DebugMap<'a, 'b> ~
+
+impl<'a, 'b> UnsafeUnpin for DebugSet<'a, 'b> ~
+
+impl<'a, 'b> UnsafeUnpin for DebugStruct<'a, 'b> ~
+
+impl<'a, 'b> UnsafeUnpin for DebugTuple<'a, 'b> ~
+
+impl<'a, 'b> UnsafeUnpin for StrSearcher<'a, 'b> ~
+
+impl<'a, A> UnsafeUnpin for core::option::Iter<'a, A> ~
+
+impl<'a, A> UnsafeUnpin for core::option::IterMut<'a, A> ~
+
+impl<'a, F> UnsafeUnpin for CharPredicateSearcher<'a, F>where F: UnsafeUnpin, ~
+
+impl<'a, I> UnsafeUnpin for ByRefSized<'a, I> ~
+
+impl<'a, P> UnsafeUnpin for MatchIndices<'a, P>where <P as Pattern>::Searcher<'a>: UnsafeUnpin, ~
+
+impl<'a, P> UnsafeUnpin for Matches<'a, P>where <P as Pattern>::Searcher<'a>: UnsafeUnpin, ~
+
+impl<'a, P> UnsafeUnpin for RMatchIndices<'a, P>where <P as Pattern>::Searcher<'a>: UnsafeUnpin, ~
+
+impl<'a, P> UnsafeUnpin for RMatches<'a, P>where <P as Pattern>::Searcher<'a>: UnsafeUnpin, ~
+
+impl<'a, P> UnsafeUnpin for core::str::RSplit<'a, P>where <P as Pattern>::Searcher<'a>: UnsafeUnpin, ~
+
+impl<'a, P> UnsafeUnpin for core::str::RSplitN<'a, P>where <P as Pattern>::Searcher<'a>: UnsafeUnpin, ~
+
+impl<'a, P> UnsafeUnpin for RSplitTerminator<'a, P>where <P as Pattern>::Searcher<'a>: UnsafeUnpin, ~
+
+impl<'a, P> UnsafeUnpin for core::str::Split<'a, P>where <P as Pattern>::Searcher<'a>: UnsafeUnpin, ~
+
+impl<'a, P> UnsafeUnpin for core::str::SplitInclusive<'a, P>where <P as Pattern>::Searcher<'a>: UnsafeUnpin, ~
+
+impl<'a, P> UnsafeUnpin for core::str::SplitN<'a, P>where <P as Pattern>::Searcher<'a>: UnsafeUnpin, ~
+
+impl<'a, P> UnsafeUnpin for SplitTerminator<'a, P>where <P as Pattern>::Searcher<'a>: UnsafeUnpin, ~
+
+impl<'a, T, P> UnsafeUnpin for ChunkBy<'a, T, P>where P: UnsafeUnpin, ~
+
+impl<'a, T, P> UnsafeUnpin for ChunkByMut<'a, T, P>where P: UnsafeUnpin, ~
+
+impl<'a, T, P> UnsafeUnpin for core::slice::RSplit<'a, T, P>where P: UnsafeUnpin, ~
+
+impl<'a, T, P> UnsafeUnpin for RSplitMut<'a, T, P>where P: UnsafeUnpin, ~
+
+impl<'a, T, P> UnsafeUnpin for core::slice::RSplitN<'a, T, P>where P: UnsafeUnpin, ~
+
+impl<'a, T, P> UnsafeUnpin for RSplitNMut<'a, T, P>where P: UnsafeUnpin, ~
+
+impl<'a, T, P> UnsafeUnpin for core::slice::Split<'a, T, P>where P: UnsafeUnpin, ~
+
+impl<'a, T, P> UnsafeUnpin for core::slice::SplitInclusive<'a, T, P>where P: UnsafeUnpin, ~
+
+impl<'a, T, P> UnsafeUnpin for SplitInclusiveMut<'a, T, P>where P: UnsafeUnpin, ~
+
+impl<'a, T, P> UnsafeUnpin for SplitMut<'a, T, P>where P: UnsafeUnpin, ~
+
+impl<'a, T, P> UnsafeUnpin for core::slice::SplitN<'a, T, P>where P: UnsafeUnpin, ~
+
+impl<'a, T, P> UnsafeUnpin for SplitNMut<'a, T, P>where P: UnsafeUnpin, ~
+
+impl<'a, T, const N: usize> UnsafeUnpin for ArrayWindows<'a, T, N> ~
+
+impl<'a, T> UnsafeUnpin for BorrowedCursor<'a, T> ~
+
+impl<'a, T> UnsafeUnpin for Chunks<'a, T> ~
+
+impl<'a, T> UnsafeUnpin for ChunksExact<'a, T> ~
+
+impl<'a, T> UnsafeUnpin for ChunksExactMut<'a, T> ~
+
+impl<'a, T> UnsafeUnpin for ChunksMut<'a, T> ~
+
+impl<'a, T> UnsafeUnpin for core::result::Iter<'a, T> ~
+
+impl<'a, T> UnsafeUnpin for core::slice::Iter<'a, T> ~
+
+impl<'a, T> UnsafeUnpin for core::result::IterMut<'a, T> ~
+
+impl<'a, T> UnsafeUnpin for core::slice::IterMut<'a, T> ~
+
+impl<'a, T> UnsafeUnpin for RChunks<'a, T> ~
+
+impl<'a, T> UnsafeUnpin for RChunksExact<'a, T> ~
+
+impl<'a, T> UnsafeUnpin for RChunksExactMut<'a, T> ~
+
+impl<'a, T> UnsafeUnpin for RChunksMut<'a, T> ~
+
+impl<'a, T> UnsafeUnpin for Windows<'a, T> ~
+
+impl<'a, const N: usize> UnsafeUnpin for CharArraySearcher<'a, N> ~
+
+impl<'a> !UnsafeUnpin for Request<'a> ~
+
+impl<'a> UnsafeUnpin for Arguments<'a> ~
+
+impl<'a> UnsafeUnpin for core::ffi::c_str::Bytes<'a> ~
+
+impl<'a> UnsafeUnpin for core::str::Bytes<'a> ~
+
+impl<'a> UnsafeUnpin for CharIndices<'a> ~
+
+impl<'a> UnsafeUnpin for CharSearcher<'a> ~
+
+impl<'a> UnsafeUnpin for Chars<'a> ~
+
+impl<'a> UnsafeUnpin for Context<'a> ~
+
+impl<'a> UnsafeUnpin for ContextBuilder<'a> ~
+
+impl<'a> UnsafeUnpin for Display<'a> ~
+
+impl<'a> UnsafeUnpin for EncodeUtf16<'a> ~
+
+impl<'a> UnsafeUnpin for EscapeAscii<'a> ~
+
+impl<'a> UnsafeUnpin for core::str::EscapeDebug<'a> ~
+
+impl<'a> UnsafeUnpin for core::str::EscapeDefault<'a> ~
+
+impl<'a> UnsafeUnpin for core::str::EscapeUnicode<'a> ~
+
+impl<'a> UnsafeUnpin for Formatter<'a> ~
+
+impl<'a> UnsafeUnpin for IoSlice<'a> ~
+
+impl<'a> UnsafeUnpin for IoSliceMut<'a> ~
+
+impl<'a> UnsafeUnpin for Lines<'a> ~
+
+impl<'a> UnsafeUnpin for LinesAny<'a> ~
+
+impl<'a> UnsafeUnpin for Location<'a> ~
+
+impl<'a> UnsafeUnpin for PanicInfo<'a> ~
+
+impl<'a> UnsafeUnpin for PanicMessage<'a> ~
+
+impl<'a> UnsafeUnpin for PhantomContravariantLifetime<'a> ~
+
+impl<'a> UnsafeUnpin for PhantomCovariantLifetime<'a> ~
+
+impl<'a> UnsafeUnpin for PhantomInvariantLifetime<'a> ~
+
+impl<'a> UnsafeUnpin for Source<'a> ~
+
+impl<'a> UnsafeUnpin for core::slice::SplitAsciiWhitespace<'a> ~
+
+impl<'a> UnsafeUnpin for core::str::SplitAsciiWhitespace<'a> ~
+
+impl<'a> UnsafeUnpin for SplitWhitespace<'a> ~
+
+impl<'a> UnsafeUnpin for Utf8Chunk<'a> ~
+
+impl<'a> UnsafeUnpin for Utf8Chunks<'a> ~
+
+impl<'a> UnsafeUnpin for Utf8Pattern<'a> ~
+
+impl<'a> UnsafeUnpin for VaList<'a> ~
+
+impl<'b, T> UnsafeUnpin for Ref<'b, T>where T: ?Sized, ~
+
+impl<'b, T> UnsafeUnpin for RefMut<'b, T>where T: ?Sized, ~
+
+impl<'data, T> UnsafeUnpin for BorrowedBuf<'data, T> ~
+
+impl<A, B> UnsafeUnpin for core::iter::Chain<A, B>where A: UnsafeUnpin, B: UnsafeUnpin, ~
+
+impl<A, B> UnsafeUnpin for Zip<A, B>where A: UnsafeUnpin, B: UnsafeUnpin, ~
+
+impl<A> UnsafeUnpin for core::option::IntoIter<A>where A: UnsafeUnpin, ~
+
+impl<A> UnsafeUnpin for OptionFlatten<A>where A: UnsafeUnpin, ~
+
+impl<A> UnsafeUnpin for RangeFromIter<A>where A: UnsafeUnpin, ~
+
+impl<A> UnsafeUnpin for RangeInclusiveIter<A>where A: UnsafeUnpin, ~
+
+impl<A> UnsafeUnpin for RangeIter<A>where A: UnsafeUnpin, ~
+
+impl<A> UnsafeUnpin for core::iter::Repeat<A>where A: UnsafeUnpin, ~
+
+impl<A> UnsafeUnpin for RepeatN<A>where A: UnsafeUnpin, ~
+
+impl<B, C> UnsafeUnpin for ControlFlow<B, C>where C: UnsafeUnpin, B: UnsafeUnpin, ~
+
+impl<Dyn> UnsafeUnpin for DynMetadata<Dyn>where Dyn: ?Sized, ~
+
+impl<F> UnsafeUnpin for core::iter::FromFn<F>where F: UnsafeUnpin, ~
+
+impl<F> UnsafeUnpin for core::fmt::FromFn<F>where F: UnsafeUnpin, ~
+
+impl<F> UnsafeUnpin for OnceWith<F>where F: UnsafeUnpin, ~
+
+impl<F> UnsafeUnpin for PollFn<F>where F: UnsafeUnpin, ~
+
+impl<F> UnsafeUnpin for RepeatWith<F>where F: UnsafeUnpin, ~
+
+impl<G> UnsafeUnpin for FromCoroutine<G>where G: UnsafeUnpin, ~
+
+impl<H> UnsafeUnpin for BuildHasherDefault<H> ~
+
+impl<I, F, const N: usize> UnsafeUnpin for MapWindows<I, F, N>where F: UnsafeUnpin, I: UnsafeUnpin, <I as Iterator>::Item: UnsafeUnpin, ~
+
+impl<I, F> UnsafeUnpin for FilterMap<I, F>where I: UnsafeUnpin, F: UnsafeUnpin, ~
+
+impl<I, F> UnsafeUnpin for Inspect<I, F>where I: UnsafeUnpin, F: UnsafeUnpin, ~
+
+impl<I, F> UnsafeUnpin for Map<I, F>where I: UnsafeUnpin, F: UnsafeUnpin, ~
+
+impl<I, G> UnsafeUnpin for IntersperseWith<I, G>where G: UnsafeUnpin, I: UnsafeUnpin, <I as Iterator>::Item: UnsafeUnpin, ~
+
+impl<I, P> UnsafeUnpin for Filter<I, P>where I: UnsafeUnpin, P: UnsafeUnpin, ~
+
+impl<I, P> UnsafeUnpin for MapWhile<I, P>where I: UnsafeUnpin, P: UnsafeUnpin, ~
+
+impl<I, P> UnsafeUnpin for SkipWhile<I, P>where I: UnsafeUnpin, P: UnsafeUnpin, ~
+
+impl<I, P> UnsafeUnpin for TakeWhile<I, P>where I: UnsafeUnpin, P: UnsafeUnpin, ~
+
+impl<I, St, F> UnsafeUnpin for Scan<I, St, F>where I: UnsafeUnpin, F: UnsafeUnpin, St: UnsafeUnpin, ~
+
+impl<I, U, F> UnsafeUnpin for FlatMap<I, U, F>where <U as IntoIterator>::IntoIter: UnsafeUnpin, I: UnsafeUnpin, F: UnsafeUnpin, ~
+
+impl<I, const N: usize> UnsafeUnpin for ArrayChunks<I, N>where I: UnsafeUnpin, <I as Iterator>::Item: UnsafeUnpin, ~
+
+impl<I> UnsafeUnpin for Cloned<I>where I: UnsafeUnpin, ~
+
+impl<I> UnsafeUnpin for Copied<I>where I: UnsafeUnpin, ~
+
+impl<I> UnsafeUnpin for Cycle<I>where I: UnsafeUnpin, ~
+
+impl<I> UnsafeUnpin for DecodeUtf16<I>where I: UnsafeUnpin, ~
+
+impl<I> UnsafeUnpin for Enumerate<I>where I: UnsafeUnpin, ~
+
+impl<I> UnsafeUnpin for Flatten<I>where <<I as Iterator>::Item as IntoIterator>::IntoIter: UnsafeUnpin, I: UnsafeUnpin, ~
+
+impl<I> UnsafeUnpin for FromIter<I>where I: UnsafeUnpin, ~
+
+impl<I> UnsafeUnpin for Fuse<I>where I: UnsafeUnpin, ~
+
+impl<I> UnsafeUnpin for Intersperse<I>where <I as Iterator>::Item: Sized + UnsafeUnpin, I: UnsafeUnpin, ~
+
+impl<I> UnsafeUnpin for Peekable<I>where I: UnsafeUnpin, <I as Iterator>::Item: UnsafeUnpin, ~
+
+impl<I> UnsafeUnpin for Skip<I>where I: UnsafeUnpin, ~
+
+impl<I> UnsafeUnpin for StepBy<I>where I: UnsafeUnpin, ~
+
+impl<I> UnsafeUnpin for core::iter::Take<I>where I: UnsafeUnpin, ~
+
+impl<Idx> UnsafeUnpin for Clamp<Idx>where Idx: UnsafeUnpin, ~
+
+impl<Idx> UnsafeUnpin for core::ops::Range<Idx>where Idx: UnsafeUnpin, ~
+
+impl<Idx> UnsafeUnpin for core::range::Range<Idx>where Idx: UnsafeUnpin, ~
+
+impl<Idx> UnsafeUnpin for core::ops::RangeFrom<Idx>where Idx: UnsafeUnpin, ~
+
+impl<Idx> UnsafeUnpin for core::range::RangeFrom<Idx>where Idx: UnsafeUnpin, ~
+
+impl<Idx> UnsafeUnpin for core::ops::RangeInclusive<Idx>where Idx: UnsafeUnpin, ~
+
+impl<Idx> UnsafeUnpin for core::range::RangeInclusive<Idx>where Idx: UnsafeUnpin, ~
+
+impl<Idx> UnsafeUnpin for RangeTo<Idx>where Idx: UnsafeUnpin, ~
+
+impl<Idx> UnsafeUnpin for core::ops::RangeToInclusive<Idx>where Idx: UnsafeUnpin, ~
+
+impl<Idx> UnsafeUnpin for core::range::RangeToInclusive<Idx>where Idx: UnsafeUnpin, ~
+
+impl<P> UnsafeUnpin for MaybeDangling<P>where P: UnsafeUnpin + ?Sized, ~
+
+impl<Ptr> UnsafeUnpin for Pin<Ptr>where Ptr: UnsafeUnpin, ~
+
+impl<Ret, T> UnsafeUnpin for fn(T₁, T₂, …, Tₙ) -> Ret ~
+
+impl<T, E> UnsafeUnpin for Result<T, E>where T: UnsafeUnpin, E: UnsafeUnpin, ~
+
+impl<T, F> UnsafeUnpin for DropGuard<T, F>where T: UnsafeUnpin, F: UnsafeUnpin, ~
+
+impl<T, F> UnsafeUnpin for LazyCell<T, F>where F: UnsafeUnpin, T: UnsafeUnpin, ~
+
+impl<T, F> UnsafeUnpin for Successors<T, F>where F: UnsafeUnpin, T: UnsafeUnpin, ~
+
+impl<T, U> UnsafeUnpin for core::io::Chain<T, U>where T: UnsafeUnpin, U: UnsafeUnpin, ~
+
+impl<T, const N: usize> UnsafeUnpin for core::array::IntoIter<T, N>where T: UnsafeUnpin, ~
+
+impl<T, const N: usize> UnsafeUnpin for Mask<T, N>where T: UnsafeUnpin, ~
+
+impl<T, const N: usize> UnsafeUnpin for Simd<T, N>where T: UnsafeUnpin, ~
+
+impl<T, const N: usize> UnsafeUnpin for [MaybeUninit<T>; N]where T: UnsafeUnpin, ~
+
+impl<T, const N: usize> UnsafeUnpin for [Option<T>; N]where T: UnsafeUnpin, ~
+
+impl<T, const N: usize> UnsafeUnpin for [T; N]where T: UnsafeUnpin, ~
+
+impl<T, const VARIANT: u32, const FIELD: u32> UnsafeUnpin for FieldRepresentingType<T, VARIANT, FIELD>where T: ?Sized, ~
+
+impl<T> UnsafeUnpin for (T₁, T₂, …, Tₙ)where T: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for AssertUnwindSafe<T>where T: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for Atomic<T>where <T as AtomicPrimitive>::Storage: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for Bound<T>where T: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for Cell<T>where T: UnsafeUnpin + ?Sized, ~
+
+impl<T> UnsafeUnpin for Complex<T>where T: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for CovariantUnsafeCell<T>where T: UnsafeUnpin + ?Sized, ~
+
+impl<T> UnsafeUnpin for Cursor<T>where T: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for Discriminant<T>where <T as DiscriminantKind>::Discriminant: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for core::iter::Empty<T> ~
+
+impl<T> UnsafeUnpin for core::result::IntoIter<T>where T: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for ManuallyDrop<T>where T: UnsafeUnpin + ?Sized, ~
+
+impl<T> UnsafeUnpin for MaybeUninit<T>where T: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for NonNull<T>where T: ?Sized, ~
+
+impl<T> UnsafeUnpin for NonZero<T>where <T as ZeroablePrimitive>::NonZeroInner: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for NumBuffer<T>where <T as NumBufferTrait>::Buf: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for Once<T>where T: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for OnceCell<T>where T: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for Option<T>where T: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for Pending<T> ~
+
+impl<T> UnsafeUnpin for PhantomContravariant<T>where T: ?Sized, ~
+
+impl<T> UnsafeUnpin for PhantomCovariant<T>where T: ?Sized, ~
+
+impl<T> UnsafeUnpin for PhantomInvariant<T>where T: ?Sized, ~
+
+impl<T> UnsafeUnpin for Poll<T>where T: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for Ready<T>where T: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for RefCell<T>where T: UnsafeUnpin + ?Sized, ~
+
+impl<T> UnsafeUnpin for Rev<T>where T: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for Reverse<T>where T: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for Saturating<T>where T: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for SyncUnsafeCell<T>where T: UnsafeUnpin + ?Sized, ~
+
+impl<T> UnsafeUnpin for SyncView<T>where T: UnsafeUnpin + ?Sized, ~
+
+impl<T> UnsafeUnpin for core::io::Take<T>where T: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for TraitImpl<T>where T: ?Sized, ~
+
+impl<T> UnsafeUnpin for UnsafeCell<T>where T: UnsafeUnpin + ?Sized, ~
+
+impl<T> UnsafeUnpin for Wrapping<T>where T: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for Yeet<T>where T: UnsafeUnpin, ~
+
+impl<T> UnsafeUnpin for [T]where T: UnsafeUnpin, ~
+
+impl<Y, R> UnsafeUnpin for CoroutineState<Y, R>where Y: UnsafeUnpin, R: UnsafeUnpin, ~
+
+impl<const N: usize> UnsafeUnpin for [u8; N] ~
+
+============================================================================
+*rust-api-core::marker::Unsize*
+core::marker::Unsize
+
+Типы, которые могут быть «неразмерными» для динамических типов.
+
+>
+    pub trait Unsize<T: PointeeSized>: PointeeSized { }
+<
+
+🔬This is a nightly-only experimental API. (unsize #18598)
+
+Types that can be “unsized” to a dynamically-sized type.
+
+For example, the sized array type [i8; 2] implements Unsize<[i8]> and
+Unsize<dyn fmt::Debug>.
+
+All implementations of Unsize are provided automatically by the compiler.
+Those implementations are:
+
+• Arrays [T; N] implement Unsize<[T]>.
+
+• A type implements Unsize<dyn Trait + 'a> if all of these conditions are
+met: The type implements Trait. Trait is dyn-compatible1. The type is sized.
+The type outlives 'a.
+
+• Trait objects dyn TraitA + AutoA... + 'a implement Unsize<dyn TraitB +
+AutoB... + 'b> if all of these conditions are met: TraitB is a supertrait of
+TraitA. AutoB... is a subset of AutoA.... 'a outlives 'b.
+
+• Structs Foo<..., T1, ..., Tn, ...> implement Unsize<Foo<..., U1, ..., Un,
+...>> where any number of (type and const) parameters may be changed if all
+of these conditions are met: Only the last field of Foo has a type involving
+the parameters T1, …, Tn. All other parameters of the struct are equal.
+Field<T1, ..., Tn>: Unsize<Field<U1, ..., Un>>, where Field<...> stands for
+the actual type of the struct’s last field.
+
+Unsize is used along with ops::CoerceUnsized to allow “user-defined”
+containers such as Rc to contain dynamically-sized types. See the DST
+coercion RFC and the nomicon entry on coercion for more details.
+
+|rust-api-core::ops::CoerceUnsized|  |rust-api-std::rc::Rc|
+
+• Formerly known as object safe. ↩
+
+Dyn Compatibility ~
+
+This trait is not dyn compatible.In older versions of Rust, dyn
+compatibility was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-core::marker::Variance*
+core::marker::Variance
+
+Маркерная черта для типов фантомной дисперсии.
+
+>
+    pub trait Variance: PrivateItems + Default { }
+<
+
+ ⁇  Это ночной эксперимент API. (phantom_variance_markers # 135806)
+
+🔬This is a nightly-only experimental API. (phantom_variance_markers #135806)
+
+A marker trait for phantom variance types.
+
+Dyn Compatibility ~
+
+This trait is not dyn compatible.In older versions of Rust, dyn
+compatibility was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+vim:tw=78:ft=help:norl:

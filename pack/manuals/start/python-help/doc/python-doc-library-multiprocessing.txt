@@ -1,0 +1,4222 @@
+*python-doc-library-multiprocessing*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-multiprocessing*
+Перечень элементов: |python-members-api-module-multiprocessing|
+
+multiprocessing — параллелизм на основе процессов
+
+Источник: Lib/multiprocessing/
+
+Доступность: не Android, не iOS, не WASI.
+|python-doc-library-intro|
+
+Этот модуль не поддерживается на Мобильные платформы или Платформы
+WebAssembly.
+|python-doc-library-intro|
+
+*python-doc-library-multiprocessing--introduction*
+
+Введение
+
+multiprocessing — это пакет, поддерживающий процессы нереста с помощью API,
+аналогичного модулю threading. Пакет multiprocessing предлагает как локальную,
+так и удалённую параллель, эффективно обходя Глобальный переводчик Lock с
+помощью подпроцессов вместо потоков. Благодаря этому модуль multiprocessing
+позволяет программисту полностью задействовать несколько процессоров на
+заданной машине. Он работает как на POSIX, так и на Windows.
+|python-api-module-threading|
+
+The multiprocessing Модуль также представляет собой Pool Объект, который
+предлагает удобное средство для параллелизации выполнения функции по
+нескольким входным значениям, распределения входных данных по процессам
+(параллелизм данных). Следующий пример демонстрирует общую практику
+определения таких функций в модуле, чтобы детские процессы могли успешно
+импортировать этот модуль. Этот основной пример параллелизма данных с
+использованием Pool,
+|python-api-multiprocessing.pool.Pool|
+
+>
+    from multiprocessing import Pool
+
+    def f(x):
+        return x*x
+
+    if __name__ == '__main__':
+        with Pool(5) as p:
+            print(p.map(f, [1, 2, 3]))
+<
+
+будет печататься на стандартном выходе
+
+>
+    [1, 4, 9]
+<
+
+Модуль multiprocessing также вводит API, которые не имеют аналогов в модуле
+threading, например, возможность запуска terminate, interrupt или kill.
+|python-api-module-threading| |python-api-multiprocessing.Process.terminate|
+|python-api-multiprocessing.Process.interrupt|
+|python-api-multiprocessing.Process.kill|
+
+См. также
+
+concurrent.futures.ProcessPoolExecutor предлагает интерфейс более высокого
+уровня для подталкивания задач к фоновому процессу без блокировки выполнения
+процесса вызова.По сравнению с использованием интерфейса Pool напрямую, API
+concurrent.futures более легко позволяет отделить подачу работы в базовый пул
+процессов от ожидания результатов.
+|python-api-concurrent.futures.ProcessPoolExecutor|
+|python-api-multiprocessing.pool.Pool| |python-api-module-concurrent.futures|
+
+*python-doc-library-multiprocessing--the-process-class*
+
+Класс Process
+|python-api-multiprocessing.Process|
+
+В multiprocessing процессы порождаются созданием объекта Process и затем
+вызовом его метода start(). Process следует API threading.Thread. Тривиальным
+примером многопроцессной программы является
+|python-api-multiprocessing.Process|
+|python-api-multiprocessing.Process.start| |python-api-threading.Thread|
+
+>
+    from multiprocessing import Process
+
+    def f(name):
+        print('hello', name)
+
+    if __name__ == '__main__':
+        p = Process(target=f, args=('bob',))
+        p.start()
+        p.join()
+<
+
+Чтобы показать индивидуальные идентификаторы процесса, вот расширенный пример:
+
+>
+    from multiprocessing import Process
+    import os
+
+    def info(title):
+        print(title)
+        print('module name:', __name__)
+        print('parent process:', os.getppid())
+        print('process id:', os.getpid())
+
+    def f(name):
+        info('function f')
+        print('hello', name)
+
+    if __name__ == '__main__':
+        info('main line')
+        p = Process(target=f, args=('bob',))
+        p.start()
+        p.join()
+<
+
+Для объяснения того, почему необходима часть if __name__ == '__main__', см.
+Руководящие принципы программирования.
+|python-doc-library-multiprocessing|
+
+Аргументы в пользу Process обычно должны быть расщепляемыми, чтобы их можно
+было передать в процесс ребенка. Если вы попытались ввести вышеприведенный
+пример непосредственно в REPL, это может привести к тому, что AttributeError в
+процессе ребенка попытается найти функцию f в модуле __main__.
+|python-api-multiprocessing.Process| |python-api-AttributeError|
+
+*python-doc-library-multiprocessing--contexts-and-start-methods*
+
+Контексты и методы запуска
+
+В зависимости от платформы, multiprocessing поддерживает три способа запуска
+процесса.
+
+spawn
+
+Родительский процесс запускает новый процесс интерпретатора Python. Ребеночный
+процесс унаследует только те ресурсы, которые необходимы для запуска метода
+run() объекта процесса. В частности, ненужные дескрипторы файлов и ручки из
+родительского процесса не будут унаследованы. Начало процесса с помощью этого
+метода довольно медленное по сравнению с использованием fork или forkserver.
+|python-api-multiprocessing.Process.run|
+
+Доступен на платформах POSIX и Windows. По умолчанию на Windows и macOS.
+
+fork
+
+Родительский процесс использует os.fork() для форка интерпретатора Python.
+Детский процесс, когда он начинается, фактически идентичен родительскому
+процессу. Все ресурсы родителя наследуются детским процессом. Обратите
+внимание, что безопасно разветвлять многопоточный процесс проблематично.
+|python-api-os.fork|
+
+Доступен в системах POSIX.
+
+Изменено в версии 3.14: Это больше не метод запуска по умолчанию на любой
+платформе. Код, который требует fork, должен явно указать, что через
+get_context() или set_start_method().
+|python-api-multiprocessing.get_context|
+|python-api-multiprocessing.set_start_method|
+
+Изменено в версии 3.12: If Python is able to detect that your process has
+multiple threads, the os.fork() function that this start method calls
+internally will raise a DeprecationWarning. Use a different start method. See
+the os.fork() documentation for further explanation.
+|python-api-os.fork| |python-api-DeprecationWarning|
+
+forkserver
+
+Когда программа запускается и выбирает метод запуска forkserver, происходит
+генерация серверного процесса. С этого момента, когда требуется новый процесс,
+родительский процесс подключается к серверу и запрашивает, чтобы он вилил
+новый процесс. Процесс сервера вилки является однопоточным, если системные
+библиотеки или предварительно загруженные импортные потоки не порождают
+побочный эффект, поэтому он обычно безопасен для использования os.fork().
+Никакие ненужные ресурсы не наследуются.
+|python-api-os.fork|
+
+Доступен на платформах POSIX, которые поддерживают пропускание файловых
+дескрипторов по Unix-трубкам, таких как Linux. По умолчанию на них, если нет
+записываемого временного каталога (см. tempfile.gettempdir()), который
+требуется серверу вилки; spawn является по умолчанию в этом случае.
+|python-api-tempfile.gettempdir|
+
+Изменено в версии 3.14: Это стало методом запуска по умолчанию на платформах
+POSIX.
+
+Изменено в версии 3.15.1: spawn теперь является методом запуска по умолчанию,
+когда нет записываемого временного каталога, например, в файловой системе
+только для чтения. Ранее forkserver оставался там по умолчанию и запуск
+процесса не удался с OSError. По умолчанию определяется, когда он впервые
+необходим, а не когда multiprocessing импортируется. См. gh-155717.
+|python-api-OSError|
+
+Изменено в версии 3.4: spawn добавлен на всех платформах POSIX, а forkserver
+добавлен для некоторых платформ POSIX. Детские процессы больше не наследуют
+все наследуемые родителями ручки на Windows.
+
+Изменено в версии 3.8: На macOS метод запуска spawn теперь является по
+умолчанию. Метод запуска fork следует считать небезопасным, поскольку он может
+привести к сбоям подпроцесса, поскольку системные библиотеки macOS могут
+запускать потоки. См. bpo-33725.
+
+Изменено в версии 3.14: On POSIX platforms the default start method was
+changed from fork to forkserver to retain the performance but avoid common
+multithreaded process incompatibilities. See gh-84559.
+
+На POSIX с помощью методов запуска spawn или forkserver также запустится
+процесс отслеживания ресурсов, который отслеживает несвязанные названные
+системные ресурсы (такие как названные семафоры или объекты SharedMemory),
+созданные процессами программы. Когда все процессы вышли из ресурса, трекер не
+связывает ни один оставшийся отслеживаемый объект. Обычно не должно быть
+никаких, но если процесс был убит сигналом, могут быть некоторые «утечка»
+ресурсов. (Ни просочившиеся семафоры, ни разделяемые сегменты памяти не будут
+автоматически несвязаны до следующей перезагрузки. Это проблематично для обоих
+объектов, поскольку система допускает только ограниченное количество названных
+семафоров, а разделяемые сегменты памяти занимают некоторое пространство в
+основной памяти).)
+|python-api-multiprocessing.shared_memory.SharedMemory|
+
+Для выбора метода запуска используется set_start_method() в пункте if __name__
+== '__main__' основного модуля. Например:
+|python-api-multiprocessing.set_start_method|
+
+>
+    import multiprocessing as mp
+
+    def foo(q):
+        q.put('hello')
+
+    if __name__ == '__main__':
+        mp.set_start_method('spawn')
+        q = mp.Queue()
+        p = mp.Process(target=foo, args=(q,))
+        p.start()
+        print(q.get())
+        p.join()
+<
+
+set_start_method() не должен использоваться более одного раза в программе.
+|python-api-multiprocessing.set_start_method|
+
+Альтернативно, вы можете использовать get_context() для получения контекстного
+объекта.Контекстные объекты имеют тот же API, что и модуль
+многопроцессорности, и позволяют использовать несколько методов запуска в той
+же программе.
+|python-api-multiprocessing.get_context|
+
+>
+    import multiprocessing as mp
+
+    def foo(q):
+        q.put('hello')
+
+    if __name__ == '__main__':
+        ctx = mp.get_context('spawn')
+        q = ctx.Queue()
+        p = ctx.Process(target=foo, args=(q,))
+        p.start()
+        print(q.get())
+        p.join()
+<
+
+Заметим, что объекты, относящиеся к одному контексту, могут быть несовместимы
+с процессами для другого контекста.В частности, блокировки, созданные с
+использованием контекста fork, не могут быть переданы процессам, начатым с
+использованием методов запуска spawn или forkserver.
+
+Библиотеки, использующие multiprocessing или ProcessPoolExecutor, должны быть
+спроектированы таким образом, чтобы позволить их пользователям предоставлять
+свой собственный многопроцессорный контекст. Использование собственного
+конкретного контекста в библиотеке может привести к несовместимости с
+остальным приложением пользователя библиотеки. Всегда документируйте, если
+ваша библиотека требует определенного метода запуска.
+|python-api-concurrent.futures.ProcessPoolExecutor|
+
+Предупреждение
+
+Методы запуска 'spawn' и 'forkserver', как правило, не могут использоваться с
+«замороженными» исполняемыми файлами (т.е. двоичными файлами, полученными
+пакетами, такими как PyInstaller и cx_Freeze) в системах POSIX. Метод запуска
+'fork' может работать, если код не использует потоки.
+
+*python-doc-library-multiprocessing--exchanging-objects-between-processes*
+
+Обмен объектами между процессами
+
+multiprocessing поддерживает два типа каналов связи между процессами:
+
+Queues
+
+Класс Queue является близким к клону queue.Queue.
+|python-api-multiprocessing.Queue| |python-api-queue.Queue|
+
+>
+    from multiprocessing import Process, Queue
+
+    def f(q):
+        q.put([42, None, 'hello'])
+
+    if __name__ == '__main__':
+        q = Queue()
+        p = Process(target=f, args=(q,))
+        p.start()
+        print(q.get())    # prints "[42, None, 'hello']"
+        p.join()
+<
+
+Очередь - это нить и процесс безопасен. Любой объект, поставленный в очередь
+multiprocessing, будет сериализован.
+
+Pipes
+
+Функция Pipe() возвращает пару объектов соединения, соединенных трубой,
+которая по умолчанию является дуплексной (двусторонней).
+|python-api-multiprocessing.Pipe|
+
+>
+    from multiprocessing import Process, Pipe
+
+    def f(conn):
+        conn.send([42, None, 'hello'])
+        conn.close()
+
+    if __name__ == '__main__':
+        parent_conn, child_conn = Pipe()
+        p = Process(target=f, args=(child_conn,))
+        p.start()
+        print(parent_conn.recv())   # prints "[42, None, 'hello']"
+        p.join()
+<
+
+Два объекта соединения, возвращаемые Pipe(), представляют собой два конца
+трубы. Каждый объект соединения имеет методы send() и recv() (среди прочих).
+Обратите внимание, что данные в трубе могут испортиться, если два процесса
+(или нити) пытаются одновременно читать или записывать на конец трубы same.
+Конечно, нет риска повреждения от процессов, использующих разные концы трубы
+одновременно.
+|python-api-multiprocessing.Pipe|
+
+Метод send() позволяет сериализовать объект, а recv() воссоздает объект.
+
+*python-doc-library-multiprocessing--synchronization-between-processes*
+
+Синхронизация между процессами
+
+multiprocessing содержит эквиваленты всех примитивов синхронизации от
+threading. Например, можно использовать замок, чтобы гарантировать, что только
+один процесс печатает на стандартный выход за раз:
+|python-api-module-threading|
+
+>
+    from multiprocessing import Process, Lock
+
+    def f(l, i):
+        l.acquire()
+        try:
+            print('hello world', i)
+        finally:
+            l.release()
+
+    if __name__ == '__main__':
+        lock = Lock()
+
+        for num in range(10):
+            Process(target=f, args=(lock, num)).start()
+<
+
+Без использования вывода блокировки из различных процессов может быть
+перепутано все.
+
+*python-doc-library-multiprocessing--sharing-state-between-processes*
+
+Обмен состоянием между процессами
+
+Как уже упоминалось выше, при одновременном программировании обычно лучше
+избегать использования общего состояния, насколько это возможно. Это особенно
+верно при использовании нескольких процессов.
+
+Однако, если вам действительно нужно использовать некоторые общие данные, то
+multiprocessing предоставляет несколько способов сделать это.
+
+Общая память
+
+Данные могут храниться на общей карте памяти с использованием Value или Array.
+|python-api-multiprocessing.Value| |python-api-multiprocessing.Array|
+
+>
+    from multiprocessing import Process, Value, Array
+
+    def f(n, a):
+        n.value = 3.1415927
+        for i in range(len(a)):
+            a[i] = -a[i]
+
+    if __name__ == '__main__':
+        num = Value('d', 0.0)
+        arr = Array('i', range(10))
+
+        p = Process(target=f, args=(num, arr))
+        p.start()
+        p.join()
+
+        print(num.value)
+        print(arr[:])
+<
+
+будет печатать
+
+>
+    3.1415927
+    [0, -1, -2, -3, -4, -5, -6, -7, -8, -9]
+<
+
+Аргументы 'd' и 'i', используемые при создании num и arr, являются кодами
+типов, используемых модулем array: 'd' указывает на двойной точный поплавок, а
+'i' указывает на подписанное целое число. Эти общие объекты будут
+технологически безопасными и потоковыми.
+|python-api-module-array|
+
+Для большей гибкости в использовании совместно используемой памяти можно
+использовать модуль multiprocessing.sharedctypes, который поддерживает
+создание произвольных объектов типа, выделенных из совместно используемой
+памяти.
+|python-api-module-multiprocessing.sharedctypes|
+
+Серверный процесс
+
+Объект менеджера, возвращаемый Manager(), управляет серверным процессом,
+который удерживает объекты Python и позволяет другим процессам манипулировать
+ими с помощью прокси.
+|python-api-multiprocessing.Manager|
+
+Менеджер, возвращенный Manager(), будет поддерживать типы list, dict, set,
+Namespace, Lock, RLock, Semaphore, BoundedSemaphore, Condition, Event,
+Barrier, Queue, Value и Array.
+|python-api-multiprocessing.Manager| |python-api-list| |python-api-dict|
+|python-api-set| |python-api-multiprocessing.managers.Namespace|
+|python-api-multiprocessing.Lock| |python-api-multiprocessing.RLock|
+|python-api-multiprocessing.Semaphore|
+|python-api-multiprocessing.BoundedSemaphore|
+|python-api-multiprocessing.Condition| |python-api-multiprocessing.Event|
+|python-api-multiprocessing.Barrier| |python-api-multiprocessing.Queue|
+|python-api-multiprocessing.Value| |python-api-multiprocessing.Array|
+
+>
+    from multiprocessing import Process, Manager
+
+    def f(d, l, s):
+        d[1] = '1'
+        d['2'] = 2
+        d[0.25] = None
+        l.reverse()
+        s.add('a')
+        s.add('b')
+
+    if __name__ == '__main__':
+        with Manager() as manager:
+            d = manager.dict()
+            l = manager.list(range(10))
+            s = manager.set()
+
+            p = Process(target=f, args=(d, l, s))
+            p.start()
+            p.join()
+
+            print(d)
+            print(l)
+            print(s)
+<
+
+будет печатать
+
+>
+    {0.25: None, 1: '1', '2': 2}
+    [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
+    {'a', 'b'}
+<
+
+Менеджеры процессов сервера более гибкие, чем использование объектов общей
+памяти, поскольку их можно сделать для поддержки произвольных типов объектов.
+Также один менеджер может совместно использоваться процессами на разных
+компьютерах по сети. Они, однако, медленнее, чем использование совместно
+используемой памяти.
+
+*python-doc-library-multiprocessing--using-a-pool-of-workers*
+
+Использование пула рабочих
+
+Класс Pool представляет собой пул рабочих процессов. Он имеет методы, которые
+позволяют загружать задачи в рабочие процессы несколькими различными
+способами.
+|python-api-multiprocessing.pool.Pool|
+
+Например:
+
+>
+    from multiprocessing import Pool, TimeoutError
+    import time
+    import os
+
+    def f(x):
+        return x*x
+
+    if __name__ == '__main__':
+        # start 4 worker processes
+        with Pool(processes=4) as pool:
+
+            # print "[0, 1, 4,..., 81]"
+            print(pool.map(f, range(10)))
+
+            # print same numbers in arbitrary order
+            for i in pool.imap_unordered(f, range(10)):
+                print(i)
+
+            # evaluate "f(20)" asynchronously
+            res = pool.apply_async(f, (20,))      # runs in *only* one process
+            print(res.get(timeout=1))             # prints "400"
+
+            # evaluate "os.getpid()" asynchronously
+            res = pool.apply_async(os.getpid, ()) # runs in *only* one process
+            print(res.get(timeout=1))             # prints the PID of that process
+
+            # launching multiple evaluations asynchronously *may* use more processes
+            multiple_results = [pool.apply_async(os.getpid, ()) for i in range(4)]
+            print([res.get(timeout=1) for res in multiple_results])
+
+            # make a single worker sleep for 10 seconds
+            res = pool.apply_async(time.sleep, (10,))
+            try:
+                print(res.get(timeout=1))
+            except TimeoutError:
+                print("We lacked patience and got a multiprocessing.TimeoutError")
+
+            print("For the moment, the pool remains available for more work")
+
+        # exiting the 'with'-block has stopped the pool
+        print("Now the pool is closed and no longer available")
+<
+
+Обратите внимание, что методы пула должны использоваться только в процессе,
+который его создал.
+
+Примечание
+
+Функциональность в рамках этого пакета требует, чтобы модуль __main__ был
+импортируем детьми. Это охвачено в Руководящие принципы программирования,
+однако стоит отметить здесь. Это означает, что некоторые примеры, такие как
+примеры multiprocessing.pool.Pool, не будут работать в интерактивном
+интерпретаторе. Например:
+|python-doc-library-multiprocessing| |python-api-multiprocessing.pool.Pool|
+
+>
+    >>> from multiprocessing import Pool
+    >>> p = Pool(5)
+    >>> def f(x):
+    ...     return x*x
+    ...
+    >>> with p:
+    ...     p.map(f, [1,2,3])
+    Process PoolWorker-1:
+    Process PoolWorker-2:
+    Process PoolWorker-3:
+    Traceback (most recent call last):
+    Traceback (most recent call last):
+    Traceback (most recent call last):
+    AttributeError: Can't get attribute 'f' on <module '__main__' (<class '_frozen_importlib.BuiltinImporter'>)>
+    AttributeError: Can't get attribute 'f' on <module '__main__' (<class '_frozen_importlib.BuiltinImporter'>)>
+    AttributeError: Can't get attribute 'f' on <module '__main__' (<class '_frozen_importlib.BuiltinImporter'>)>
+<
+
+(Если вы попробуете это, то на самом деле вы получите три полных трассбека,
+переплетенных полуслучайным образом, и тогда вам, возможно, придется как-то
+остановить родительский процесс.)
+
+*python-doc-library-multiprocessing--reference*
+
+Ссылка
+
+Пакет multiprocessing в основном повторяет API модуля threading.
+|python-api-module-threading|
+
+*python-doc-library-multiprocessing--global-start-method*
+
+Глобальный стартовый метод
+
+Python поддерживает несколько способов создания и инициализации процесса.Метод
+глобального запуска задает механизм по умолчанию для создания процесса.
+
+Несколько функций и методов многопроцессорной обработки, которые также могут
+инстанцировать определенные объекты, будут косвенно устанавливать метод
+глобального запуска по умолчанию системы, если он еще не установлен. Метод
+глобального запуска может быть установлен только один раз. Если вам нужно
+изменить метод запуска из системы по умолчанию, вы должны проактивно
+установить метод глобального запуска, прежде чем вызывать функции или методы
+или создавать эти объекты.
+
+*python-doc-library-multiprocessing--process-and-exceptions*
+
+Process и исключения
+|python-api-multiprocessing.Process|
+
+*python-api-multiprocessing.Process*
+Перечень элементов: |python-members-api-multiprocessing.Process|
+
+class multiprocessing.Process(group=None, target=None, name=None, args=(),
+kwargs={}, *, daemon=None)
+
+Объекты процесса представляют собой активность, которая выполняется в
+отдельном процессе.Класс Process имеет эквиваленты всех методов
+threading.Thread.
+|python-api-threading.Thread|
+
+Конструктор всегда должен быть вызван аргументами ключевых слов. group всегда
+должен быть None; он существует исключительно для совместимости с
+threading.Thread. target является вызывающим объектом, на который можно
+ссылаться методом run(). Он по умолчанию None, что означает, что ничего не
+называется. name - это название процесса (см. name для более подробной
+информации). args - это набор аргументов для вызова цели. kwargs - это словарь
+аргументов ключевых слов для вызова цели. Если предусмотрено, аргумент только
+по ключевому слову daemon устанавливает флаг процесса daemon на True или
+False. Если None (по умолчанию), этот флаг будет унаследован от процесса
+создания.
+|python-api-threading.Thread| |python-api-multiprocessing.Process.run|
+|python-api-multiprocessing.Process.name|
+|python-api-multiprocessing.Process.daemon|
+
+По умолчанию аргументы не передаются target.Аргумент args, который по
+умолчанию относится к (), может использоваться для указания списка или набора
+аргументов для перехода к target.
+
+Если подкласс перекрывает конструктор, он должен убедиться, что он вызывает
+конструктор базового класса (super().__init__()), прежде чем делать что-либо
+еще в процессе.
+
+Примечание
+
+В общем, все аргументы в пользу Process должны быть пиклеобразными.Это часто
+наблюдается при попытке создать Process или использовать
+concurrent.futures.ProcessPoolExecutor из REPL с локально определенной
+функцией target.
+|python-api-concurrent.futures.ProcessPoolExecutor|
+
+Прохождение вызывающего объекта, определенного в текущем сеансе REPL, приводит
+к тому, что детский процесс умирает через непойманное исключение
+AttributeError, когда он начинается, поскольку target должен быть определен в
+импортируемом модуле, чтобы загружаться во время разборки.
+|python-api-AttributeError|
+
+Пример такой непостижимой ошибки у ребенка:
+
+>
+    >>> import multiprocessing as mp
+    >>> def knigit():
+    ...     print("Ni!")
+    ...
+    >>> process = mp.Process(target=knigit)
+    >>> process.start()
+    >>> Traceback (most recent call last):
+      File ".../multiprocessing/spawn.py", line ..., in spawn_main
+      File ".../multiprocessing/spawn.py", line ..., in _main
+    AttributeError: module '__main__' has no attribute 'knigit'
+    >>> process
+    <SpawnProcess name='SpawnProcess-1' pid=379473 parent=378707 stopped exitcode=1>
+<
+
+Видишь? Методы запуска нереста и форк-сервера Хотя это ограничение не является
+истинным, если использовать "fork" Метод старта, как в Python 3.14 Это больше
+не является дефолтом на любой платформе. Контексты и методы запуска См. также
+gh-132898.
+|python-doc-library-multiprocessing|
+
+Изменено в версии 3.3: Добавлен параметр daemon.
+
+*python-api-multiprocessing.Process.run*
+
+run()
+
+Метод, представляющий деятельность процесса.
+
+Стандартный метод run() вызывает вызывающий объект, переданный конструктору
+объекта в качестве целевого аргумента, если таковой имеется, с
+последовательными и ключевыми аргументами, взятыми из аргументов args и kwargs
+соответственно.
+
+Использование списка или кортежа, когда аргумент args передается Process, дает
+тот же эффект.
+
+Пример:
+
+>
+    >>> from multiprocessing import Process
+    >>> p = Process(target=print, args=[1])
+    >>> p.run()
+    1
+    >>> p = Process(target=print, args=(1,))
+    >>> p.run()
+    1
+<
+
+*python-api-multiprocessing.Process.start*
+
+start()
+
+Начните деятельность процесса.
+
+Это должно быть вызвано не более одного раза на объект процесса. Он организует
+использование метода run() объекта в отдельном процессе.
+|python-api-multiprocessing.Process.run|
+
+*python-api-multiprocessing.Process.join*
+
+join([timeout])
+
+Если необязательный аргумент timeout является None (по умолчанию), метод
+блокирует до тех пор, пока процесс, метод join() которого называется
+завершением. Если timeout является положительным числом, он блокирует максимум
+timeout секунд. Обратите внимание, что метод возвращает None, если его процесс
+заканчивается или если метод заканчивается. Проверьте exitcode процесса, чтобы
+определить, закончился ли он.
+|python-api-multiprocessing.Process.exitcode|
+
+Процесс может быть объединен много раз.
+
+Процесс не может соединиться сам с собой, потому что это приведет к тупику.
+Попытка присоединиться к процессу до его начала является ошибкой.
+
+*python-api-multiprocessing.Process.name*
+
+name
+
+Название процесса. Имя - строка, используемая только для целей идентификации.
+У нее нет семантики. Множественным процессам может быть дано одно и то же имя.
+
+Если конструктору не предоставляется явное имя, то строится название формы
+"Process-N 1:N 2:...:N k", где каждый N k является N-м ребенком его родителя.
+
+*python-api-multiprocessing.Process.is_alive*
+
+is_alive()
+
+Вернитесь, если процесс будет живым.
+
+Грубо говоря, объект процесса жив с момента возвращения метода start() до
+окончания процесса.
+|python-api-multiprocessing.Process.start|
+
+*python-api-multiprocessing.Process.daemon*
+
+daemon
+
+Флаг демона процесса, булево значение. Это должно быть установлено до того,
+как start() будет назван.
+|python-api-multiprocessing.Process.start|
+
+Первоначальная ценность наследуется от процесса создания.
+
+Когда процесс выходит, он пытается прекратить все свои демонические детские
+процессы.
+
+Обратите внимание, что демонический процесс не допускается для создания
+детских процессов. В противном случае демонический процесс оставит своих детей
+сиротами, если он будет прекращен, когда его родительский процесс выйдет.
+Кроме того, это демоны или службы not Unix, они являются нормальными
+процессами, которые будут прекращены (и не объединены), если недемонические
+процессы вышли.
+
+В дополнение к API threading.Thread объекты Process также поддерживают
+следующие атрибуты и методы:
+|python-api-threading.Thread|
+
+*python-api-multiprocessing.Process.pid*
+
+pid
+
+Верните идентификатор процесса. Перед тем, как процесс будет нерестован, это
+будет None.
+
+*python-api-multiprocessing.Process.exitcode*
+
+exitcode
+
+Код выхода ребенка. Это будет None, если процесс еще не завершен.
+
+Если метод run() ребенка возвращается нормально, выходной код будет равен 0.
+Если он завершается через sys.exit() с целым аргументом N, выходной код будет
+N.
+|python-api-multiprocessing.Process.run| |python-api-sys.exit|
+
+Если ребенок был прерван из-за исключения, не пойманного в пределах run(),
+выходной код будет равен 1. Если он был прерван сигналом N, выходной код будет
+отрицательным значением -N.
+|python-api-multiprocessing.Process.run|
+
+*python-api-multiprocessing.Process.authkey*
+
+authkey
+
+Ключ аутентификации процесса (байтовая строка).
+
+Когда multiprocessing инициализируется, основной процесс назначается случайной
+строкой с использованием os.urandom().
+|python-api-os.urandom|
+
+Когда объект Process создается, он наследует ключ аутентификации своего
+родительского процесса, хотя это может быть изменено путем установки authkey
+на другую байтовую строку.
+|python-api-multiprocessing.Process.authkey|
+
+См. Аутентификационные ключи.
+|python-doc-library-multiprocessing|
+
+*python-api-multiprocessing.Process.sentinel*
+
+sentinel
+
+Цифровая ручка системного объекта, которая станет «готовой» по окончании
+процесса.
+
+Вы можете использовать это значение, если хотите подождать нескольких событий
+одновременно. multiprocessing.connection.wait() В противном случае звонить
+join() Это проще.
+|python-api-multiprocessing.connection.wait|
+|python-api-multiprocessing.Process.join|
+
+На Windows это ОС, пригодная для использования с семейством вызовов API
+WaitForSingleObject и WaitForMultipleObjects. На POSIX это файл-дескриптор,
+пригодный для использования с примитивами из модуля select.
+|python-api-module-select|
+
+Добавлено в версии 3.3.
+
+*python-api-multiprocessing.Process.interrupt*
+
+interrupt()
+
+Работает на POSIX с помощью сигнала SIGINT. Поведение на Windows не
+определено.
+|python-api-signal.SIGINT|
+
+По умолчанию это прекращает процесс ребенка, повышая KeyboardInterrupt. Это
+поведение может быть изменено путем установки соответствующего обработчика
+сигналов в процессе signal.signal() для SIGINT.
+|python-api-KeyboardInterrupt| |python-api-signal.signal|
+|python-api-signal.SIGINT|
+
+Примечание: если процесс улавливает и выбрасывает KeyboardInterrupt, процесс
+не будет прекращен.
+|python-api-KeyboardInterrupt|
+
+Примечание: поведение по умолчанию также установит exitcode на 1, как если бы
+в процессе ребенка было поднято непойманное исключение. Для того, чтобы иметь
+другой exitcode, вы можете просто поймать KeyboardInterrupt и позвонить
+exit(your_code).
+|python-api-multiprocessing.Process.exitcode| |python-api-KeyboardInterrupt|
+
+Добавлено в версии 3.14.
+
+*python-api-multiprocessing.Process.terminate*
+
+terminate()
+
+На POSIX это делается с помощью сигнала SIGTERM; на Windows TerminateProcess()
+используется. Обратите внимание, что обработчики выхода и, наконец, пункты и
+т.д., не будут выполняться.
+|python-api-signal.SIGTERM|
+
+Обратите внимание, что процессы, происходящие в процессе not, будут
+прекращены, и они просто станут сиротами.
+
+Предупреждение
+
+Если этот метод используется, когда связанный процесс использует трубу или
+очередь, то труба или очередь могут стать поврежденными и могут стать
+непригодными для использования другим процессом. Аналогично, если процесс
+приобрел замок или семафор и т. Д., Тогда прекращение его может привести к
+застою других процессов.
+
+*python-api-multiprocessing.Process.kill*
+
+kill()
+
+То же самое, что и terminate(), но с использованием сигнала SIGKILL на POSIX.
+|python-api-multiprocessing.Process.terminate|
+
+Добавлено в версии 3.7.
+
+*python-api-multiprocessing.Process.close*
+
+close()
+
+Закройте объект Process, выпустив все связанные с ним ресурсы. ValueError
+поднимается, если основной процесс все еще работает. Как только close()
+успешно возвращается, большинство других методов и атрибутов объекта Process
+поднимет ValueError.
+|python-api-ValueError|
+
+Добавлено в версии 3.7.
+
+Следует отметить, что методы start(), join(), is_alive(), terminate() и
+exitcode должны называться только процессом, создавшим объект процесса.
+|python-api-multiprocessing.Process.start|
+|python-api-multiprocessing.Process.join|
+|python-api-multiprocessing.Process.is_alive|
+|python-api-multiprocessing.Process.terminate|
+|python-api-multiprocessing.Process.exitcode|
+
+Пример использования некоторых методов Process:
+
+>
+    >>> import multiprocessing, time, signal
+    >>> mp_context = multiprocessing.get_context('spawn')
+    >>> p = mp_context.Process(target=time.sleep, args=(1000,))
+    >>> print(p, p.is_alive())
+    <...Process ... initial> False
+    >>> p.start()
+    >>> print(p, p.is_alive())
+    <...Process ... started> True
+    >>> p.terminate()
+    >>> time.sleep(0.1)
+    >>> print(p, p.is_alive())
+    <...Process ... stopped exitcode=-SIGTERM> False
+    >>> p.exitcode == -signal.SIGTERM
+    True
+<
+
+*python-api-multiprocessing.ProcessError*
+
+exception multiprocessing.ProcessError
+
+Базовый класс всех исключений multiprocessing.
+
+*python-api-multiprocessing.BufferTooShort*
+
+exception multiprocessing.BufferTooShort
+
+Исключение, поднятое Connection.recv_bytes_into(), когда поставляемый буферный
+объект слишком мал для прочтения сообщения.
+
+Если e является экземпляром BufferTooShort, то e.args[0] будет передавать
+сообщение в виде байтовой строки.
+
+*python-api-multiprocessing.AuthenticationError*
+
+exception multiprocessing.AuthenticationError
+
+Поднят, когда есть ошибка аутентификации.
+
+*python-api-multiprocessing.TimeoutError*
+
+exception multiprocessing.TimeoutError
+
+Поднят методами с тайм-аутом, когда тайм-аут истекает.
+
+*python-doc-library-multiprocessing--pipes-and-queues*
+
+Трубы и очереди
+
+При использовании нескольких процессов, как правило, используется передача
+сообщений для связи между процессами и избегает необходимости использовать
+любые примитивы синхронизации, такие как блокировки.
+
+Для передачи сообщений можно использовать Pipe() (для соединения двух
+процессов) или очередь (что позволяет нескольким производителям и
+потребителям).
+|python-api-multiprocessing.Pipe|
+
+Типы Queue, SimpleQueue и JoinableQueue являются многопродюсерскими,
+многопользовательскими очередями FIFO, смоделированными по классу queue.Queue
+в стандартной библиотеке. Они отличаются тем, что в Queue отсутствуют методы
+task_done() и join(), введенные в класс queue.Queue Python 2.5.
+|python-api-multiprocessing.Queue| |python-api-multiprocessing.SimpleQueue|
+|python-api-multiprocessing.JoinableQueue| |python-api-queue.Queue|
+|python-api-queue.Queue.task_done| |python-api-queue.Queue.join|
+
+Если вы используете JoinableQueue, то must вызывает JoinableQueue.task_done()
+для каждой задачи, удаленной из очереди, или семафор, используемый для
+подсчета количества незавершенных задач, может в конечном итоге переполнить,
+что приведет к исключению.
+|python-api-multiprocessing.JoinableQueue|
+|python-api-multiprocessing.JoinableQueue.task_done|
+
+Одно отличие от других реализаций очереди Python заключается в том, что
+очереди multiprocessing сериализуют все объекты, которые в них вводятся с
+помощью pickle. Объект, возвращенный методом get, является воссозданным
+объектом, который не делится памятью с исходным объектом.
+|python-api-module-pickle|
+
+Обратите внимание, что можно также создать общую очередь, используя объект
+менеджера - см. Менеджеры.
+|python-doc-library-multiprocessing|
+
+Примечание
+
+multiprocessing использует обычные исключения queue.Empty и queue.Full для
+сигнализации тайм-аута. Они недоступны в пространстве имен multiprocessing,
+поэтому их нужно импортировать из queue.
+|python-api-queue.Empty| |python-api-queue.Full| |python-api-module-queue|
+
+Примечание
+
+Когда объект ставится в очередь, объект маринуется, а фоновая нить позже
+смывает маринованные данные в подстилающую трубу. Это имеет некоторые
+последствия, которые немного удивляют, но не должны вызывать каких-либо
+практических трудностей - если они действительно беспокоят вас, то вы можете
+вместо этого использовать очередь, созданную с помощью manager.
+|python-doc-library-multiprocessing|
+
+После постановки объекта в пустую очередь может быть бесконечно малая
+задержка, прежде чем метод очереди empty() возвращает False, а get_nowait()
+может вернуться без поднятия queue.Empty.
+|python-api-multiprocessing.Queue.empty| |python-api-False|
+|python-api-multiprocessing.Queue.get_nowait| |python-api-queue.Empty|
+
+Если множество процессов завязывают объекты, то возможно, что объекты будут
+приняты на другом конце вне порядка, однако объекты, завязанные одним и тем же
+процессом, всегда будут в ожидаемом порядке относительно друг друга.
+
+Предупреждение
+
+Если процесс убивается с помощью Process.terminate() или os.kill(), когда он
+пытается использовать Queue, то данные в очереди, вероятно, будут повреждены.
+Это может привести к тому, что любой другой процесс получит исключение, когда
+он попытается использовать очередь позже.
+|python-api-multiprocessing.Process.terminate| |python-api-os.kill|
+|python-api-multiprocessing.Queue|
+
+Предупреждение
+
+Как уже упоминалось выше, если в процессе ребенка предметы поставлены в
+очередь (и он не использовал JoinableQueue.cancel_join_thread), то этот
+процесс не прекратится, пока все буферизованные предметы не будут смыты в
+трубу.
+|python-api-multiprocessing.Queue.cancel_join_thread|
+
+Это означает, что если вы попытаетесь присоединиться к этому процессу, вы
+можете зайти в тупик, если вы не уверены, что все предметы, которые были
+поставлены в очередь, были потреблены. Аналогично, если процесс ребенка не
+является деэмоническим, то родительский процесс может зависнуть на выходе,
+когда он пытается присоединиться ко всем своим недемоническим детям.
+
+Обратите внимание, что в очереди, созданной с помощью менеджера, этой проблемы
+нет. См. Руководящие принципы программирования.
+|python-doc-library-multiprocessing|
+
+Пример использования очередей для межпроцессного взаимодействия см. в Примеры.
+|python-doc-library-multiprocessing|
+
+*python-api-multiprocessing.Pipe*
+
+multiprocessing.Pipe(duplex=True)
+
+Возвращает пару объектов (conn1, conn2) из Connection, представляющих концы
+трубы.
+|python-api-multiprocessing.connection.Connection|
+
+Если duplex является True (по умолчанию), то труба двунаправлена. Если duplex
+является False, то труба однонаправленная: conn1 может использоваться только
+для приема сообщений, а conn2 может использоваться только для отправки
+сообщений.
+
+Метод send() позволяет сериализовать объект с помощью pickle, а recv()
+воссоздает объект.
+|python-api-module-pickle|
+
+*python-api-multiprocessing.Queue*
+Перечень элементов: |python-members-api-multiprocessing.Queue|
+
+class multiprocessing.Queue([maxsize])
+
+Возвращает процесс общей очереди, реализованный с использованием трубы и
+нескольких замков/симафор. Когда процесс сначала ставит элемент в очередь,
+запускается нить фидера, которая переносит объекты из буфера в трубу.
+
+Обоснование этого класса может установить метод глобального старта. См.
+Глобальный стартовый метод для более подробной информации.
+|python-doc-library-multiprocessing--global-start-method|
+
+Обычные исключения queue.Empty и queue.Full из стандартного модуля queue
+библиотеки увеличены до сигнальных тайм-аутов.
+|python-api-queue.Empty| |python-api-queue.Full| |python-api-module-queue|
+
+Queue реализует все методы queue.Queue, за исключением task_done(), join() и
+shutdown().
+|python-api-queue.Queue| |python-api-queue.Queue.task_done|
+|python-api-queue.Queue.join| |python-api-queue.Queue.shutdown|
+
+*python-api-multiprocessing.Queue.qsize*
+
+qsize()
+
+Вернуть примерный размер очереди. Из-за многопоточности/многопроцессорности
+семантики это число ненадежно.
+
+Обратите внимание, что это может повысить NotImplementedError на таких
+платформах, как macOS, где sem_getvalue() не реализован.
+|python-api-NotImplementedError|
+
+*python-api-multiprocessing.Queue.empty*
+
+empty()
+
+Возврат True, если очередь пуста, False в противном случае. Из-за
+многопоточности/многопроцессорной семантики это ненадежно.
+
+Может поднять OSError на закрытых очередях. (не гарантировано)
+|python-api-OSError|
+
+*python-api-multiprocessing.Queue.full*
+
+full()
+
+Возврат True, если очередь полная, False в противном случае. Из-за
+многопоточности/многопроцессорной семантики это ненадежно.
+
+*python-api-multiprocessing.Queue.put*
+
+put(obj[, block[, timeout]])
+
+Если необязательный аргумент block - True (по умолчанию) и timeout - None (по
+умолчанию), блокируйте, если необходимо, пока не будет доступен бесплатный
+слот. Если timeout - положительное число, он блокирует максимум timeout секунд
+и поднимает исключение queue.Full, если в течение этого времени не было
+свободного слота. В противном случае (block - False), поместите пункт в
+очередь, если свободный слот сразу доступен, иначе поднимите исключение
+queue.Full (timeout в этом случае игнорируется).
+|python-api-queue.Full|
+
+Изменено в версии 3.8: Если очередь закрыта, то вместо AssertionError
+поднимается ValueError.
+|python-api-ValueError| |python-api-AssertionError|
+
+*python-api-multiprocessing.Queue.put_nowait*
+
+put_nowait(obj)
+
+эквивалентен put(obj, False).
+
+*python-api-multiprocessing.Queue.get*
+
+get([block[, timeout]])
+
+Если необязательные args block - True (по умолчанию) и timeout - None (по
+умолчанию), блокируйте, если необходимо, до тех пор, пока не будет доступен
+элемент. Если timeout - положительное число, он блокирует максимум timeout
+секунд и повышает исключение queue.Empty, если в течение этого времени не было
+доступно ни одного элемента. В противном случае (блок - False), верните
+элемент, если он сразу доступен, иначе поднимайте исключение queue.Empty (в
+этом случае timeout игнорируется).
+|python-api-queue.Empty|
+
+Изменено в версии 3.8: Если очередь закрыта, то вместо OSError поднимается
+ValueError.
+|python-api-ValueError| |python-api-OSError|
+
+*python-api-multiprocessing.Queue.get_nowait*
+
+get_nowait()
+
+эквивалентен get(False).
+
+multiprocessing.Queue имеет несколько дополнительных методов, не найденных в
+queue.Queue. Эти методы обычно не нужны для большинства кодов:
+|python-api-queue.Queue|
+
+*python-api-multiprocessing.Queue.close*
+
+close()
+
+Закройте очередь: высвободите внутренние ресурсы.
+
+После закрытия очереди больше не следует использовать, например, методы get(),
+put() и empty() больше не должны называться.
+|python-api-multiprocessing.Queue.get| |python-api-multiprocessing.Queue.put|
+|python-api-multiprocessing.Queue.empty|
+
+Фоновая нить отключится, как только она смыла все буферизованные данные в
+трубу. Это называется автоматически, когда очередь собирается мусор.
+
+*python-api-multiprocessing.Queue.join_thread*
+
+join_thread()
+
+Присоединяйтесь к фоновой нити. Это можно использовать только после того, как
+close() был назван. Он блокирует до выхода фоновой нити, гарантируя, что все
+данные в буфере были смыты в трубу.
+|python-api-multiprocessing.Queue.close|
+
+По умолчанию, если процесс не является создателем очереди, то при выходе он
+попытается присоединиться к фоновой нити очереди. Процесс может вызвать
+cancel_join_thread(), чтобы join_thread() ничего не сделал.
+|python-api-multiprocessing.Queue.cancel_join_thread|
+
+*python-api-multiprocessing.Queue.cancel_join_thread*
+
+cancel_join_thread()
+
+предотвращать join_thread() В частности, это предотвращает автоматическое
+соединение фоновой нити при выходе процесса - см. join_thread().
+|python-api-multiprocessing.Queue.join_thread|
+
+Лучшее название для этого метода может быть allow_exit_without_flush(). Это,
+вероятно, приведет к потере завязанных данных, и вам почти наверняка не нужно
+будет их использовать. Это действительно только там, если вам нужен текущий
+процесс, чтобы немедленно выйти, не дожидаясь, чтобы смыть завязанные данные в
+подлежащую трубу, и вам все равно, что потерять данные.
+
+Примечание
+
+Функциональность этого класса требует совместной реализации функционального
+семафора на операционной системе хоста. Без нее функциональность в этом классе
+будет отключена, и попытки инстанцировать Queue приведут к ImportError. См.
+bpo-3770 для дополнительной информации. То же самое относится к любому из
+специализированных типов очередей, перечисленных ниже.
+|python-api-ImportError|
+
+*python-api-multiprocessing.SimpleQueue*
+Перечень элементов: |python-members-api-multiprocessing.SimpleQueue|
+
+class multiprocessing.SimpleQueue
+
+Это упрощенный тип Queue, очень близкий к заблокированному Pipe.
+|python-api-multiprocessing.Queue| |python-api-multiprocessing.Pipe|
+
+Обоснование этого класса может установить метод глобального старта. См.
+Глобальный стартовый метод для более подробной информации.
+|python-doc-library-multiprocessing--global-start-method|
+
+*python-api-multiprocessing.SimpleQueue.close*
+
+close()
+
+Закройте очередь: высвободите внутренние ресурсы.
+
+После закрытия очереди больше не следует использовать, например, методы get(),
+put() и empty() больше не должны называться.
+|python-api-multiprocessing.SimpleQueue.get|
+|python-api-multiprocessing.SimpleQueue.put|
+|python-api-multiprocessing.SimpleQueue.empty|
+
+Добавлено в версии 3.9.
+
+*python-api-multiprocessing.SimpleQueue.empty*
+
+empty()
+
+Возврат True, если очередь пуста, False в противном случае.
+
+Всегда поднимает OSError, если SimpleQueue закрыт.
+|python-api-OSError|
+
+*python-api-multiprocessing.SimpleQueue.get*
+
+get()
+
+Удалить и вернуть предмет из очереди.
+
+*python-api-multiprocessing.SimpleQueue.put*
+
+put(item)
+
+Поставьте item в очередь.
+
+*python-api-multiprocessing.JoinableQueue*
+Перечень элементов: |python-members-api-multiprocessing.JoinableQueue|
+
+class multiprocessing.JoinableQueue([maxsize])
+
+JoinableQueue, подкласс Queue, представляет собой очередь, которая
+дополнительно имеет методы task_done() и join().
+|python-api-multiprocessing.Queue|
+|python-api-multiprocessing.JoinableQueue.task_done|
+|python-api-multiprocessing.JoinableQueue.join|
+
+Обоснование этого класса может установить метод глобального старта. См.
+Глобальный стартовый метод для более подробной информации.
+|python-doc-library-multiprocessing--global-start-method|
+
+*python-api-multiprocessing.JoinableQueue.task_done*
+
+task_done()
+
+Укажите, что ранее поставленная задача выполнена. Используется потребителями
+очереди. Для каждого get(), используемого для выполнения задачи, последующий
+вызов task_done() сообщает очереде, что обработка по задаче завершена.
+|python-api-multiprocessing.Queue.get|
+
+Если join() в настоящее время блокируется, он возобновится, когда все элементы
+были обработаны (это означает, что звонок task_done() был получен для каждого
+элемента, который был put() в очереди).
+|python-api-queue.Queue.join| |python-api-multiprocessing.Queue.put|
+
+Поднимает ValueError, если звонили больше раз, чем было предметов, помещенных
+в очередь.
+|python-api-ValueError|
+
+*python-api-multiprocessing.JoinableQueue.join*
+
+join()
+
+Блокируйте до тех пор, пока все предметы в очереди не будут получены и
+обработаны.
+
+Подсчет незавершенных задач увеличивается всякий раз, когда в очередь
+добавляется элемент. Подсчет идет вниз всякий раз, когда потребитель звонит
+task_done(), чтобы указать, что предмет был извлечен и вся работа над ним
+завершена. Когда количество незавершенных задач падает до нуля, join()
+разблокирует.
+|python-api-multiprocessing.JoinableQueue.task_done|
+|python-api-queue.Queue.join|
+
+*python-doc-library-multiprocessing--miscellaneous*
+
+Разное
+
+*python-api-multiprocessing.active_children*
+
+multiprocessing.active_children()
+
+Вернитесь к списку всех живых детей текущего процесса.
+
+Назвать это побочным эффектом «присоединения» любых уже завершившихся
+процессов.
+
+*python-api-multiprocessing.cpu_count*
+
+multiprocessing.cpu_count()
+
+Возвратить количество процессоров в системе.
+
+Это число не эквивалентно количеству процессоров, которые может использовать
+текущий процесс.Число используемых процессоров может быть получено с помощью
+os.process_cpu_count() (или len(os.sched_getaffinity(0))).
+|python-api-os.process_cpu_count|
+
+Когда количество процессоров не может быть определено, NotImplementedError
+увеличивается.
+|python-api-NotImplementedError|
+
+См. также
+
+os.cpu_count() os.process_cpu_count()
+|python-api-os.cpu_count| |python-api-os.process_cpu_count|
+
+Изменено в версии 3.13: Возвратное значение также может быть переопределено с
+помощью флага -X cpu_count или PYTHON_CPU_COUNT, поскольку это просто обертка
+вокруг API-интерфейсов подсчета os.
+|python-api-module-os|
+
+*python-api-multiprocessing.current_process*
+
+multiprocessing.current_process()
+
+Возврат объекта Process, соответствующего текущему процессу.
+|python-api-multiprocessing.Process|
+
+Аналог threading.current_thread().
+|python-api-threading.current_thread|
+
+*python-api-multiprocessing.parent_process*
+
+multiprocessing.parent_process()
+
+Возврат объекта Process, соответствующего родительскому процессу
+current_process().Для основного процесса parent_process будет None.
+|python-api-multiprocessing.Process|
+|python-api-multiprocessing.current_process|
+
+Добавлено в версии 3.8.
+
+*python-api-multiprocessing.freeze_support*
+
+multiprocessing.freeze_support()
+
+Добавьте поддержку, когда программа, использующая multiprocessing, была
+заморожена для получения исполняемого файла. (Проверено с помощью py2exe,
+PyInstaller и cx_Freeze).
+
+Эту функцию нужно называть сразу после линии if __name__ == '__main__'
+основного модуля. Например:
+
+>
+    from multiprocessing import Process, freeze_support
+
+    def f():
+        print('hello world!')
+
+    if __name__ == '__main__':
+        freeze_support()
+        Process(target=f).start()
+<
+
+Если линия freeze_support() опущена, то попытка запустить замороженный
+исполняемый файл повысит RuntimeError.
+|python-api-RuntimeError|
+
+Звонок freeze_support() не имеет эффекта, когда метод запуска не spawn. Кроме
+того, если модуль нормально запускается интерпретатором Python (программа не
+была заморожена), то freeze_support() не имеет эффекта.
+
+*python-api-multiprocessing.get_all_start_methods*
+
+multiprocessing.get_all_start_methods()
+
+Возвращает список поддерживаемых методов запуска, первый из которых является
+по умолчанию. Возможные методы запуска - 'fork', 'spawn' и 'forkserver'. Не
+все платформы поддерживают все методы. См. Контексты и методы запуска.
+|python-doc-library-multiprocessing|
+
+Добавлено в версии 3.4.
+
+*python-api-multiprocessing.get_context*
+
+multiprocessing.get_context(method=None)
+
+Возврат объекта контекста, который имеет те же атрибуты, что и модуль
+multiprocessing.
+
+Если method является None, то возвращается контекст по умолчанию. Обратите
+внимание, что если не был установлен метод глобального запуска, это установит
+его в систему по умолчанию см. Глобальный стартовый метод для более подробной
+информации. В противном случае method должен быть 'fork', 'spawn',
+'forkserver'. ValueError поднимается, если указанный метод запуска недоступен.
+См. Контексты и методы запуска.
+|python-doc-library-multiprocessing--global-start-method|
+|python-api-ValueError| |python-doc-library-multiprocessing|
+
+Добавлено в версии 3.4.
+
+*python-api-multiprocessing.get_start_method*
+
+multiprocessing.get_start_method(allow_none=False)
+
+Верните название метода запуска, используемого для запуска процессов.
+
+Если метод глобального старта не установлен и allow_none является False, метод
+глобального старта устанавливается по умолчанию, и его название возвращается.
+См. Глобальный стартовый метод для более подробной информации.
+|python-doc-library-multiprocessing--global-start-method|
+
+Возвратное значение может быть 'fork', 'spawn', 'forkserver' или None. См.
+Контексты и методы запуска.
+|python-doc-library-multiprocessing|
+
+Добавлено в версии 3.4.
+
+Изменено в версии 3.8: На macOS метод запуска spawn теперь является по
+умолчанию. Метод запуска fork следует считать небезопасным, поскольку он может
+привести к сбоям подпроцесса. См. bpo-33725.
+
+*python-api-multiprocessing.set_executable*
+
+multiprocessing.set_executable(executable)
+
+Установите путь интерпретатора Python для использования при запуске процесса
+для детей. (по умолчанию используется sys.executable).
+|python-api-sys.executable|
+
+>
+    set_executable(os.path.join(sys.exec_prefix, 'pythonw.exe'))
+<
+
+Прежде чем они смогут создавать детские процессы.
+
+Изменено в версии 3.4: Теперь поддерживается POSIX при использовании метода
+запуска 'spawn'.
+
+Изменено в версии 3.11: Принимает тропоподобный объект.
+
+*python-api-multiprocessing.set_forkserver_preload*
+
+multiprocessing.set_forkserver_preload(module_names, *, on_error='ignore')
+
+Установите список имен модулей для основного процесса форк-сервера, чтобы
+попытаться импортировать, чтобы их уже импортированное состояние
+унаследовалось разветвленными процессами. Это может использоваться в качестве
+повышения производительности, чтобы избежать повторных работ в каждом
+процессе.
+
+Для того, чтобы это работало, его необходимо вызвать до запуска процесса
+форк-сервера (до создания Pool или запуска Process).
+|python-api-multiprocessing.Process|
+
+Параметр on_error контролирует, как обрабатываются исключения ImportError во
+время предварительной загрузки модуля: "ignore" (по умолчанию) молча
+игнорирует сбои, "warn" заставляет подпроцесс форк-сервера испускать
+ImportWarning в stderr, а "fail" заставляет подпроцесс форк-сервера выходить с
+исключением трассировки на stderr, что приводит к отказу последующего создания
+процесса с EOFError или ConnectionError.
+|python-api-ImportError| |python-api-ImportWarning| |python-api-EOFError|
+|python-api-ConnectionError|
+
+Только значимый при использовании метода старта 'forkserver'. См. Контексты и
+методы запуска.
+|python-doc-library-multiprocessing|
+
+Добавлено в версии 3.4.
+
+Изменено в версии 3.15: Добавлен параметр on_error.
+
+*python-api-multiprocessing.set_start_method*
+
+multiprocessing.set_start_method(method, force=False)
+
+Установите метод, который должен использоваться для запуска процессов ребенка.
+Аргумент method может быть 'fork', 'spawn' или 'forkserver'. Поднимает
+RuntimeError, если метод запуска уже установлен, а force не является True.
+Если method является None, а force - True, то метод запуска устанавливается на
+None. Если method - None, а force - False, то контекст устанавливается на
+контекст по умолчанию.
+|python-api-RuntimeError|
+
+Обратите внимание, что это должно быть названо не более одного раза, и оно
+должно быть защищено в разделе if __name__ == '__main__' основного модуля.
+
+См. Контексты и методы запуска.
+|python-doc-library-multiprocessing|
+
+Добавлено в версии 3.4.
+
+Примечание
+
+multiprocessing не содержит аналогов threading.active_count(),
+threading.enumerate(), threading.settrace(), threading.setprofile(),
+threading.Timer или threading.local.
+|python-api-threading.active_count| |python-api-threading.enumerate|
+|python-api-threading.settrace| |python-api-threading.setprofile|
+|python-api-threading.Timer| |python-api-threading.local|
+
+*python-doc-library-multiprocessing--connection-objects*
+
+Объекты соединения
+
+Объекты соединения позволяют отправлять и принимать пиксируемые объекты или
+струны. Их можно рассматривать как связанные розетки, ориентированные на
+сообщение.
+
+Объекты соединения обычно создаются с использованием Pipe — см. также
+Слушатели и клиенты.
+|python-api-multiprocessing.Pipe| |python-doc-library-multiprocessing|
+
+*python-api-multiprocessing.connection.Connection*
+Перечень элементов: |python-members-api-multiprocessing.connection.Connection|
+
+class multiprocessing.connection.Connection
+
+*python-api-multiprocessing.connection.Connection.send*
+
+send(obj)
+
+Отправьте объект на другой конец соединения, который следует прочитать с
+помощью recv().
+|python-api-multiprocessing.connection.Connection.recv|
+
+Очень большие огурцы (приблизительно 32 MiB+, хотя это зависит от ОС) могут
+вызвать исключение ValueError.
+|python-api-ValueError|
+
+*python-api-multiprocessing.connection.Connection.recv*
+
+recv()
+
+Возвращает объект, отправленный с другого конца соединения с помощью send().
+Блоки до тех пор, пока не будет что-то получать. Поднимает EOFError, если
+нечего будет получать и другой конец был закрыт.
+|python-api-multiprocessing.connection.Connection.send| |python-api-EOFError|
+
+*python-api-multiprocessing.connection.Connection.fileno*
+
+fileno()
+
+Верните файл дескриптор или ручку, используемую соединением.
+
+*python-api-multiprocessing.connection.Connection.close*
+
+close()
+
+Закройте связь.
+
+Это называется автоматически, когда соединение собирается мусором.
+
+*python-api-multiprocessing.connection.Connection.poll*
+
+poll([timeout])
+
+Вернитесь, есть ли какие-либо данные, доступные для чтения.
+
+Если timeout не указан, то он немедленно вернется. Если timeout - число, то
+это указывает максимальное время в секундах для блокировки. Если timeout -
+None, то используется бесконечный тайм-аут.
+
+Обратите внимание, что несколько объектов соединения могут быть опрошены сразу
+с помощью multiprocessing.connection.wait().
+|python-api-multiprocessing.connection.wait|
+
+*python-api-multiprocessing.connection.Connection.send_bytes*
+
+send_bytes(buf[, offset[, size]])
+
+Отправьте байтовые данные из байтообразный объект в виде полного сообщения.
+
+Если offset дан, то данные считываются из этой позиции в buf. Если size дан,
+то много байтов будет считываться из buf. Очень большие буферы (приблизительно
+32 MiB +, хотя это зависит от ОС) могут вызвать исключение ValueError.
+|python-api-ValueError|
+
+*python-api-multiprocessing.connection.Connection.recv_bytes*
+
+recv_bytes([maxlength])
+
+Возвращает полное сообщение байтовых данных, отправленных с другого конца
+соединения в виде строки. Блокирует до тех пор, пока не будет что-то получать.
+Поднимает EOFError, если нечего будет получать и другой конец закрыт.
+|python-api-EOFError|
+
+Если maxlength указан, и сообщение длиннее maxlength, то OSError поднимается,
+и соединение больше не будет читаемым.
+|python-api-OSError|
+
+Изменено в версии 3.3: Эта функция использовалась для повышения IOError,
+который теперь является псевдонимом OSError.
+|python-api-IOError| |python-api-OSError|
+
+*python-api-multiprocessing.connection.Connection.recv_bytes_into*
+
+recv_bytes_into(buf[, offset])
+
+Прочитайте в buf полное сообщение байтовых данных, отправленных с другого
+конца соединения, и верните количество байтов в сообщении. Блоки до тех пор,
+пока не будет что-то получать. Поднимает EOFError, если нечего будет получать
+и другой конец был закрыт.
+|python-api-EOFError|
+
+buf должен быть записным байтообразный объект. Если offset дан, то сообщение
+будет записано в буфер из этой позиции. Смещение должно быть неотрицательным
+целым числом меньше длины buf (в байтах).
+
+Если буфер слишком короткий, то возникает исключение BufferTooShort, и полное
+сообщение доступно в виде e.args[0], где e является исключением.
+
+Изменено в версии 3.3: Сами объекты соединения теперь могут передаваться между
+процессами с использованием Connection.send() и Connection.recv().
+|python-api-multiprocessing.connection.Connection.send|
+|python-api-multiprocessing.connection.Connection.recv|
+
+Объекты соединения также теперь поддерживают протокол управления контекстом -
+см. Типы диспетчеров контекста. __enter__() возвращает объект соединения, а
+__exit__() вызывает close().
+|python-doc-builtins-stdtypes| |python-api-contextmanager.__enter__|
+|python-api-contextmanager.__exit__|
+|python-api-multiprocessing.connection.Connection.close|
+
+Например:
+
+>
+    >>> from multiprocessing import Pipe
+    >>> a, b = Pipe()
+    >>> a.send([1, 'hello', None])
+    >>> b.recv()
+    [1, 'hello', None]
+    >>> b.send_bytes(b'thank you')
+    >>> a.recv_bytes()
+    b'thank you'
+    >>> import array
+    >>> arr1 = array.array('i', range(5))
+    >>> arr2 = array.array('i', [0] * 10)
+    >>> a.send_bytes(arr1)
+    >>> count = b.recv_bytes_into(arr2)
+    >>> assert count == len(arr1) * arr1.itemsize
+    >>> arr2
+    array('i', [0, 1, 2, 3, 4, 0, 0, 0, 0, 0])
+<
+
+Предупреждение
+
+Метод Connection.recv() автоматически отбирает полученные данные, что может
+представлять угрозу безопасности, если вы не можете доверять процессу, который
+отправил сообщение.
+|python-api-multiprocessing.connection.Connection.recv|
+
+Поэтому, если объект соединения не был произведен с использованием Pipe() Вы
+должны использовать только recv() и send() методы после выполнения какой-либо
+аутентификации. Аутентификационные ключи.
+|python-api-multiprocessing.connection.Connection.recv|
+|python-api-multiprocessing.connection.Connection.send|
+|python-doc-library-multiprocessing|
+
+Предупреждение
+
+Если процесс погибает, когда он пытается прочитать или написать в трубу, то
+данные в трубе, вероятно, будут повреждены, потому что может стать невозможным
+быть уверенным, где находятся границы сообщения.
+
+*python-doc-library-multiprocessing--synchronization-primitives*
+
+Синхронизация примитивных
+
+Как правило, примитивы синхронизации не так необходимы в многопроцессной
+программе, как в многопоточной программе.См. документацию для модуля
+threading.
+|python-api-module-threading|
+
+Обратите внимание, что можно также создавать примитивы синхронизации,
+используя объект-менеджер см. Менеджеры.
+|python-doc-library-multiprocessing|
+
+*python-api-multiprocessing.Barrier*
+
+class multiprocessing.Barrier(parties[, action[, timeout]])
+
+Барьерный объект: клон threading.Barrier.
+|python-api-threading.Barrier|
+
+Обоснование этого класса может установить метод глобального старта. См.
+Глобальный стартовый метод для более подробной информации.
+|python-doc-library-multiprocessing--global-start-method|
+
+Добавлено в версии 3.3.
+
+*python-api-multiprocessing.BoundedSemaphore*
+Перечень элементов: |python-members-api-multiprocessing.BoundedSemaphore|
+
+class multiprocessing.BoundedSemaphore([value])
+
+Ограниченный семафорный объект: близкий аналог threading.BoundedSemaphore.
+|python-api-threading.BoundedSemaphore|
+
+Обоснование этого класса может установить метод глобального старта. См.
+Глобальный стартовый метод для более подробной информации.
+|python-doc-library-multiprocessing--global-start-method|
+
+Существует единственное отличие от близкого аналога: первый аргумент метода
+acquire называется block, что согласуется с Lock.acquire().
+|python-api-multiprocessing.Lock.acquire|
+
+*python-api-multiprocessing.BoundedSemaphore.locked*
+
+locked()
+
+Возвращайте булеву, указывающую, заблокирован ли этот объект прямо сейчас.
+
+Добавлено в версии 3.14.
+
+Примечание
+
+В macOS это неотличимо от Semaphore, потому что sem_getvalue() не реализован
+на этой платформе.
+|python-api-multiprocessing.Semaphore|
+
+*python-api-multiprocessing.Condition*
+
+class multiprocessing.Condition([lock])
+
+Переменная состояния: псевдоним для threading.Condition.
+|python-api-threading.Condition|
+
+Если lock указан, то это должен быть объект Lock или RLock из multiprocessing.
+|python-api-multiprocessing.Lock| |python-api-multiprocessing.RLock|
+
+Обоснование этого класса может установить метод глобального старта. См.
+Глобальный стартовый метод для более подробной информации.
+|python-doc-library-multiprocessing--global-start-method|
+
+Изменено в версии 3.3: Добавлен метод wait_for().
+|python-api-threading.Condition.wait_for|
+
+*python-api-multiprocessing.Event*
+
+class multiprocessing.Event
+
+Клон threading.Event.
+|python-api-threading.Event|
+
+Обоснование этого класса может установить метод глобального старта. См.
+Глобальный стартовый метод для более подробной информации.
+|python-doc-library-multiprocessing--global-start-method|
+
+*python-api-multiprocessing.Lock*
+Перечень элементов: |python-members-api-multiprocessing.Lock|
+
+class multiprocessing.Lock
+
+Нерекурсивный объект блокировки: близкий аналог threading.Lock. После того,
+как процесс или нить приобрели замок, последующие попытки получить его из
+любого процесса или нити будут блокировать до тех пор, пока он не будет
+выпущен; любой процесс или нить могут его освободить.Понятия и поведение
+threading.Lock, как это относится к нитям, воспроизводятся здесь в
+multiprocessing.Lock, как это относится к любым процессам или нитям, за
+исключением случаев, отмеченных.
+|python-api-threading.Lock|
+
+Обратите внимание, что Lock на самом деле является заводской функцией, которая
+возвращает экземпляр multiprocessing.synchronize.Lock, инициализированный с
+контекстом по умолчанию.
+
+Обоснование этого класса может установить метод глобального старта. См.
+Глобальный стартовый метод для более подробной информации.
+|python-doc-library-multiprocessing--global-start-method|
+
+Lock поддерживает протокол менеджер контекста и, таким образом, может
+использоваться в заявлениях with.
+|python-doc-reference-compound_stmts|
+
+*python-api-multiprocessing.Lock.acquire*
+
+acquire(block=True, timeout=None)
+
+Приобретите блокировку, блокировку или неблокировку.
+
+С аргументом block, установленным на True (по умолчанию), вызов метода будет
+блокировать, пока замок не будет в разблокированном состоянии, затем
+установите его на блокировку и верните True. Обратите внимание, что название
+этого первого аргумента отличается от названия в threading.Lock.acquire().
+|python-api-threading.Lock.acquire|
+
+При аргументе block, установленном на False, вызов метода не блокирует. Если
+замок в настоящее время находится в заблокированном состоянии, верните False;
+в противном случае установите замок в заблокированное состояние и верните
+True.
+
+При вызове с положительным значением с плавающей точкой для timeout блок
+максимум на количество секунд, указанное timeout, если замок не может быть
+приобретен. Вызовы с отрицательным значением для timeout эквивалентны timeout
+нуля. Вызовы со значением timeout None (по умолчанию) устанавливают период
+тайм-аута до бесконечности. Обратите внимание, что обработка отрицательных или
+значений None для timeout отличается от реализованного поведения в
+threading.Lock.acquire(). Аргумент timeout не имеет практических последствий,
+если аргумент block установлен на False и, таким образом, игнорируется.
+Возвращает True, если замок был приобретен или False, если период тайм-аута
+истек.
+|python-api-threading.Lock.acquire|
+
+*python-api-multiprocessing.Lock.release*
+
+release()
+
+Выпустить замок. Это можно вызвать из любого процесса или нити, а не только
+процесса или нити, которые изначально приобрели замок.
+
+Поведение такое же, как в threading.Lock.release(), за исключением того, что
+при вызове на незапертый замок поднимается ValueError.
+|python-api-threading.Lock.release| |python-api-ValueError|
+
+*python-api-multiprocessing.Lock.locked*
+
+locked()
+
+Возвращайте булеву, указывающую, заблокирован ли этот объект прямо сейчас.
+
+Добавлено в версии 3.14.
+
+*python-api-multiprocessing.RLock*
+Перечень элементов: |python-members-api-multiprocessing.RLock|
+
+class multiprocessing.RLock
+
+Рекурсивный блокирующий объект: близкий аналог threading.RLock. Рекурсивный
+блокировщик должен быть выпущен процессом или нитью, которая его приобрела.
+Как только процесс или нить приобрели рекурсивный замок, тот же процесс или
+нить могут приобрести его снова без блокировки; этот процесс или нить должны
+освободить его один раз за каждый раз, когда он был приобретен.
+|python-api-threading.RLock|
+
+Обратите внимание, что RLock на самом деле является заводской функцией,
+которая возвращает экземпляр multiprocessing.synchronize.RLock,
+инициализированный с контекстом по умолчанию.
+
+Обоснование этого класса может установить метод глобального старта. См.
+Глобальный стартовый метод для более подробной информации.
+|python-doc-library-multiprocessing--global-start-method|
+
+RLock поддерживает протокол менеджер контекста и, таким образом, может
+использоваться в заявлениях with.
+|python-doc-reference-compound_stmts|
+
+*python-api-multiprocessing.RLock.acquire*
+
+acquire(block=True, timeout=None)
+
+Приобретите блокировку, блокировку или неблокировку.
+
+При вызове с аргументом block, установленным на True, блокируйте до тех пор,
+пока замок не будет в разблокированном состоянии (не принадлежит ни одному
+процессу или потоку), если замок уже не принадлежит текущему процессу или
+потоку. Текущий процесс или поток затем принимает на себя право собственности
+на замок (если он еще не имеет права собственности) и уровень рекурсии внутри
+приращения блокировки одним, что приводит к обратному значению True. Обратите
+внимание, что существует несколько различий в поведении этого первого
+аргумента по сравнению с реализацией threading.RLock.acquire(), начиная с
+самого названия аргумента.
+|python-api-threading.RLock.acquire|
+
+Если в аргументе block, установленном на False, не блокировать. Если замок уже
+был приобретен (и, следовательно, принадлежит) другим процессом или потоком,
+текущий процесс или поток не приобретает права собственности, и уровень
+рекурсии в блокировке не изменяется, что приводит к обратному значению False.
+Если замок находится в разблокированном состоянии, текущий процесс или поток
+приобретает право собственности, и уровень рекурсии увеличивается, что
+приводит к обратному значению True.
+
+Использование и поведение аргумента timeout такие же, как и в Lock.acquire().
+Обратите внимание, что некоторые из этих поведений timeout отличаются от
+реализованных поведений в threading.RLock.acquire().
+|python-api-multiprocessing.Lock.acquire| |python-api-threading.RLock.acquire|
+
+*python-api-multiprocessing.RLock.release*
+
+release()
+
+Выпустить замок, уменьшив уровень рекурсии. Если после декреции уровень
+рекурсии равен нулю, сбросить замок на разблокировку (не принадлежит ни одному
+процессу или нити) и если какие-либо другие процессы или нити заблокированы в
+ожидании разблокировки замка, позволить ровно одному из них продолжиться. Если
+после декреции уровень рекурсии все еще ненулевой, замок остается
+заблокированным и принадлежит процессу вызова или нити.
+
+Называть этот метод можно только тогда, когда процесс вызова или поток владеет
+замком. AssertionError поднимается, если этот метод вызывается процессом или
+потоком, отличным от владельца, или если замок находится в разблокированном
+(непринадлежащем) состоянии. Обратите внимание, что тип исключения, поднятого
+в этой ситуации, отличается от реализованного поведения в
+threading.RLock.release().
+|python-api-AssertionError| |python-api-threading.RLock.release|
+
+*python-api-multiprocessing.RLock.locked*
+
+locked()
+
+Возвращайте булеву, указывающую, заблокирован ли этот объект прямо сейчас.
+
+Добавлено в версии 3.14.
+
+*python-api-multiprocessing.Semaphore*
+Перечень элементов: |python-members-api-multiprocessing.Semaphore|
+
+class multiprocessing.Semaphore([value])
+
+Семафорный объект: близкий аналог threading.Semaphore.
+|python-api-threading.Semaphore|
+
+Обоснование этого класса может установить метод глобального старта. См.
+Глобальный стартовый метод для более подробной информации.
+|python-doc-library-multiprocessing--global-start-method|
+
+Существует единственное отличие от близкого аналога: первый аргумент метода
+acquire называется block, что согласуется с Lock.acquire().
+|python-api-multiprocessing.Lock.acquire|
+
+*python-api-multiprocessing.Semaphore.get_value*
+
+get_value()
+
+Возврат текущего значения семафора.
+
+Обратите внимание, что это может повысить NotImplementedError на таких
+платформах, как macOS, где sem_getvalue() не реализован.
+|python-api-NotImplementedError|
+
+*python-api-multiprocessing.Semaphore.locked*
+
+locked()
+
+Возвращайте булеву, указывающую, заблокирован ли этот объект прямо сейчас.
+
+Добавлено в версии 3.14.
+
+Примечание
+
+На macOS sem_timedwait не поддерживается, поэтому вызов acquire() с тайм-аутом
+будет эмулировать поведение этой функции с помощью цикла сна.
+
+Примечание
+
+Некоторые функции этого пакета требуют совместной реализации семафора на
+хост-ОС. Без нее модуль multiprocessing.synchronize будет отключен, и попытки
+импортировать его приведут к ImportError. См. bpo-3770 для получения
+дополнительной информации.
+|python-api-ImportError|
+
+*python-doc-library-multiprocessing--shared-ctypes-objects*
+
+Объединяемые объекты ctypes
+|python-api-module-ctypes|
+
+Можно создавать общие объекты с помощью общей памяти, которая может быть
+унаследована детскими процессами.
+
+*python-api-multiprocessing.Value*
+
+multiprocessing.Value(typecode_or_type, *args, lock=True)
+
+Возврат объекта ctypes, выделенного из общей памяти. По умолчанию значение
+возврата фактически является синхронизированной оберткой для объекта. Сам
+объект может быть доступен через атрибут value Value.
+|python-api-module-ctypes| |python-api-multiprocessing.Value|
+
+typecode_or_type определяет тип возвращаемого объекта: это либо тип ctypes,
+либо один символ, используемый модулем array. *args передается конструктору
+для типа.
+|python-api-module-array|
+
+Если lock является True (по умолчанию), то для синхронизации доступа к
+значению создается новый рекурсивный объект блокировки. Если lock является
+объектом Lock или RLock, то это будет использоваться для синхронизации доступа
+к значению. Если lock является False, то доступ к возвращенному объекту не
+будет автоматически защищен блокировкой, поэтому он не обязательно будет
+«безопасным для процесса».
+|python-api-multiprocessing.Lock| |python-api-multiprocessing.RLock|
+
+Операции, подобные +=, которые включают чтение и запись, не являются атомными.
+Так что, если, например, вы хотите атомарно увеличить общее значение, этого
+недостаточно, чтобы просто сделать.
+
+>
+    counter.value += 1
+<
+
+Предполагая, что связанный замок рекурсивный (который он по умолчанию), вы
+можете вместо этого сделать
+
+>
+    with counter.get_lock():
+        counter.value += 1
+<
+
+Обратите внимание, что lock является аргументом только для ключевых слов.
+
+*python-api-multiprocessing.Array*
+
+multiprocessing.Array(typecode_or_type, size_or_initializer, *, lock=True)
+
+Возврат массива ctypes, выделенного из общей памяти. По умолчанию значение
+возврата фактически является синхронизированной оберткой для массива.
+
+typecode_or_type определяет тип элементов возвращаемого массива: это либо тип
+типа, либо один символ кода типа типа, используемого модулем array, за
+исключением 'w', который не поддерживается. Кроме того, код типа 'c' является
+псевдонимом для ctypes.c_char. Если size_or_initializer является целым числом,
+то он определяет длину массива, и массив будет первоначально обнулен. В
+противном случае size_or_initializer представляет собой последовательность,
+которая используется для инициализации массива и чья длина определяет длину
+массива.
+|python-doc-library-ctypes| |python-api-module-array|
+|python-api-ctypes.c_char|
+
+Если lock является True (по умолчанию), то создается новый объект блокировки
+для синхронизации доступа к значению. Если lock является объектом Lock или
+RLock, то это будет использоваться для синхронизации доступа к значению. Если
+lock является False, то доступ к возвращенному объекту не будет автоматически
+защищен блокировкой, поэтому он не обязательно будет «безопасным для
+обработки».
+|python-api-multiprocessing.Lock| |python-api-multiprocessing.RLock|
+
+Обратите внимание, что lock является аргументом только по ключевым словам.
+
+Обратите внимание, что массив ctypes.c_char имеет атрибуты value и raw,
+которые могут использоваться как для хранения, так и для извлечения байтовых
+строк.Хоть raw позволяет взаимодействовать с объектом bytes полного размера
+массива, чтение value завершится после нулевого байта, как и большинство
+языков программирования обрабатывают строки.
+|python-api-ctypes.c_char| |python-api-bytes|
+
+*python-api-module-multiprocessing.sharedctypes*
+Перечень элементов: |python-members-api-module-multiprocessing.sharedctypes|
+
+Модуль multiprocessing.sharedctypes
+
+Модуль multiprocessing.sharedctypes предоставляет функции выделения объектов
+ctypes из общей памяти, которые могут быть унаследованы детскими процессами.
+|python-api-module-ctypes|
+
+Примечание
+
+Хотя в общей памяти можно сохранить указатель, помните, что это будет
+относиться к местоположению в адресном пространстве конкретного процесса,
+однако указатель, скорее всего, будет недействительным в контексте второго
+процесса и попытка отклонить указатель от второго процесса может вызвать сбой.
+
+*python-api-multiprocessing.sharedctypes.RawArray*
+
+multiprocessing.sharedctypes.RawArray(typecode_or_type, size_or_initializer)
+
+Возврат массива ctypes, выделенного из общей памяти.
+
+typecode_or_type определяет тип элементов возвращаемого массива: это либо тип
+ctypes, либо один символ, тип-код типа, используемого модулем array. Если
+size_or_initializer является целым числом, то он определяет длину массива, и
+массив будет первоначально обнулён. В противном случае size_or_initializer
+представляет собой последовательность, которая используется для инициализации
+массива и чья длина определяет длину массива.
+|python-api-module-array|
+
+Обратите внимание, что настройка и получение элемента потенциально неатомны —
+используйте Array(), чтобы автоматически синхронизировать доступ с помощью
+замка.
+|python-api-multiprocessing.sharedctypes.Array|
+
+*python-api-multiprocessing.sharedctypes.RawValue*
+
+multiprocessing.sharedctypes.RawValue(typecode_or_type, *args)
+
+Возврат объекта ctypes, выделенного из общей памяти.
+
+typecode_or_type определяет тип возвращаемого объекта: это либо тип ctypes,
+либо один символ, используемый модулем array. *args передается конструктору
+для типа.
+|python-api-module-array|
+
+Обратите внимание, что установка и получение значения потенциально неатомны —
+используйте Value(), чтобы убедиться, что доступ автоматически
+синхронизируется с помощью замка.
+|python-api-multiprocessing.sharedctypes.Value|
+
+Обратите внимание, что массив ctypes.c_char имеет атрибуты value и raw,
+которые позволяют использовать его для хранения и извлечения строк - см.
+документацию для ctypes.
+|python-api-ctypes.c_char| |python-api-module-ctypes|
+
+*python-api-multiprocessing.sharedctypes.Array*
+
+multiprocessing.sharedctypes.Array(typecode_or_type, size_or_initializer, *,
+lock=True, ctx=None)
+
+То же самое, что и RawArray(), за исключением того, что в зависимости от
+значения lock может быть возвращена безопасная для процесса обертка
+синхронизации вместо массива необработанных типов.
+|python-api-multiprocessing.sharedctypes.RawArray|
+
+Если lock является True (по умолчанию), то создается новый объект блокировки
+для синхронизации доступа к значению. Если lock является объектом Lock или
+RLock, то это будет использоваться для синхронизации доступа к значению. Если
+lock является False, то доступ к возвращенному объекту не будет автоматически
+защищен блокировкой, поэтому он не обязательно будет «безопасным для
+обработки».
+|python-api-multiprocessing.Lock| |python-api-multiprocessing.RLock|
+
+ctx является объектом контекста, или None (используй текущий контекст). Если
+None, вызов этого может установить метод глобального запуска. См. Глобальный
+стартовый метод для более подробной информации.
+|python-doc-library-multiprocessing--global-start-method|
+
+Обратите внимание, что lock и ctx являются параметрами только для ключевых
+слов.
+
+*python-api-multiprocessing.sharedctypes.Value*
+
+multiprocessing.sharedctypes.Value(typecode_or_type, *args, lock=True,
+ctx=None)
+
+То же самое, что и RawValue(), за исключением того, что в зависимости от
+значения lock может быть возвращена безопасная для процесса обертка
+синхронизации вместо объекта с необработанными типами.
+|python-api-multiprocessing.sharedctypes.RawValue|
+
+Если lock является True (по умолчанию), то создается новый объект блокировки
+для синхронизации доступа к значению. Если lock является объектом Lock или
+RLock, то это будет использоваться для синхронизации доступа к значению. Если
+lock является False, то доступ к возвращенному объекту не будет автоматически
+защищен блокировкой, поэтому он не обязательно будет «безопасным для
+обработки».
+|python-api-multiprocessing.Lock| |python-api-multiprocessing.RLock|
+
+ctx является объектом контекста, или None (используй текущий контекст). Если
+None, вызов этого может установить метод глобального запуска. См. Глобальный
+стартовый метод для более подробной информации.
+|python-doc-library-multiprocessing--global-start-method|
+
+Обратите внимание, что lock и ctx являются параметрами только для ключевых
+слов.
+
+*python-api-multiprocessing.sharedctypes.copy*
+
+multiprocessing.sharedctypes.copy(obj)
+
+Возврат объекта ctypes, выделенного из общей памяти, который является копией
+объекта obj.
+
+*python-api-multiprocessing.sharedctypes.synchronized*
+
+multiprocessing.sharedctypes.synchronized(obj, lock=None, ctx=None)
+
+Возвратить объект обертки, безопасный для процесса, для объекта типа, который
+использует lock для синхронизации доступа.Если lock является None (по
+умолчанию), то объект multiprocessing.RLock создается автоматически.
+|python-api-multiprocessing.RLock|
+
+ctx является объектом контекста, или None (используй текущий контекст). Если
+None, вызов этого может установить метод глобального запуска. См. Глобальный
+стартовый метод для более подробной информации.
+|python-doc-library-multiprocessing--global-start-method|
+
+Синхронизированная обертка будет иметь два метода в дополнение к методам
+объекта, который она обертывает: get_obj() возвращает обернутый объект, а
+get_lock() возвращает блокировочный объект, используемый для синхронизации.
+
+Обратите внимание, что доступ к объекту ctypes через обертку может быть
+намного медленнее, чем доступ к объекту ctypes.
+
+Изменено в версии 3.5: Синхронизированные объекты поддерживают протокол
+менеджер контекста.
+
+В таблице ниже синтаксис для создания общих объектов стипикс из общей памяти
+сравнивается с обычным синтаксисом стипикс. (В таблице MyStruct находится
+некоторый подкласс ctypes.Structure).
+|python-api-ctypes.Structure|
+
+тип
+
+Sharedctypes с использованием типов
+
+Sharedctypes с использованием кода типа
+
+c_double(2.4)
+
+RawValue (c_double, 2.4)
+
+Сырая ценность (d), 2.4)
+
+MyStruct (4, 6)
+
+RawValue (Мой Структура, 4, 6)
+
+(c_short * 7)()
+
+RawArray (c_short, 7)
+
+RawArray ('h', 7)
+
+(c_int * 3) (9, 2, 8)
+
+RawArray (c_int, (9, 2, 8))
+
+RawArray («я», (9, 2, 8))
+
+Ниже приведен пример, когда некоторые объекты типа изменяются в процессе
+ребенка:
+
+>
+    from multiprocessing import Process, Lock
+    from multiprocessing.sharedctypes import Value, Array
+    from ctypes import Structure, c_double
+
+    class Point(Structure):
+        _fields_ = [('x', c_double), ('y', c_double)]
+
+    def modify(n, x, s, A):
+        n.value **= 2
+        x.value **= 2
+        s.value = s.value.upper()
+        for a in A:
+            a.x **= 2
+            a.y **= 2
+
+    if __name__ == '__main__':
+        lock = Lock()
+
+        n = Value('i', 7)
+        x = Value(c_double, 1.0/3.0, lock=False)
+        s = Array('c', b'hello world', lock=lock)
+        A = Array(Point, [(1.875,-6.25), (-5.75,2.0), (2.375,9.5)], lock=lock)
+
+        p = Process(target=modify, args=(n, x, s, A))
+        p.start()
+        p.join()
+
+        print(n.value)
+        print(x.value)
+        print(s.value)
+        print([(a.x, a.y) for a in A])
+<
+
+Результаты, напечатанные
+
+>
+    49
+    0.1111111111111111
+    HELLO WORLD
+    [(3.515625, 39.0625), (33.0625, 4.0), (5.640625, 90.25)]
+<
+
+*python-doc-library-multiprocessing--managers*
+
+Менеджеры
+
+Менеджеры предоставляют способ создания данных, которые могут быть совместно
+использованы между различными процессами, в том числе совместное использование
+по сети между процессами, выполняемыми на разных машинах. Объект менеджера
+управляет серверным процессом, который управляет общими объектами. Другие
+процессы могут получить доступ к общим объектам с помощью прокси.
+
+*python-api-multiprocessing.Manager*
+
+multiprocessing.Manager()
+
+Возвращает запущенный объект SyncManager, который может быть использован для
+обмена объектами между процессами. Возвращенный объект менеджера соответствует
+нерестилированному процессу ребёнка и имеет методы, которые будут создавать
+общие объекты и возвращать соответствующие прокси.
+|python-api-multiprocessing.managers.SyncManager|
+
+*python-api-module-multiprocessing.managers*
+Перечень элементов: |python-members-api-module-multiprocessing.managers|
+
+Процессы менеджера будут отключены, как только они будут собраны мусором или
+их родительский процесс выйдет. Классы менеджера определены в модуле
+multiprocessing.managers:
+|python-api-module-multiprocessing.managers|
+
+*python-api-multiprocessing.managers.BaseManager*
+Перечень элементов: |python-members-api-multiprocessing.managers.BaseManager|
+
+class multiprocessing.managers.BaseManager(address=None, authkey=None,
+serializer='pickle', ctx=None, *, shutdown_timeout=1.0)
+
+Создайте объект BaseManager.
+
+После создания необходимо позвонить в start() или
+get_server().serve_forever(), чтобы убедиться, что объект менеджера относится
+к запущенному процессу менеджера.
+|python-api-multiprocessing.managers.BaseManager.start|
+
+address — это адрес, по которому процесс менеджера прослушивает новые
+соединения.Если address — None, то выбирается произвольный.
+
+authkey — это ключ аутентификации, который будет использоваться для проверки
+достоверности входящих соединений с серверным процессом. Если authkey — None,
+то используется current_process().authkey. В противном случае используется
+authkey и это должна быть байтовая строка.
+
+serializer должен быть 'pickle' (использовать сериализацию pickle) или
+'xmlrpclib' (использовать сериализацию xmlrpc.client).
+|python-api-module-pickle| |python-api-module-xmlrpc.client|
+
+ctx является объектом контекста, или None (используй текущий контекст). Если
+None, вызов этого может установить метод глобального запуска. См. Глобальный
+стартовый метод для более подробной информации.
+|python-doc-library-multiprocessing--global-start-method|
+
+shutdown_timeout — это тайм-аут в секундах, используемый для ожидания
+завершения процесса, используемого менеджером в методе shutdown(). Если время
+выключения отключено, процесс прекращается. Если прекращение процесса также
+прерывается, процесс погибает.
+|python-api-multiprocessing.managers.BaseManager.shutdown|
+
+Изменено в версии 3.11: Добавлен параметр shutdown_timeout.
+
+*python-api-multiprocessing.managers.BaseManager.start*
+
+start([initializer[, initargs]])
+
+Если initializer не является None, то подпроцесс вызовет
+initializer(*initargs), когда он начнется.
+
+*python-api-multiprocessing.managers.BaseManager.get_server*
+
+get_server()
+
+Возвращает объект Server, который представляет фактический сервер под
+управлением диспетчера. Объект Server поддерживает метод serve_forever():
+
+>
+    >>> from multiprocessing.managers import BaseManager
+    >>> manager = BaseManager(address=('', 50000), authkey=b'abc')
+    >>> server = manager.get_server()
+    >>> server.serve_forever()
+<
+
+Server также имеет атрибут address.
+|python-api-multiprocessing.managers.BaseManager.address|
+
+*python-api-multiprocessing.managers.BaseManager.connect*
+
+connect()
+
+Подключите локальный объект к удаленному процессу управления:
+
+>
+    >>> from multiprocessing.managers import BaseManager
+    >>> m = BaseManager(address=('127.0.0.1', 50000), authkey=b'abc')
+    >>> m.connect()
+<
+
+*python-api-multiprocessing.managers.BaseManager.shutdown*
+
+shutdown()
+
+Остановите процесс, используемый менеджером. Это доступно только в том случае,
+если start() использовался для запуска серверного процесса.
+|python-api-multiprocessing.managers.BaseManager.start|
+
+Это можно назвать несколько раз.
+
+*python-api-multiprocessing.managers.BaseManager.register*
+
+register(typeid[, callable[, proxytype[, exposed[, method_to_typeid[,
+create_method]]]]])
+
+Класс-метод, который может быть использован для регистрации типа или вызова
+класса менеджера.
+
+typeid — это «идентификатор типа», который используется для идентификации
+конкретного типа общего объекта.
+
+callable является вызывающим, используемым для создания объектов для
+идентификатора этого типа.Если экземпляр менеджера будет подключен к серверу с
+использованием метода connect(), или если аргумент create_method является
+False, то это может быть оставлено как None.
+|python-api-multiprocessing.managers.BaseManager.connect|
+
+proxytype является подклассом BaseProxy, который используется для создания
+прокси для общих объектов с этим typeid.Если None, то класс прокси создается
+автоматически.
+|python-api-multiprocessing.managers.BaseProxy|
+
+exposed используется для указания последовательности имен методов, к которым
+прокси для этого типаид должен быть разрешен доступ с использованием
+BaseProxy._callmethod(). (Если exposed является None, то вместо этого
+используется proxytype._exposed_, если он существует.) В случае, когда не
+указан открытый список, все «публичные методы» общего объекта будут доступны.
+(Здесь «публичный метод» означает любой атрибут, который имеет метод
+__call__() и чье имя не начинается с '_').
+|python-api-multiprocessing.managers.BaseProxy._callmethod|
+|python-api-object.__call__|
+
+method_to_typeid - это отображение, используемое для указания типа возврата
+тех открытых методов, которые должны возвращать прокси. Он отображает имена
+методов на струны типа. (Если method_to_typeid - None, то вместо этого
+используется proxytype._method_to_typeid_, если он существует.) Если имя
+метода не является ключом этого отображения или если отображение - None, то
+объект, возвращенный методом, будет скопирован по значению.
+
+create_method Определяет, следует ли создавать метод с именем typeid который
+может быть использован для того, чтобы сообщить серверному процессу о создании
+нового общего объекта и вернуть ему прокси. True.
+
+BaseManager также имеет одно свойство только для чтения:
+
+*python-api-multiprocessing.managers.BaseManager.address*
+
+address
+
+Адрес, используемый менеджером.
+
+Изменено в версии 3.3: Объекты-менеджеры поддерживают протокол управления
+контекстом — см. Типы диспетчеров контекста. __enter__() запускает процесс
+сервера (если он еще не запущен) и затем возвращает объект-менеджер.
+__exit__() вызывает shutdown().
+|python-doc-builtins-stdtypes| |python-api-contextmanager.__enter__|
+|python-api-contextmanager.__exit__|
+|python-api-multiprocessing.managers.BaseManager.shutdown|
+
+В предыдущих версиях __enter__() не запускался серверный процесс менеджера,
+если он еще не был запущен.
+|python-api-contextmanager.__enter__|
+
+*python-api-multiprocessing.managers.SyncManager*
+Перечень элементов: |python-members-api-multiprocessing.managers.SyncManager|
+
+class multiprocessing.managers.SyncManager
+
+Подкласс BaseManager, который может использоваться для синхронизации
+процессов.Объекты этого типа возвращаются multiprocessing.Manager().
+|python-api-multiprocessing.managers.BaseManager|
+|python-api-multiprocessing.Manager|
+
+Его методы создают и возвращают Прокси-объекты для синхронизации ряда широко
+используемых типов данных в процессах. Это, в частности, включает в себя общие
+списки и словари.
+|python-doc-library-multiprocessing|
+
+*python-api-multiprocessing.managers.SyncManager.Barrier*
+
+Barrier(parties[, action[, timeout]])
+
+Создайте общий объект threading.Barrier и верните прокси для него.
+|python-api-threading.Barrier|
+
+Добавлено в версии 3.3.
+
+*python-api-multiprocessing.managers.SyncManager.BoundedSemaphore*
+
+BoundedSemaphore([value])
+
+Создайте общий объект threading.BoundedSemaphore и верните прокси для него.
+|python-api-threading.BoundedSemaphore|
+
+*python-api-multiprocessing.managers.SyncManager.Condition*
+
+Condition([lock])
+
+Создайте общий объект threading.Condition и верните прокси для него.
+|python-api-threading.Condition|
+
+Если lock поставляется, то он должен быть прокси для объекта threading.Lock
+или threading.RLock.
+|python-api-threading.Lock| |python-api-threading.RLock|
+
+Изменено в версии 3.3: Добавлен метод wait_for().
+|python-api-threading.Condition.wait_for|
+
+*python-api-multiprocessing.managers.SyncManager.Event*
+
+Event()
+
+Создайте общий объект threading.Event и верните прокси для него.
+|python-api-threading.Event|
+
+*python-api-multiprocessing.managers.SyncManager.Lock*
+
+Lock()
+
+Создайте общий объект threading.Lock и верните прокси для него.
+|python-api-threading.Lock|
+
+*python-api-multiprocessing.managers.SyncManager.Namespace*
+
+Namespace()
+
+Создайте общий объект Namespace и верните прокси для него.
+|python-api-multiprocessing.managers.Namespace|
+
+*python-api-multiprocessing.managers.SyncManager.Queue*
+
+Queue([maxsize])
+
+Создайте общий объект queue.Queue и верните прокси для него.
+|python-api-queue.Queue|
+
+*python-api-multiprocessing.managers.SyncManager.RLock*
+
+RLock()
+
+Создайте общий объект threading.RLock и верните прокси для него.
+|python-api-threading.RLock|
+
+*python-api-multiprocessing.managers.SyncManager.Semaphore*
+
+Semaphore([value])
+
+Создайте общий объект threading.Semaphore и верните прокси для него.
+|python-api-threading.Semaphore|
+
+*python-api-multiprocessing.managers.SyncManager.Array*
+
+Array(typecode, sequence)
+
+Создайте верёвку и верните ей прокси.
+
+*python-api-multiprocessing.managers.SyncManager.Value*
+
+Value(typecode, value)
+
+Создайте объект с записным атрибутом value и верните ему прокси.
+
+*python-api-multiprocessing.managers.SyncManager.dict*
+
+dict()
+
+dict(mapping)
+
+dict(sequence)
+
+Создайте общий объект dict и верните прокси для него.
+|python-api-dict|
+
+*python-api-multiprocessing.managers.SyncManager.list*
+
+list()
+
+list(sequence)
+
+Создайте общий объект list и верните прокси для него.
+|python-api-list|
+
+*python-api-multiprocessing.managers.SyncManager.set*
+
+set()
+
+set(sequence)
+
+set(mapping)
+
+Создайте общий объект set и верните прокси для него.
+|python-api-set|
+
+Добавлено в версии 3.14: Добавлена поддержка set.
+|python-api-set|
+
+Изменено в версии 3.6: Например, общий контейнерный объект, такой как общий
+список, может содержать другие общие объекты, которые будут управляться и
+синхронизироваться с помощью SyncManager.
+
+*python-api-multiprocessing.managers.Namespace*
+
+class multiprocessing.managers.Namespace
+
+Тип, который может регистрироваться с помощью SyncManager.
+|python-api-multiprocessing.managers.SyncManager|
+
+Объект пространства имен не имеет публичных методов, но имеет записные
+атрибуты. Его представление показывает значения его атрибутов.
+
+Однако при использовании прокси для объекта пространства имен атрибут,
+начинающийся с '_', будет атрибутом прокси, а не атрибутом референта:
+
+>
+    >>> mp_context = multiprocessing.get_context('spawn')
+    >>> manager = mp_context.Manager()
+    >>> Global = manager.Namespace()
+    >>> Global.x = 10
+    >>> Global.y = 'hello'
+    >>> Global._z = 12.3    # this is an attribute of the proxy
+    >>> print(Global)
+    Namespace(x=10, y='hello')
+<
+
+*python-doc-library-multiprocessing--customized-managers*
+
+Настраиваемые менеджеры
+
+Для создания собственного менеджера создается подкласс BaseManager и
+используется метод класса register() для регистрации новых типов или
+вызывающих вызовов с классом менеджера.
+|python-api-multiprocessing.managers.BaseManager|
+|python-api-multiprocessing.managers.BaseManager.register|
+
+>
+    from multiprocessing.managers import BaseManager
+
+    class MathsClass:
+        def add(self, x, y):
+            return x + y
+        def mul(self, x, y):
+            return x * y
+
+    class MyManager(BaseManager):
+        pass
+
+    MyManager.register('Maths', MathsClass)
+
+    if __name__ == '__main__':
+        with MyManager() as manager:
+            maths = manager.Maths()
+            print(maths.add(4, 3))         # prints 7
+            print(maths.mul(7, 8))         # prints 56
+<
+
+*python-doc-library-multiprocessing--using-a-remote-manager*
+
+Использование удаленного менеджера
+
+Можно запустить сервер менеджера на одной машине и заставить клиентов
+использовать его с других машин (при условии, что задействованные брандмауэры
+позволяют это).
+
+Запуск следующих команд создает сервер для одной общей очереди, к которой
+удаленные клиенты могут получить доступ:
+
+>
+    >>> from multiprocessing.managers import BaseManager
+    >>> from queue import Queue
+    >>> queue = Queue()
+    >>> class QueueManager(BaseManager): pass
+    >>> QueueManager.register('get_queue', callable=lambda:queue)
+    >>> m = QueueManager(address=('', 50000), authkey=b'abracadabra')
+    >>> s = m.get_server()
+    >>> s.serve_forever()
+<
+
+Один клиент может получить доступ к серверу следующим образом:
+
+>
+    >>> from multiprocessing.managers import BaseManager
+    >>> class QueueManager(BaseManager): pass
+    >>> QueueManager.register('get_queue')
+    >>> m = QueueManager(address=('foo.bar.org', 50000), authkey=b'abracadabra')
+    >>> m.connect()
+    >>> queue = m.get_queue()
+    >>> queue.put('hello')
+<
+
+Другой клиент может использовать его:
+
+>
+    >>> from multiprocessing.managers import BaseManager
+    >>> class QueueManager(BaseManager): pass
+    >>> QueueManager.register('get_queue')
+    >>> m = QueueManager(address=('foo.bar.org', 50000), authkey=b'abracadabra')
+    >>> m.connect()
+    >>> queue = m.get_queue()
+    >>> queue.get()
+    'hello'
+<
+
+Локальные процессы также могут получить доступ к этой очереди, используя код
+сверху на клиенте для удаленного доступа к нему:
+
+>
+    >>> from multiprocessing import Process, Queue
+    >>> from multiprocessing.managers import BaseManager
+    >>> class Worker(Process):
+    ...     def __init__(self, q):
+    ...         self.q = q
+    ...         super().__init__()
+    ...     def run(self):
+    ...         self.q.put('local hello')
+    ...
+    >>> queue = Queue()
+    >>> w = Worker(queue)
+    >>> w.start()
+    >>> class QueueManager(BaseManager): pass
+    ...
+    >>> QueueManager.register('get_queue', callable=lambda: queue)
+    >>> m = QueueManager(address=('', 50000), authkey=b'abracadabra')
+    >>> s = m.get_server()
+    >>> s.serve_forever()
+<
+
+*python-doc-library-multiprocessing--proxy-objects*
+
+Прокси-объекты
+
+Прокси — это объект, который refers относится к общему объекту, который живет
+(предположительно) в другом процессе. Говорят, что общий объект является
+referent прокси. Несколько прокси-объектов могут иметь один и тот же референт.
+
+Прокси-объект имеет методы, которые вызывают соответствующие методы его
+референта (хотя не каждый метод референта обязательно будет доступен через
+прокси). Таким образом, прокси может использоваться так же, как его референт
+может:
+
+>
+    >>> mp_context = multiprocessing.get_context('spawn')
+    >>> manager = mp_context.Manager()
+    >>> l = manager.list([i*i for i in range(10)])
+    >>> print(l)
+    [0, 1, 4, 9, 16, 25, 36, 49, 64, 81]
+    >>> print(repr(l))
+    <ListProxy object, typeid 'list' at 0x...>
+    >>> l[4]
+    16
+    >>> l[2:5]
+    [4, 9, 16]
+<
+
+Обратите внимание, что применение str() к прокси-серверу возвращает
+представление референта, тогда как применение repr() возвращает представление
+прокси-сервера.
+|python-api-str| |python-api-repr|
+
+Важной особенностью прокси-объектов является то, что они являются
+пиксируемыми, поэтому их можно передавать между процессами. Таким образом,
+референт может содержать Прокси-объекты. Это позволяет вкладывать эти
+управляемые списки, дикты и другие Прокси-объекты:
+|python-doc-library-multiprocessing|
+
+>
+    >>> a = manager.list()
+    >>> b = manager.list()
+    >>> a.append(b)         # referent of a now contains referent of b
+    >>> print(a, b)
+    [<ListProxy object, typeid 'list' at ...>] []
+    >>> b.append('hello')
+    >>> print(a[0], b)
+    ['hello'] ['hello']
+<
+
+Аналогично, диктовка и список прокси могут быть вложены друг в друга:
+
+>
+    >>> l_outer = manager.list([ manager.dict() for i in range(2) ])
+    >>> d_first_inner = l_outer[0]
+    >>> d_first_inner['a'] = 1
+    >>> d_first_inner['b'] = 2
+    >>> l_outer[1]['c'] = 3
+    >>> l_outer[1]['z'] = 26
+    >>> print(l_outer[0])
+    {'a': 1, 'b': 2}
+    >>> print(l_outer[1])
+    {'c': 3, 'z': 26}
+<
+
+Если стандартные (не прокси) объекты list или dict содержатся в референте,
+модификации этих переменных значений не будут распространяться через менеджер,
+поскольку прокси не имеет возможности узнать, когда изменяются значения,
+содержащиеся внутри. Однако хранение значения в прокси контейнера (которое
+вызывает __setitem__ на прокси-объекте) распространяется через менеджер и,
+таким образом, для эффективного изменения такого элемента можно переназначить
+модифицированное значение на прокси контейнера:
+|python-api-list| |python-api-dict|
+
+>
+    # create a list proxy and append a mutable object (a dictionary)
+    lproxy = manager.list()
+    lproxy.append({})
+    # now mutate the dictionary
+    d = lproxy[0]
+    d['a'] = 1
+    d['b'] = 2
+    # at this point, the changes to d are not yet synced, but by
+    # updating the dictionary, the proxy is notified of the change
+    lproxy[0] = d
+<
+
+Этот подход, возможно, менее удобен, чем использование вложенного
+Прокси-объекты для большинства случаев использования, но также демонстрирует
+уровень контроля над синхронизацией.
+|python-doc-library-multiprocessing|
+
+Примечание
+
+Типы прокси в multiprocessing не поддерживают сравнения по стоимости. Так,
+например, у нас есть:
+
+>
+    >>> manager.list([1,2,3]) == [1,2,3]
+    False
+<
+
+Вместо этого следует использовать копию референта при проведении сравнений.
+
+*python-api-multiprocessing.managers.BaseProxy*
+Перечень элементов: |python-members-api-multiprocessing.managers.BaseProxy|
+
+class multiprocessing.managers.BaseProxy
+
+Прокси-объекты являются экземплярами подклассов BaseProxy.
+
+*python-api-multiprocessing.managers.BaseProxy._callmethod*
+
+_callmethod(methodname[, args[, kwds]])
+
+Позвоните и верните результат метода референта прокси.
+
+Если proxy является прокси, референтом которого является obj, то выражение
+
+>
+    proxy._callmethod(methodname, args, kwds)
+<
+
+Оценит выражение
+
+>
+    getattr(obj, methodname)(*args, **kwds)
+<
+
+в процессе работы менеджера.
+
+Возвращенное значение будет копией результата вызова или прокси-сервером
+нового общего объекта — см. документацию для аргумента method_to_typeid
+BaseManager.register().
+|python-api-multiprocessing.managers.BaseManager.register|
+
+Если исключение поднимается вызовом, то оно поднимается _callmethod(). Если в
+процессе менеджера поднимается какое-то другое исключение, то оно
+преобразуется в исключение RemoteError и поднимается _callmethod().
+
+Обратите внимание, что исключение будет увеличено, если methodname не был
+exposed.
+
+Пример использования _callmethod():
+
+>
+    >>> l = manager.list(range(10))
+    >>> l._callmethod('__len__')
+    10
+    >>> l._callmethod('__getitem__', (slice(2, 7),)) # equivalent to l[2:7]
+    [2, 3, 4, 5, 6]
+    >>> l._callmethod('__getitem__', (20,))          # equivalent to l[20]
+    Traceback (most recent call last):
+    ...
+    IndexError: list index out of range
+<
+
+*python-api-multiprocessing.managers.BaseProxy._getvalue*
+
+_getvalue()
+
+Верните копию референта.
+
+Если же референт не поддается выборке, то это приведет к исключению.
+
+*python-api-multiprocessing.managers.BaseProxy.__repr__*
+
+__repr__()
+
+Возврат представления объекта прокси.
+
+*python-api-multiprocessing.managers.BaseProxy.__str__*
+
+__str__()
+
+Верните представление референта.
+
+*python-doc-library-multiprocessing--cleanup*
+
+Уборка
+
+Прокси-объект использует обратный вызов слабого реферата, так что, когда он
+получает мусор, он отключает себя от менеджера, которому принадлежит его
+референт.
+
+Общий объект удаляется из процесса менеджера, когда больше нет никаких
+прокси-серверов, ссылающихся на него.
+
+*python-api-module-multiprocessing.pool*
+Перечень элементов: |python-members-api-module-multiprocessing.pool|
+
+Процессные пулы
+
+Можно создать пул процессов, которые будут выполнять поставленные перед ним
+задачи с классом Pool.
+|python-api-multiprocessing.pool.Pool|
+
+*python-api-multiprocessing.pool.Pool*
+Перечень элементов: |python-members-api-multiprocessing.pool.Pool|
+
+class multiprocessing.pool.Pool([processes[, initializer[, initargs[,
+maxtasksperchild[, context]]]]])
+
+Объект пула процессов, который управляет пулом рабочих процессов, в которые
+могут быть представлены рабочие места. Он поддерживает асинхронные результаты
+с тайм-аутами и обратными вызовами и имеет реализацию параллельной карты.
+
+processes — это количество рабочих процессов, которые необходимо использовать.
+Если processes — это None, то используется число, возвращаемое
+os.process_cpu_count().
+|python-api-os.process_cpu_count|
+
+Если initializer не является None, то каждый рабочий процесс будет называться
+initializer(*initargs), когда он начнется.
+
+maxtasksperchild - это количество задач, которые рабочий процесс может
+выполнить до того, как он выйдет, и будет заменен новым рабочим процессом,
+чтобы позволить освободить неиспользованные ресурсы. По умолчанию
+maxtasksperchild - None, что означает, что рабочие процессы будут жить так
+долго, как бассейн.
+
+context может быть использован для указания контекста, используемого для
+запуска рабочих процессов. Обычно пул создается с помощью функции
+multiprocessing.Pool() или метода Pool() контекстного объекта. В обоих случаях
+context устанавливается соответствующим образом. Если None, вызов этой функции
+будет иметь побочный эффект установки текущего глобального метода запуска,
+если он еще не был установлен. См. функцию get_context().
+|python-api-multiprocessing.pool.Pool|
+
+Следует отметить, что методы объекта бассейна должны быть вызваны только
+процессом, который создал бассейн.
+
+Предупреждение
+
+Объекты Pool имеют внутренние ресурсы, которыми необходимо правильно управлять
+(как и любым другим ресурсом) с помощью пула в качестве менеджера контекста
+или позвонив по телефонам close() и terminate() вручную.
+|python-api-multiprocessing.pool.Pool.close|
+|python-api-multiprocessing.pool.Pool.terminate|
+
+Обратите внимание, что некорректно полагаться на сборщик мусора для
+уничтожения бассейна, поскольку CPython не гарантирует, что будет вызван
+финализатор бассейна (см. object.__del__() для получения дополнительной
+информации).
+|python-api-object.__del__|
+
+Изменено в версии 3.2: Добавлен параметр maxtasksperchild.
+
+Изменено в версии 3.4: Добавлен параметр context.
+
+Изменено в версии 3.13: processes использует os.process_cpu_count() по
+умолчанию, вместо os.cpu_count().
+|python-api-os.process_cpu_count| |python-api-os.cpu_count|
+
+Примечание
+
+Процессы рабочего в Pool обычно живут в течение полной продолжительности
+рабочей очереди бассейна. Частая закономерность, обнаруженная в других
+системах (таких как Apache, mod_wsgi и т. Д.), Чтобы освободить ресурсы,
+удерживаемые работниками, заключается в том, чтобы позволить рабочему в
+бассейне выполнить только установленный объем работы перед выходом, очищаясь и
+новый процесс, порожденный для замены старого. Аргумент maxtasksperchild Pool
+раскрывает эту способность конечному пользователю.
+
+*python-api-multiprocessing.pool.Pool.apply*
+
+apply(func[, args[, kwds]])
+
+Звоните func с аргументами args и аргументами ключевых слов kwds. Он
+блокируется до тех пор, пока результат не будет готов. Учитывая эти блоки,
+apply_async() лучше подходит для выполнения работы параллельно. Кроме того,
+func выполняется только у одного из работников пула.
+|python-api-multiprocessing.pool.Pool.apply_async|
+
+*python-api-multiprocessing.pool.Pool.apply_async*
+
+apply_async(func[, args[, kwds[, callback[, error_callback]]]])
+
+Вариант метода apply(), возвращающий объект AsyncResult.
+|python-api-multiprocessing.pool.Pool.apply|
+|python-api-multiprocessing.pool.AsyncResult|
+
+Если callback указан, то это должен быть вызывающий, который принимает один
+аргумент.Когда результат становится готовым, callback применяется к нему, то
+есть, если вызов не потерпел неудачу, и в этом случае вместо этого применяется
+error_callback.
+
+Если error_callback указан, то это должен быть вызовной, который принимает
+один аргумент. Если целевая функция не работает, то error_callback вызывается
+с исключением экземпляра.
+
+Обратные вызовы должны быть завершены немедленно, так как в противном случае
+поток, который обрабатывает результаты, будет заблокирован.
+
+*python-api-multiprocessing.pool.Pool.map*
+
+map(func, iterable[, chunksize])
+
+Параллельный эквивалент встроенной функции map() (однако он поддерживает
+только один аргумент iterable, для нескольких итерабельных см. starmap()).
+|python-api-map| |python-api-multiprocessing.pool.Pool.starmap|
+
+Этот метод отбивает итерируемый на несколько кусков, которые он подает в пул
+процессов в качестве отдельных задач. (приблизительный) размер этих кусков
+может быть определен путем установки chunksize на положительное целое число.
+
+Обратите внимание, что это может привести к высокому использованию памяти для
+очень длительных итерации. Рассмотрите возможность использования imap() или
+imap_unordered() с явным вариантом chunksize для повышения эффективности.
+|python-api-multiprocessing.pool.Pool.imap|
+|python-api-multiprocessing.pool.Pool.imap_unordered|
+
+*python-api-multiprocessing.pool.Pool.map_async*
+
+map_async(func, iterable[, chunksize[, callback[, error_callback]]])
+
+Вариант метода map(), возвращающий объект AsyncResult.
+|python-api-multiprocessing.pool.Pool.map|
+|python-api-multiprocessing.pool.AsyncResult|
+
+Если callback указан, то это должен быть вызывающий, который принимает один
+аргумент.Когда результат становится готовым, callback применяется к нему, то
+есть, если вызов не потерпел неудачу, и в этом случае вместо этого применяется
+error_callback.
+
+Если error_callback указан, то это должен быть вызовной, который принимает
+один аргумент. Если целевая функция не работает, то error_callback вызывается
+с исключением экземпляра.
+
+Обратные вызовы должны быть завершены немедленно, так как в противном случае
+поток, который обрабатывает результаты, будет заблокирован.
+
+*python-api-multiprocessing.pool.Pool.imap*
+
+imap(func, iterable[, chunksize])
+
+Итерационная версия map().
+|python-api-multiprocessing.pool.Pool.map|
+
+Аргумент chunksize такой же, как и тот, который используется методом map().
+Для очень длинных итерируемых устройств, использующих большое значение для
+chunksize, работа может завершить much быстрее, чем при использовании значения
+по умолчанию 1.
+|python-api-multiprocessing.pool.Pool.map|
+
+Также если chunksize является 1, то метод next() итератора, возвращаемого
+методом imap(), имеет дополнительный параметр timeout: next(timeout) поднимет
+multiprocessing.TimeoutError, если результат не может быть возвращен в течение
+timeout секунд.
+|python-api-multiprocessing.TimeoutError|
+
+*python-api-multiprocessing.pool.Pool.imap_unordered*
+
+imap_unordered(func, iterable[, chunksize])
+
+То же самое, что и imap(), за исключением того, что порядок результатов от
+возвращенного итератора следует считать произвольным. (Только при наличии
+только одного рабочего процесса порядок гарантированно будет «правильным»).
+|python-api-multiprocessing.pool.Pool.imap|
+
+*python-api-multiprocessing.pool.Pool.starmap*
+
+starmap(func, iterable[, chunksize])
+
+Как и map(), за исключением того, что элементы iterable, как ожидается, будут
+многоразовыми, которые не упакованы в качестве аргументов.
+|python-api-multiprocessing.pool.Pool.map|
+
+Таким образом, iterable из [(1,2), (3, 4)] приводит к [func(1,2), func(3,4)].
+
+Добавлено в версии 3.3.
+
+*python-api-multiprocessing.pool.Pool.starmap_async*
+
+starmap_async(func, iterable[, chunksize[, callback[, error_callback]]])
+
+Комбинация starmap() и map_async(), которая итерирует iterable итерируемых и
+вызывает func с распаковкой итерируемых. Возвращает объект результата.
+|python-api-multiprocessing.pool.Pool.starmap|
+|python-api-multiprocessing.pool.Pool.map_async|
+
+Добавлено в версии 3.3.
+
+*python-api-multiprocessing.pool.Pool.close*
+
+close()
+
+Предотвращает передачу новых задач в пул. После завершения всех задач рабочие
+процессы будут прекращены.
+
+*python-api-multiprocessing.pool.Pool.terminate*
+
+terminate()
+
+Остановит рабочие процессы сразу, не выполнив выдающуюся работу. Когда объект
+бассейна будет мусором собран terminate(), будет вызван немедленно.
+
+*python-api-multiprocessing.pool.Pool.join*
+
+join()
+
+Дождитесь выхода рабочих процессов. Перед использованием join() необходимо
+позвонить по телефону close() или terminate().
+|python-api-multiprocessing.pool.Pool.close|
+|python-api-multiprocessing.pool.Pool.terminate|
+
+Изменено в версии 3.3: Объекты пула теперь поддерживают протокол управления
+контекстом - см. Типы диспетчеров контекста. __enter__() возвращает объект
+пула, а __exit__() вызывает terminate().
+|python-doc-builtins-stdtypes| |python-api-contextmanager.__enter__|
+|python-api-contextmanager.__exit__|
+|python-api-multiprocessing.pool.Pool.terminate|
+
+*python-api-multiprocessing.pool.AsyncResult*
+Перечень элементов: |python-members-api-multiprocessing.pool.AsyncResult|
+
+class multiprocessing.pool.AsyncResult
+
+Класс результата возвращают Pool.apply_async() и Pool.map_async().
+|python-api-multiprocessing.pool.Pool.apply_async|
+|python-api-multiprocessing.pool.Pool.map_async|
+
+*python-api-multiprocessing.pool.AsyncResult.get*
+
+get([timeout])
+
+Если timeout не является None, а результат не приходит в течение timeout
+секунд, то multiprocessing.TimeoutError повышается. Если удаленный вызов
+поднимает исключение, то это исключение будет восстановлено get().
+|python-api-multiprocessing.TimeoutError|
+
+*python-api-multiprocessing.pool.AsyncResult.wait*
+
+wait([timeout])
+
+Подождите, пока результат не будет доступен, или пока не пройдет timeout
+секунд.
+
+*python-api-multiprocessing.pool.AsyncResult.ready*
+
+ready()
+
+Вернитесь, если звонок завершен.
+
+*python-api-multiprocessing.pool.AsyncResult.successful*
+
+successful()
+
+Возвращать, был ли звонок завершен без исключения. Поднимет ValueError, если
+результат не готов.
+|python-api-ValueError|
+
+Изменено в версии 3.7: Если результат не готов, то вместо AssertionError
+поднимается ValueError.
+|python-api-ValueError| |python-api-AssertionError|
+
+Следующий пример демонстрирует использование бассейна:
+
+>
+    from multiprocessing import Pool
+    import time
+
+    def f(x):
+        return x*x
+
+    if __name__ == '__main__':
+        with Pool(processes=4) as pool:         # start 4 worker processes
+            result = pool.apply_async(f, (10,)) # evaluate "f(10)" asynchronously in a single process
+            print(result.get(timeout=1))        # prints "100" unless your computer is *very* slow
+
+            print(pool.map(f, range(10)))       # prints "[0, 1, 4,..., 81]"
+
+            it = pool.imap(f, range(10))
+            print(next(it))                     # prints "0"
+            print(next(it))                     # prints "1"
+            print(it.next(timeout=1))           # prints "4" unless your computer is *very* slow
+
+            result = pool.apply_async(time.sleep, (10,))
+            print(result.get(timeout=1))        # raises multiprocessing.TimeoutError
+<
+
+*python-api-module-multiprocessing.connection*
+Перечень элементов: |python-members-api-module-multiprocessing.connection|
+
+Слушатели и клиенты
+
+Обычно передача сообщений между процессами осуществляется с помощью очередей
+или с помощью объектов Connection, возвращаемых Pipe().
+|python-api-multiprocessing.connection.Connection|
+|python-api-multiprocessing.Pipe|
+
+Однако модуль multiprocessing.connection обеспечивает некоторую дополнительную
+гибкость. Он в основном дает API, ориентированный на сообщения высокого уровня
+для работы с розетками или трубами с Windows. Он также поддерживает
+аутентификацию дайджеста с использованием модуля hmac и для опроса нескольких
+соединений одновременно.
+|python-api-module-hmac|
+
+*python-api-multiprocessing.connection.deliver_challenge*
+
+multiprocessing.connection.deliver_challenge(connection, authkey)
+
+Отправьте случайно сгенерированное сообщение на другой конец соединения и
+ждите ответа.
+
+Если ответ соответствует дайджесту сообщения, используя authkey в качестве
+ключа затем приветственное сообщение отправляется на другой конец соединения.
+AuthenticationError Поднята.
+|python-api-multiprocessing.AuthenticationError|
+
+*python-api-multiprocessing.connection.answer_challenge*
+
+multiprocessing.connection.answer_challenge(connection, authkey)
+
+Получите сообщение, вычислите дайджест сообщения, используя authkey в качестве
+ключа, а затем отправьте дайджест обратно.
+
+Если приветственное сообщение не получено, то AuthenticationError поднимается.
+|python-api-multiprocessing.AuthenticationError|
+
+*python-api-multiprocessing.connection.Client*
+
+multiprocessing.connection.Client(address[, family[, authkey]])
+
+Попробуйте установить соединение с слушателем, который использует адрес
+address, возвращая Connection.
+|python-api-multiprocessing.connection.Connection|
+
+Тип соединения определяется family аргумент, но это обычно может быть опущено,
+поскольку обычно можно вывести из формата address (См. Адресные формы)
+|python-doc-library-multiprocessing|
+
+Если authkey дан, а не None, он должен быть байтовой строкой и будет
+использоваться в качестве секретного ключа для задачи аутентификации на основе
+HMAC. Никакая аутентификация не выполняется, если authkey является None.
+AuthenticationError поднимается, если аутентификация не удается. См.
+Аутентификационные ключи.
+|python-api-multiprocessing.AuthenticationError|
+|python-doc-library-multiprocessing|
+
+*python-api-multiprocessing.connection.Listener*
+Перечень элементов: |python-members-api-multiprocessing.connection.Listener|
+
+class multiprocessing.connection.Listener([address[, family[, backlog[,
+authkey]]]])
+
+Обертка для связанного гнезда или Windows, называемая трубой, которая
+«слушает» соединения.
+
+address - адрес, который должен использоваться связанной розеткой или
+названной трубой объекта слушателя.
+
+Примечание
+
+Если используется адрес «0.0.0.0», адрес не будет подключаемой конечной точкой
+в Windows. Если вам нужна подключаемая конечная точка, вы должны использовать
+«127.0.0.1».
+
+family - это тип гнезда (или названной трубы), который можно использовать. Это
+может быть одна из строк 'AF_INET' (для гнезда TCP), 'AF_UNIX' (для гнезда
+домена Unix) или 'AF_PIPE' (для трубки с именем Windows). Из них только первая
+гарантированно будет доступна. Если family - None, то семейство выводится из
+формата address. Если address также None, то выбирается по умолчанию. Этот по
+умолчанию является семейством, которое считается самым быстрым доступным. См.
+Адресные формы. Обратите внимание, что если family - 'AF_UNIX' и адрес - None,
+то гнездо будет создано в частном временном каталоге, созданном с
+использованием tempfile.mkdtemp().
+|python-doc-library-multiprocessing| |python-api-tempfile.mkdtemp|
+
+Если объект слушателя использует розетку, то backlog (1 по умолчанию)
+передается в метод listen() розетки после того, как она была связана.
+|python-api-socket.socket.listen|
+
+Если authkey дан, а не None, он должен быть байтовой строкой и будет
+использоваться в качестве секретного ключа для задачи аутентификации на основе
+HMAC. Никакая аутентификация не выполняется, если authkey является None.
+AuthenticationError поднимается, если аутентификация не удается. См.
+Аутентификационные ключи.
+|python-api-multiprocessing.AuthenticationError|
+|python-doc-library-multiprocessing|
+
+*python-api-multiprocessing.connection.Listener.accept*
+
+accept()
+
+Принять соединение на связанном розетке или названной трубе объекта слушателя
+и вернуть объект Connection.Если аутентификация предпринята и не удалась, то
+поднимается AuthenticationError.
+|python-api-multiprocessing.connection.Connection|
+|python-api-multiprocessing.AuthenticationError|
+
+*python-api-multiprocessing.connection.Listener.close*
+
+close()
+
+Закройте связанную розетку или названную трубку объекта слушателя. Это
+называется автоматически, когда слушатель собирает мусор. Однако желательно
+называть его явно.
+
+Объекты слушателя обладают следующими свойствами только для чтения:
+
+*python-api-multiprocessing.connection.Listener.address*
+
+address
+
+Адрес, который используется объектом Слушателя.
+
+*python-api-multiprocessing.connection.Listener.last_accepted*
+
+last_accepted
+
+Адрес, с которого пришло последнее принятое соединение. Если это недоступно,
+то это None.
+
+Изменено в версии 3.3: Объекты слушателя теперь поддерживают протокол
+управления контекстом — см. Типы диспетчеров контекста. __enter__() возвращает
+объект слушателя, а __exit__() вызывает close().
+|python-doc-builtins-stdtypes| |python-api-contextmanager.__enter__|
+|python-api-contextmanager.__exit__|
+|python-api-multiprocessing.connection.Listener.close|
+
+*python-api-multiprocessing.connection.wait*
+
+multiprocessing.connection.wait(object_list, timeout=None)
+
+Подождите, пока объект в object_list будет готов. Возвращает список тех
+объектов в object_list, которые готовы. Если timeout является поплавком, то
+вызов блокирует максимум столько секунд. Если timeout является None, то он
+будет блокировать в течение неограниченного периода. Отрицательный тайм-аут
+эквивалентен нулевому тайм-ауту.
+
+Для POSIX и Windows объект может появиться в object_list, если он
+
+- читаемый объект Connection;
+|python-api-multiprocessing.connection.Connection|
+
+подключенный и читаемый объект socket.socket; или
+|python-api-socket.socket|
+
+Атрибут sentinel объекта Process.
+|python-api-multiprocessing.Process.sentinel|
+|python-api-multiprocessing.Process|
+
+Объект соединения или сокет готов, когда есть данные, доступные для чтения с
+него, или другой конец был закрыт.
+
+POSIX: wait(object_list, timeout) почти эквивалент select.select(object_list,
+[], [], timeout).Разница в том, что если select.select() прерывается сигналом,
+он может поднять OSError с числом ошибок EINTR, тогда как wait() не будет.
+|python-api-select.select| |python-api-OSError|
+
+Windows: Предмет в object_list должен быть либо целочисленной ручкой, которая
+является выжидательной (согласно определению, используемому в документации
+функции Win32 WaitForMultipleObjects()), либо это может быть объект с методом
+fileno(), который возвращает ручку гнезда или ручку трубы. (Обратите внимание,
+что ручки трубы и ручки гнезда являются ручками not, которые можно ждать).
+|python-api-io.IOBase.fileno|
+
+Добавлено в версии 3.3.
+
+Examples
+
+Следующий серверный код создает слушателя, который использует 'secret
+password' в качестве ключа аутентификации. Затем он ждет соединения и
+отправляет клиенту некоторые данные:
+
+>
+    from multiprocessing.connection import Listener
+    from array import array
+
+    address = ('localhost', 6000)     # family is deduced to be 'AF_INET'
+
+    with Listener(address, authkey=b'secret password') as listener:
+        with listener.accept() as conn:
+            print('connection accepted from', listener.last_accepted)
+
+            conn.send([2.25, None, 'junk', float])
+
+            conn.send_bytes(b'hello')
+
+            conn.send_bytes(array('i', [42, 1729]))
+<
+
+Следующий код подключается к серверу и получает некоторые данные с сервера:
+
+>
+    from multiprocessing.connection import Client
+    from array import array
+
+    address = ('localhost', 6000)
+
+    with Client(address, authkey=b'secret password') as conn:
+        print(conn.recv())                  # => [2.25, None, 'junk', float]
+
+        print(conn.recv_bytes())            # => 'hello'
+
+        arr = array('i', [0, 0, 0, 0, 0])
+        print(conn.recv_bytes_into(arr))    # => 8
+        print(arr)                          # => array('i', [42, 1729, 0, 0, 0])
+<
+
+В следующем коде используется wait() для ожидания сообщений от нескольких
+процессов одновременно:
+|python-api-multiprocessing.connection.wait|
+
+>
+    from multiprocessing import Process, Pipe, current_process
+    from multiprocessing.connection import wait
+
+    def foo(w):
+        for i in range(10):
+            w.send((i, current_process().name))
+        w.close()
+
+    if __name__ == '__main__':
+        readers = []
+
+        for i in range(4):
+            r, w = Pipe(duplex=False)
+            readers.append(r)
+            p = Process(target=foo, args=(w,))
+            p.start()
+            # We close the writable end of the pipe now to be sure that
+            # p is the only process which owns a handle for it.  This
+            # ensures that when p closes its handle for the writable end,
+            # wait() will promptly report the readable end as being ready.
+            w.close()
+
+        while readers:
+            for r in wait(readers):
+                try:
+                    msg = r.recv()
+                except EOFError:
+                    readers.remove(r)
+                else:
+                    print(msg)
+<
+
+*python-doc-library-multiprocessing--address-formats*
+
+Адресные формы
+
+Адрес 'AF_INET' представляет собой набор формы (hostname, port), где hostname
+представляет собой строку, а port представляет собой целое число.
+
+Адрес 'AF_UNIX' представляет собой строку, представляющую имя файла в файловой
+системе.
+
+Адрес 'AF_PIPE' представляет собой строку формы r'\\.\pipe\PipeName'. Для
+использования Client() для подключения к названной трубе на удаленном
+компьютере под названием ServerName следует использовать вместо этого адрес
+формы r'\\ServerName\pipe\PipeName'.
+|python-api-multiprocessing.connection.Client|
+
+Обратите внимание, что любая строка, начинающаяся с двух обратных слэшей, по
+умолчанию считается адресом 'AF_PIPE', а не адресом 'AF_UNIX'.
+
+*python-doc-library-multiprocessing--authentication-keys*
+
+Аутентификационные ключи
+
+Когда используется Connection.recv, полученные данные автоматически
+отсеиваются. К сожалению, отбор данных из ненадежного источника представляет
+собой риск безопасности. Поэтому Listener и Client() используют модуль hmac
+для обеспечения аутентификации дайджеста.
+|python-api-multiprocessing.connection.Connection.recv|
+|python-api-multiprocessing.connection.Listener|
+|python-api-multiprocessing.connection.Client| |python-api-module-hmac|
+
+Ключ аутентификации - это строка байта, которую можно рассматривать как
+пароль: как только соединение установлено, оба конца потребуют доказательства
+того, что другой знает ключ аутентификации. not Это означает, что вы должны
+отправить ключ через соединение.
+
+Если запрашивается аутентификация, но ключ аутентификации не указывается, то
+используется возвращаемое значение current_process().authkey (см. Process).
+Это значение будет автоматически унаследовано любым объектом Process, который
+создает текущий процесс. Это означает, что (по умолчанию) все процессы
+многопроцессной программы будут иметь один ключ аутентификации, который может
+использоваться при настройке соединений между собой.
+|python-api-multiprocessing.Process|
+
+Подходящие ключи аутентификации также могут быть получены с помощью
+os.urandom().
+|python-api-os.urandom|
+
+Эта аутентификация защищает соединения Listener и Client(), которые доступны
+по адресу. Она не применяется к анонимным трубам, созданным Pipe() или
+используемым внутри Queue. multiprocessing рассматривает все локальные
+процессы, работающие как один и тот же пользователь, как доверенный; на
+большинстве операционных систем такие процессы могут получить доступ к
+дескрипторам файлов трубы друг друга независимо. Приложения, которые требуют
+изоляции между процессами одного и того же пользователя, должны упорядочить
+его на уровне операционной системы - например, запустив рабочих под другой
+учетной записью пользователя или в песочнице.
+|python-api-multiprocessing.connection.Listener|
+|python-api-multiprocessing.connection.Client|
+|python-api-multiprocessing.Pipe| |python-api-multiprocessing.Queue|
+
+*python-doc-library-multiprocessing--logging*
+
+лесозаготовка
+
+Однако следует отметить, что пакет logging не использует блокировки совместно
+используемых процессов, поэтому возможно (в зависимости от типа обработчика)
+перепутать сообщения из разных процессов.
+|python-api-module-logging|
+
+*python-api-multiprocessing.get_logger*
+
+multiprocessing.get_logger()
+
+Возвращает лесоруб, используемый multiprocessing. При необходимости будет
+создан новый.
+
+При первом создании регистратор имеет уровень logging.NOTSET и не обрабатывает
+по умолчанию. Сообщения, отправленные этому регистратору, по умолчанию не
+будут распространяться на корневой регистратор.
+|python-api-logging.NOTSET|
+
+Обратите внимание, что в Windows детские процессы наследуют только уровень
+регистратора родительского процесса — любая другая настройка регистратора не
+будет наследоваться.
+
+*python-api-multiprocessing.log_to_stderr*
+
+multiprocessing.log_to_stderr(level=None)
+
+Эта функция выполняет вызов на get_logger() Но в дополнение к возвращению
+регистратора, созданного get_logger, он добавляет обработчик, который
+отправляет выход в sys.stderr Использование формата
+'[%(levelname)s/%(processName)s] %(message)s' Вы можете изменить levelname Для
+того чтобы пропустить лесоруб, level аргумент.
+|python-api-multiprocessing.get_logger| |python-api-sys.stderr|
+
+Ниже приведен пример сеанса с включенной логистикой:
+
+>
+    >>> import multiprocessing, logging
+    >>> logger = multiprocessing.log_to_stderr()
+    >>> logger.setLevel(logging.INFO)
+    >>> logger.warning('doomed')
+    [WARNING/MainProcess] doomed
+    >>> m = multiprocessing.Manager()
+    [INFO/SyncManager-...] child process calling self.run()
+    [INFO/SyncManager-...] created temp directory /.../pymp-...
+    [INFO/SyncManager-...] manager serving at '/.../listener-...'
+    >>> del m
+    [INFO/MainProcess] sending shutdown message to manager
+    [INFO/SyncManager-...] manager exiting with exitcode 0
+<
+
+Полную таблицу уровней регистрации см. в модуле logging.
+|python-api-module-logging|
+
+*python-api-module-multiprocessing.dummy*
+
+Модуль multiprocessing.dummy
+
+multiprocessing.dummy копирует API multiprocessing, но не более чем обертка
+вокруг модуля threading.
+|python-api-module-threading|
+
+В частности, функция Pool, предоставляемая multiprocessing.dummy, возвращает
+экземпляр ThreadPool, который является подклассом Pool, который поддерживает
+все те же вызовы метода, но использует пул рабочих потоков, а не рабочие
+процессы.
+|python-api-multiprocessing.pool.ThreadPool|
+|python-api-multiprocessing.pool.Pool|
+
+*python-api-multiprocessing.pool.ThreadPool*
+
+class multiprocessing.pool.ThreadPool([processes[, initializer[, initargs]]])
+
+ThreadPool экземпляры полностью совместимы с Pool экземплярами, и их ресурсы
+также должны управляться должным образом, либо с помощью пула в качестве
+менеджера контекста, либо позвонив close() и terminate() вручную.
+|python-api-multiprocessing.pool.Pool|
+|python-api-multiprocessing.pool.Pool.close|
+|python-api-multiprocessing.pool.Pool.terminate|
+
+processes — это количество рабочих потоков для использования. Если processes —
+None, то используется число, возвращаемое os.process_cpu_count().
+|python-api-os.process_cpu_count|
+
+Если initializer не является None, то каждый рабочий процесс будет называться
+initializer(*initargs), когда он начнется.
+
+В отличие от Pool, maxtasksperchild и context не могут быть предоставлены.
+|python-api-multiprocessing.pool.Pool|
+
+Примечание
+
+ThreadPool имеет тот же интерфейс, что и Pool, который разработан вокруг пула
+процессов и предшествует внедрению модуля concurrent.futures. Таким образом,
+он наследует некоторые операции, которые не имеют смысла для пула,
+поддерживаемого потоками, и имеет свой собственный тип для представления
+статуса асинхронных заданий, AsyncResult, который не понимается ни одной
+другой библиотекой.
+|python-api-multiprocessing.pool.Pool| |python-api-module-concurrent.futures|
+|python-api-multiprocessing.pool.AsyncResult|
+
+Пользователи обычно предпочитают использовать
+concurrent.futures.ThreadPoolExecutor, который имеет более простой интерфейс,
+который был разработан вокруг потоков с самого начала и который возвращает
+экземпляры concurrent.futures.Future, совместимые со многими другими
+библиотеками, включая asyncio.
+|python-api-concurrent.futures.ThreadPoolExecutor|
+|python-api-concurrent.futures.Future| |python-api-module-asyncio|
+
+*python-doc-library-multiprocessing--programming-guidelines*
+
+Руководящие принципы программирования
+
+Существуют определенные рекомендации и идиомы, которых следует придерживаться
+при использовании multiprocessing.
+
+*python-doc-library-multiprocessing--all-start-methods*
+
+Все стартовые методы
+
+Нижеследующее относится ко всем методам старта.
+
+Избегайте совместного государства
+
+По возможности следует избегать переключения больших объемов данных между
+процессами.
+
+Вероятно, лучше придерживаться использования очередей или труб для связи между
+процессами, а не использовать примитивы синхронизации нижнего уровня.
+
+Щедрость
+
+Убедитесь, что аргументы в пользу методов прокси являются пиксельными.
+
+Безопасность прокси
+
+Не используйте прокси-объект из более чем одной нити, если вы не защитите его
+с помощью замка.
+
+(Никогда не возникает проблем с различными процессами, использующими
+прокси-сервер same.)
+
+Присоединяйтесь к зомби-процессам
+
+На POSIX, когда процесс заканчивается, но не был присоединен, он становится
+зомби. Их никогда не должно быть очень много, потому что каждый раз, когда
+начинается новый процесс (или называется active_children()), все завершенные
+процессы, которые еще не были присоединены, будут присоединены. Также вызов
+завершенного процесса Process.is_alive присоединится к процессу. Даже так,
+вероятно, хорошая практика явно присоединяться ко всем процессам, которые вы
+начинаете.
+|python-api-multiprocessing.active_children|
+|python-api-multiprocessing.Process.is_alive|
+
+Лучше наследовать, чем огурчик / огурчик
+
+При использовании методов запуска spawn или forkserver многие типы из
+multiprocessing должны быть расщепляемыми, чтобы детские процессы могли их
+использовать. Однако следует, как правило, избегать отправки общих объектов
+другим процессам с использованием труб или очередей. Вместо этого следует
+организовать программу так, чтобы процесс, который нуждается в доступе к
+совместно используемому ресурсу, созданному в другом месте, мог унаследовать
+его от процесса предка.
+
+Избегайте процессов прекращения
+
+Использование метода Process.terminate для остановки процесса может привести к
+тому, что любые общие ресурсы (такие как замки, семафоры, трубы и очереди),
+используемые в настоящее время процессом, станут сломанными или недоступными
+для других процессов.
+|python-api-multiprocessing.Process.terminate|
+
+Поэтому лучше всего использовать Process.terminate только в процессах, которые
+никогда не используют общие ресурсы.
+|python-api-multiprocessing.Process.terminate|
+
+Присоединяйтесь к процессам, которые используют очереди
+
+Имейте в виду, что процесс, который поставил предметы в очередь, будет ждать,
+прежде чем закончиться, пока все буферизованные предметы не будут подаваться
+нитью «кормильца» к подстилающей трубе. (детский процесс может вызвать метод
+Queue.cancel_join_thread очереди, чтобы избежать этого поведения.)
+|python-api-multiprocessing.Queue.cancel_join_thread|
+
+Это означает, что всякий раз, когда вы используете очередь, вы должны
+убедиться, что все предметы, которые были поставлены в очередь, в конечном
+итоге будут удалены до присоединения процесса. В противном случае вы не можете
+быть уверены, что процессы, которые поставили элементы в очередь, прекратятся.
+Помните также, что недемонические процессы будут автоматически присоединены.
+
+Примером, который заведет в тупик, является следующее:
+
+>
+    from multiprocessing import Process, Queue
+
+    def f(q):
+        q.put('X' * 1000000)
+
+    if __name__ == '__main__':
+        queue = Queue()
+        p = Process(target=f, args=(queue,))
+        p.start()
+        p.join()                    # this deadlocks
+        obj = queue.get()
+<
+
+Здесь исправление будет заключаться в замене двух последних строк (или просто
+удалении линии p.join()).
+
+Явно передать ресурсы на процессы ребенка
+
+На POSIX с помощью метода старта fork детский процесс может использовать общий
+ресурс, созданный в родительском процессе с использованием глобального
+ресурса, однако лучше передать объект в качестве аргумента конструктору для
+детского процесса.
+
+Помимо того, что код (потенциально) совместим с Windows и другими методами
+запуска, это также гарантирует, что до тех пор, пока детский процесс еще жив,
+объект не будет мусором, собранным в родительском процессе.
+
+Так, например
+
+>
+    from multiprocessing import Process, Lock
+
+    def f():
+        ... do something using "lock" ...
+
+    if __name__ == '__main__':
+        lock = Lock()
+        for i in range(10):
+            Process(target=f).start()
+<
+
+должны быть переписаны как
+
+>
+    from multiprocessing import Process, Lock
+
+    def f(l):
+        ... do something using "l" ...
+
+    if __name__ == '__main__':
+        lock = Lock()
+        for i in range(10):
+            Process(target=f, args=(lock,)).start()
+<
+
+Остерегайтесь замены sys.stdin на «файл как объект»
+|python-api-sys.stdin|
+
+Изначально multiprocessing назывался:
+
+>
+    os.close(sys.stdin.fileno())
+<
+
+в методе multiprocessing.Process._bootstrap() — это привело к проблемам с
+процессами в процессах.
+
+>
+    sys.stdin.close()
+    sys.stdin = open(os.open(os.devnull, os.O_RDONLY), closefd=False)
+<
+
+Это решает фундаментальную проблему процессов, сталкивающихся друг с другом,
+что приводит к ошибке дескриптора файлов, но представляет потенциальную
+опасность для приложений, которые заменяют sys.stdin() «файлоподобным
+объектом» с буферизацией вывода. Эта опасность заключается в том, что если
+несколько процессов вызывают close() на этом файлоподобном объекте, это может
+привести к тому, что одни и те же данные будут смыты на объект несколько раз,
+что приведет к повреждению.
+|python-api-sys.stdin| |python-api-io.IOBase.close|
+
+Если вы пишете файлоподобный объект и реализуете собственное кэширование, вы
+можете сделать его безопасным для вилки, сохраняя пикс всякий раз, когда вы
+добавляете кэш, и отбрасывая кэш, когда он изменяется.
+
+>
+    @property
+    def cache(self):
+        pid = os.getpid()
+        if pid != self._pid:
+            self._pid = pid
+            self._cache = []
+        return self._cache
+<
+
+Для получения дополнительной информации см. bpo-5155, bpo-5313 и bpo-5331
+
+*python-doc-library-multiprocessing--the-spawn-and-forkserver-start-methods*
+
+Методы запуска spawn и forkserver
+
+Есть несколько дополнительных ограничений, которые не применяются к методу
+запуска fork.
+
+Больше пикленности
+
+Убедитесь, что все аргументы Process - также, если вы подкласс
+Process.__init__ Вы должны убедиться, что экземпляры будут пиклеобразными,
+когда Process.start Метод называется.
+|python-api-multiprocessing.Process|
+|python-api-multiprocessing.Process.start|
+
+Глобальные переменные
+
+Имейте в виду, что если код, запущенный в процессе, пытается получить доступ к
+глобальной переменной, то значение, которое он видит (если таковое имеется),
+может быть не таким же, как значение в родительском процессе в то время, когда
+был назван Process.start.
+|python-api-multiprocessing.Process.start|
+
+Однако глобальные переменные, которые являются константами уровня модулей, не
+вызывают никаких проблем.
+
+Безопасный импорт основного модуля
+
+Убедитесь, что основной модуль может быть безопасно импортирован новым
+интерпретатором Python, не вызывая непреднамеренных побочных эффектов
+(например, запуска нового процесса).
+
+Например, при использовании метода запуска spawn или forkserver, запущенного
+следующим модулем, RuntimeError выйдет из строя:
+|python-api-RuntimeError|
+
+>
+    from multiprocessing import Process
+
+    def foo():
+        print('hello')
+
+    p = Process(target=foo)
+    p.start()
+<
+
+Вместо этого следует защитить «точку входа» программы, используя if __name__
+== '__main__': следующим образом:
+
+>
+    from multiprocessing import Process, freeze_support, set_start_method
+
+    def foo():
+        print('hello')
+
+    if __name__ == '__main__':
+        freeze_support()
+        set_start_method('spawn')
+        p = Process(target=foo)
+        p.start()
+<
+
+(Линия freeze_support() может быть опущена, если программа будет работать
+нормально, а не заморожена.)
+
+Это позволяет недавно созданному интерпретатору Python безопасно импортировать
+модуль, а затем запускать функцию foo() модуля.
+
+Аналогичные ограничения применяются, если в основном модуле создается пул или
+менеджер.
+
+*python-doc-library-multiprocessing--examples*
+
+Примеры
+
+Демонстрация того, как создавать и использовать индивидуальных менеджеров и
+прокси:
+
+>
+    from multiprocessing import freeze_support
+    from multiprocessing.managers import BaseManager, BaseProxy
+    import operator
+
+    ##
+
+    class Foo:
+        def f(self):
+            print('you called Foo.f()')
+        def g(self):
+            print('you called Foo.g()')
+        def _h(self):
+            print('you called Foo._h()')
+
+    # A simple generator function
+    def baz():
+        for i in range(10):
+            yield i*i
+
+    # Proxy type for generator objects
+    class GeneratorProxy(BaseProxy):
+        _exposed_ = ['__next__']
+        def __iter__(self):
+            return self
+        def __next__(self):
+            return self._callmethod('__next__')
+
+    # Function to return the operator module
+    def get_operator_module():
+        return operator
+
+    ##
+
+    class MyManager(BaseManager):
+        pass
+
+    # register the Foo class; make `f()` and `g()` accessible via proxy
+    MyManager.register('Foo1', Foo)
+
+    # register the Foo class; make `g()` and `_h()` accessible via proxy
+    MyManager.register('Foo2', Foo, exposed=('g', '_h'))
+
+    # register the generator function baz; use `GeneratorProxy` to make proxies
+    MyManager.register('baz', baz, proxytype=GeneratorProxy)
+
+    # register get_operator_module(); make public functions accessible via proxy
+    MyManager.register('operator', get_operator_module)
+
+    ##
+
+    def test():
+        manager = MyManager()
+        manager.start()
+
+        print('-' * 20)
+
+        f1 = manager.Foo1()
+        f1.f()
+        f1.g()
+        assert not hasattr(f1, '_h')
+        assert sorted(f1._exposed_) == sorted(['f', 'g'])
+
+        print('-' * 20)
+
+        f2 = manager.Foo2()
+        f2.g()
+        f2._h()
+        assert not hasattr(f2, 'f')
+        assert sorted(f2._exposed_) == sorted(['g', '_h'])
+
+        print('-' * 20)
+
+        it = manager.baz()
+        for i in it:
+            print('<%d>' % i, end=' ')
+        print()
+
+        print('-' * 20)
+
+        op = manager.operator()
+        print('op.add(23, 45) =', op.add(23, 45))
+        print('op.pow(2, 94) =', op.pow(2, 94))
+        print('op._exposed_ =', op._exposed_)
+
+    ##
+
+    if __name__ == '__main__':
+        freeze_support()
+        test()
+<
+
+Используя Pool:
+|python-api-multiprocessing.pool.Pool|
+
+>
+    import multiprocessing
+    import time
+    import random
+    import sys
+
+    #
+    # Functions used by test code
+    #
+
+    def calculate(func, args):
+        result = func(*args)
+        return '%s says that %s%s = %s' % (
+            multiprocessing.current_process().name,
+            func.__name__, args, result
+            )
+
+    def calculatestar(args):
+        return calculate(*args)
+
+    def mul(a, b):
+        time.sleep(0.5 * random.random())
+        return a * b
+
+    def plus(a, b):
+        time.sleep(0.5 * random.random())
+        return a + b
+
+    def f(x):
+        return 1.0 / (x - 5.0)
+
+    def pow3(x):
+        return x ** 3
+
+    def noop(x):
+        pass
+
+    #
+    # Test code
+    #
+
+    def test():
+        PROCESSES = 4
+        print('Creating pool with %d processes\n' % PROCESSES)
+
+        with multiprocessing.Pool(PROCESSES) as pool:
+            #
+            # Tests
+            #
+
+            TASKS = [(mul, (i, 7)) for i in range(10)] + \
+                    [(plus, (i, 8)) for i in range(10)]
+
+            results = [pool.apply_async(calculate, t) for t in TASKS]
+            imap_it = pool.imap(calculatestar, TASKS)
+            imap_unordered_it = pool.imap_unordered(calculatestar, TASKS)
+
+            print('Ordered results using pool.apply_async():')
+            for r in results:
+                print('\t', r.get())
+            print()
+
+            print('Ordered results using pool.imap():')
+            for x in imap_it:
+                print('\t', x)
+            print()
+
+            print('Unordered results using pool.imap_unordered():')
+            for x in imap_unordered_it:
+                print('\t', x)
+            print()
+
+            print('Ordered results using pool.map() --- will block till complete:')
+            for x in pool.map(calculatestar, TASKS):
+                print('\t', x)
+            print()
+
+            #
+            # Test error handling
+            #
+
+            print('Testing error handling:')
+
+            try:
+                print(pool.apply(f, (5,)))
+            except ZeroDivisionError:
+                print('\tGot ZeroDivisionError as expected from pool.apply()')
+            else:
+                raise AssertionError('expected ZeroDivisionError')
+
+            try:
+                print(pool.map(f, list(range(10))))
+            except ZeroDivisionError:
+                print('\tGot ZeroDivisionError as expected from pool.map()')
+            else:
+                raise AssertionError('expected ZeroDivisionError')
+
+            try:
+                print(list(pool.imap(f, list(range(10)))))
+            except ZeroDivisionError:
+                print('\tGot ZeroDivisionError as expected from list(pool.imap())')
+            else:
+                raise AssertionError('expected ZeroDivisionError')
+
+            it = pool.imap(f, list(range(10)))
+            for i in range(10):
+                try:
+                    x = next(it)
+                except ZeroDivisionError:
+                    if i == 5:
+                        pass
+                except StopIteration:
+                    break
+                else:
+                    if i == 5:
+                        raise AssertionError('expected ZeroDivisionError')
+
+            assert i == 9
+            print('\tGot ZeroDivisionError as expected from IMapIterator.next()')
+            print()
+
+            #
+            # Testing timeouts
+            #
+
+            print('Testing ApplyResult.get() with timeout:', end=' ')
+            res = pool.apply_async(calculate, TASKS[0])
+            while 1:
+                sys.stdout.flush()
+                try:
+                    sys.stdout.write('\n\t%s' % res.get(0.02))
+                    break
+                except multiprocessing.TimeoutError:
+                    sys.stdout.write('.')
+            print()
+            print()
+
+            print('Testing IMapIterator.next() with timeout:', end=' ')
+            it = pool.imap(calculatestar, TASKS)
+            while 1:
+                sys.stdout.flush()
+                try:
+                    sys.stdout.write('\n\t%s' % it.next(0.02))
+                except StopIteration:
+                    break
+                except multiprocessing.TimeoutError:
+                    sys.stdout.write('.')
+            print()
+            print()
+
+
+    if __name__ == '__main__':
+        multiprocessing.freeze_support()
+        test()
+<
+
+Пример, показывающий, как использовать очереди для подачи задач в набор
+рабочих процессов и сбора результатов:
+
+>
+    import time
+    import random
+
+    from multiprocessing import Process, Queue, current_process, freeze_support
+
+    #
+    # Function run by worker processes
+    #
+
+    def worker(input, output):
+        for func, args in iter(input.get, 'STOP'):
+            result = calculate(func, args)
+            output.put(result)
+
+    #
+    # Function used to calculate result
+    #
+
+    def calculate(func, args):
+        result = func(*args)
+        return '%s says that %s%s = %s' % \
+            (current_process().name, func.__name__, args, result)
+
+    #
+    # Functions referenced by tasks
+    #
+
+    def mul(a, b):
+        time.sleep(0.5*random.random())
+        return a * b
+
+    def plus(a, b):
+        time.sleep(0.5*random.random())
+        return a + b
+
+    #
+    #
+    #
+
+    def test():
+        NUMBER_OF_PROCESSES = 4
+        TASKS1 = [(mul, (i, 7)) for i in range(20)]
+        TASKS2 = [(plus, (i, 8)) for i in range(10)]
+
+        # Create queues
+        task_queue = Queue()
+        done_queue = Queue()
+
+        # Submit tasks
+        for task in TASKS1:
+            task_queue.put(task)
+
+        # Start worker processes
+        for i in range(NUMBER_OF_PROCESSES):
+            Process(target=worker, args=(task_queue, done_queue)).start()
+
+        # Get and print results
+        print('Unordered results:')
+        for i in range(len(TASKS1)):
+            print('\t', done_queue.get())
+
+        # Add more tasks using `put()`
+        for task in TASKS2:
+            task_queue.put(task)
+
+        # Get and print some more results
+        for i in range(len(TASKS2)):
+            print('\t', done_queue.get())
+
+        # Tell child processes to stop
+        for i in range(NUMBER_OF_PROCESSES):
+            task_queue.put('STOP')
+
+
+    if __name__ == '__main__':
+        freeze_support()
+        test()
+<
+
+vim:tw=78:ts=8:ft=help:norl:

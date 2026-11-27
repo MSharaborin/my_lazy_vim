@@ -1,0 +1,601 @@
+*python-doc-howto-instrumentation*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-howto-instrumentation--instrumenting-cpython-with-dtrace-and-systemtap*
+
+Инструменты CPython с DTrace и SystemTap
+
+DTrace и SystemTap являются инструментами мониторинга, каждый из которых
+предоставляет способ проверить, что делают процессы в компьютерной системе.
+Они оба используют доменные языки, позволяющие пользователю писать сценарии,
+которые:
+
+фильтр, процессы которого должны быть
+
+собирать данные из процессов, представляющих интерес
+
+генерировать отчеты по данным
+
+Начиная с Python 3.6, CPython может быть построен со встроенными «маркерами»,
+также известными как «зонды», которые могут наблюдаться по сценарию DTrace или
+SystemTap, что облегчает мониторинг процессов CPython в системе.
+
+Деталь реализации CPython: Маркеры DTrace являются деталями реализации
+интерпретатора CPython. Никаких гарантий относительно совместимости зондов
+между версиями CPython не делается. Скрипты DTrace могут перестать работать
+или работать неправильно без предупреждения при изменении версий CPython.
+
+*python-doc-howto-instrumentation--enabling-the-static-markers*
+
+Включение статических маркеров
+
+macOS поставляется со встроенной поддержкой DTrace. На Linux для построения
+CPython со встроенными маркерами для SystemTap необходимо установить
+инструменты разработки SystemTap.
+
+На Linux-машине это можно сделать с помощью:
+
+>
+    $ yum install systemtap-sdt-devel
+<
+
+или:
+
+>
+    $ sudo apt-get install systemtap-sdt-dev
+<
+
+CPython должен быть configured with the --with-dtrace option:
+|python-doc-using-configure|
+
+>
+    checking for --with-dtrace... yes
+<
+
+В macOS вы можете перечислить доступные DTrace-зонды, запустив процесс Python
+в фоновом режиме и перечислив все зонды, доступные поставщику Python:
+
+>
+    $ python3.6 -q &
+    $ sudo dtrace -l -P python$!  # or: dtrace -l -m python3.6
+
+       ID   PROVIDER            MODULE                          FUNCTION NAME
+    29564 python18035        python3.6          _PyEval_EvalFrameDefault function-entry
+    29565 python18035        python3.6             dtrace_function_entry function-entry
+    29566 python18035        python3.6          _PyEval_EvalFrameDefault function-return
+    29567 python18035        python3.6            dtrace_function_return function-return
+    29568 python18035        python3.6                           collect gc-done
+    29569 python18035        python3.6                           collect gc-start
+    29570 python18035        python3.6          _PyEval_EvalFrameDefault line
+    29571 python18035        python3.6                 maybe_dtrace_line line
+<
+
+В Linux вы можете проверить, присутствуют ли статические маркеры SystemTap в
+встроенном двоичном коде, увидев, содержит ли он раздел «.note.stapsdt».
+
+>
+    $ readelf -S ./python | grep .note.stapsdt
+    [30] .note.stapsdt        NOTE         0000000000000000 00308d78
+<
+
+Если вы создали Python в качестве общей библиотеки (с опцией настройки
+--enable-shared), вам нужно посмотреть в общей библиотеке.
+|python-doc-using-configure|
+
+>
+    $ readelf -S libpython3.3dm.so.1.0 | grep .note.stapsdt
+    [29] .note.stapsdt        NOTE         0000000000000000 00365b68
+<
+
+Достаточно современный читатель может распечатать метаданные:
+
+>
+    $ readelf -n ./python
+
+    Displaying notes found at file offset 0x00000254 with length 0x00000020:
+        Owner                 Data size          Description
+        GNU                  0x00000010          NT_GNU_ABI_TAG (ABI version tag)
+            OS: Linux, ABI: 2.6.32
+
+    Displaying notes found at file offset 0x00000274 with length 0x00000024:
+        Owner                 Data size          Description
+        GNU                  0x00000014          NT_GNU_BUILD_ID (unique build ID bitstring)
+            Build ID: df924a2b08a7e89f6e11251d4602022977af2670
+
+    Displaying notes found at file offset 0x002d6c30 with length 0x00000144:
+        Owner                 Data size          Description
+        stapsdt              0x00000031          NT_STAPSDT (SystemTap probe descriptors)
+            Provider: python
+            Name: gc__start
+            Location: 0x00000000004371c3, Base: 0x0000000000630ce2, Semaphore: 0x00000000008d6bf6
+            Arguments: -4@%ebx
+        stapsdt              0x00000030          NT_STAPSDT (SystemTap probe descriptors)
+            Provider: python
+            Name: gc__done
+            Location: 0x00000000004374e1, Base: 0x0000000000630ce2, Semaphore: 0x00000000008d6bf8
+            Arguments: -8@%rax
+        stapsdt              0x00000045          NT_STAPSDT (SystemTap probe descriptors)
+            Provider: python
+            Name: function__entry
+            Location: 0x000000000053db6c, Base: 0x0000000000630ce2, Semaphore: 0x00000000008d6be8
+            Arguments: 8@%rbp 8@%r12 -4@%eax
+        stapsdt              0x00000046          NT_STAPSDT (SystemTap probe descriptors)
+            Provider: python
+            Name: function__return
+            Location: 0x000000000053dba8, Base: 0x0000000000630ce2, Semaphore: 0x00000000008d6bea
+            Arguments: 8@%rbp 8@%r12 -4@%eax
+<
+
+Вышеуказанные метаданные содержат информацию для SystemTap, описывающую, как
+он может патчивать стратегически размещенные инструкции машинного кода, чтобы
+включить крючки отслеживания, используемые скриптом SystemTap.
+
+*python-doc-howto-instrumentation--static-dtrace-probes*
+
+Статические зонды DTrace
+
+Следующий пример сценария DTrace может быть использован для отображения
+иерархии вызовов/возвратов скрипта Python, только отслеживание в вызове
+функции, называемой «старт».
+
+>
+    self int indent;
+
+    python$target:::function-entry
+    /copyinstr(arg1) == "start"/
+    {
+            self->trace = 1;
+    }
+
+    python$target:::function-entry
+    /self->trace/
+    {
+            printf("%d\t%*s:", timestamp, 15, probename);
+            printf("%*s", self->indent, "");
+            printf("%s:%s:%d\n", basename(copyinstr(arg0)), copyinstr(arg1), arg2);
+            self->indent++;
+    }
+
+    python$target:::function-return
+    /self->trace/
+    {
+            self->indent--;
+            printf("%d\t%*s:", timestamp, 15, probename);
+            printf("%*s", self->indent, "");
+            printf("%s:%s:%d\n", basename(copyinstr(arg0)), copyinstr(arg1), arg2);
+    }
+
+    python$target:::function-return
+    /copyinstr(arg1) == "start"/
+    {
+            self->trace = 0;
+    }
+<
+
+Его можно так и назвать:
+
+>
+    $ sudo dtrace -q -s call_stack.d -c "python3.6 script.py"
+<
+
+Результат выглядит так:
+
+>
+    156641360502280  function-entry:call_stack.py:start:23
+    156641360518804  function-entry: call_stack.py:function_1:1
+    156641360532797  function-entry:  call_stack.py:function_3:9
+    156641360546807 function-return:  call_stack.py:function_3:10
+    156641360563367 function-return: call_stack.py:function_1:2
+    156641360578365  function-entry: call_stack.py:function_2:5
+    156641360591757  function-entry:  call_stack.py:function_1:1
+    156641360605556  function-entry:   call_stack.py:function_3:9
+    156641360617482 function-return:   call_stack.py:function_3:10
+    156641360629814 function-return:  call_stack.py:function_1:2
+    156641360642285 function-return: call_stack.py:function_2:6
+    156641360656770  function-entry: call_stack.py:function_3:9
+    156641360669707 function-return: call_stack.py:function_3:10
+    156641360687853  function-entry: call_stack.py:function_4:13
+    156641360700719 function-return: call_stack.py:function_4:14
+    156641360719640  function-entry: call_stack.py:function_5:18
+    156641360732567 function-return: call_stack.py:function_5:21
+    156641360747370 function-return:call_stack.py:start:28
+<
+
+*python-doc-howto-instrumentation--static-systemtap-markers*
+
+Маркеры Static SystemTap
+
+Низкоуровневый способ использования интеграции SystemTap заключается в
+использовании статических маркеров напрямую. Это требует от вас явного
+указания двоичного файла, содержащего их.
+
+Например, этот скрипт SystemTap может использоваться для отображения иерархии
+вызовов/возвратов скрипта Python:
+
+>
+    probe process("python").mark("function__entry") {
+         filename = user_string($arg1);
+         funcname = user_string($arg2);
+         lineno = $arg3;
+
+         printf("%s => %s in %s:%d\\n",
+                thread_indent(1), funcname, filename, lineno);
+    }
+
+    probe process("python").mark("function__return") {
+        filename = user_string($arg1);
+        funcname = user_string($arg2);
+        lineno = $arg3;
+
+        printf("%s <= %s in %s:%d\\n",
+               thread_indent(-1), funcname, filename, lineno);
+    }
+<
+
+Его можно так и назвать:
+
+>
+    $ stap \
+      show-call-hierarchy.stp \
+      -c "./python test.py"
+<
+
+Результат выглядит так:
+
+>
+    11408 python(8274):        => __contains__ in Lib/_abcoll.py:362
+    11414 python(8274):         => __getitem__ in Lib/os.py:425
+    11418 python(8274):          => encode in Lib/os.py:490
+    11424 python(8274):          <= encode in Lib/os.py:493
+    11428 python(8274):         <= __getitem__ in Lib/os.py:426
+    11433 python(8274):        <= __contains__ in Lib/_abcoll.py:366
+<
+
+где колонны:
+
+Время в микросекундах с момента начала сценария
+
+Название исполняемого
+
+PID процесса
+
+а оставшаяся часть указывает иерархию вызова/возврата по мере выполнения
+сценария.
+
+Для --enable-shared сборки CPython маркеры содержатся в общей библиотеке
+libpython, и пунктирный путь зонда должен отражать это. Например, эта линия из
+приведенного выше примера:
+|python-doc-using-configure|
+
+>
+    probe process("python").mark("function__entry") {
+<
+
+Вместо этого следует читать:
+
+>
+    probe process("python").library("libpython3.6dm.so.1.0").mark("function__entry") {
+<
+
+(предполагая сборка отладочных материалов CPython 3.6)
+|python-doc-using-configure|
+
+*python-doc-howto-instrumentation--available-static-markers*
+
+Доступные статические маркеры
+
+function__entry(str filename, str funcname, int lineno)
+
+Этот маркер указывает на то, что выполнение функции Python началось. Она
+запускается только для функций чистого Python (байт-кода).
+
+Имя файла, имя функции и номер строки предоставляются обратно в скрипт
+отслеживания в качестве позиционных аргументов, к которым необходимо получить
+доступ с помощью $arg1, $arg2, $arg3:
+
+$arg1: (const char *) имя файла, доступное с помощью user_string($arg1)
+
+$arg2: (const char *) имя функции, доступное с помощью user_string($arg2)
+
+$arg3: int Line Number
+
+function__return(str filename, str funcname, int lineno)
+
+Этот маркер является противоположностью function__entry() и указывает на то,
+что выполнение функции Python закончилось (либо через return, либо через
+исключение).
+
+Аргументы те же, что и для function__entry().
+
+line(str filename, str funcname, int lineno)
+
+Этот маркер указывает на то, что строка Python вот-вот будет выполнена. Это
+эквивалент пошаговой трассировки с профайлером Python. Она не запускается в
+функциях C.
+
+Аргументы те же, что и для function__entry().
+
+gc__start(int generation)
+
+Пожар, когда интерпретатор Python начинает цикл сбора мусора. arg0 - это
+поколение для сканирования, как gc.collect().
+|python-api-gc.collect|
+
+gc__done(long collected)
+
+Пожар, когда интерпретатор Python завершает цикл сбора мусора. arg0 — это
+количество собранных объектов.
+
+import__find__load__start(str modulename)
+
+Пожар перед importlib пытается найти и загрузить модуль. arg0 - это имя
+модуля.
+|python-api-module-importlib|
+
+Добавлено в версии 3.7.
+
+import__find__load__done(str modulename, int found)
+
+Пожары после того, как функция find_and_load importlib называется. arg0 - это
+имя модуля, arg1 указывает, был ли модуль успешно загружен.
+|python-api-module-importlib|
+
+Добавлено в версии 3.7.
+
+audit(str event, void *tuple)
+
+Пожары, когда sys.audit() или PySys_Audit() называется. arg0 - это название
+события как C строка, arg1 - указатель PyObject на объект связки.
+|python-api-sys.audit| |python-capi-PySys_Audit| |python-capi-PyObject|
+
+Добавлено в версии 3.8.
+
+*python-doc-howto-instrumentation--c-entry-points*
+
+C Пункты въезда
+
+Для упрощения запуска маркеров DTrace, API Python C поставляется с рядом
+вспомогательных функций, которые отражают каждый статический маркер. На
+сборках Python без включенного DTrace они ничего не делают.
+
+В общем, называть их самим не стоит, так как Python сделает это за вас.
+
+Функция API
+
+Статический маркер
+
+Заметки
+
+*python-capi-PyDTrace_LINE*
+
+void PyDTrace_LINE(const char *arg0, const char *arg1, int arg2)
+
+line()
+
+*python-capi-PyDTrace_FUNCTION_ENTRY*
+
+void PyDTrace_FUNCTION_ENTRY(const char *arg0, const char *arg1, int arg2)
+
+function__entry()
+
+*python-capi-PyDTrace_FUNCTION_RETURN*
+
+void PyDTrace_FUNCTION_RETURN(const char *arg0, const char *arg1, int arg2)
+
+function__return()
+
+*python-capi-PyDTrace_GC_START*
+
+void PyDTrace_GC_START(int arg0)
+
+gc__start()
+
+*python-capi-PyDTrace_GC_DONE*
+
+void PyDTrace_GC_DONE(Py_ssize_t arg0)
+
+gc__done()
+
+*python-capi-PyDTrace_INSTANCE_NEW_START*
+
+void PyDTrace_INSTANCE_NEW_START(int arg0)
+
+instance__new__start()
+
+Не используется Python
+
+*python-capi-PyDTrace_INSTANCE_NEW_DONE*
+
+void PyDTrace_INSTANCE_NEW_DONE(int arg0)
+
+instance__new__done()
+
+Не используется Python
+
+*python-capi-PyDTrace_INSTANCE_DELETE_START*
+
+void PyDTrace_INSTANCE_DELETE_START(int arg0)
+
+instance__delete__start()
+
+Не используется Python
+
+*python-capi-PyDTrace_INSTANCE_DELETE_DONE*
+
+void PyDTrace_INSTANCE_DELETE_DONE(int arg0)
+
+instance__delete__done()
+
+Не используется Python
+
+*python-capi-PyDTrace_IMPORT_FIND_LOAD_START*
+
+void PyDTrace_IMPORT_FIND_LOAD_START(const char *arg0)
+
+import__find__load__start()
+
+*python-capi-PyDTrace_IMPORT_FIND_LOAD_DONE*
+
+void PyDTrace_IMPORT_FIND_LOAD_DONE(const char *arg0, int arg1)
+
+import__find__load__done()
+
+*python-capi-PyDTrace_AUDIT*
+
+void PyDTrace_AUDIT(const char *arg0, void *arg1)
+
+audit()
+
+*python-doc-howto-instrumentation--c-probing-checks*
+
+C Проверка проб
+
+*python-capi-PyDTrace_LINE_ENABLED*
+
+int PyDTrace_LINE_ENABLED(void)
+
+*python-capi-PyDTrace_FUNCTION_ENTRY_ENABLED*
+
+int PyDTrace_FUNCTION_ENTRY_ENABLED(void)
+
+*python-capi-PyDTrace_FUNCTION_RETURN_ENABLED*
+
+int PyDTrace_FUNCTION_RETURN_ENABLED(void)
+
+*python-capi-PyDTrace_GC_START_ENABLED*
+
+int PyDTrace_GC_START_ENABLED(void)
+
+*python-capi-PyDTrace_GC_DONE_ENABLED*
+
+int PyDTrace_GC_DONE_ENABLED(void)
+
+*python-capi-PyDTrace_INSTANCE_NEW_START_ENABLED*
+
+int PyDTrace_INSTANCE_NEW_START_ENABLED(void)
+
+*python-capi-PyDTrace_INSTANCE_NEW_DONE_ENABLED*
+
+int PyDTrace_INSTANCE_NEW_DONE_ENABLED(void)
+
+*python-capi-PyDTrace_INSTANCE_DELETE_START_ENABLED*
+
+int PyDTrace_INSTANCE_DELETE_START_ENABLED(void)
+
+*python-capi-PyDTrace_INSTANCE_DELETE_DONE_ENABLED*
+
+int PyDTrace_INSTANCE_DELETE_DONE_ENABLED(void)
+
+*python-capi-PyDTrace_IMPORT_FIND_LOAD_START_ENABLED*
+
+int PyDTrace_IMPORT_FIND_LOAD_START_ENABLED(void)
+
+*python-capi-PyDTrace_IMPORT_FIND_LOAD_DONE_ENABLED*
+
+int PyDTrace_IMPORT_FIND_LOAD_DONE_ENABLED(void)
+
+*python-capi-PyDTrace_AUDIT_ENABLED*
+
+int PyDTrace_AUDIT_ENABLED(void)
+
+Все вызовы к функциям PyDTrace должны быть защищены вызовом к одной из этих
+функций. Это позволяет Python минимизировать влияние производительности при
+отключении зондирования.
+
+На сборках без включенной DTrace эти функции ничего не делают и возвращают 0.
+
+*python-doc-howto-instrumentation--systemtap-tapsets*
+
+Тапки SystemTap
+
+Более высокий уровень интеграции SystemTap заключается в использовании
+«набора»: эквивалент библиотеки SystemTap, который скрывает некоторые детали
+статических маркеров более низкого уровня.
+
+Вот файл тапсета, основанный на необщей сборке CPython:
+
+>
+    /*
+       Provide a higher-level wrapping around the function__entry and
+       function__return markers:
+     */
+    probe python.function.entry = process("python").mark("function__entry")
+    {
+        filename = user_string($arg1);
+        funcname = user_string($arg2);
+        lineno = $arg3;
+        frameptr = $arg4
+    }
+    probe python.function.return = process("python").mark("function__return")
+    {
+        filename = user_string($arg1);
+        funcname = user_string($arg2);
+        lineno = $arg3;
+        frameptr = $arg4
+    }
+<
+
+Если этот файл установлен в каталоге наборов тапсетов SystemTap (например,
+/usr/share/systemtap/tapset), то эти дополнительные точки зонда становятся
+доступными:
+
+python.function.entry(str filename, str funcname, int lineno, frameptr)
+
+Эта точка зонда указывает на то, что выполнение функции Python началось. Она
+запускается только для функций чистого Python (байт-кода).
+
+python.function.return(str filename, str funcname, int lineno, frameptr)
+
+Эта точка зонда является противоположностью python.function.entry и указывает
+на то, что выполнение функции Python закончилось (либо через return, либо
+через исключение).
+
+*python-doc-howto-instrumentation--examples*
+
+Примеры
+
+Этот скрипт SystemTap использует набор выше для более четкой реализации
+примера, приведенного выше, отслеживания иерархии вызовов функций Python, без
+необходимости непосредственно называть статические маркеры:
+
+>
+    probe python.function.entry
+    {
+      printf("%s => %s in %s:%d\n",
+             thread_indent(1), funcname, filename, lineno);
+    }
+
+    probe python.function.return
+    {
+      printf("%s <= %s in %s:%d\n",
+             thread_indent(-1), funcname, filename, lineno);
+    }
+<
+
+Следующий скрипт использует набор тапов выше, чтобы обеспечить топ-подобный
+вид всего запущенного кода CPython, показывая 20 наиболее часто вводимых
+кадров байт-кода, каждую секунду, по всей системе:
+
+>
+    global fn_calls;
+
+    probe python.function.entry
+    {
+        fn_calls[pid(), filename, funcname, lineno] += 1;
+    }
+
+    probe timer.ms(1000) {
+        printf("\033[2J\033[1;1H") /* clear screen */
+        printf("%6s %80s %6s %30s %6s\n",
+               "PID", "FILENAME", "LINE", "FUNCTION", "CALLS")
+        foreach ([pid, filename, funcname, lineno] in fn_calls- limit 20) {
+            printf("%6d %80s %6d %30s %6d\n",
+                pid, filename, lineno, funcname,
+                fn_calls[pid, filename, funcname, lineno]);
+        }
+        delete fn_calls;
+    }
+<
+
+vim:tw=78:ts=8:ft=help:norl:

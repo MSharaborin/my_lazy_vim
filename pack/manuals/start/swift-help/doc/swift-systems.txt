@@ -1,0 +1,294 @@
+*swift-systems.txt*          Swift — Foundation, файлы, сеть и процессы
+Оглавление |swift-help|. Статьи по библиотечным вызовам |swift-api|.
+
+==============================================================================
+ФАЙЛЫ, ПУТИ И DATA                                  *swift-files* *swift-файлы*
+
+Foundation.FileManager создаёт каталоги, перечисляет ресурсы и
+управляет их метаданными. URL(fileURLWithPath:) создаёт файловый URL.
+Для временной работы используйте отдельный временный каталог, для
+больших файлов — FileHandle и ограниченное чтение порциями. Data
+представляет последовательность байтов. .atomic записывает данные
+во временный файл, затем заменяет назначение там, где это доступно.
+
+>swift
+    import Foundation
+
+    enum NoteError: Error { case invalidUTF8 }
+
+    let fs = FileManager.default
+    let directory = fs.temporaryDirectory.appendingPathComponent(
+        "swift-help-" + UUID().uuidString, isDirectory: true
+    )
+    try fs.createDirectory(at: directory, withIntermediateDirectories: false)
+    defer { try? fs.removeItem(at: directory) }
+
+    let note = directory.appendingPathComponent("note.txt")
+    try Data("строка=42\n".utf8).write(to: note, options: .atomic)
+    let bytes = try Data(contentsOf: note)
+    guard let text = String(data: bytes, encoding: .utf8) else {
+        throw NoteError.invalidUTF8
+    }
+    print(text, terminator: "")
+<
+Вывод строка=42. Код удаляет созданный им каталог при нормальном
+выходе из области. Ошибка доступа, недоступное место и неверный URL
+передаются через throws. Для входного большого файла установите
+лимит до выделения всего буфера. При использовании относительного
+пути учитывайте cwd и не стройте его конкатенацией с вводом пользователя.
+См. |swift-api-Data.write|, |swift-api-FileManager| и |swift-process|.
+
+FileHandle(forReadingFrom:) открывает файл, read(upToCount:) читает
+порцию Data? и может завершиться ошибкой. nil означает EOF. close()
+закрывает дескриптор. При работе с Unicode поток байтов может разрезать
+символ между порциями, поэтому используйте потоковый декодер либо
+завершайте разбиение по протоколу до декодирования текста.
+
+==============================================================================
+CODABLE И JSON                                        *swift-json* *swift-джсон*
+
+Codable — соединение Encodable и Decodable. Для struct Swift обычно
+синтезирует кодирование публичной формы по её хранимым свойствам.
+CodingKeys позволяет сопоставить имена. JSONDecoder().decode(T.self,
+from: data) возвращает T или бросает DecodingError. Для обязательного
+поля без данных ожидайте keyNotFound, для неверного типа — typeMismatch,
+для недопустимого JSON — dataCorrupted, для null в обязательном поле
+возможна valueNotFound. Optional обычно допускает отсутствующий ключ
+и null. Для произвольных JSON-значений Foundation предоставляет
+JSONSerialization. Схему и ограничения входа проверяйте отдельно.
+
+>swift
+    import Foundation
+
+    struct Player: Codable {
+        let name: String
+        let score: Int
+
+        enum CodingKeys: String, CodingKey {
+            case name = "player_name"
+            case score
+        }
+    }
+
+    let decoder = JSONDecoder()
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    let input = Data(#"{"player_name":"Ada","score":42}"#.utf8)
+    let player = try decoder.decode(Player.self, from: input)
+    print(player.name, player.score)
+    let output = try encoder.encode(player)
+    print(String(decoding: output, as: UTF8.self))
+<
+Вывод Ada 42, затем {"player_name":"Ada","score":42}. Сортировка ключей
+фиксирует порядок этого примера. В JSON порядок полей объекта
+семантически неважен. Для серверных дат задайте согласованные
+dateEncodingStrategy/dateDecodingStrategy. См. |swift-api-JSONDecoder|.
+
+==============================================================================
+URLSESSION И HTTP                                    *swift-http* *swift-сеть*
+
+URLComponents собирает URL и query items с кодированием. URLRequest
+содержит метод, заголовки, тело и таймаут. URLSession.data(for:)
+асинхронно выдаёт (Data, URLResponse). Транспортная ошибка приходит
+через throws. Статус HTTP проверяйте отдельно, иначе ответ 404 легко
+перепутать с успешным запросом. Для больших ответов применяйте
+потоковую обработку или download и ограничивайте размер.
+
+Этот пример использует подставной URLProtocol для проверки без сети.
+В приложении передайте рабочий URL и подходящую URLSession.
+>swift
+    import Foundation
+    #if canImport(FoundationNetworking)
+    import FoundationNetworking
+    #endif
+
+    enum RequestError: Error { case invalidURL, status(Int), notHTTP }
+
+    final class Fixture: URLProtocol, @unchecked Sendable {
+        override class func canInit(with request: URLRequest) -> Bool {
+            request.url?.host == "fixture.invalid"
+        }
+
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+            request
+        }
+
+        override func startLoading() {
+            guard let url = request.url,
+                  let reply = HTTPURLResponse(
+                      url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                      headerFields: ["Content-Type": "application/json"]
+                  ) else {
+                client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+                return
+            }
+            client?.urlProtocol(self, didReceive: reply, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(#"{"score":42}"#.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+
+        override func stopLoading() {}
+    }
+
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [Fixture.self]
+    let session = URLSession(configuration: config)
+    defer { session.finishTasksAndInvalidate() }
+
+    var endpoint = URLComponents()
+    endpoint.scheme = "https"
+    endpoint.host = "fixture.invalid"
+    endpoint.path = "/score"
+    endpoint.queryItems = [URLQueryItem(name: "user", value: "Ada")]
+    guard let url = endpoint.url else { throw RequestError.invalidURL }
+
+    var request = URLRequest(url: url, timeoutInterval: 5)
+    request.setValue("application/json", forHTTPHeaderField: "Accept")
+    let (data, response) = try await session.data(for: request)
+    guard let http = response as? HTTPURLResponse else { throw RequestError.notHTTP }
+    guard (200..<300).contains(http.statusCode) else {
+        throw RequestError.status(http.statusCode)
+    }
+    print(String(decoding: data, as: UTF8.self))
+<
+Ожидается {"score":42}. Замените 200 на 404, чтобы проверить ветку
+HTTP-ошибки. Для внешнего источника ограничьте время, обработайте
+отмену и декодируйте в проверяемую структуру. HTTPS служит для защиты
+транспорта. См. |swift-json|, |swift-api-URLSession.data|.
+
+==============================================================================
+СОКЕТЫ TCP/UDP И POSIX                             *swift-sockets* *swift-сокеты*
+
+На macOS POSIX API доступны через Darwin, на Linux через Glibc.
+Для обмена между двумя локальными дескрипторами используйте socketpair.
+SOCK_DGRAM сохраняет границы сообщений. Для TCP применяйте
+socket → connect → send/recv → close, на сервере также bind/listen/accept.
+Положительный результат send/recv может быть короче запрошенного,
+0 при чтении TCP означает EOF, отрицательный результат требует
+проверить errno. EINTR можно повторять, EAGAIN или EWOULDBLOCK у
+неблокирующего сокета планируют через poll/kqueue/epoll или библиотеку.
+
+Пример передаёт два байта через локальный сокет и закрывает оба конца.
+>swift
+    #if canImport(Darwin)
+    import Darwin
+    let kind = SOCK_DGRAM
+    #else
+    import Glibc
+    let kind = Int32(SOCK_DGRAM.rawValue)
+    #endif
+
+    enum SocketError: Error { case system(Int32), shortWrite }
+
+    var fd: [Int32] = [-1, -1]
+    let result = fd.withUnsafeMutableBufferPointer {
+        socketpair(AF_UNIX, kind, 0, $0.baseAddress)
+    }
+    guard result == 0 else { throw SocketError.system(errno) }
+    defer { _ = close(fd[0]); _ = close(fd[1]) }
+
+    let payload = Array("ok".utf8)
+    let sent = payload.withUnsafeBytes { send(fd[0], $0.baseAddress, $0.count, 0) }
+    guard sent >= 0 else { throw SocketError.system(errno) }
+    guard sent == payload.count else { throw SocketError.shortWrite }
+
+    var input = [UInt8](repeating: 0, count: 16)
+    let received = input.withUnsafeMutableBytes {
+        recv(fd[1], $0.baseAddress, $0.count, 0)
+    }
+    guard received >= 0 else { throw SocketError.system(errno) }
+    print(String(decoding: input.prefix(received), as: UTF8.self))
+<
+Вывод ok. Пример рассчитан на POSIX и не открывает интернет-порт.
+TCP-поток требует явного кадрирования сообщений. Управляйте
+частичными записями, блокировкой, дедлайнами, EOF и числом байтов
+перед выделением. Для обычного HTTP удобнее |swift-http|.
+
+==============================================================================
+АРГУМЕНТЫ, ОКРУЖЕНИЕ И ПРОЦЕССЫ                    *swift-process* *swift-процессы*
+
+CommandLine.arguments хранит argv в виде [String]. Первый элемент
+обычно связан с именем или путём программы. Для пользовательских
+аргументов используйте dropFirst(). ProcessInfo.processInfo.environment
+даёт переменные окружения через Foundation. Для ввода строки с
+терминала readLine() возвращает String? и выдаёт nil на EOF.
+Для статуса CLI завершитесь через exit(Int32) из Darwin/Glibc.
+
+Process запускает исполняемый файл с массивом аргументов. Pipe
+перенаправляет вывод. Вместо построения команды оболочки передавайте
+аргументы раздельно. Пример предназначен для macOS и запускает
+/usr/bin/printf с постоянным форматом. Вызов из проекта вне
+редактора не требует сети.
+>swift
+    import Foundation
+
+    enum ToolError: Error { case failed(Int32) }
+
+    let value = CommandLine.arguments.dropFirst().first ?? "Ada"
+    let job = Process()
+    let pipe = Pipe()
+    job.executableURL = URL(fileURLWithPath: "/usr/bin/printf")
+    job.arguments = ["%s\n", value]
+    job.standardOutput = pipe
+    try job.run()
+    let bytes = pipe.fileHandleForReading.readDataToEndOfFile()
+    job.waitUntilExit()
+    guard job.terminationStatus == 0 else {
+        throw ToolError.failed(job.terminationStatus)
+    }
+    print(String(decoding: bytes, as: UTF8.self), terminator: "")
+<
+./tool Swift выводит Swift. Сначала читается pipe, потом ожидается
+выход, чтобы заполненный pipe не заблокировал дочернюю программу.
+Для неограниченного вывода считывайте его порциями. При раздельном
+перенаправлении stdout и stderr считывайте оба канала параллельно.
+Foundation.Process доступен не на всех Apple OS. В iOS нет произвольного
+запуска процессов из приложения. См. |swift-api-CommandLine|.
+
+==============================================================================
+SQLITE, POSTGRESQL, MONGODB И ELASTICSEARCH          *swift-database* *swift-базы*
+
+SQLite входит в SDK macOS как C-библиотека. Открывайте соединение,
+готовьте запрос, связывайте параметры отдельно, считывайте строки,
+вызывайте finalize и close. Один путь выполнения на соединение
+упрощает жизненный цикл. Для постоянной базы используйте транзакции
+и миграции схемы.
+
+Пример создаёт базу в памяти и проверяет подготовленный запрос.
+>swift
+    import SQLite3
+
+    enum DBError: Error { case invalid(Int32) }
+
+    func checked(_ status: Int32, expected: Int32 = SQLITE_OK) throws {
+        if status != expected { throw DBError.invalid(status) }
+    }
+
+    var db: OpaquePointer?
+    let opened = sqlite3_open(":memory:", &db)
+    defer { if let db { sqlite3_close(db) } }
+    try checked(opened)
+
+    var statement: OpaquePointer?
+    try checked(sqlite3_prepare_v2(db, "SELECT ? + 2", -1, &statement, nil))
+    defer { sqlite3_finalize(statement) }
+
+    try checked(sqlite3_bind_int(statement, 1, 40))
+    try checked(sqlite3_step(statement), expected: SQLITE_ROW)
+    print(sqlite3_column_int(statement, 0))
+    try checked(sqlite3_step(statement), expected: SQLITE_DONE)
+<
+Соберите swiftc db.swift -lsqlite3 -o db. ./db печатает 42.
+Индекс параметра начинается с 1, индекс столбца с 0. На Linux
+нужны SDK/заголовки и системный модуль SQLite из проекта.
+
+Сетевые БД требуют отдельного драйвера или HTTP-интерфейса.
+Для PostgreSQL серверный Swift-проект может применять PostgreSQL
+драйвер с параметризованными запросами и пулом. Для MongoDB
+согласуйте типы BSON и ограничения выборки. Elasticsearch
+принимает JSON через свой HTTP API. Для клиентского приложения
+держите секреты БД в сервере и вызывайте прикладной HTTP API.
+Локально проверяйте границу сети подставным ответом из |swift-http|.
+Реальные серверы и клиентские пакеты зависят от конкретного проекта.
+
+vim:tw=78:ft=help:norl:

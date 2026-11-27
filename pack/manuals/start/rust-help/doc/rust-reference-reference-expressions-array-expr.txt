@@ -1,0 +1,176 @@
+Rust 1.100.0  |rust-help|  |rust-coverage|
+
+============================================================================
+*rust-doc-reference-expressions-array-expr*
+Array and index expressions
+
+Array and array index expressions ~
+
+Array expressions ~
+
+Syntax ArrayExpression → [ ArrayElements? ]
+
+ArrayElements → Expression ( , Expression )* ,? | Expression ; Expression
+
+|rust-doc-reference-expressions|
+
+Array expressions construct arrays. Array expressions come in two forms.
+
+|rust-doc-reference-types-array|
+
+The first form lists out every value in the array.
+
+The syntax for this form is a comma-separated list of expressions of uniform
+type enclosed in square brackets.
+
+This produces an array containing each of these values in the order they are
+written.
+
+The syntax for the second form is two expressions separated by a semicolon
+(;) enclosed in square brackets.
+
+The expression before the ; is called the repeat operand.
+
+The expression after the ; is called the length operand.
+
+The length operand must either be an inferred const or be a constant
+expression of type usize (e.g. a literal or a constant item).
+
+|rust-doc-reference-items-generics|  |rust-doc-reference-const_eval|
+|rust-doc-reference-tokens|  |rust-doc-reference-items-constant-items|
+
+>
+    #![allow(unused)]
+    fn main() {
+    const C: usize = 1;
+    let _: [u8; C] = [0; 1]; // Literal.
+    let _: [u8; C] = [0; C]; // Constant item.
+    let _: [u8; C] = [0; _]; // Inferred const.
+    let _: [u8; C] = [0; (((_)))]; // Inferred const.
+    }
+<
+
+Note
+
+In an array expression, an inferred const is parsed as an expression but
+then semantically treated as a separate kind of const generic argument.
+
+|rust-doc-reference-items-generics|  |rust-doc-reference-expressions|
+
+An array expression of this form creates an array with the length of the
+value of the length operand with each element being a copy of the repeat
+operand. That is, [a; b] creates an array containing b copies of the value
+of a.
+
+If the length operand has a value greater than 1 then this requires the
+repeat operand to have a type that implements Copy, to be a const block
+expression, or to be a path to a constant item.
+
+|rust-doc-reference-special-types-and-traits|
+|rust-doc-reference-expressions-block-expr|
+|rust-doc-reference-expressions-path-expr|
+
+When the repeat operand is a const block or a path to a constant item, it is
+evaluated the number of times specified in the length operand.
+
+If that value is 0, then the const block or constant item is not evaluated
+at all.
+
+For expressions that are neither a const block nor a path to a constant
+item, it is evaluated exactly once, and then the result is copied the length
+operand’s value times.
+
+>
+    #![allow(unused)]
+    fn main() {
+    [1, 2, 3, 4];
+    ["a", "b", "c", "d"];
+    [0; 128];              // array with 128 zeros
+    [0u8, 0u8, 0u8, 0u8,];
+    [[1, 0, 0], [0, 1, 0], [0, 0, 1]]; // 2D array
+    const EMPTY: Vec<i32> = Vec::new();
+    [EMPTY; 2];
+    }
+<
+
+Array and slice indexing expressions ~
+
+Syntax IndexExpression → Expression [ Expression ]
+
+|rust-doc-reference-expressions|
+
+Array and slice-typed values can be indexed by writing a
+square-bracket-enclosed expression of type usize (the index) after them.
+When the array is mutable, the resulting memory location can be assigned to.
+
+|rust-doc-reference-types-array|  |rust-doc-reference-types-slice|
+|rust-doc-reference-expressions|
+
+• tests/ui/binop/operator-overloading.rs
+
+For other types an index expression a[b] is equivalent to
+*std::ops::Index::index(&a, b), or *std::ops::IndexMut::index_mut(&mut a, b)
+in a mutable place expression context, except that when the index expression
+undergoes temporary lifetime extension, the indexed expression a also has
+its temporary scope extended. Just as with methods, Rust will also insert
+dereference operations on a repeatedly to find an implementation.
+
+|rust-doc-reference-destructors|
+
+>
+    #![allow(unused)]
+    fn main() {
+    // The temporary holding the result of `vec![()]` is extended to
+    // live to the end of the block, so `x` may be used in subsequent
+    // statements.
+    let x = &vec![()][0];
+    x;
+    }
+<
+
+>
+    #![allow(unused)]
+    fn main() {
+    // The temporary holding the result of `vec![()]` is dropped at the
+    // end of the statement, so it's an error to use `y` after.
+    let y = &*std::ops::Index::index(&vec![()], 0); // ERROR
+    y;
+    }
+<
+
+Indices are zero-based for arrays and slices.
+
+Array access is a constant expression, so bounds can be checked at
+compile-time with a constant index value. Otherwise a check will be
+performed at run-time that will put the thread in a panicked state if it
+fails.
+
+|rust-doc-reference-const_eval|  |rust-doc-reference-panic|
+
+>
+    #![allow(unused)]
+    fn main() {
+    // lint is deny by default.
+    #![warn(unconditional_panic)]
+    
+    ([1, 2, 3, 4])[2];        // Evaluates to 3
+    
+    let b = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    b[1][2];                  // multidimensional array indexing
+    
+    let x = (["a", "b"])[10]; // warning: index out of bounds
+    
+    let n = 10;
+    let y = (["a", "b"])[n];  // panics
+    
+    let arr = ["a", "b"];
+    arr[10];                  // warning: index out of bounds
+    }
+<
+
+The array index expression can be implemented for types other than arrays
+and slices by implementing the Index and IndexMut traits.
+
+|rust-api-core::ops::index::Index|  |rust-api-core::ops::index::IndexMut|
+
+vim:tw=78:ft=help:norl:

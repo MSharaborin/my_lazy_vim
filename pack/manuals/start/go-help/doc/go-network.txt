@@ -1,0 +1,226 @@
+СОКЕТЫ И СЕТИ                                       *go-network* *go-сокеты*
+                                                         *go-tcp* *go-сети*
+
+  |go-udp|  Запрос и ответ UDP
+  |go-http| Запрос к локальному HTTP-серверу
+  |go-ip|   Разбор IP-адреса и проверка подсети
+
+TCP: соединение и чтение до конца потока ~
+
+  net.Listen("tcp", address) (net.Listener, error)
+      Начать принимать TCP-соединения. Порт 0 выбирает ОС.
+  listener.Accept() (net.Conn, error) — получить отдельное соединение.
+  net.DialTimeout("tcp", address, timeout) (net.Conn, error)
+      Подключиться с тайм-аутом установления соединения.
+  conn.SetDeadline(t) — ограничить время чтения и записи.
+  (*net.TCPConn).CloseWrite() — закончить отправку, сохранив чтение.
+
+TCP передаёт последовательность байтов. Один Read может получить часть
+сообщения. Пример открывает слушателя и клиента на 127.0.0.1, читает
+буфером в три байта и печатает «привет».
+>
+    package main
+
+    import (
+        "bytes"
+        "fmt"
+        "io"
+        "net"
+        "time"
+    )
+
+    func main() {
+        listener, err := net.ListenTCP("tcp4", &net.TCPAddr{
+            IP: net.IPv4(127, 0, 0, 1),
+        })
+        if err != nil {
+            panic(err)
+        }
+        defer listener.Close()
+        deadline := time.Now().Add(3 * time.Second)
+        if err := listener.SetDeadline(deadline); err != nil {
+            panic(err)
+        }
+
+        client, err := net.DialTimeout("tcp4", listener.Addr().String(), 3*time.Second)
+        if err != nil {
+            panic(err)
+        }
+        defer client.Close()
+        if err := client.SetDeadline(deadline); err != nil {
+            panic(err)
+        }
+        server, err := listener.AcceptTCP()
+        if err != nil {
+            panic(err)
+        }
+        defer server.Close()
+        if err := server.SetDeadline(deadline); err != nil {
+            panic(err)
+        }
+
+        if _, err := io.WriteString(client, "привет"); err != nil {
+            panic(err)
+        }
+        if err := client.(*net.TCPConn).CloseWrite(); err != nil {
+            panic(err)
+        }
+
+        var message bytes.Buffer
+        chunk := make([]byte, 3)
+        for {
+            n, err := server.Read(chunk)
+            message.Write(chunk[:n])
+            if err == io.EOF {
+                break
+            }
+            if err != nil {
+                panic(err)
+            }
+        }
+        fmt.Println(message.String())
+    }
+<
+Read может вернуть n > 0 вместе с ошибкой. Обработайте байты до проверки
+err. При постоянном подключении границы сообщений задаёт протокол.
+Дедлайны сокетов помогают выйти при зависшем чтении. Исчерпание дедлайна
+можно распознать через errors.Is(err, os.ErrDeadlineExceeded).
+См. |go-api-net.ListenTCP|, |go-api-net.TCPConn.CloseWrite|, |go-api-io.Reader.Read|.
+
+UDP: отправить датаграмму и получить ответ                         *go-udp*
+
+  net.ListenUDP("udp4", address) (*net.UDPConn, error)
+      Привязать сокет. Порт 0 выбирает ОС.
+  WriteToUDP(payload, addr) (int, error) — отправить одну датаграмму.
+  ReadFromUDP(buf) (int, *net.UDPAddr, error)
+      Получить длину данных и адрес отправителя. Буфер должен вмещать
+      сообщение. UDP может терять, дублировать и переставлять сообщения.
+
+Программа использует два локальных сокета. Ожидаемый вывод — «PING».
+>
+    package main
+
+    import (
+        "bytes"
+        "fmt"
+        "net"
+        "time"
+    )
+
+    func localUDP() *net.UDPConn {
+        conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+        if err != nil {
+            panic(err)
+        }
+        if err := conn.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
+            conn.Close()
+            panic(err)
+        }
+        return conn
+    }
+
+    func main() {
+        server := localUDP()
+        defer server.Close()
+        client := localUDP()
+        defer client.Close()
+
+        if _, err := client.WriteToUDP([]byte("ping"), server.LocalAddr().(*net.UDPAddr)); err != nil {
+            panic(err)
+        }
+        buf := make([]byte, 128)
+        n, sender, err := server.ReadFromUDP(buf)
+        if err != nil {
+            panic(err)
+        }
+        if _, err := server.WriteToUDP(bytes.ToUpper(buf[:n]), sender); err != nil {
+            panic(err)
+        }
+        n, _, err = client.ReadFromUDP(buf)
+        if err != nil {
+            panic(err)
+        }
+        fmt.Println(string(buf[:n]))
+    }
+<
+См. |go-api-net.UDPConn.ReadFromUDP|, |go-api-net.UDPConn.WriteToUDP|.
+
+HTTP: сервер и клиент                                             *go-http*
+
+  http.HandlerFunc(f) — преобразовать функцию в обработчик.
+  httptest.NewServer(h) — запустить обработчик на тестовом loopback-адресе.
+  client.Get(url) (*http.Response, error) — отправить запрос.
+  response.Body — поток, который нужно закрыть после чтения.
+
+Пример поднимает временный сервер. Вывод — «200 готово».
+>
+    package main
+
+    import (
+        "fmt"
+        "io"
+        "net/http"
+        "net/http/httptest"
+        "time"
+    )
+
+    func main() {
+        server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+            fmt.Fprint(w, "готово")
+        }))
+        defer server.Close()
+
+        client := &http.Client{Timeout: 3 * time.Second}
+        response, err := client.Get(server.URL)
+        if err != nil {
+            panic(err)
+        }
+        defer response.Body.Close()
+        data, err := io.ReadAll(response.Body)
+        if err != nil {
+            panic(err)
+        }
+        fmt.Println(response.StatusCode, string(data))
+    }
+<
+Код HTTP находится в StatusCode. Например, 404 может прийти как ответ
+при err == nil. Для отмены используйте http.NewRequestWithContext.
+См. |go-api-net/http.Client.Get|, |go-api-net/http/httptest.NewServer| и
+|go-context|.
+
+IP-АДРЕСА И ПОДСЕТИ                                       *go-ip* *go-подсети*
+
+  netip.ParseAddr(text) — разобрать IPv4 или IPv6.
+  netip.ParsePrefix(text) — разобрать адрес и длину префикса.
+  prefix.Contains(ip) bool — проверить принадлежность подсети.
+
+Вывод — «true false». Для плохо записанного адреса или префикса
+ParseAddr и ParsePrefix возвращают ошибку.
+>
+    package main
+
+    import (
+        "fmt"
+        "net/netip"
+    )
+
+    func main() {
+        subnet, err := netip.ParsePrefix("192.0.2.0/24")
+        if err != nil {
+            panic(err)
+        }
+        local, err := netip.ParseAddr("192.0.2.17")
+        if err != nil {
+            panic(err)
+        }
+        outside, err := netip.ParseAddr("192.0.3.17")
+        if err != nil {
+            panic(err)
+        }
+        fmt.Println(subnet.Contains(local), subnet.Contains(outside))
+    }
+<
+netip.AddrPort хранит адрес с портом. Формат IPv6 с портом — [::1]:8080.
+См. |go-api-net/netip.ParseAddr|, |go-api-net/netip.Prefix.Contains|.
+
+vim:tw=78:ft=help:norl:

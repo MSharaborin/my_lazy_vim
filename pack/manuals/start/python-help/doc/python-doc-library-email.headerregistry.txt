@@ -1,0 +1,633 @@
+*python-doc-library-email.headerregistry*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-email.headerregistry*
+Перечень элементов: |python-members-api-module-email.headerregistry|
+
+email.headerregistry: пользовательские объекты заголовка
+
+Источник: Lib/email/headerregistry.py
+
+Добавлено в версии 3.6: [1]
+|python-doc-library-email.headerregistry|
+
+Заголовки представлены настраиваемыми подклассами str. Конкретный класс,
+используемый для представления данного заголовка, определяется header_factory
+из policy, действующего при создании заголовков. В этом разделе
+документируется конкретный header_factory, реализованный пакетом электронной
+почты для обработки сообщений электронной почты, совместимых с RFC 5322,
+который не только предоставляет настраиваемые объекты заголовка для различных
+типов заголовков, но также предоставляет механизм расширения для приложений
+для добавления своих собственных типов заголовков.
+|python-api-str| |python-api-email.policy.EmailPolicy.header_factory|
+|python-api-module-email.policy|
+
+При использовании любого из объектов политики, полученных из EmailPolicy, все
+заголовки производятся HeaderRegistry и имеют BaseHeader в качестве последнего
+базового класса. Каждый класс заголовка имеет дополнительный базовый класс,
+который определяется типом заголовка. Например, многие заголовки имеют класс
+UnstructuredHeader в качестве другого базового класса. Специализированный
+второй класс для заголовка определяется именем заголовка, используя таблицу
+поиска, хранящуюся в HeaderRegistry. Все это управляется прозрачно для
+типичной прикладной программы, но интерфейсы предусмотрены для изменения
+поведения по умолчанию для использования более сложными приложениями.
+|python-api-email.policy.EmailPolicy|
+|python-api-email.headerregistry.HeaderRegistry|
+|python-api-email.headerregistry.BaseHeader|
+|python-api-email.headerregistry.UnstructuredHeader|
+
+В разделах ниже сначала документируются базовые классы заголовков и их
+атрибуты, затем API для изменения поведения HeaderRegistry и, наконец, классы
+поддержки, используемые для представления данных, парсированных из
+структурированных заголовков.
+|python-api-email.headerregistry.HeaderRegistry|
+
+*python-api-email.headerregistry.BaseHeader*
+Перечень элементов: |python-members-api-email.headerregistry.BaseHeader|
+
+class email.headerregistry.BaseHeader(name, value)
+
+name и value передаются BaseHeader от вызова header_factory. Значение строки
+любого объекта заголовка — value, полностью декодированный в строку.
+|python-api-email.policy.EmailPolicy.header_factory|
+
+Этот базовый класс определяет следующие свойства только для чтения:
+
+*python-api-email.headerregistry.BaseHeader.name*
+
+name
+
+Название заголовка (часть поля перед «:») Это именно то значение, которое было
+передано в вызове header_factory для name; то есть, чехол сохраняется.
+|python-api-email.policy.EmailPolicy.header_factory|
+
+*python-api-email.headerregistry.BaseHeader.defects*
+
+defects
+
+Кортеж экземпляров HeaderDefect, сообщающих о любых проблемах соответствия
+RFC, обнаруженных во время разбора. Пакет электронной почты пытается быть
+полным о выявлении проблем соответствия. См. модуль errors для обсуждения
+типов дефектов, которые могут быть сообщены.
+|python-api-email.errors.HeaderDefect| |python-api-module-email.errors|
+
+*python-api-email.headerregistry.BaseHeader.max_count*
+
+max_count
+
+Максимальное количество заголовков этого типа, которые могут иметь тот же
+name. Значение None означает неограниченное. Значение BaseHeader для этого
+атрибута - None; ожидается, что специализированные классы заголовков будут
+переопределять это значение по мере необходимости.
+
+BaseHeader также предоставляет следующий метод, который называется кодом
+библиотеки электронной почты и не должен вообще называться прикладными
+программами:
+
+*python-api-email.headerregistry.BaseHeader.fold*
+
+fold(*, policy)
+
+Возврат строки, содержащей символы linesep, как требуется для правильного
+складывания заголовка в соответствии с policy. cte_type из 8bit будет
+рассматриваться как если бы это был 7bit, поскольку заголовки могут не
+содержать произвольных двоичных данных. Если utf8 является False, не-ASCII
+данные будут кодироваться RFC 2047.
+|python-api-email.policy.Policy.linesep|
+|python-api-email.policy.Policy.cte_type|
+|python-api-email.policy.EmailPolicy.utf8|
+
+BaseHeader сам по себе не может быть использован для создания объекта
+заголовка. Он определяет протокол, с которым сотрудничает каждый
+специализированный заголовок для того, чтобы произвести объект заголовка. В
+частности, BaseHeader требует, чтобы специализированный класс предоставил
+classmethod(), названный parse. Этот метод называется следующим образом:
+|python-api-classmethod|
+
+>
+    parse(string, kwds)
+<
+
+kwds — это словарь, содержащий один предварительно инициализированный ключ,
+defects. defects — пустой список. Метод парсинга должен добавлять к этому
+списку любые обнаруженные дефекты. По возвращении в словарь kwds must должны
+быть добавлены значения по меньшей мере для ключей decoded, defects и
+parse_tree. decoded должен быть значением строки для заголовка (то есть
+значение заголовка должно быть полностью декодировано в строку). parse_tree
+устанавливается на дерево парсинга, полученное от разбора заголовка. Метод
+парсинга должен предполагать, что string может содержать кодируемые контентом
+части, но должен правильно обрабатывать все действительные символы Unicode, а
+также так, чтобы он мог разбирать некодированные значения заголовка..
+
+__new__ BaseHeader создает заголовок и называет его init метод.
+Специализированный класс должен предоставить метод init только в том случае,
+если он хочет установить дополнительные атрибуты, выходящие за рамки тех,
+которые предоставляет сам BaseHeader. Такой метод init должен выглядеть
+следующим образом:
+
+>
+    def init(self, /, *args, **kw):
+        self._myattr = kw.pop('myattr')
+        super().init(*args, **kw)
+<
+
+То есть все лишнее, что специализированный класс вкладывает в словарь kwds,
+должно быть удалено и обработано, а оставшееся содержимое kw (и args) перешло
+к методу BaseHeader init.
+
+*python-api-email.headerregistry.UnstructuredHeader*
+
+class email.headerregistry.UnstructuredHeader
+
+«Неструктурированный» заголовок — это тип заголовка по умолчанию в RFC 5322.
+Любой заголовок, не имеющий заданного синтаксиса, рассматривается как
+неструктурированный. Классическим примером неструктурированного заголовка
+является заголовок Subject.
+
+В RFC 5322 неструктурированный заголовок представляет собой прогон
+произвольного текста в наборе символов ASCII. RFC 2047, однако, имеет RFC
+5322-совместимый механизм кодирования не-ASCII-текста в качестве символов
+ASCII в пределах значения заголовка. Когда value, содержащий закодированные
+слова, передается конструктору, парсер UnstructuredHeader преобразует такие
+закодированные слова в строку, следуя правилам RFC 2047 для
+неструктурированного текста. Парсер использует эвристику для попытки
+декодировать определенные несоответствующие закодированные слова. Дефекты
+регистрируются в таких случаях, а также дефекты для таких проблем, как
+недействительные символы в закодированных словах или незакодированных словах.
+СМС.
+
+Этот тип заголовка не предоставляет дополнительных атрибутов.
+
+*python-api-email.headerregistry.DateHeader*
+Перечень элементов: |python-members-api-email.headerregistry.DateHeader|
+
+class email.headerregistry.DateHeader
+
+RFC 5322 определяет очень специфический формат для дат в заголовках
+электронной почты.Парсер DateHeader распознает этот формат даты, а также
+распознает ряд вариантов форм, которые иногда встречаются «в дикой природе».
+
+Этот тип заголовка предоставляет следующие дополнительные атрибуты:
+
+*python-api-email.headerregistry.DateHeader.datetime*
+
+datetime
+
+Если значение заголовка может быть признано действительной датой той или иной
+формы, этот атрибут будет содержать экземпляр datetime, представляющий эту
+дату. Если часовой пояс входной даты указан как -0000 (указывая, что он
+находится в UTC, но не содержит информации об источнике часового пояса), то
+datetime будет наивным datetime. Если найдено конкретное смещение часового
+пояса (включая +0000), то datetime будет содержать осведомленный datetime,
+который использует datetime.timezone для записи смещение часового пояса.
+|python-api-datetime.datetime|
+|python-api-email.headerregistry.DateHeader.datetime|
+|python-api-datetime.timezone|
+
+Значение decoded заголовка определяется форматированием datetime по правилам
+RFC 5322, то есть устанавливается:
+
+>
+    email.utils.format_datetime(self.datetime)
+<
+
+При создании DateHeader, value может быть экземпляром datetime. Это означает,
+например, что следующий код является действительным и делает то, что можно
+было бы ожидать:
+|python-api-datetime.datetime|
+
+>
+    msg['Date'] = datetime(2011, 7, 15, 21)
+<
+
+Поскольку это наивный datetime, он будет интерпретироваться как временная
+метка UTC, и полученное значение будет иметь часовой пояс -0000. Гораздо
+полезнее использовать функцию localtime() из модуля utils:
+|python-api-email.utils.localtime| |python-api-module-email.utils|
+
+>
+    msg['Date'] = utils.localtime()
+<
+
+В этом примере заголовок даты устанавливается на текущее время и дату с
+использованием смещения текущей часовой зоны.
+
+*python-api-email.headerregistry.AddressHeader*
+Перечень элементов: |python-members-api-email.headerregistry.AddressHeader|
+
+class email.headerregistry.AddressHeader
+
+Заголовки адресов являются одним из самых сложных структурированных типов
+заголовков. Класс AddressHeader обеспечивает общий интерфейс для любого
+заголовка адресов.
+
+Этот тип заголовка предоставляет следующие дополнительные атрибуты:
+
+*python-api-email.headerregistry.AddressHeader.groups*
+
+groups
+
+Кортеж объектов Group, кодирующих адреса и группы, найденные в значении
+заголовка.Адреса, не являющиеся частью группы, представлены в этом списке в
+виде одноадреса Groups, display_name которого является None.
+|python-api-email.headerregistry.Group|
+|python-api-email.headerregistry.Group.display_name|
+
+*python-api-email.headerregistry.AddressHeader.addresses*
+
+addresses
+
+Кортеж объектов Address, кодирующих все индивидуальные адреса из значения
+заголовка.Если значение заголовка содержит какие-либо группы, то отдельные
+адреса из группы включаются в список в точке, где группа встречается в
+значении (то есть список адресов «расплощён» в одномерный список).
+|python-api-email.headerregistry.Address|
+
+Значение decoded заголовка будет иметь все закодированные слова,
+декодированные в строку. idna закодированные доменные имена также декодированы
+в строку. Значение decoded устанавливается значением joining str элементов
+атрибута groups с ', '.
+|python-api-module-encodings.idna| |python-doc-builtins-stdtypes|
+|python-api-str|
+
+Список объектов Address и Group в любой комбинации может использоваться для
+установки значения заголовка адреса. Объекты Group, чьи display_name является
+None, будут интерпретироваться как одиночные адреса, что позволяет копировать
+список адресов с целыми группами, используя список, полученный из атрибута
+groups заголовка источника.
+|python-api-email.headerregistry.Address|
+|python-api-email.headerregistry.Group|
+
+*python-api-email.headerregistry.SingleAddressHeader*
+Перечень элементов: |python-members-api-email.headerregistry.SingleAddressHeader|
+
+class email.headerregistry.SingleAddressHeader
+
+Подкласс AddressHeader, который добавляет один дополнительный атрибут:
+|python-api-email.headerregistry.AddressHeader|
+
+*python-api-email.headerregistry.SingleAddressHeader.address*
+
+address
+
+Если значение заголовка фактически содержит более одного адреса (что было бы
+нарушением RFC по умолчанию policy), доступ к этому атрибуту приведет к
+ValueError.
+|python-api-module-email.policy| |python-api-ValueError|
+
+Многие из вышеперечисленных классов также имеют вариант Unique (например,
+UniqueUnstructuredHeader).Единственное отличие состоит в том, что в варианте
+Unique max_count устанавливается на 1.
+|python-api-email.headerregistry.BaseHeader.max_count|
+
+*python-api-email.headerregistry.MIMEVersionHeader*
+Перечень элементов: |python-members-api-email.headerregistry.MIMEVersionHeader|
+
+class email.headerregistry.MIMEVersionHeader
+
+Для заголовка MIME-Version действительно существует только одно действительное
+значение, и это 1.0. Для будущей проверки этот класс заголовка поддерживает
+другие действительные номера версий. Если номер версии имеет действительное
+значение на RFC 2045, то объект заголовка будет иметь значения, не относящиеся
+к None, для следующих атрибутов:
+
+*python-api-email.headerregistry.MIMEVersionHeader.version*
+
+version
+
+Номер версии в виде строки, с любыми белыми пробелами и/или комментариями,
+удаленными.
+
+*python-api-email.headerregistry.MIMEVersionHeader.major*
+
+major
+
+Номер версии как целое число
+
+*python-api-email.headerregistry.MIMEVersionHeader.minor*
+
+minor
+
+Номер версии в виде целого числа
+
+*python-api-email.headerregistry.ParameterizedMIMEHeader*
+Перечень элементов: |python-members-api-email.headerregistry.ParameterizedMIMEHeader|
+
+class email.headerregistry.ParameterizedMIMEHeader
+
+Все заголовки MIME начинаются с префикса «Контент-». Каждый конкретный
+заголовок имеет определенное значение, описанное под классом для этого
+заголовка. Некоторые также могут взять список дополнительных параметров,
+которые имеют общий формат. Этот класс служит основой для всех заголовков
+MIME, которые принимают параметры.
+
+*python-api-email.headerregistry.ParameterizedMIMEHeader.params*
+
+params
+
+Словарь, отображающий имена параметров на значения параметров.
+
+Изменено в версии 3.15: Теперь это frozendict вместо types.MappingProxyType.
+|python-api-frozendict| |python-api-types.MappingProxyType|
+
+*python-api-email.headerregistry.ContentTypeHeader*
+Перечень элементов: |python-members-api-email.headerregistry.ContentTypeHeader|
+
+class email.headerregistry.ContentTypeHeader
+
+Класс ParameterizedMIMEHeader, который обрабатывает заголовок Content-Type.
+|python-api-email.headerregistry.ParameterizedMIMEHeader|
+
+*python-api-email.headerregistry.ContentTypeHeader.content_type*
+
+content_type
+
+Строка типа содержимого в форме maintype/subtype.
+
+*python-api-email.headerregistry.ContentTypeHeader.maintype*
+
+maintype
+
+*python-api-email.headerregistry.ContentTypeHeader.subtype*
+
+subtype
+
+*python-api-email.headerregistry.ContentDispositionHeader*
+Перечень элементов: |python-members-api-email.headerregistry.ContentDispositionHeader|
+
+class email.headerregistry.ContentDispositionHeader
+
+Класс ParameterizedMIMEHeader, который обрабатывает заголовок
+Content-Disposition.
+|python-api-email.headerregistry.ParameterizedMIMEHeader|
+
+*python-api-email.headerregistry.ContentDispositionHeader.content_disposition*
+
+content_disposition
+
+inline и attachment являются единственными действительными значениями в общем
+использовании.
+
+*python-api-email.headerregistry.ContentTransferEncodingHeader*
+Перечень элементов: |python-members-api-email.headerregistry.ContentTransferEncodingHeader|
+
+class email.headerregistry.ContentTransferEncodingHeader
+
+Обрабатывает заголовок Content-Transfer-Encoding.
+
+*python-api-email.headerregistry.ContentTransferEncodingHeader.cte*
+
+cte
+
+Действительные значения - 7bit, 8bit, base64 и quoted-printable. См. RFC 2045
+для получения дополнительной информации.
+
+*python-api-email.headerregistry.HeaderRegistry*
+Перечень элементов: |python-members-api-email.headerregistry.HeaderRegistry|
+
+class email.headerregistry.HeaderRegistry(base_class=BaseHeader,
+default_class=UnstructuredHeader, use_default_map=True)
+
+Это фабрика, используемая EmailPolicy по умолчанию. HeaderRegistry строит
+класс, используемый для создания экземпляра заголовка динамически, используя
+base_class и специализированный класс, извлеченный из реестра, который он
+содержит. Когда имя заголовка не появляется в реестре, класс, указанный
+default_class, используется в качестве специализированного класса. Когда
+use_default_map является True (по умолчанию), стандартное отображение имен
+заголовков в классы копируется в реестр во время инициализации. base_class
+всегда является последним классом в списке генерируемого класса __bases__.
+|python-api-email.policy.EmailPolicy| |python-api-type.__bases__|
+
+Картографирование по умолчанию:
+
+subject:
+
+Уникальный неструктурированный руководитель
+
+date:
+
+Уникальный руководитель
+
+resent-date:
+
+Дата-хед.
+
+orig-date:
+
+Уникальный руководитель
+
+sender:
+
+Уникальный менеджер по адресам
+
+resent-sender:
+
+Одиночный Адрес Глава
+
+to:
+
+Уникальный руководитель Address
+
+resent-to:
+
+Адресный руководитель
+
+cc:
+
+Уникальный руководитель Address
+
+resent-cc:
+
+Адресный руководитель
+
+bcc:
+
+Уникальный руководитель Address
+
+resent-bcc:
+
+Адресный руководитель
+
+from:
+
+Уникальный руководитель Address
+
+resent-from:
+
+Адресный руководитель
+
+reply-to:
+
+Уникальный руководитель Address
+
+mime-version:
+
+Глава MIMEVersion
+
+content-type:
+
+Разработчик:TypeHeader
+
+content-disposition:
+
+ContentDispositionГлава
+
+content-transfer-encoding:
+
+ContentTransferEncodingHeader
+
+message-id:
+
+MessageID-руководитель
+
+HeaderRegistry имеет следующие методы:
+
+*python-api-email.headerregistry.HeaderRegistry.map_to_type*
+
+map_to_type(self, name, cls)
+
+name - это название заголовка, которое будет отображаться. Он будет
+преобразован в нижний регистр. cls - это специализированный класс, который
+будет использоваться вместе с base_class для создания класса, используемого
+для создания заголовков, соответствующих name.
+
+*python-api-email.headerregistry.HeaderRegistry.__getitem__*
+
+__getitem__(name)
+
+Постройте и верните класс, чтобы справиться с созданием заголовка name.
+
+*python-api-email.headerregistry.HeaderRegistry.__call__*
+
+__call__(name, value)
+
+Извлекает из реестра специализированный заголовок, связанный с name (используя
+default_class, если name не появляется в реестре) и составляет его с
+base_class для получения класса, вызывает конструктор построенного класса,
+передавая ему тот же список аргументов, и, наконец, возвращает созданный таким
+образом экземпляр класса.
+
+Следующие классы представляют собой классы, используемые для представления
+данных, парсированных из структурированных заголовков, и могут, в общем,
+использоваться прикладной программой для построения структурированных значений
+для назначения конкретных заголовков.
+
+*python-api-email.headerregistry.Address*
+Перечень элементов: |python-members-api-email.headerregistry.Address|
+
+class email.headerregistry.Address(display_name='', username='', domain='',
+addr_spec=None)
+
+Класс, используемый для представления адреса электронной почты. Общая форма
+адреса:
+
+>
+    [display_name] <username@domain>
+<
+
+или:
+
+>
+    username@domain
+<
+
+где каждая часть должна соответствовать определенным правилам синтаксиса,
+изложенным в RFC 5322.
+
+В качестве удобства addr_spec может быть указан вместо username и domain, в
+этом случае username и domain будут разборчивы с addr_spec. addr_spec должен
+быть правильно процитированной строкой RFC; если это не Address, то вызовет
+ошибку. Допускаются символы Unicode и будут свойством, кодируемым при
+сериализации. Однако, согласно RFC, Unicode not разрешен в части имени
+пользователя адреса.
+
+*python-api-email.headerregistry.Address.display_name*
+
+display_name
+
+Часть имени дисплея адреса, если таковая имеется, со всеми цитатами
+удалена.Если адрес не имеет имени дисплея, этот атрибут будет пустой строкой.
+
+*python-api-email.headerregistry.Address.username*
+
+username
+
+Часть адреса username, все цитаты удалены.
+
+*python-api-email.headerregistry.Address.domain*
+
+domain
+
+domain часть адреса.
+
+*python-api-email.headerregistry.Address.addr_spec*
+
+addr_spec
+
+Часть адреса username@domain, правильно процитированная для использования в
+качестве голого адреса (вторая форма показана выше). Этот атрибут не является
+изменчивым.
+
+*python-api-email.headerregistry.Address.__str__*
+
+__str__()
+
+Значение str объекта — это адрес, указанный в соответствии с правилами RFC
+5322, но без кодирования передачи содержимого каких-либо символов, не
+являющихся ASCII.
+
+Для поддержки SMTP (RFC 5321) Address обрабатывает один особый случай: если
+username и domain являются одновременно пустой строкой (или None), то значение
+строки Address составляет <>.
+
+*python-api-email.headerregistry.Group*
+Перечень элементов: |python-members-api-email.headerregistry.Group|
+
+class email.headerregistry.Group(display_name=None, addresses=None)
+
+Класс, используемый для представления адресной группы. Общая форма адресной
+группы:
+
+>
+    display_name: [address-list];
+<
+
+В качестве удобства для обработки списков адресов, которые состоят из смеси
+групп и одиночных адресов, Group также может использоваться для представления
+одиночных адресов, которые не являются частью группы, путем установки
+display_name на None и предоставления списка одного адреса как addresses.
+
+*python-api-email.headerregistry.Group.display_name*
+
+display_name
+
+The display_name Если это группа. None И есть ровно один Address в addresses
+Тогда Group Представляет собой единый адрес, который не находится в группе.
+
+*python-api-email.headerregistry.Group.addresses*
+
+addresses
+
+Возможно, пустой набор объектов Address, представляющих адреса в группе.
+|python-api-email.headerregistry.Address|
+
+*python-api-email.headerregistry.Group.__str__*
+
+__str__()
+
+Значение str Group отформатировано в соответствии с RFC 5322, но без
+кодирования передачи содержимого любых символов, не относящихся к ASCII. Если
+display_name не существует и в списке addresses есть один Address, значение
+str будет таким же, как и значение str этого единственного Address.
+
+Примечания
+
+[
+1
+]
+
+Первоначально добавлен в 3.3 как предварительный модуль
+
+
+vim:tw=78:ts=8:ft=help:norl:

@@ -1,0 +1,235 @@
+ПЕРВЫЙ ЗАПУСК                                    *csharp-start* *csharp-старт*
+
+Для консольного C# нужен SDK .NET. Проверьте dotnet --info.
+>
+    dotnet new console -n Demo -f net11.0
+    cd Demo
+    dotnet run -- Анна
+<
+Перед dotnet run замените Program.cs на код ниже. Ожидается «Привет, Анна»
+и код выхода 0. -- завершает параметры dotnet и отделяет аргументы
+приложения. В Main параметр args не содержит имя программы.
+>
+    using System;
+
+    internal static class Program
+    {
+        private static int Main(string[] args)
+        {
+            string name = args.Length == 0 ? "мир" : args[0];
+            Console.WriteLine($"Привет, {name}");
+            return 0;
+        }
+    }
+<
+.NET 11 также запускает отдельный файл без .csproj через dotnet run
+App.cs. У консольного проекта обычно есть Program.cs и Demo.csproj.
+В Unity классы компонентов компилируются редактором и используют его
+сообщения, такие как Start. См. |unity-start| и |csharp-tools|.
+
+ТИПЫ, NULL И ЧИСЛА                               *csharp-types* *csharp-типы*
+
+int, long и другие числовые struct являются типами значений. При
+присваивании копируется значение. Ссылки на class, string, массивы
+и delegate могут указывать на один объект. string неизменяемая.
+Выбор decimal подходит для десятичных денежных величин. float
+и double используют двоичное представление, деление int даёт int.
+
+string? описывает возможный null для анализатора, int? — Nullable<int>
+со значением либо его отсутствием. ?? выбирает запасное значение.
+?. пропускает доступ при null. Постфиксный ! подавляет предупреждение
+анализатора и сам по себе не проверяет объект при выполнении.
+>
+    #nullable enable
+    using System;
+
+    static string Normalize(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input))
+            return "гость";
+        return input.Trim().ToUpperInvariant();
+    }
+
+    Console.WriteLine(Normalize("  anna "));
+    Console.WriteLine(Normalize(null));
+    int? quantity = null;
+    Console.WriteLine(quantity ?? 3);
+<
+Ожидаются ANNA, гость и 3. var выводит статический тип, dynamic
+откладывает поиск подходящего члена и обработку типов до выполнения.
+boxing оборачивает тип значения в object. Неподходящий тип при cast
+может дать InvalidCastException. Для простого контроля используйте
+is, pattern matching и проверяемые преобразования чисел.
+См. |csharp-keyword-var|, |csharp-keyword-dynamic| и |csharp-operators|.
+
+СТРОКИ И КОЛЛЕКЦИИ                        *csharp-collections* *csharp-коллекции*
+
+String.Length считает UTF-16 code units. Пара суррогатов может
+представлять одну кодовую точку. Для обхода Unicode в современном .NET
+используйте Rune, а для текстовых элементов — StringInfo. Для ряда
+дописок StringBuilder уменьшает выделение промежуточных строк.
+Перед сравнением выберите StringComparison, например Ordinal
+для протокольного ключа.
+
+Массив имеет фиксированную длину. List<T> растёт. Dictionary<TKey,TValue>
+сопоставляет ключи, а HashSet<T> хранит уникальные значения.
+TryGetValue проверяет присутствие без KeyNotFoundException.
+>
+    using System;
+    using System.Collections.Generic;
+
+    var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+    foreach (string word in "Чай, кофе, чай".Split(','))
+    {
+        string key = word.Trim();
+        counts.TryGetValue(key, out int before);
+        counts[key] = before + 1;
+    }
+
+    var values = new List<int> { counts["чай"], counts["кофе"] };
+    values.Add(3);
+    Console.WriteLine(string.Join(", ", values));
+<
+Результат — 2, 1, 3. Индекс списка вне диапазона даёт
+ArgumentOutOfRangeException. Изменение List<T> во время foreach
+обычно приводит к InvalidOperationException. Для миллисекундных горячих
+циклов в Unity сначала измерьте аллокации. См. |unity-lifecycle|.
+См. |csharp-api-List.Add| и |csharp-api-Dictionary.TryGetValue|.
+
+КЛАССЫ, МЕТОДЫ И ОБОБЩЕНИЯ                   *csharp-classes* *csharp-классы*
+
+Обычный class имеет экземпляры и один базовый класс. struct описывает
+значение. У interface может быть много реализующих типов. Композиция
+через ссылку на объект подходит для замены части поведения. Допуск T
+в generics уточняют where и ограничениями: class, struct, notnull,
+unmanaged, интерфейс, родитель или new(). ref передаёт ссылку на
+переменную, out позволяет методу записать результат, in защищает
+значение параметра от обычной записи через эту ссылку.
+>
+    using System;
+
+    ICounter score = new Counter();
+    score.Add(3);
+    score.Add(4);
+    var box = new Box<ICounter>(score);
+    Console.WriteLine(box.Value.Total);
+
+    interface ICounter
+    {
+        int Total { get; }
+        void Add(int points);
+    }
+
+    sealed class Counter : ICounter
+    {
+        public int Total { get; private set; }
+        public void Add(int points) => Total += points;
+    }
+
+    sealed class Box<T> where T : class
+    {
+        public Box(T value) => Value = value;
+        public T Value { get; }
+    }
+<
+Результат — 7. virtual объявляет изменяемое при наследовании поведение.
+override заменяет его. new в объявлении члена скрывает одноимённый
+член. Для обычных методов доступны именованные аргументы, значения
+по умолчанию и params. В C# 9 params ограничен массивом.
+
+См. |csharp-keyword-virtual|, |csharp-keyword-where| и |csharp-async|.
+
+LINQ И ШАБЛОНЫ                                     *csharp-linq* *csharp-linq-query*
+
+LINQ над IEnumerable<T> часто вычисляется лениво. ToArray или ToList
+получают снимок. Данные базы через IQueryable выполняются по правилам
+провайдера. LINQ-запросы преобразуются к вызовам методов. Отличайте
+Where, Select, SelectMany, GroupBy и Join.
+>
+    using System;
+    using System.Linq;
+
+    var result =
+        from value in new[] { 1, 4, 2, 5 }
+        where value is >= 2 and not 4
+        orderby value descending
+        select value * 2;
+    Console.WriteLine(string.Join(",", result));
+
+    static string Label(object value) => value switch
+    {
+        int n when n > 0 => $"число {n}",
+        string { Length: 0 } => "пустая строка",
+        _ => "другое"
+    };
+    Console.WriteLine(Label(3));
+<
+Результат — 10,4 и «число 3». switch-выражение сопоставляет ветви
+сверху вниз. _ подходит любому значению. when добавляет проверку.
+List patterns доступны с C# 11, у Unity остаются C# 9 patterns.
+См. |csharp-keyword-when| и |csharp-api-Enumerable.Where|.
+
+ASYNC, ПОТОКИ И СОБЫТИЯ                        *csharp-async* *csharp-ожидание*
+
+async позволяет await и возвращает Task, Task<T>, ValueTask или иной
+поддерживаемый тип. await не создаёт поток само по себе. Task.WhenAll
+завершится после всех переданных задач. При ошибке обработайте
+исключение через try/catch. CancellationToken запрашивает отмену,
+операция должна её поддерживать. Исключения из async void сложно
+перехватывать вызывающему коду, этот формат предназначен для обработчиков.
+
+Делегат описывает вызываемое значение. event ограничивает внешнему
+коду доступ подпиской и отпиской. Уничтожая долгоживущего подписчика,
+отпишите его. Для простого async вычисления:
+>
+    using System;
+    using System.Linq;
+    using System.Threading;
+    using System.Threading.Tasks;
+
+    using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+    var batch = await Task.WhenAll(DoubleLater(2, stop.Token), DoubleLater(3, stop.Token));
+    Console.WriteLine(batch.Sum());
+
+    static async Task<int> DoubleLater(int n, CancellationToken token)
+    {
+        await Task.Delay(10, token);
+        return n * 2;
+    }
+<
+Результат — 10. В совместном изменяемом состоянии используйте lock,
+Interlocked или потокобезопасные коллекции. Начиная с C# 13, lock
+поддерживает System.Threading.Lock. Для Unity с C# 9 подходит
+закрытый readonly object. Опасно ждать Task.Result на основном
+потоке, если продолжение пытается вернуться туда. См. |unity-async|
+и |csharp-api-Task.WhenAll|.
+
+ОШИБКИ, ПАМЯТЬ И RESOURCES                       *csharp-errors* *csharp-ошибки*
+
+Исключения дают ранний выход из операции. Ловите подходящий тип,
+а when добавляет условие. throw; сохраняет исходный стек. finally
+вызывается при обычном выходе и раскрутке стека. using освобождает
+IDisposable даже при исключении. await using вызывает DisposeAsync.
+Сборщик мусора очищает недоступные управляемые объекты по своим правилам.
+Для файлов, сокетов и подписок используйте явное освобождение.
+>
+    using System;
+    using System.IO;
+
+    try
+    {
+        using var reader = new StringReader("чай");
+        Console.WriteLine(reader.ReadLine());
+        _ = int.Parse("не число");
+    }
+    catch (FormatException)
+    {
+        Console.WriteLine("ожидается int");
+    }
+<
+Ожидаются чай и «ожидается int». Для ожидаемого нечислового ввода
+обычно удобнее int.TryParse. Если бросаете свои исключения, добавьте
+понятное сообщение и контекст. Для сетевой отмены проверяйте токен.
+См. |csharp-keyword-using|, |csharp-keyword-throw| и |csharp-files|.
+
+vim:tw=78:ft=help:norl:

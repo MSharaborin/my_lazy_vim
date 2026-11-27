@@ -1,0 +1,267 @@
+*python-doc-library-graphlib*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-graphlib*
+Перечень элементов: |python-members-api-module-graphlib|
+
+graphlib — Функциональность работы с графоподобными структурами
+
+Источник: Lib/graphlib.py
+
+*python-api-graphlib.TopologicalSorter*
+Перечень элементов: |python-members-api-graphlib.TopologicalSorter|
+
+class graphlib.TopologicalSorter(graph=None)
+
+Предоставляет функциональность для топологической сортировки графа узлов
+hashable.
+
+Топологический порядок — это линейное упорядочение вершин в графе так, что для
+каждого направленного края u —> v от вершины u до вершины v вершина u
+предшествует вершине v в упорядочении. Например, вершины графа могут
+представлять задачи, которые необходимо выполнить, а края могут представлять
+ограничения, что одна задача должна быть выполнена перед другой; в этом
+примере топологическое упорядочение является просто допустимой
+последовательностью для задач. Полное топологическое упорядочение возможно,
+если и только если граф не имеет направленных циклов, то есть если это
+направленный ациклический граф.
+
+Если приведен необязательный аргумент graph, то это должен быть словарь,
+представляющий направленный ациклический граф, где ключи являются узлами, а
+значения являются итерациями всех предшественников этого узла в графе (узлы,
+которые имеют края, указывающие на значение в ключе). Дополнительные узлы
+могут быть добавлены к графу с использованием метода add().
+|python-api-graphlib.TopologicalSorter.add|
+
+В общем случае, шаги, необходимые для выполнения сортировки данного графика,
+следующие:
+
+Создайте экземпляр TopologicalSorter с дополнительным начальным графом.
+
+Добавьте дополнительные узлы в граф.
+
+Позвоните prepare() на графике.
+|python-api-graphlib.TopologicalSorter.prepare|
+
+В то время как is_active() является True, итерируйте узлы, возвращаемые
+get_ready(), и обрабатывайте их. Позвоните done() на каждый узел, когда он
+завершает обработку.
+|python-api-graphlib.TopologicalSorter.is_active|
+|python-api-graphlib.TopologicalSorter.get_ready|
+|python-api-graphlib.TopologicalSorter.done|
+
+В случае, если требуется только немедленная сортировка узлов на графике и не
+задействован параллелизм, метод удобства TopologicalSorter.static_order()
+может быть использован непосредственно:
+|python-api-graphlib.TopologicalSorter.static_order|
+
+>
+    >>> graph = {"D": {"B", "C"}, "C": {"A"}, "B": {"A"}}
+    >>> ts = TopologicalSorter(graph)
+    >>> tuple(ts.static_order())
+    ('A', 'C', 'B', 'D')
+<
+
+Класс разработан для легкой поддержки параллельной обработки узлов по мере их
+готовности.
+
+>
+    topological_sorter = TopologicalSorter()
+
+    # Add nodes to 'topological_sorter'...
+
+    topological_sorter.prepare()
+    while topological_sorter.is_active():
+        for node in topological_sorter.get_ready():
+            # Worker threads or processes take nodes to work on off the
+            # 'task_queue' queue.
+            task_queue.put(node)
+
+        # When the work for a node is done, workers put the node in
+        # 'finalized_tasks_queue' so we can get more nodes to work on.
+        # The definition of 'is_active()' guarantees that, at this point, at
+        # least one node has been placed on 'task_queue' that hasn't yet
+        # been passed to 'done()', so this blocking 'get()' must (eventually)
+        # succeed.  After calling 'done()', we loop back to call 'get_ready()'
+        # again, so put newly freed nodes on 'task_queue' as soon as
+        # logically possible.
+        node = finalized_tasks_queue.get()
+        topological_sorter.done(node)
+<
+
+*python-api-graphlib.TopologicalSorter.add*
+
+add(node, *predecessors)
+
+Добавьте новый узел и его предшественников к графу.И node, и все элементы в
+predecessors должны быть hashable.
+
+Если несколько раз вызываться с одним и тем же аргументом узла, то набор
+зависимостей будет представлять собой объединение всех переданных
+зависимостей.
+
+Можно добавить узел без зависимостей (predecessors не предусмотрен) или
+обеспечить зависимость дважды.Если узел, который не был предоставлен ранее,
+включен в число predecessors, он будет автоматически добавлен в граф без
+собственных предшественников.
+
+Поднимается ValueError, если называется после prepare().
+|python-api-ValueError| |python-api-graphlib.TopologicalSorter.prepare|
+
+*python-api-graphlib.TopologicalSorter.prepare*
+
+prepare()
+
+Отметьте граф как законченный и проверьте циклы в графе. Если какой-либо цикл
+обнаружен, CycleError будет поднят, но get_ready() все равно можно
+использовать для получения как можно большего количества узлов, пока циклы не
+блокируют больший прогресс. После вызова этой функции граф не может быть
+изменен, и поэтому больше узлов не может быть добавлено с использованием
+add().
+|python-api-graphlib.CycleError|
+|python-api-graphlib.TopologicalSorter.get_ready|
+|python-api-graphlib.TopologicalSorter.add|
+
+ValueError будет повышен, если тип был начат static_order() или get_ready().
+|python-api-ValueError| |python-api-graphlib.TopologicalSorter.static_order|
+|python-api-graphlib.TopologicalSorter.get_ready|
+
+Изменено в версии 3.14: prepare() теперь можно называть не раз, пока не
+начался род. Ранее это поднимало ValueError.
+|python-api-ValueError|
+
+*python-api-graphlib.TopologicalSorter.is_active*
+
+is_active()
+
+Возвращает True, если можно добиться большего прогресса, и False в противном
+случае. Прогресс может быть достигнут, если циклы не блокируют разрешение и
+либо все еще есть готовые узлы, которые еще не были возвращены
+TopologicalSorter.get_ready(), либо количество узлов, помеченных
+TopologicalSorter.done(), меньше, чем число, которое было возвращено
+TopologicalSorter.get_ready().
+|python-api-graphlib.TopologicalSorter.get_ready|
+|python-api-graphlib.TopologicalSorter.done|
+
+Метод __bool__() этого класса относит эту функцию к следующей, а не к
+следующей:
+|python-api-object.__bool__|
+
+>
+    if ts.is_active():
+        ...
+<
+
+Можно просто сделать:
+
+>
+    if ts:
+        ...
+<
+
+Поднимает ValueError, если звонил без вызова prepare() ранее.
+|python-api-ValueError| |python-api-graphlib.TopologicalSorter.prepare|
+
+*python-api-graphlib.TopologicalSorter.done*
+
+done(*nodes)
+
+Отмечает набор узлов, возвращенных TopologicalSorter.get_ready() в процессе
+обработки, разблокируя любого преемника каждого узла в nodes для возврата в
+будущем вызовом TopologicalSorter.get_ready().
+|python-api-graphlib.TopologicalSorter.get_ready|
+
+Поднимает ValueError, если какой-либо узел в nodes уже был помечен как
+обработанный предыдущим вызовом к этому методу или если узел не был добавлен к
+графу с помощью TopologicalSorter.add(), если он был вызван без вызова
+prepare() или если узел еще не был возвращен get_ready().
+|python-api-ValueError| |python-api-graphlib.TopologicalSorter.add|
+|python-api-graphlib.TopologicalSorter.prepare|
+|python-api-graphlib.TopologicalSorter.get_ready|
+
+*python-api-graphlib.TopologicalSorter.get_ready*
+
+get_ready()
+
+Вернет tuple со всеми узлами, которые готовы. Первоначально он возвращает все
+узлы без предшественников, и как только они будут помечены как обработанные по
+вызову TopologicalSorter.done(), дальнейшие вызовы вернут все новые узлы,
+которые уже обработали все их предшественники. Как только больше не будет
+достигнут прогресс, возвращаются пустые кортежи.
+|python-api-graphlib.TopologicalSorter.done|
+
+Поднимает ValueError, если звонил без вызова prepare() ранее.
+|python-api-ValueError| |python-api-graphlib.TopologicalSorter.prepare|
+
+*python-api-graphlib.TopologicalSorter.static_order*
+
+static_order()
+
+Возвращает итератор объект, который будет итерировать над узлами в
+топологическом порядке. При использовании этого метода prepare() и done()
+называться не следует. Этот метод эквивалентен:
+|python-api-graphlib.TopologicalSorter.prepare|
+|python-api-graphlib.TopologicalSorter.done|
+
+>
+    def static_order(self):
+        self.prepare()
+        while self.is_active():
+            node_group = self.get_ready()
+            yield from node_group
+            self.done(*node_group)
+<
+
+Конкретный порядок возврата может зависеть от конкретного порядка, в котором
+элементы были вставлены в граф.
+
+>
+    >>> ts = TopologicalSorter()
+    >>> ts.add(3, 2, 1)
+    >>> ts.add(1, 0)
+    >>> print([*ts.static_order()])
+    [2, 0, 1, 3]
+
+    >>> ts2 = TopologicalSorter()
+    >>> ts2.add(1, 0)
+    >>> ts2.add(3, 2, 1)
+    >>> print([*ts2.static_order()])
+    [0, 2, 1, 3]
+<
+
+Это связано с тем, что «0» и «2» находятся на одном уровне в графе (они были
+бы возвращены в одном и том же вызове к get_ready()), а порядок между ними
+определяется порядком вставки.
+|python-api-graphlib.TopologicalSorter.get_ready|
+
+Если какой-либо цикл обнаружен, CycleError будет повышен.
+|python-api-graphlib.CycleError|
+
+Добавлено в версии 3.9.
+
+*python-doc-library-graphlib--exceptions*
+
+Исключения
+
+Модуль graphlib определяет следующие классы исключений:
+
+*python-api-graphlib.CycleError*
+
+exception graphlib.CycleError
+
+Подкласс ValueError, поднятый TopologicalSorter.prepare(), если циклы
+существуют в рабочем графике.Если существует несколько циклов, то будет
+сообщаться только об одном неопределенном выборе среди них и включаться в
+исключение.
+|python-api-ValueError| |python-api-graphlib.TopologicalSorter.prepare|
+
+Обнаруженный цикл может быть доступен через второй элемент в атрибуте args
+экземпляра исключения и состоит из списка узлов, так что каждый узел в графе
+является непосредственным предшественником следующего узла в списке.В
+представленном списке первый и последний узел будут одинаковыми, чтобы дать
+понять, что он цикличен.
+|python-api-BaseException.args|
+
+
+vim:tw=78:ts=8:ft=help:norl:

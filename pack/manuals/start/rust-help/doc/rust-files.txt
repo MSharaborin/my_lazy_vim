@@ -1,0 +1,136 @@
+ФАЙЛЫ И КАТАЛОГИ                                     *rust-files* *rust-файлы*
+
+  |rust-read-file|       Прочитать текст целиком и построчно
+  |rust-write-file|      Создать файл, записать или дописать
+  |rust-binary-file|     Читать байты и менять позицию
+  |rust-dirs|            Создать и обойти каталог
+
+Во всех примерах имя файла передаётся первым аргументом программы.
+Соберите выбранный блок как main.rs командой rustc --edition 2024 main.rs.
+Запускайте отдельно каждый пример. Для записи выбирайте новый тестовый файл.
+
+ЧТЕНИЕ                                           *rust-read-file* *rust-чтение*
+
+  fs::read_to_string(path) -> io::Result<String>
+      Прочитать весь файл и проверить UTF-8. Некорректный UTF-8 даёт ошибку.
+  File::open(path) -> io::Result<File>
+      Открыть только на чтение. Отсутствующий файл даёт ErrorKind::NotFound.
+  BufRead::lines(self) -> Lines<Self>
+      Выдавать io::Result<String> для каждой строки без завершающих LF и CRLF.
+      Удобно для файла, который не помещается в память.
+
+Дайте программе путь к файлу с текстом «кот» и «пёс» на двух строках.
+Ожидаемый вывод — 2 строки и «Первая: кот».
+>
+    use std::env;
+    use std::fs::{self, File};
+    use std::io::{self, BufRead, BufReader};
+    use std::path::PathBuf;
+
+    fn main() -> io::Result<()> {
+        let path = PathBuf::from(env::args_os().nth(1).expect("путь"));
+        let text = fs::read_to_string(&path)?;
+        println!("Строк: {}", text.lines().count());
+
+        let reader = BufReader::new(File::open(&path)?);
+        if let Some(line) = reader.lines().next() {
+            println!("Первая: {}", line?);
+        }
+        Ok(())
+    }
+<
+Трейты Read и BufRead объявляют методы для потоков. Поэтому BufRead
+импортируется для вызова lines(). ? возвращает ошибку в вызывающий код.
+См. |rust-api-std::fs::read_to_string|, |rust-api-std::fs::File::open|,
+|rust-api-std::io::BufRead::lines|, |rust-errors|.
+
+ЗАПИСЬ                                          *rust-write-file* *rust-запись*
+
+  fs::write(path, contents) -> io::Result<()>
+      Создать файл или заменить содержимое.
+  OpenOptions::new().create(true).append(true).open(path)
+      Открыть на запись в конец, создав при необходимости.
+  Write::write_all(&mut self, buf: &[u8]) -> io::Result<()>
+      Записать все байты или вернуть ошибку. write(buf) может записать часть.
+
+Передайте путь к новому файлу. Вывод — «первая» и «вторая» на разных строках.
+>
+    use std::{env, fs, io};
+    use std::fs::OpenOptions;
+    use std::io::Write;
+    use std::path::PathBuf;
+
+    fn main() -> io::Result<()> {
+        let path = PathBuf::from(env::args_os().nth(1).expect("путь"));
+        fs::write(&path, "первая\n")?;
+        let mut out = OpenOptions::new().append(true).open(&path)?;
+        out.write_all("вторая\n".as_bytes())?;
+        drop(out);
+        print!("{}", fs::read_to_string(path)?);
+        Ok(())
+    }
+<
+Для создания только нового файла используйте create_new(true). При нехватке
+прав возможен PermissionDenied, при занятых дисковых блоках — ошибка записи.
+BufWriter::flush позволяет получить ошибку сброса буфера. File::sync_all
+запрашивает синхронизацию файла с диском.
+См. |rust-api-std::fs::OpenOptions|, |rust-api-std::io::Write::write_all|.
+
+ДВОИЧНЫЙ ФАЙЛ                            *rust-binary-file* *rust-байты-файла*
+
+  Read::read_exact(&mut self, &mut [u8]) — заполнить буфер.
+      Если байтов меньше, чем требуется, вернёт UnexpectedEof.
+  Seek::seek(&mut self, SeekFrom::Start(offset)) — перейти на смещение
+      от начала в байтах и вернуть новую позицию.
+  Seek::stream_position(&mut self) — узнать текущее смещение.
+
+Передайте путь к тестовому файлу. Программа создаст ABCD, прочитает BC
+и выведет «[66, 67], 3».
+>
+    use std::{env, fs, io};
+    use std::io::{Read, Seek, SeekFrom};
+    use std::path::PathBuf;
+
+    fn main() -> io::Result<()> {
+        let path = PathBuf::from(env::args_os().nth(1).expect("путь"));
+        fs::write(&path, b"ABCD")?;
+        let mut file = fs::File::open(path)?;
+        file.seek(SeekFrom::Start(1))?;
+        let mut buf = [0; 2];
+        file.read_exact(&mut buf)?;
+        println!("{buf:?}, {}", file.stream_position()?);
+        Ok(())
+    }
+<
+См. |rust-api-std::io::Seek|, |rust-api-std::io::Read::read_exact|.
+
+КАТАЛОГИ                                            *rust-dirs* *rust-каталоги*
+
+  Path::join(path) — построить новый PathBuf.
+  fs::create_dir_all(path) -> io::Result<()> — создать и родительские пути.
+  fs::read_dir(path) -> io::Result<ReadDir> — перечислить записи каталога.
+      Ошибка может возникнуть при открытии и на отдельном шаге итерации.
+      Порядок выдачи зависит от платформы и файловой системы.
+
+Передайте путь к новому тестовому каталогу. Программа создаёт вложенный
+src/main.rs и выводит «main.rs».
+>
+    use std::{env, fs, io};
+    use std::path::PathBuf;
+
+    fn main() -> io::Result<()> {
+        let root = PathBuf::from(env::args_os().nth(1).expect("каталог"));
+        let src = root.join("src");
+        fs::create_dir_all(&src)?;
+        fs::write(src.join("main.rs"), "fn main() {}\n")?;
+        for entry in fs::read_dir(&src)? {
+            println!("{}", entry?.file_name().to_string_lossy());
+        }
+        Ok(())
+    }
+<
+OsStr хранит имя в представлении ОС. Для показа to_string_lossy заменит
+непредставимые в UTF-8 участки. Для открытия передавайте исходный путь.
+См. |rust-api-std::path::Path|, |rust-api-std::fs::read_dir| и |rust-system|.
+
+vim:tw=78:ft=help:norl:

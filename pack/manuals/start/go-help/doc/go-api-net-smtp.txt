@@ -1,0 +1,685 @@
+*go-api-module-net/smtp*
+Пакет net/smtp · Go 1.27.4
+
+|go-help|  |go-api-index|
+
+Пакет smtp реализует протокол простой передачи почты, как определено в RFC
+5321.
+
+Package smtp implements the Simple Mail Transfer Protocol as defined in RFC
+5321. It also implements the following extensions:
+
+>
+    8BITMIME  RFC 1652
+    AUTH      RFC 2554
+    STARTTLS  RFC 3207
+<
+
+Additional extensions may be handled by clients.
+
+The smtp package is frozen and is not accepting new features. Some external
+packages provide more functionality. See:
+
+>
+    http://localhost
+<
+
+СОСТАВ ПАКЕТА ~
+
+  |go-api-net/smtp.Auth|  тип
+  |go-api-net/smtp.CRAMMD5Auth|  функция
+  |go-api-net/smtp.Client|  тип
+  |go-api-net/smtp.Dial|  функция
+  |go-api-net/smtp.NewClient|  функция
+  |go-api-net/smtp.PlainAuth|  функция
+  |go-api-net/smtp.SendMail|  функция
+  |go-api-net/smtp.ServerInfo|  тип
+
+Пример пакета ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "log"
+        "net/smtp"
+    )
+    
+    func main() {
+        // Connect to the remote SMTP server.
+        c, err := smtp.Dial("mail.example.com:25")
+        if err != nil {
+            log.Fatal(err)
+        }
+    
+        // Set the sender and recipient first
+        if err := c.Mail("sender@example.org"); err != nil {
+            log.Fatal(err)
+        }
+        if err := c.Rcpt("recipient@example.net"); err != nil {
+            log.Fatal(err)
+        }
+    
+        // Send the email body.
+        wc, err := c.Data()
+        if err != nil {
+            log.Fatal(err)
+        }
+        _, err = fmt.Fprintf(wc, "This is the email body")
+        if err != nil {
+            log.Fatal(err)
+        }
+        err = wc.Close()
+        if err != nil {
+            log.Fatal(err)
+        }
+    
+        // Send the QUIT command and close the connection.
+        err = c.Quit()
+        if err != nil {
+            log.Fatal(err)
+        }
+    }
+<
+
+============================================================================
+*go-api-net/smtp.Auth*
+net/smtp.Auth
+
+Поля и методы ~
+
+|go-api-net/smtp.Auth.Next|  |go-api-net/smtp.Auth.Start|
+
+>
+    type Auth interface {
+        Start(server *ServerInfo) (proto string, toServer []byte, err error)
+    
+        Next(fromServer []byte, more bool) (toServer []byte, err error)
+    }
+<
+
+Auth реализуется с помощью механизма аутентификации SMTP.
+
+Auth is implemented by an SMTP authentication mechanism.
+
+Исходник: src/net/smtp/auth.go
+
+============================================================================
+*go-api-net/smtp.Auth.Next*
+net/smtp.Auth.Next
+
+>
+    Next(fromServer []byte, more bool) (toServer []byte, err error)
+<
+
+Далее продолжается аутентификация. Сервер только что отправил данные
+fromServer. Если больше true, сервер ожидает ответ, который Next должен
+вернуть как toServer; в противном случае Next должен вернуть toServer ==
+nil. Если Next возвращает ошибку, не являющуюся nil, клиент SMTP прерывает
+попытку аутентификации и закрывает соединение.
+
+Next continues the authentication. The server has just sent the fromServer
+data. If more is true, the server expects a response, which Next should
+return as toServer; otherwise Next should return toServer == nil. If Next
+returns a non-nil error, the SMTP client aborts the authentication attempt
+and closes the connection.
+
+Исходник: src/net/smtp/auth.go
+
+============================================================================
+*go-api-net/smtp.Auth.Start*
+net/smtp.Auth.Start
+
+>
+    Start(server *ServerInfo) (proto string, toServer []byte, err error)
+<
+
+Старт начинается с аутентификации сервером. Он возвращает имя протокола
+аутентификации и необязательно данные для включения в исходное сообщение
+AUTH, отправленное на сервер. Если он возвращает ошибку, не являющуюся nil,
+клиент SMTP прерывает попытку аутентификации и закрывает соединение.
+
+Start begins an authentication with a server. It returns the name of the
+authentication protocol and optionally data to include in the initial AUTH
+message sent to the server. If it returns a non-nil error, the SMTP client
+aborts the authentication attempt and closes the connection.
+
+Исходник: src/net/smtp/auth.go
+
+============================================================================
+*go-api-net/smtp.CRAMMD5Auth*
+net/smtp.CRAMMD5Auth
+
+>
+    func CRAMMD5Auth(username, secret string) Auth
+<
+
+CRAMMD5Auth возвращает Auth, который реализует механизм аутентификации CRAM
+- MD5, как определено в RFC 2195. Возвращенный Auth использует заданное имя
+пользователя и секрет для аутентификации серверу с использованием механизма
+вызова-ответа.
+
+CRAMMD5Auth returns an Auth that implements the CRAM-MD5 authentication
+mechanism as defined in RFC 2195. The returned Auth uses the given username
+and secret to authenticate to the server using the challenge-response
+mechanism.
+
+|go-api-net/smtp.Auth|
+
+Исходник: src/net/smtp/auth.go
+
+============================================================================
+*go-api-net/smtp.Client*
+net/smtp.Client
+
+Поля и методы ~
+
+|go-api-net/smtp.Client.Auth|  |go-api-net/smtp.Client.Close|
+|go-api-net/smtp.Client.Data|  |go-api-net/smtp.Client.Extension|
+|go-api-net/smtp.Client.Hello|  |go-api-net/smtp.Client.Mail|
+|go-api-net/smtp.Client.Noop|  |go-api-net/smtp.Client.Quit|
+|go-api-net/smtp.Client.Rcpt|  |go-api-net/smtp.Client.Reset|
+|go-api-net/smtp.Client.StartTLS|
+|go-api-net/smtp.Client.TLSConnectionState|  |go-api-net/smtp.Client.Text|
+|go-api-net/smtp.Client.Verify|
+
+>
+    type Client struct {
+        Text *textproto.Conn
+    }
+<
+
+Клиент представляет собой клиентское соединение с сервером SMTP.
+
+A Client represents a client connection to an SMTP server.
+
+Исходник: src/net/smtp/smtp.go
+
+============================================================================
+*go-api-net/smtp.Client.Auth*
+net/smtp.Client.Auth
+
+>
+    func (c *Client) Auth(a Auth) error
+<
+
+Auth аутентифицирует клиента с помощью предоставленного механизма
+аутентификации. Неудачная аутентификация закрывает соединение. Эту функцию
+поддерживают только серверы, рекламирующие расширение AUTH.
+
+Auth authenticates a client using the provided authentication mechanism. A
+failed authentication closes the connection. Only servers that advertise the
+AUTH extension support this function.
+
+Исходник: src/net/smtp/smtp.go
+
+============================================================================
+*go-api-net/smtp.Client.Close*
+net/smtp.Client.Close
+
+В перечне API с Go 1.2.
+
+>
+    func (c *Client) Close() error
+<
+
+Закройте соединение.
+
+Close closes the connection.
+
+Исходник: src/net/smtp/smtp.go
+
+============================================================================
+*go-api-net/smtp.Client.Data*
+net/smtp.Client.Data
+
+>
+    func (c *Client) Data() (io.WriteCloser, error)
+<
+
+Данные выдают команду DATA серверу и возвращают автору, который может быть
+использован для написания заголовков и тела почты. Абонент должен закрыть
+автора, прежде чем вызывать какие-либо другие методы на c. Звонку в Данные
+должен предшествовать один или несколько вызовов в Client.Rcpt.
+
+Data issues a DATA command to the server and returns a writer that can be
+used to write the mail headers and body. The caller should close the writer
+before calling any more methods on c. A call to Data must be preceded by one
+or more calls to Client.Rcpt.
+
+|go-api-net/smtp.Client.Rcpt|
+
+Исходник: src/net/smtp/smtp.go
+
+============================================================================
+*go-api-net/smtp.Client.Extension*
+net/smtp.Client.Extension
+
+>
+    func (c *Client) Extension(ext string) (bool, string)
+<
+
+Расширение сообщает, поддерживает ли расширение сервер. Имя расширения
+нечувствительно к случаю. Если расширение поддерживается, Расширение также
+возвращает строку, содержащую любые параметры, которые сервер определяет для
+расширения.
+
+Extension reports whether an extension is support by the server. The
+extension name is case-insensitive. If the extension is supported, Extension
+also returns a string that contains any parameters the server specifies for
+the extension.
+
+Исходник: src/net/smtp/smtp.go
+
+============================================================================
+*go-api-net/smtp.Client.Hello*
+net/smtp.Client.Hello
+
+В перечне API с Go 1.1.
+
+>
+    func (c *Client) Hello(localName string) error
+<
+
+Hello отправляет на сервер HELO или EHLO в качестве заданного имени хоста.
+Называть этот метод необходимо только в том случае, если клиенту требуется
+контроль над используемым именем хоста. Клиент введет себя как «локальный
+хост» автоматически в противном случае. Если Hello вызывается, то его
+необходимо вызвать перед любым из других методов.
+
+Hello sends a HELO or EHLO to the server as the given host name. Calling
+this method is only necessary if the client needs control over the host name
+used. The client will introduce itself as "localhost" automatically
+otherwise. If Hello is called, it must be called before any of the other
+methods.
+
+Исходник: src/net/smtp/smtp.go
+
+============================================================================
+*go-api-net/smtp.Client.Mail*
+net/smtp.Client.Mail
+
+>
+    func (c *Client) Mail(from string) error
+<
+
+Mail выдает серверу команду MAIL с использованием предоставленного адреса
+электронной почты. Если сервер поддерживает расширение 8BITMIME, Mail
+добавляет параметр BODY = 8BITMIME. Если сервер поддерживает расширение
+SMTPUTF8, Mail добавляет параметр SMTPUTF8. Это инициирует почтовую
+транзакцию и сопровождается одним или несколькими вызовами Client.Rcpt.
+
+Mail issues a MAIL command to the server using the provided email address.
+If the server supports the 8BITMIME extension, Mail adds the BODY=8BITMIME
+parameter. If the server supports the SMTPUTF8 extension, Mail adds the
+SMTPUTF8 parameter. This initiates a mail transaction and is followed by one
+or more Client.Rcpt calls.
+
+|go-api-net/smtp.Client.Rcpt|
+
+Исходник: src/net/smtp/smtp.go
+
+============================================================================
+*go-api-net/smtp.Client.Noop*
+net/smtp.Client.Noop
+
+В перечне API с Go 1.10.
+
+>
+    func (c *Client) Noop() error
+<
+
+Noop отправляет команду NOOP на сервер. Она только проверяет, что соединение
+с сервером нормальное.
+
+Noop sends the NOOP command to the server. It does nothing but check that
+the connection to the server is okay.
+
+Исходник: src/net/smtp/smtp.go
+
+============================================================================
+*go-api-net/smtp.Client.Quit*
+net/smtp.Client.Quit
+
+>
+    func (c *Client) Quit() error
+<
+
+Quit отправляет команду QUIT и закрывает соединение с сервером.
+
+Quit sends the QUIT command and closes the connection to the server.
+
+Исходник: src/net/smtp/smtp.go
+
+============================================================================
+*go-api-net/smtp.Client.Rcpt*
+net/smtp.Client.Rcpt
+
+>
+    func (c *Client) Rcpt(to string) error
+<
+
+Rcpt выдает команду RCPT серверу, используя предоставленный адрес
+электронной почты.Звонку в Rcpt должен предшествовать вызов в Client.Mail и
+может сопровождаться вызовом Client.Data или другим вызовом Rcpt.
+
+Rcpt issues a RCPT command to the server using the provided email address. A
+call to Rcpt must be preceded by a call to Client.Mail and may be followed
+by a Client.Data call or another Rcpt call.
+
+|go-api-net/smtp.Client.Mail|  |go-api-net/smtp.Client.Data|
+
+Исходник: src/net/smtp/smtp.go
+
+============================================================================
+*go-api-net/smtp.Client.Reset*
+net/smtp.Client.Reset
+
+>
+    func (c *Client) Reset() error
+<
+
+Сброс отправляет команду RSET на сервер, прерывая текущую транзакцию почты.
+
+Reset sends the RSET command to the server, aborting the current mail
+transaction.
+
+Исходник: src/net/smtp/smtp.go
+
+============================================================================
+*go-api-net/smtp.Client.StartTLS*
+net/smtp.Client.StartTLS
+
+>
+    func (c *Client) StartTLS(config *tls.Config) error
+<
+
+StartTLS отправляет команду STARTTLS и шифрует все дальнейшие
+коммуникации.Только серверы, рекламирующие расширение STARTTLS, поддерживают
+эту функцию.
+
+StartTLS sends the STARTTLS command and encrypts all further communication.
+Only servers that advertise the STARTTLS extension support this function.
+
+Исходник: src/net/smtp/smtp.go
+
+============================================================================
+*go-api-net/smtp.Client.TLSConnectionState*
+net/smtp.Client.TLSConnectionState
+
+В перечне API с Go 1.5.
+
+>
+    func (c *Client) TLSConnectionState() (state tls.ConnectionState, ok bool)
+<
+
+TLSConnectionState возвращает клиенту состояние соединения TLS. Значения
+возврата являются их нулевыми значениями, если Client.StartTLS не увенчался
+успехом.
+
+TLSConnectionState returns the client's TLS connection state. The return
+values are their zero values if Client.StartTLS did not succeed.
+
+|go-api-net/smtp.Client.StartTLS|
+
+Исходник: src/net/smtp/smtp.go
+
+============================================================================
+*go-api-net/smtp.Client.Text*
+net/smtp.Client.Text
+
+>
+    Text *textproto.Conn
+<
+
+Текст - это textproto.Conn, используемый Клиентом. Он экспортируется, чтобы
+позволить клиентам добавлять расширения.
+
+Text is the textproto.Conn used by the Client. It is exported to allow for
+clients to add extensions.
+
+Исходник: src/net/smtp/smtp.go
+
+============================================================================
+*go-api-net/smtp.Client.Verify*
+net/smtp.Client.Verify
+
+>
+    func (c *Client) Verify(addr string) error
+<
+
+Проверка проверяет действительность адреса электронной почты на сервере.
+Если Verify возвращает nil, адрес действителен. Возвращение не nil не
+обязательно указывает на недействительный адрес. Многие серверы не будут
+проверять адреса по соображениям безопасности.
+
+Verify checks the validity of an email address on the server. If Verify
+returns nil, the address is valid. A non-nil return does not necessarily
+indicate an invalid address. Many servers will not verify addresses for
+security reasons.
+
+Исходник: src/net/smtp/smtp.go
+
+============================================================================
+*go-api-net/smtp.Dial*
+net/smtp.Dial
+
+>
+    func Dial(addr string) (*Client, error)
+<
+
+Dial возвращает новый клиент, подключенный к серверу SMTP в Addr. Добавитель
+должен включать порт, как в «mail.example.com:smtp».
+
+Dial returns a new Client connected to an SMTP server at addr. The addr must
+include a port, as in "mail.example.com:smtp".
+
+|go-api-net/smtp.Client|
+
+Исходник: src/net/smtp/smtp.go
+
+============================================================================
+*go-api-net/smtp.NewClient*
+net/smtp.NewClient
+
+>
+    func NewClient(conn net.Conn, host string) (*Client, error)
+<
+
+NewClient возвращает новый клиент, используя существующее соединение и хост
+в качестве имени сервера, которое будет использоваться при аутентификации.
+
+NewClient returns a new Client using an existing connection and host as a
+server name to be used when authenticating.
+
+|go-api-net/smtp.Client|
+
+Исходник: src/net/smtp/smtp.go
+
+============================================================================
+*go-api-net/smtp.PlainAuth*
+net/smtp.PlainAuth
+
+>
+    func PlainAuth(identity, username, password, host string) Auth
+<
+
+PlainAuth возвращает Auth, который реализует механизм аутентификации PLAIN,
+как определено в RFC 4616. Возвращаемый Auth использует данное имя
+пользователя и пароль для аутентификации для хоста и действия в качестве
+идентификатора. Обычно идентификатор должен быть пустой строкой, чтобы
+действовать в качестве имени пользователя.
+
+PlainAuth returns an Auth that implements the PLAIN authentication mechanism
+as defined in RFC 4616. The returned Auth uses the given username and
+password to authenticate to host and act as identity. Usually identity
+should be the empty string, to act as username.
+
+|go-api-net/smtp.Auth|
+
+PlainAuth will only send the credentials if the connection is using TLS or
+is connected to localhost. Otherwise authentication will fail with an error,
+without sending the credentials.
+
+Исходник: src/net/smtp/auth.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "log"
+        "net/smtp"
+    )
+    
+    // variables to make ExamplePlainAuth compile, without adding
+    // unnecessary noise there.
+    var (
+        from       = "gopher@example.net"
+        msg        = []byte("dummy message")
+        recipients = []string{"foo@example.com"}
+    )
+    
+    func main() {
+        // hostname is used by PlainAuth to validate the TLS certificate.
+        hostname := "mail.example.com"
+        auth := smtp.PlainAuth("", "user@example.com", "password", hostname)
+    
+        err := smtp.SendMail(hostname+":25", auth, from, recipients, msg)
+        if err != nil {
+            log.Fatal(err)
+        }
+    }
+<
+
+============================================================================
+*go-api-net/smtp.SendMail*
+net/smtp.SendMail
+
+>
+    func SendMail(addr string, a Auth, from string, to []string, msg []byte) error
+<
+
+SendMail подключается к серверу на аддере, переключается на TLS, если это
+возможно, аутентифицируется с помощью опционального механизма a, если это
+возможно, а затем отправляет электронное письмо с адреса от, адреса к, с
+сообщением msg. Добавитель должен включать порт, как в
+"mail.example.com:smtp".
+
+SendMail connects to the server at addr, switches to TLS if possible,
+authenticates with the optional mechanism a if possible, and then sends an
+email from address from, to addresses to, with message msg. The addr must
+include a port, as in "mail.example.com:smtp".
+
+The addresses in the to parameter are the SMTP RCPT addresses.
+
+The msg parameter should be an RFC 822-style email with headers first, a
+blank line, and then the message body. The lines of msg should be CRLF
+terminated. The msg headers should usually include fields such as "From",
+"To", "Subject", and "Cc". Sending "Bcc" messages is accomplished by
+including an email address in the to parameter but not including it in the
+msg headers.
+
+The SendMail function and the net/smtp package are low-level mechanisms and
+provide no support for DKIM signing, MIME attachments (see the
+mime/multipart package), or other mail functionality. Higher-level packages
+exist outside of the standard library.
+
+Исходник: src/net/smtp/smtp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "log"
+        "net/smtp"
+    )
+    
+    func main() {
+        // Set up authentication information.
+        auth := smtp.PlainAuth("", "user@example.com", "password", "mail.example.com")
+    
+        // Connect to the server, authenticate, set the sender and recipient,
+        // and send the email all in one step.
+        to := []string{"recipient@example.net"}
+        msg := []byte("To: recipient@example.net\r\n" +
+            "Subject: discount Gophers!\r\n" +
+            "\r\n" +
+            "This is the email body.\r\n")
+        err := smtp.SendMail("mail.example.com:25", auth, "sender@example.org", to, msg)
+        if err != nil {
+            log.Fatal(err)
+        }
+    }
+<
+
+============================================================================
+*go-api-net/smtp.ServerInfo*
+net/smtp.ServerInfo
+
+Поля и методы ~
+
+|go-api-net/smtp.ServerInfo.Auth|  |go-api-net/smtp.ServerInfo.Name|
+|go-api-net/smtp.ServerInfo.TLS|
+
+>
+    type ServerInfo struct {
+        Name string
+        TLS  bool
+        Auth []string
+    }
+<
+
+ServerInfo записывает информацию о сервере SMTP.
+
+ServerInfo records information about an SMTP server.
+
+Исходник: src/net/smtp/auth.go
+
+============================================================================
+*go-api-net/smtp.ServerInfo.Auth*
+net/smtp.ServerInfo.Auth
+
+>
+    Auth []string
+<
+
+рекламируемые механизмы аутентификации
+
+advertised authentication mechanisms
+
+Исходник: src/net/smtp/auth.go
+
+============================================================================
+*go-api-net/smtp.ServerInfo.Name*
+net/smtp.ServerInfo.Name
+
+>
+    Name string
+<
+
+Имя сервера SMTP
+
+SMTP server name
+
+Исходник: src/net/smtp/auth.go
+
+============================================================================
+*go-api-net/smtp.ServerInfo.TLS*
+net/smtp.ServerInfo.TLS
+
+>
+    TLS bool
+<
+
+Использование TLS, с действительным сертификатом на имя
+
+using TLS, with valid certificate for Name
+
+Исходник: src/net/smtp/auth.go
+
+vim:tw=78:ft=help:norl:

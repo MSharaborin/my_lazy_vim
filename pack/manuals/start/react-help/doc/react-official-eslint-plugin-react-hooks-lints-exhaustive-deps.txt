@@ -1,0 +1,243 @@
+*react-api-eslint-plugin-react-hooks-lints-exhaustive-deps*
+exhaustive-deps
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+Валидаты, которые массивы зависимостей для крючков React содержат все
+необходимые зависимости.
+
+Validates that dependency arrays for React hooks contain all necessary
+dependencies.
+
+Rule Details ~
+
+Реагирующие крюки, такие как `useEffect`, `useMemo` и `useCallback`,
+принимают массивы зависимостей. Когда значение, указанное внутри этих
+крючков, не включено в массив зависимостей, React не будет повторно
+запускать эффект или пересчитывать значение, когда эта зависимость
+изменяется. Это вызывает застойные закрытия, где крюк использует устаревшие
+значения.
+
+React hooks like `useEffect`, `useMemo`, and `useCallback` accept dependency
+arrays. When a value referenced inside these hooks isn't included in the
+dependency array, React won't re-run the effect or recalculate the value
+when that dependency changes. This causes stale closures where the hook uses
+outdated values.
+
+Common Violations ~
+
+Эта ошибка часто случается, когда вы пытаетесь «обманывать» React о
+зависимостях, чтобы контролировать, когда запускается эффект. Эффекты должны
+синхронизировать ваш компонент с внешними системами. Решетка зависимостей
+сообщает React, какие значения использует эффект, поэтому React знает, когда
+нужно повторно синхронизировать.
+
+This error often happens when you try to "trick" React about dependencies to
+control when an effect runs. Effects should synchronize your component with
+external systems. The dependency array tells React which values the effect
+uses, so React knows when to re-synchronize.
+
+Если вы столкнулись с проблемой, вам, вероятно, нужно реструктурировать код.
+См. Removing Effect Dependencies, чтобы узнать, как.
+
+If you find yourself fighting with the linter, you likely need to
+restructure your code. See Removing Effect Dependencies to learn how.
+
+|react-learn-removing-effect-dependencies|
+
+Invalid ~
+
+Примеры неправильного кода для этого правила:
+
+Examples of incorrect code for this rule:
+
+>
+    // ❌ Missing dependency
+    useEffect(() => {
+      console.log(count);
+    }, []); // Missing 'count'
+    
+    // ❌ Missing prop
+    useEffect(() => {
+      fetchUser(userId);
+    }, []); // Missing 'userId'
+    
+    // ❌ Incomplete dependencies
+    useMemo(() => {
+      return items.sort(sortOrder);
+    }, [items]); // Missing 'sortOrder'
+<
+
+Valid ~
+
+Примеры правильного кода для этого правила:
+
+Examples of correct code for this rule:
+
+>
+    // ✅ All dependencies included
+    useEffect(() => {
+      console.log(count);
+    }, [count]);
+    
+    // ✅ All dependencies included
+    useEffect(() => {
+      fetchUser(userId);
+    }, [userId]);
+<
+
+Разбор ошибок ~
+
+Adding a function dependency causes infinite loops ~
+
+У вас есть эффект, но вы создаете новую функцию на каждом рендере:
+
+You have an effect, but you're creating a new function on every render:
+
+>
+    // ❌ Causes infinite loop
+    const logItems = () => {
+      console.log(items);
+    };
+    
+    useEffect(() => {
+      logItems();
+    }, [logItems]); // Infinite loop!
+<
+
+В большинстве случаев эффект не нужен. Назовите функцию, где происходит
+действие:
+
+In most cases, you don't need the effect. Call the function where the action
+happens instead:
+
+>
+    // ✅ Call it from the event handler
+    const logItems = () => {
+      console.log(items);
+    };
+    
+    return <button onClick={logItems}>Log</button>;
+    
+    // ✅ Or derive during render if there's no side effect
+    items.forEach(item => {
+      console.log(item);
+    });
+<
+
+Если вам действительно нужен эффект (например, чтобы подписаться на что-то
+внешнее), сделайте зависимость стабильной:
+
+If you genuinely need the effect (for example, to subscribe to something
+external), make the dependency stable:
+
+>
+    // ✅ useCallback keeps the function reference stable
+    const logItems = useCallback(() => {
+      console.log(items);
+    }, [items]);
+    
+    useEffect(() => {
+      logItems();
+    }, [logItems]);
+    
+    // ✅ Or move the logic straight into the effect
+    useEffect(() => {
+      console.log(items);
+    }, [items]);
+<
+
+Running an effect only once ~
+
+Вы хотите запустить эффект один раз на монтировке, но Линтер жалуется на
+пропущенные зависимости:
+
+You want to run an effect once on mount, but the linter complains about
+missing dependencies:
+
+>
+    // ❌ Missing dependency
+    useEffect(() => {
+      sendAnalytics(userId);
+    }, []); // Missing 'userId'
+<
+
+Включите зависимость (рекомендуется) или используйте ref, если вам
+действительно нужно запустить один раз:
+
+Either include the dependency (recommended) or use a ref if you truly need
+to run once:
+
+>
+    // ✅ Include dependency
+    useEffect(() => {
+      sendAnalytics(userId);
+    }, [userId]);
+    
+    // ✅ Or use a ref guard inside an effect
+    const sent = useRef(false);
+    
+    useEffect(() => {
+      if (sent.current) {
+        return;
+      }
+    
+      sent.current = true;
+      sendAnalytics(userId);
+    }, [userId]);
+<
+
+Options ~
+
+Вы можете настроить пользовательские крючки эффектов с помощью общих
+настроек ESLint (доступно в `eslint-plugin-react-hooks` 6.1.1 и более
+поздней версии):
+
+You can configure custom effect hooks using shared ESLint settings
+(available in `eslint-plugin-react-hooks` 6.1.1 and later):
+
+>
+    {
+      "settings": {
+        "react-hooks": {
+          "additionalEffectHooks": "(useMyEffect|useCustomEffect)"
+        }
+      }
+    }
+<
+
+- `additionalEffectHooks`: шаблон Regex, соответствующий пользовательским
+крючкам, которые должны быть проверены на наличие исчерпывающих
+зависимостей. Эта конфигурация разделена по всем правилам `react-hooks`.
+
+- `additionalEffectHooks`: Regex pattern matching custom hooks that should
+be checked for exhaustive dependencies. This configuration is shared across
+all `react-hooks` rules.
+
+Для обратной совместимости это правило также принимает опцию уровня правила:
+
+For backward compatibility, this rule also accepts a rule-level option:
+
+>
+    {
+      "rules": {
+        "react-hooks/exhaustive-deps": ["warn", {
+          "additionalHooks": "(useMyCustomHook|useAnotherHook)"
+        }]
+      }
+    }
+<
+
+`additionalHooks`: Регекс для крючков, которые должны быть проверены на
+наличие исчерпывающих зависимостей. ** Примечание: ** Если указан этот
+вариант уровня правил, он имеет приоритет над общей конфигурацией
+`settings`.
+
+- `additionalHooks`: Regex for hooks that should be checked for exhaustive
+dependencies. **Note:** If this rule-level option is specified, it takes
+precedence over the shared `settings` configuration.
+
+vim:tw=78:ft=help:norl:

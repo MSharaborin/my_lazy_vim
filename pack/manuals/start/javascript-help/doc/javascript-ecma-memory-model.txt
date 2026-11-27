@@ -1,0 +1,1030 @@
+ECMA-262 · ECMAScript 2026 · © 2026 Ecma International
+Адаптация в формате Neovim help. См. |javascript-coverage|.
+
+|javascript-help|  |javascript-api-index|
+
+============================================================================
+*javascript-spec-memory-model*
+Memory Model
+
+The memory consistency model, or memory model, specifies the possible
+orderings of Shared Data Block events, arising via accessing TypedArray
+instances backed by a SharedArrayBuffer and via methods on the Atomics
+object. When the program has no data races (defined below), the ordering of
+events appears as sequentially consistent, i.e., as an interleaving of
+actions from each agent. When the program has data races, shared memory
+operations may appear sequentially inconsistent. For example, programs may
+exhibit causality-violating behaviour and other astonishments. These
+astonishments arise from compiler transforms and the design of CPUs (e.g.,
+out-of-order execution and speculation). The memory model defines both the
+precise conditions under which a program exhibits sequentially consistent
+behaviour as well as the possible values read from data races. To wit, there
+is no undefined behaviour.
+
+|javascript-spec-memory-model-fundamentals|
+
+The memory model is defined as relational constraints on Memory events
+introduced by abstract operations on SharedArrayBuffer or by methods on the
+Atomics object during an evaluation.
+
+|javascript-spec-memory-model-fundamentals|
+|javascript-spec-algorithm-conventions-abstract-operations|
+
+Примечание стандарта ~
+
+This section provides an axiomatic model on Memory events introduced by the
+abstract operations on SharedArrayBuffers. It bears stressing that the model
+is not expressible algorithmically, unlike the rest of this specification.
+The nondeterministic introduction of events by abstract operations is the
+interface between the operational semantics of ECMAScript evaluation and the
+axiomatic semantics of the memory model. The semantics of these events is
+defined by considering graphs of all events in an evaluation. These are
+neither Static Semantics nor Runtime Semantics. There is no demonstrated
+algorithmic implementation, but instead a set of constraints that determine
+if a particular event graph is allowed or disallowed.
+
+|javascript-spec-memory-model-fundamentals|
+|javascript-spec-algorithm-conventions-abstract-operations|
+
+============================================================================
+*javascript-spec-memory-model-fundamentals*
+Memory Model Fundamentals
+
+Shared memory accesses (reads and writes) are divided into two groups,
+atomic accesses and data accesses, defined below. Atomic accesses are
+sequentially consistent, i.e., there is a strict total ordering of events
+agreed upon by all agents in an agent cluster. Non-atomic accesses do not
+have a strict total ordering agreed upon by all agents, i.e., unordered.
+
+|javascript-spec-agent-clusters|
+
+Примечание стандарта ~
+
+Никакие заказы, более слабые, чем последовательно последовательные и более
+сильные, чем неупорядоченные, такие как приобретение-выпуск, не
+поддерживаются.
+
+No orderings weaker than sequentially consistent and stronger than
+unordered, such as release-acquire, are supported.
+
+A Shared Data Block event is either a ReadSharedMemory, WriteSharedMemory,
+or ReadModifyWriteSharedMemory Record. A read event is either a
+ReadSharedMemory or a ReadModifyWriteSharedMemory. A write event is either a
+WriteSharedMemory or a ReadModifyWriteSharedMemory.
+
+|javascript-spec-list-and-record-specification-type|
+
+Field Name · Value · Meaning
+
+[[Order]] · seq-cst or unordered · The weakest ordering guaranteed by the
+memory model for the event.
+
+[[NoTear]] · a Boolean · Whether this event is allowed to read from multiple
+write events with equal memory range as this event.
+
+[[Block]] · a Shared Data Block · The block the event operates on.
+
+[[ByteIndex]] · a non-negative integer · The byte address of the read in
+[[Block]].
+
+[[ElementSize]] · a non-negative integer · The size of the read.
+
+|javascript-spec-memory-model|  |javascript-spec-data-blocks|
+
+Field Name · Value · Meaning
+
+[[Order]] · seq-cst, unordered, or init · The weakest ordering guaranteed by
+the memory model for the event.
+
+[[NoTear]] · a Boolean · Whether this event is allowed to be read from
+multiple read events with equal memory range as this event.
+
+[[Block]] · a Shared Data Block · The block the event operates on.
+
+[[ByteIndex]] · a non-negative integer · The byte address of the write in
+[[Block]].
+
+[[ElementSize]] · a non-negative integer · The size of the write.
+
+[[Payload]] · a List of byte values · The List of byte values to be read by
+other events.
+
+|javascript-spec-memory-model|  |javascript-spec-data-blocks|
+|javascript-spec-list-and-record-specification-type|
+
+Field Name · Value · Meaning
+
+[[Order]] · seq-cst · Read-modify-write events are always sequentially
+consistent.
+
+[[NoTear]] · true · Read-modify-write events cannot tear.
+
+[[Block]] · a Shared Data Block · The block the event operates on.
+
+[[ByteIndex]] · a non-negative integer · The byte address of the
+read-modify-write in [[Block]].
+
+[[ElementSize]] · a non-negative integer · The size of the
+read-modify-write.
+
+[[Payload]] · a List of byte values · The List of byte values to be passed
+to [[ModifyOp]].
+
+[[ModifyOp]] · a read-modify-write modification function · An Abstract
+Closure that returns a modified List of byte values from a read List of byte
+values and [[Payload]].
+
+|javascript-spec-data-blocks|
+|javascript-spec-list-and-record-specification-type|
+|javascript-spec-arraybuffer-notation|  |javascript-spec-abstract-closure|
+
+Shared Data Block events are introduced to candidate execution Agent Events
+Records by abstract operations or by methods on the Atomics object. Some
+operations also introduce Synchronize events, which have no fields and exist
+purely to directly constrain the permitted orderings of other events. And
+finally, there are host-specific events. A Memory event is either a Shared
+Data Block event, Synchronize event, or such a host-specific event.
+
+|javascript-spec-candidate-executions|
+|javascript-spec-agent-event-records|
+|javascript-spec-algorithm-conventions-abstract-operations|
+
+Let the memory range of a Shared Data Block event e be the Set of all
+integers in the interval from e.[[ByteIndex]] (inclusive) to e.[[ByteIndex]]
++ e.[[ElementSize]] (exclusive). Two events' memory ranges are equal when
+the events have the same [[Block]], [[ByteIndex]], and [[ElementSize]]. Two
+events' memory ranges are overlapping when the events have the same
+[[Block]], the ranges are not equal, and their intersection is non-empty.
+Two events' memory ranges are disjoint when the events do not have the same
+[[Block]] or their ranges are neither equal nor overlapping.
+
+Примечание стандарта ~
+
+Examples of host-specific synchronizing events that should be accounted for
+are: sending a SharedArrayBuffer from one agent to another (e.g., by
+postMessage in a browser), starting and stopping agents, and communicating
+within the agent cluster via channels other than shared memory. For a
+particular execution execution, those events are provided by the host via
+the host-synchronizes-with strict partial order. Additionally, hosts can add
+host-specific synchronizing events to execution.[[EventList]] so as to
+participate in the is-agent-order-before Relation.
+
+|javascript-spec-agent-clusters|  |javascript-spec-host-synchronizes-with|
+|javascript-spec-set-and-relation-specification-type|
+|javascript-spec-agent-order|
+
+Events are ordered within candidate executions by the relations defined
+below.
+
+|javascript-spec-candidate-executions|
+
+============================================================================
+*javascript-spec-agent-event-records*
+Agent Events Records
+
+An Agent Events Record is a Record with the following fields.
+
+|javascript-spec-list-and-record-specification-type|
+
+Field Name · Value · Meaning
+
+[[AgentSignifier]] · an agent signifier · The agent whose evaluation
+resulted in this ordering.
+
+[[EventList]] · a List of Memory events · Events are appended to the list
+during evaluation.
+
+[[AgentSynchronizesWith]] · a List of pairs of Synchronize events ·
+Synchronize relationships introduced by the operational semantics.
+
+|javascript-spec-agents|
+|javascript-spec-list-and-record-specification-type|
+|javascript-spec-memory-model-fundamentals|
+
+============================================================================
+*javascript-spec-chosen-value-records*
+Chosen Value Records
+
+A Chosen Value Record is a Record with the following fields.
+
+|javascript-spec-list-and-record-specification-type|
+
+Field Name · Value · Meaning
+
+[[Event]] · a Shared Data Block event · The ReadSharedMemory or
+ReadModifyWriteSharedMemory event that was introduced for this chosen value.
+
+[[ChosenValue]] · a List of byte values · The bytes that were
+nondeterministically chosen during evaluation.
+
+|javascript-spec-memory-model-fundamentals|
+|javascript-spec-list-and-record-specification-type|
+|javascript-spec-data-blocks|
+
+============================================================================
+*javascript-spec-candidate-executions*
+Candidate Executions
+
+A candidate execution of the evaluation of an agent cluster is a Record with
+the following fields.
+
+|javascript-spec-agent-clusters|
+|javascript-spec-list-and-record-specification-type|
+
+Field Name · Value · Meaning
+
+[[EventsRecords]] · a List of Agent Events Records · Maps an agent to Lists
+of Memory events appended during the evaluation.
+
+[[ChosenValues]] · a List of Chosen Value Records · Maps ReadSharedMemory or
+ReadModifyWriteSharedMemory events to the List of byte values chosen during
+the evaluation.
+
+|javascript-spec-list-and-record-specification-type|
+|javascript-spec-agent-event-records|
+|javascript-spec-memory-model-fundamentals|
+|javascript-spec-chosen-value-records|  |javascript-spec-data-blocks|
+
+An empty candidate execution is a candidate execution Record whose fields
+are empty Lists.
+
+|javascript-spec-list-and-record-specification-type|
+
+============================================================================
+*javascript-spec-abstract-operations-for-the-memory-model*
+Abstract Operations for the Memory Model
+
+============================================================================
+*javascript-spec-event-set*
+EventSet ( execution )
+
+The abstract operation EventSet takes argument execution (a candidate
+execution) and returns a Set of Memory events. It performs the following
+steps when called:
+
+|javascript-spec-candidate-executions|
+|javascript-spec-memory-model-fundamentals|
+
+Алгоритм стандарта ~
+
+1. 1. Let events be an empty Set.
+
+2. 2. For each Agent Events Record aer of execution . [[EventsRecords]] , do
+a. For each Memory event E of aer . [[EventList]] , do i. Add E to events .
+
+3. 3. Return events .
+
+|javascript-spec-agent-event-records|
+|javascript-spec-memory-model-fundamentals|
+
+============================================================================
+*javascript-spec-sharedatablockeventset*
+SharedDataBlockEventSet ( execution )
+
+The abstract operation SharedDataBlockEventSet takes argument execution (a
+candidate execution) and returns a Set of Shared Data Block events. It
+performs the following steps when called:
+
+|javascript-spec-candidate-executions|
+|javascript-spec-memory-model-fundamentals|
+
+Алгоритм стандарта ~
+
+1. 1. Let events be an empty Set.
+
+2. 2. For each Memory event E of EventSet ( execution ), do a. If E is a
+Shared Data Block event , add E to events .
+
+3. 3. Return events .
+
+|javascript-spec-memory-model-fundamentals|  |javascript-spec-event-set|
+
+============================================================================
+*javascript-spec-hosteventset*
+HostEventSet ( execution )
+
+The abstract operation HostEventSet takes argument execution (a candidate
+execution) and returns a Set of Memory events. It performs the following
+steps when called:
+
+|javascript-spec-candidate-executions|
+|javascript-spec-memory-model-fundamentals|
+
+Алгоритм стандарта ~
+
+1. 1. Return a new Set containing all elements of EventSet ( execution )
+that are not in SharedDataBlockEventSet ( execution ).
+
+|javascript-spec-event-set|  |javascript-spec-sharedatablockeventset|
+
+============================================================================
+*javascript-spec-composewriteeventbytes*
+ComposeWriteEventBytes ( execution, byteIndex, Ws )
+
+The abstract operation ComposeWriteEventBytes takes arguments execution (a
+candidate execution), byteIndex (a non-negative integer), and Ws (a List of
+either WriteSharedMemory or ReadModifyWriteSharedMemory events) and returns
+a List of byte values. It performs the following steps when called:
+
+|javascript-spec-candidate-executions|
+|javascript-spec-list-and-record-specification-type|
+|javascript-spec-memory-model-fundamentals|  |javascript-spec-data-blocks|
+
+Алгоритм стандарта ~
+
+1. 1. Let byteLocation be byteIndex .
+
+2. 2. Let bytesRead be a new empty List .
+
+3. 3. For each element W of Ws , do a. Assert : W has byteLocation in its
+memory range . b. Let payloadIndex be byteLocation - W . [[ByteIndex]] . c.
+If W is a WriteSharedMemory event, then i. Let byte be W . [[Payload]] [
+payloadIndex ]. d. Else, i. Assert : W is a ReadModifyWriteSharedMemory
+event. ii. Let bytes be ValueOfReadEvent ( execution , W ). iii. Let
+bytesModified be W . [[ModifyOp]] ( bytes , W . [[Payload]] ). iv. Let byte
+be bytesModified [ payloadIndex ]. e. Append byte to bytesRead . f. Set
+byteLocation to byteLocation + 1.
+
+4. 4. Return bytesRead .
+
+|javascript-spec-list-and-record-specification-type|
+|javascript-spec-memory-model-fundamentals|
+|javascript-spec-valueofreadevent|
+
+Примечание стандарта ~
+
+Модификация чтения-модификации-записи [[ModifyOp]] задается функциональными
+свойствами на объекте Атомы, которые вводят события
+ReadModifyWriteSharedMemory.
+
+The read-modify-write modification [[ModifyOp]] is given by the function
+properties on the Atomics object that introduce ReadModifyWriteSharedMemory
+events.
+
+|javascript-spec-memory-model-fundamentals|
+
+Примечание стандарта ~
+
+Эта абстрактная операция составляет Список событий записи в Список значений
+байтов. Он используется в семантике событий событий ReadSharedMemory и
+ReadModifyWriteSharedMemory событий.
+
+This abstract operation composes a List of write events into a List of byte
+values. It is used in the event semantics of ReadSharedMemory and
+ReadModifyWriteSharedMemory events.
+
+|javascript-spec-list-and-record-specification-type|
+|javascript-spec-memory-model-fundamentals|  |javascript-spec-data-blocks|
+
+============================================================================
+*javascript-spec-valueofreadevent*
+ValueOfReadEvent ( execution, R )
+
+The abstract operation ValueOfReadEvent takes arguments execution (a
+candidate execution) and R (a ReadSharedMemory or
+ReadModifyWriteSharedMemory event) and returns a List of byte values. It
+performs the following steps when called:
+
+|javascript-spec-candidate-executions|
+|javascript-spec-memory-model-fundamentals|
+|javascript-spec-list-and-record-specification-type|
+|javascript-spec-data-blocks|
+
+Алгоритм стандарта ~
+
+1. 1. Let Ws be reads-bytes-from ( R ) in execution .
+
+2. 2. Assert : Ws is a List of WriteSharedMemory or
+ReadModifyWriteSharedMemory events with length equal to R . [[ElementSize]]
+.
+
+3. 3. Return ComposeWriteEventBytes ( execution , R . [[ByteIndex]] , Ws ).
+
+|javascript-spec-reads-bytes-from|
+|javascript-spec-list-and-record-specification-type|
+|javascript-spec-memory-model-fundamentals|
+|javascript-spec-composewriteeventbytes|
+
+============================================================================
+*javascript-spec-relations-of-candidate-executions*
+Relations of Candidate Executions
+
+The following relations and mathematical functions are parameterized over a
+particular candidate execution and order its Memory events.
+
+|javascript-spec-candidate-executions|
+|javascript-spec-memory-model-fundamentals|
+
+============================================================================
+*javascript-spec-agent-order*
+is-agent-order-before
+
+For a candidate execution execution, its is-agent-order-before Relation is
+the least Relation on Memory events that satisfies the following.
+
+|javascript-spec-candidate-executions|
+|javascript-spec-set-and-relation-specification-type|
+|javascript-spec-memory-model-fundamentals|
+
+• For events E and D , E is-agent-order-before D in execution if there is
+some Agent Events Record aer in execution . [[EventsRecords]] such that aer
+. [[EventList]] contains both E and D and E is before D in List order of aer
+. [[EventList]] .
+
+|javascript-spec-agent-event-records|
+|javascript-spec-list-and-record-specification-type|
+
+Примечание стандарта ~
+
+Каждый агент вводит события в строгом общем порядке в течение оценки. Это
+объединение этих строгих общих ордеров.
+
+Each agent introduces events in a per-agent strict total order during the
+evaluation. This is the union of those strict total orders.
+
+|javascript-spec-set-and-relation-specification-type|
+
+============================================================================
+*javascript-spec-reads-bytes-from*
+reads-bytes-from
+
+For a candidate execution execution, its reads-bytes-from function is a
+mathematical function mapping Memory events in
+SharedDataBlockEventSet(execution) to Lists of events in
+SharedDataBlockEventSet(execution) that satisfies the following conditions.
+
+|javascript-spec-candidate-executions|
+|javascript-spec-memory-model-fundamentals|
+|javascript-spec-sharedatablockeventset|
+|javascript-spec-list-and-record-specification-type|
+
+• For each ReadSharedMemory or ReadModifyWriteSharedMemory event R in
+SharedDataBlockEventSet ( execution ), reads-bytes-from( R ) in execution is
+a List of length R . [[ElementSize]] whose elements are WriteSharedMemory or
+ReadModifyWriteSharedMemory events Ws such that all of the following are
+true. Each event W with index i in Ws has R . [[ByteIndex]] + i in its
+memory range . R is not in Ws .
+
+|javascript-spec-memory-model-fundamentals|
+|javascript-spec-sharedatablockeventset|
+|javascript-spec-list-and-record-specification-type|
+
+A candidate execution always admits a reads-bytes-from function.
+
+|javascript-spec-candidate-executions|
+
+============================================================================
+*javascript-spec-reads-from*
+reads-from
+
+For a candidate execution execution, its reads-from Relation is the least
+Relation on Memory events that satisfies the following.
+
+|javascript-spec-candidate-executions|
+|javascript-spec-set-and-relation-specification-type|
+|javascript-spec-memory-model-fundamentals|
+
+• For events R and W , R reads-from W in execution if
+SharedDataBlockEventSet ( execution ) contains both R and W , and
+reads-bytes-from ( R ) in execution contains W .
+
+|javascript-spec-sharedatablockeventset|  |javascript-spec-reads-bytes-from|
+
+============================================================================
+*javascript-spec-host-synchronizes-with*
+host-synchronizes-with
+
+For a candidate execution execution, its host-synchronizes-with Relation is
+a host-provided strict partial order on host-specific Memory events that
+satisfies at least the following.
+
+|javascript-spec-candidate-executions|
+|javascript-spec-set-and-relation-specification-type|
+|javascript-spec-memory-model-fundamentals|
+
+• If E host-synchronizes-with D in execution , HostEventSet ( execution )
+contains E and D .
+
+• There is no cycle in the union of host-synchronizes-with and
+is-agent-order-before in execution .
+
+|javascript-spec-hosteventset|  |javascript-spec-agent-order|
+
+Примечание стандарта ~
+
+Для двух событий, специфичных для хоста, E и D в исполнении исполнения
+кандидата, E-хост-синхронизируется с D в исполнении, что означает
+E-происходит до D в исполнении.
+
+For two host-specific events E and D in a candidate execution execution, E
+host-synchronizes-with D in execution implies E happens-before D in
+execution.
+
+|javascript-spec-candidate-executions|  |javascript-spec-happens-before|
+
+Примечание стандарта ~
+
+Эта связь позволяет хосту предоставлять дополнительные механизмы
+синхронизации, такие как postMessage между работниками HTML.
+
+This Relation allows the host to provide additional synchronization
+mechanisms, such as postMessage between HTML workers.
+
+|javascript-spec-set-and-relation-specification-type|
+
+============================================================================
+*javascript-spec-synchronizes-with*
+synchronizes-with
+
+For a candidate execution execution, its synchronizes-with Relation is the
+least Relation on Memory events that satisfies the following.
+
+|javascript-spec-candidate-executions|
+|javascript-spec-set-and-relation-specification-type|
+|javascript-spec-memory-model-fundamentals|
+
+• For events R and W , W synchronizes-with R in execution if R reads-from W
+in execution , R . [[Order]] is seq-cst , W . [[Order]] is seq-cst , and R
+and W have equal memory ranges .
+
+• For each element eventsRecord of execution . [[EventsRecords]] , the
+following is true. For events S and Sw , S synchronizes-with Sw in execution
+if eventsRecord . [[AgentSynchronizesWith]] contains ( S , Sw ).
+
+• For events E and D , E synchronizes-with D in execution if execution .
+[[HostSynchronizesWith]] contains ( E , D ).
+
+|javascript-spec-reads-from|  |javascript-spec-memory-model-fundamentals|
+
+Примечание стандарта ~
+
+В силу условности в литературе моделей памяти, в исполнении кандидата,
+записывайте события синхронизированы с событиями чтения, вместо того, чтобы
+читать события синхронизированы с событиями записи.
+
+Owing to convention in memory model literature, in a candidate execution
+execution, write events synchronizes-with read events, instead of read
+events synchronizes-with write events.
+
+|javascript-spec-memory-model|  |javascript-spec-candidate-executions|
+|javascript-spec-memory-model-fundamentals|
+
+Примечание стандарта ~
+
+В случае исполнения кандидатом, события init не участвуют в этой связи и
+вместо этого непосредственно ограничены событиями, которые произошли до
+этого.
+
+In a candidate execution execution, init events do not participate in this
+Relation and are instead constrained directly by happens-before.
+
+|javascript-spec-candidate-executions|
+|javascript-spec-set-and-relation-specification-type|
+|javascript-spec-happens-before|
+
+Примечание стандарта ~
+
+В случае исполнения кандидатом не все события seq-cst, связанные
+считываниями, связаны синхронизацией. Только события, которые также имеют
+равные диапазоны памяти, связаны синхронизацией.
+
+In a candidate execution execution, not all seq-cst events related by
+reads-from are related by synchronizes-with. Only events that also have
+equal memory ranges are related by synchronizes-with.
+
+|javascript-spec-candidate-executions|  |javascript-spec-reads-from|
+|javascript-spec-memory-model-fundamentals|
+
+Примечание стандарта ~
+
+Для событий R и W блока общих данных в исполнении кандидата, таких, что W
+синхронизируется с R, R может читать из других записей, кроме W.
+
+For Shared Data Block events R and W in a candidate execution execution such
+that W synchronizes-with R, R may reads-from other writes than W.
+
+|javascript-spec-memory-model-fundamentals|
+|javascript-spec-candidate-executions|  |javascript-spec-reads-from|
+
+============================================================================
+*javascript-spec-happens-before*
+happens-before
+
+For a candidate execution execution, its happens-before Relation is the
+least Relation on Memory events that satisfies the following.
+
+|javascript-spec-candidate-executions|
+|javascript-spec-set-and-relation-specification-type|
+|javascript-spec-memory-model-fundamentals|
+
+• For events E and D , E happens-before D in execution if any of the
+following conditions are true. E is-agent-order-before D in execution . E
+synchronizes-with D in execution . SharedDataBlockEventSet ( execution )
+contains both E and D , E . [[Order]] is init , and E and D have overlapping
+memory ranges . There is an event F such that E happens-before F and F
+happens-before D in execution .
+
+|javascript-spec-agent-order|  |javascript-spec-synchronizes-with|
+|javascript-spec-sharedatablockeventset|
+|javascript-spec-memory-model-fundamentals|
+
+Примечание стандарта ~
+
+Поскольку «происходит» до того, как происходит супернабор агентного порядка,
+исполнение кандидата согласуется с семантикой однопоточной оценки
+ECMAScript.
+
+Because happens-before is a superset of agent-order, a candidate execution
+is consistent with the single-thread evaluation semantics of ECMAScript.
+
+|javascript-spec-candidate-executions|
+
+============================================================================
+*javascript-spec-properties-of-valid-executions*
+Properties of Valid Executions
+
+============================================================================
+*javascript-spec-valid-chosen-reads*
+Valid Chosen Reads
+
+A candidate execution execution has valid chosen reads if the following
+algorithm returns true.
+
+|javascript-spec-candidate-executions|
+
+Алгоритм стандарта ~
+
+1. 1. For each ReadSharedMemory or ReadModifyWriteSharedMemory event R of
+SharedDataBlockEventSet ( execution ), do a. Let chosenValueRecord be the
+element of execution . [[ChosenValues]] whose [[Event]] field is R . b. Let
+chosenValue be chosenValueRecord . [[ChosenValue]] . c. Let readValue be
+ValueOfReadEvent ( execution , R ). d. Let chosenLen be the number of
+elements in chosenValue . e. Let readLen be the number of elements in
+readValue . f. If chosenLen ≠ readLen , then i. Return false . g. If
+chosenValue [ i ] ≠ readValue [ i ] for some integer i in the interval from
+0 (inclusive) to chosenLen (exclusive), then i. Return false .
+
+2. 2. Return true .
+
+|javascript-spec-memory-model-fundamentals|
+|javascript-spec-sharedatablockeventset|  |javascript-spec-valueofreadevent|
+
+============================================================================
+*javascript-spec-coherent-reads*
+Coherent Reads
+
+A candidate execution execution has coherent reads if the following
+algorithm returns true.
+
+|javascript-spec-candidate-executions|
+
+Алгоритм стандарта ~
+
+1. 1. For each ReadSharedMemory or ReadModifyWriteSharedMemory event R of
+SharedDataBlockEventSet ( execution ), do a. Let Ws be reads-bytes-from ( R
+) in execution . b. Let byteLocation be R . [[ByteIndex]] . c. For each
+element W of Ws , do i. If R happens-before W in execution , then 1. Return
+false . ii. If there exists a WriteSharedMemory or
+ReadModifyWriteSharedMemory event V that has byteLocation in its memory
+range such that W happens-before V in execution and V happens-before R in
+execution , then 1. Return false . iii. Set byteLocation to byteLocation +
+1.
+
+2. 2. Return true .
+
+|javascript-spec-memory-model-fundamentals|
+|javascript-spec-sharedatablockeventset|  |javascript-spec-reads-bytes-from|
+|javascript-spec-happens-before|
+
+============================================================================
+*javascript-spec-tear-free-aligned-reads*
+Tear Free Reads
+
+A candidate execution execution has tear free reads if the following
+algorithm returns true.
+
+|javascript-spec-candidate-executions|
+
+Алгоритм стандарта ~
+
+1. 1. For each ReadSharedMemory or ReadModifyWriteSharedMemory event R of
+SharedDataBlockEventSet ( execution ), do a. If R . [[NoTear]] is true ,
+then i. Assert : The remainder of dividing R . [[ByteIndex]] by R .
+[[ElementSize]] is 0. ii. For each Memory event W such that R reads-from W
+in execution and W . [[NoTear]] is true , do 1. If R and W have equal memory
+ranges and there exists a Memory event V such that V and W have equal memory
+ranges , V . [[NoTear]] is true , W and V are not the same Shared Data Block
+event , and R reads-from V in execution , then a. Return false .
+
+2. 2. Return true .
+
+|javascript-spec-memory-model-fundamentals|
+|javascript-spec-sharedatablockeventset|  |javascript-spec-reads-from|
+
+Примечание стандарта ~
+
+Поле события с общим блоком данных NoTear является true, когда это событие
+было введено через доступ к целому TypedArray, и false, когда было введено
+через доступ к плавающей точке TypedArray или DataView.
+
+A Shared Data Block event's [[NoTear]] field is true when that event was
+introduced via accessing an integer TypedArray, and false when introduced
+via accessing a floating point TypedArray or DataView.
+
+Intuitively, this requirement says when a memory range is accessed in an
+aligned fashion via an integer TypedArray, a single write event on that
+range must "win" when in a data race with other write events with equal
+ranges. More precisely, this requirement says an aligned read event cannot
+read a value composed of bytes from multiple, different write events all
+with equal ranges. It is possible, however, for an aligned read event to
+read from multiple write events with overlapping ranges.
+
+|javascript-spec-memory-model-fundamentals|  |javascript-spec-data-races|
+
+============================================================================
+*javascript-spec-memory-order*
+Sequentially Consistent Atomics
+
+For a candidate execution execution, is-memory-order-before is a strict
+total order of all Memory events in EventSet(execution) that satisfies the
+following.
+
+|javascript-spec-candidate-executions|
+|javascript-spec-set-and-relation-specification-type|
+|javascript-spec-memory-model-fundamentals|  |javascript-spec-event-set|
+
+• For events E and D , E is-memory-order-before D in execution if E
+happens-before D in execution .
+
+• For events R and W such that R reads-from W in execution , there is no
+WriteSharedMemory or ReadModifyWriteSharedMemory event V in
+SharedDataBlockEventSet ( execution ) such that V . [[Order]] is seq-cst , W
+is-memory-order-before V in execution , V is-memory-order-before R in
+execution , and any of the following conditions are true. W
+synchronizes-with R in execution , and V and R have equal memory ranges . W
+happens-before R and V happens-before R in execution , W . [[Order]] is
+seq-cst , and W and V have equal memory ranges . W happens-before R and W
+happens-before V in execution , R . [[Order]] is seq-cst , and V and R have
+equal memory ranges . Note 1 This clause additionally constrains seq-cst
+events on equal memory ranges .
+
+• For each WriteSharedMemory or ReadModifyWriteSharedMemory event W in
+SharedDataBlockEventSet ( execution ), if W . [[Order]] is seq-cst , then it
+is not the case that there is an infinite number of ReadSharedMemory or
+ReadModifyWriteSharedMemory events in SharedDataBlockEventSet ( execution )
+with equal memory range that is memory-order before W . Note 2 This clause
+together with the forward progress guarantee on agents ensure the liveness
+condition that seq-cst writes become visible to seq-cst reads with equal
+memory range in finite time.
+
+|javascript-spec-happens-before|  |javascript-spec-reads-from|
+|javascript-spec-memory-model-fundamentals|
+|javascript-spec-sharedatablockeventset|
+|javascript-spec-synchronizes-with|
+
+A candidate execution has sequentially consistent atomics if it admits an
+is-memory-order-before Relation.
+
+|javascript-spec-candidate-executions|
+|javascript-spec-set-and-relation-specification-type|
+
+Примечание стандарта ~
+
+В то время как порядок-память-предварительно включает все события в EventSet
+(исполнение), те, которые не ограничены событиями-до или синхронизированы-с
+выполнением, допускаются к происшествию в любом месте в порядке.
+
+While is-memory-order-before includes all events in EventSet(execution),
+those that are not constrained by happens-before or synchronizes-with in
+execution are allowed to occur anywhere in the order.
+
+|javascript-spec-event-set|  |javascript-spec-happens-before|
+|javascript-spec-synchronizes-with|
+
+============================================================================
+*javascript-spec-valid-executions*
+Valid Executions
+
+A candidate execution execution is a valid execution (or simply an
+execution) if all of the following are true.
+
+|javascript-spec-candidate-executions|
+
+• The host provides a host-synchronizes-with Relation for execution .
+
+• execution admits a happens-before Relation that is a strict partial order
+.
+
+• execution has valid chosen reads.
+
+• execution has coherent reads.
+
+• execution has tear free reads.
+
+• execution has sequentially consistent atomics.
+
+|javascript-spec-host-synchronizes-with|
+|javascript-spec-set-and-relation-specification-type|
+|javascript-spec-happens-before|
+
+All programs have at least one valid execution.
+
+============================================================================
+*javascript-spec-races*
+Races
+
+For an execution execution and events E and D that are contained in
+SharedDataBlockEventSet(execution), E and D are in a race if the following
+algorithm returns true.
+
+|javascript-spec-sharedatablockeventset|
+
+Алгоритм стандарта ~
+
+1. 1. If E and D are not the same Shared Data Block event , then a. If it is
+not the case that both E happens-before D in execution and D happens-before
+E in execution , then i. If E and D are both WriteSharedMemory or
+ReadModifyWriteSharedMemory events and E and D do not have disjoint memory
+ranges , then 1. Return true . ii. If E reads-from D in execution or D
+reads-from E in execution , then 1. Return true .
+
+2. 2. Return false .
+
+|javascript-spec-memory-model-fundamentals|
+|javascript-spec-happens-before|  |javascript-spec-reads-from|
+
+============================================================================
+*javascript-spec-data-races*
+Data Races
+
+For an execution execution and events E and D that are contained in
+SharedDataBlockEventSet(execution), E and D are in a data race if the
+following algorithm returns true.
+
+|javascript-spec-sharedatablockeventset|
+
+Алгоритм стандарта ~
+
+1. 1. If E and D are in a race in execution , then a. If E . [[Order]] is
+not seq-cst or D . [[Order]] is not seq-cst , then i. Return true . b. If E
+and D have overlapping memory ranges , then i. Return true .
+
+2. 2. Return false .
+
+|javascript-spec-races|  |javascript-spec-memory-model-fundamentals|
+
+============================================================================
+*javascript-spec-data-race-freedom*
+Data Race Freedom
+
+An execution execution is data race free if there are no two events in
+SharedDataBlockEventSet(execution) that are in a data race.
+
+|javascript-spec-sharedatablockeventset|  |javascript-spec-data-races|
+
+A program is data race free if all its executions are data race free.
+
+The memory model guarantees sequential consistency of all events for data
+race free programs.
+
+|javascript-spec-memory-model|
+
+============================================================================
+*javascript-spec-shared-memory-guidelines*
+Shared Memory Guidelines
+
+Примечание стандарта ~
+
+Ниже приведены рекомендации для программистов ECMAScript, работающих с общей
+памятью.
+
+The following are guidelines for ECMAScript programmers working with shared
+memory.
+
+We recommend programs be kept data race free, i.e., make it so that it is
+impossible for there to be concurrent non-atomic operations on the same
+memory location. Data race free programs have interleaving semantics where
+each step in the evaluation semantics of each agent are interleaved with
+each other. For data race free programs, it is not necessary to understand
+the details of the memory model. The details are unlikely to build intuition
+that will help one to better write ECMAScript.
+
+More generally, even if a program is not data race free it may have
+predictable behaviour, so long as atomic operations are not involved in any
+data races and the operations that race all have the same access size. The
+simplest way to arrange for atomics not to be involved in races is to ensure
+that different memory cells are used by atomic and non-atomic operations and
+that atomic accesses of different sizes are not used to access the same
+cells at the same time. Effectively, the program should treat shared memory
+as strongly typed as much as possible. One still cannot depend on the
+ordering and timing of non-atomic accesses that race, but if memory is
+treated as strongly typed the racing accesses will not "tear" (bits of their
+values will not be mixed).
+
+|javascript-spec-data-race-freedom|  |javascript-spec-memory-model|
+
+Примечание стандарта ~
+
+Ниже приведены рекомендации для разработчиков ECMAScript, которые пишут
+преобразования компиляторов для программ с использованием общей памяти.
+
+The following are guidelines for ECMAScript implementers writing compiler
+transformations for programs using shared memory.
+
+It is desirable to allow most program transformations that are valid in a
+single-agent setting in a multi-agent setting, to ensure that the
+performance of each agent in a multi-agent program is as good as it would be
+in a single-agent setting. Frequently these transformations are hard to
+judge. We outline some rules about program transformations that are intended
+to be taken as normative (in that they are implied by the memory model or
+stronger than what the memory model implies) but which are likely not
+exhaustive. These rules are intended to apply to program transformations
+that precede the introductions of the Memory events that make up the
+is-agent-order-before Relation.
+
+Пусть срез агент-порядок будет подмножеством отношения
+«есть-агент-порядок-до», относящегося к одному агенту.
+
+Let an agent-order slice be the subset of the is-agent-order-before Relation
+pertaining to a single agent.
+
+Пусть возможные значения прочитанного события являются набором всех значений
+ValueOfReadEvent для этого события во всех действительных исполнениях.
+
+Let possible read values of a read event be the set of all values of
+ValueOfReadEvent for that event across all valid executions.
+
+Любое преобразование среза агента-порядка, которое является действительным в
+отсутствие общей памяти, является действительным в присутствии общей памяти,
+за следующими исключениями.
+
+Any transformation of an agent-order slice that is valid in the absence of
+shared memory is valid in the presence of shared memory, with the following
+exceptions.
+
+Examples of transformations that remain valid are: merging multiple
+non-atomic reads from the same location, reordering non-atomic reads,
+introducing speculative non-atomic reads, merging multiple non-atomic writes
+to the same location, reordering non-atomic writes to different locations,
+and hoisting non-atomic reads out of loops even if that affects termination.
+Note in general that aliased TypedArrays make it hard to prove that
+locations are different.
+
+|javascript-spec-memory-model|  |javascript-spec-memory-model-fundamentals|
+|javascript-spec-agent-order|
+|javascript-spec-set-and-relation-specification-type|
+|javascript-spec-valueofreadevent|  |javascript-spec-memory-order|
+
+Примечание стандарта ~
+
+Ниже приведены рекомендации для реализаторов ECMAScript, генерирующих
+машинный код для совместного доступа к памяти.
+
+The following are guidelines for ECMAScript implementers generating machine
+code for shared memory accesses.
+
+For architectures with memory models no weaker than those of ARM or Power,
+non-atomic stores and loads may be compiled to bare stores and loads on the
+target architecture. Atomic stores and loads may be compiled down to
+instructions that guarantee sequential consistency. If no such instructions
+exist, memory barriers are to be employed, such as placing barriers on both
+sides of a bare store or load. Read-modify-write operations may be compiled
+to read-modify-write instructions on the target architecture, such as
+LOCK-prefixed instructions on x86, load-exclusive/store-exclusive
+instructions on ARM, and load-link/store-conditional instructions on Power.
+
+В частности, модель памяти предназначена для обеспечения генерации кода
+следующим образом.
+
+Specifically, the memory model is intended to allow code generation as
+follows.
+
+Наивная генерация кода использует эти шаблоны:
+
+Naive code generation uses these patterns:
+
+Это отображение верно до тех пор, пока атомная операция на диапазоне памяти
+не мчится с неатомной записью или с атомной операцией разного размера.
+Однако это все, что нам нужно: модель памяти эффективно размывает атомные
+операции, участвующие в гонке, до неатомного статуса. С другой стороны,
+наивное отображение довольно сильно: оно позволяет использовать атомные
+операции в качестве последовательно последовательных заборов, что модель
+памяти фактически не гарантирует.
+
+That mapping is correct so long as an atomic operation on a memory range
+does not race with a non-atomic write or with an atomic operation of
+different size. However, that is all we need: the memory model effectively
+demotes the atomic operations involved in a race to non-atomic status. On
+the other hand, the naive mapping is quite strong: it allows atomic
+operations to be used as sequentially consistent fences, which the memory
+model does not actually guarantee.
+
+Допускаются также локальные улучшения этих основных моделей при условии
+соблюдения ограничений модели памяти.
+
+Local improvements to those basic patterns are also allowed, subject to the
+constraints of the memory model. For example:
+
+|javascript-spec-memory-model|  |javascript-spec-memory-model-fundamentals|
+
+vim:tw=78:ft=help:norl:

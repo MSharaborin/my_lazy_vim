@@ -1,0 +1,221 @@
+*c-data-examples*                             БИБЛИОТЕКИ ДЛЯ JSON И БАЗ ДАННЫХ
+
+Каждый пример — отдельный main.c. См. |c-data| и |c-link|.
+
+РАЗБОР JSON ЧЕРЕЗ CJSON                                           *c-json*
+
+Сборка с установленным cJSON и pkg-config:
+>
+    clang -std=c23 main.c $(pkg-config --cflags --libs libcjson) -o app
+    ./app
+<
+cJSON_ParseWithOpts(text, &end, 1) принимает строку до '\0' и отклоняет
+лишний текст после JSON. При ошибке возвращает NULL. end при ошибке
+указывает позицию во входной строке. Элементы дерева действительны
+до cJSON_Delete(root). Пример печатает «Яна».
+>
+    #include <cJSON.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    int main(void)
+    {
+        const char *text = "{\"name\":\"Яна\",\"active\":true}";
+        const char *end = NULL;
+        cJSON *root = cJSON_ParseWithOpts(text, &end, 1);
+        if (!root) {
+            if (end)
+                fprintf(stderr, "JSON около байта %td\n", end - text);
+            return EXIT_FAILURE;
+        }
+        const cJSON *name = cJSON_GetObjectItemCaseSensitive(root, "name");
+        int ok = cJSON_IsString(name) && name->valuestring &&
+                 puts(name->valuestring) != EOF;
+        cJSON_Delete(root);
+        return ok ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+<
+Для данных из файла проверяйте размер перед разбором и передавайте
+явную длину через cJSON_ParseWithLengthOpts. См. |c-files|.
+
+POSTGRESQL ЧЕРЕЗ LIBPQ                                    *c-postgresql*
+
+Подготовьте доступ к тестовой БД, например через PGHOST и PGDATABASE.
+PQconnectdb("") использует настройки libpq из окружения. Компиляция:
+>
+    clang -std=c23 -I"$(pg_config --includedir)" main.c \
+      -L"$(pg_config --libdir)" -lpq -o app
+    ./app
+<
+Запрос использует один текстовый параметр $1 и текстовый формат
+результата. SQL и значение параметра передаются отдельно. Нужна роль
+с доступом к БД, таблицы не требуются. Вывод — 42.
+>
+    #include <libpq-fe.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    int main(void)
+    {
+        PGconn *db = PQconnectdb("");
+        if (!db)
+            return EXIT_FAILURE;
+        PGresult *query = NULL;
+        int status = EXIT_FAILURE;
+        if (PQstatus(db) == CONNECTION_OK) {
+            const char *values[] = {"21"};
+            query = PQexecParams(db, "SELECT $1::int * 2", 1, NULL,
+                                 values, NULL, NULL, 0);
+            if (query && PQresultStatus(query) == PGRES_TUPLES_OK &&
+                PQntuples(query) == 1 && !PQgetisnull(query, 0, 0) &&
+                puts(PQgetvalue(query, 0, 0)) != EOF)
+                status = EXIT_SUCCESS;
+        }
+        if (status != EXIT_SUCCESS)
+            fputs(PQerrorMessage(db), stderr);
+        PQclear(query);
+        PQfinish(db);
+        return status;
+    }
+<
+PQgetvalue возвращает указатель внутрь PGresult. При потребности
+сохранить значение после PQclear сделайте копию. Для настройки времени
+подключения используется PGCONNECT_TIMEOUT. См. |c-memory|.
+
+MONGODB ЧЕРЕЗ MONGOC                                        *c-mongodb*
+
+Поместите в sandbox.notes тестовый документ {tag: "c", body: "hello"}
+и задайте MONGODB_URI для своего тестового сервера. Сборка с C Driver 2:
+>
+    clang -std=c23 main.c $(pkg-config --cflags --libs mongoc2) -o app
+    ./app
+<
+Если установлен C Driver 1, имя pkg-config — libmongoc-1.0. Пример
+использует limit: 1 и печатает найденный документ в Extended JSON.
+При отсутствии документа печатает «пусто».
+>
+    #include <mongoc/mongoc.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    int main(void)
+    {
+        const char *address = getenv("MONGODB_URI");
+        if (!address || !*address)
+            return EXIT_FAILURE;
+
+        mongoc_init();
+        mongoc_client_t *client = mongoc_client_new(address);
+        if (!client) {
+            mongoc_cleanup();
+            return EXIT_FAILURE;
+        }
+        mongoc_collection_t *notes =
+            mongoc_client_get_collection(client, "sandbox", "notes");
+        bson_t filter = BSON_INITIALIZER, opts = BSON_INITIALIZER;
+        BSON_APPEND_UTF8(&filter, "tag", "c");
+        BSON_APPEND_INT64(&opts, "limit", 1);
+        mongoc_cursor_t *cursor =
+            mongoc_collection_find_with_opts(notes, &filter, &opts, NULL);
+
+        const bson_t *doc;
+        bson_error_t error;
+        int result = EXIT_SUCCESS;
+        if (mongoc_cursor_next(cursor, &doc)) {
+            char *json = bson_as_relaxed_extended_json(doc, NULL);
+            if (!json || puts(json) == EOF)
+                result = EXIT_FAILURE;
+            bson_free(json);
+        } else if (mongoc_cursor_error(cursor, &error)) {
+            fprintf(stderr, "%s\n", error.message);
+            result = EXIT_FAILURE;
+        } else {
+            puts("пусто");
+        }
+        mongoc_cursor_destroy(cursor);
+        bson_destroy(&opts);
+        bson_destroy(&filter);
+        mongoc_collection_destroy(notes);
+        mongoc_client_destroy(client);
+        mongoc_cleanup();
+        return result;
+    }
+<
+Проверяйте mongoc_cursor_error после ложного результата next.
+Указатель doc принадлежит курсору. Строку, выделенную libbson, освобождает
+bson_free. Выбор сервера и сокетные операции имеют свои тайм-ауты в URI.
+
+ELASTICSEARCH ЧЕРЕЗ LIBCURL                           *c-elasticsearch*
+
+Задайте ELASTIC_HEALTH_URL как адрес вашего сервиса с путём
+/_cluster/health. Для HTTPS с API key задайте ELASTIC_API_KEY.
+У ключа должна быть привилегия кластера monitor. Нужна libcurl 7.85+
+из-за CURLOPT_PROTOCOLS_STR.
+>
+    clang -std=c23 main.c $(pkg-config --cflags --libs libcurl) -o app
+    ./app
+<
+Программа делает GET и печатает JSON. Поле status может быть green,
+yellow или red. Ошибка соединения, TLS или HTTP даёт ненулевой статус.
+>
+    #include <curl/curl.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+    #include <string.h>
+
+    int main(void)
+    {
+        const char *url = getenv("ELASTIC_HEALTH_URL");
+        const char *key = getenv("ELASTIC_API_KEY");
+        if (!url || !*url ||
+            (key && (strncmp(url, "https://", 8) ||
+                     strpbrk(key, "\r\n"))))
+            return EXIT_FAILURE;
+        if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK)
+            return EXIT_FAILURE;
+
+        CURL *request = curl_easy_init();
+        struct curl_slist *headers = NULL;
+        int status = EXIT_FAILURE;
+        if (!request)
+            goto done;
+        if (key) {
+            char auth[4096];
+            int n = snprintf(auth, sizeof auth, "Authorization: ApiKey %s", key);
+            if (n < 0 || (size_t)n >= sizeof auth)
+                goto done;
+            headers = curl_slist_append(NULL, auth);
+            if (!headers)
+                goto done;
+        }
+        if (curl_easy_setopt(request, CURLOPT_URL, url) != CURLE_OK ||
+            curl_easy_setopt(request, CURLOPT_PROTOCOLS_STR, "https,http")
+                != CURLE_OK ||
+            curl_easy_setopt(request, CURLOPT_HTTPHEADER, headers)
+                != CURLE_OK ||
+            curl_easy_setopt(request, CURLOPT_TIMEOUT, 5L) != CURLE_OK ||
+            curl_easy_setopt(request, CURLOPT_FAILONERROR, 1L) != CURLE_OK)
+            goto done;
+        CURLcode result = curl_easy_perform(request);
+        long code = 0;
+        if (result != CURLE_OK)
+            fprintf(stderr, "%s\n", curl_easy_strerror(result));
+        else if (curl_easy_getinfo(request, CURLINFO_RESPONSE_CODE, &code)
+                     == CURLE_OK && code >= 200 && code < 300)
+            status = EXIT_SUCCESS;
+        else
+            fprintf(stderr, "HTTP %ld\n", code);
+
+    done:
+        if (request)
+            curl_easy_cleanup(request);
+        curl_slist_free_all(headers);
+        curl_global_cleanup();
+        return status;
+    }
+<
+Для разбора ответа укажите CURLOPT_WRITEFUNCTION и CURLOPT_WRITEDATA,
+ограничьте размер накопленного тела и передайте его JSON-парсеру.
+См. |c-json| и |c-sockets|.
+
+vim:tw=78:ft=help:norl:

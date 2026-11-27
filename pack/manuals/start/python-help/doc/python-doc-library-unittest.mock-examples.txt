@@ -1,0 +1,1558 @@
+*python-doc-library-unittest.mock-examples*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-library-unittest.mock-examples--unittest-mock-getting-started*
+
+unittest.mock — начало работы
+
+Добавлено в версии 3.3.
+
+*python-doc-library-unittest.mock-examples--using-mock*
+
+Использование Mock
+
+*python-doc-library-unittest.mock-examples--mock-patching-methods*
+
+Методы патчей Mock
+
+Общие применения для объектов Mock включают:
+|python-api-unittest.mock.Mock|
+
+Методы патчирования
+
+Метод записи вызовов на объекты
+
+Вы можете заменить метод на объекте, чтобы проверить, что он вызывается
+правильными аргументами другой частью системы:
+
+>
+    >>> real = SomeClass()
+    >>> real.method = MagicMock(name='method')
+    >>> real.method(3, 4, 5, key='value')
+    <MagicMock name='method()' id='...'>
+<
+
+После того, как мы использовали макет (real.method в этом примере), у него
+есть методы и атрибуты, которые позволяют вам делать утверждения о том, как он
+был использован.
+
+Примечание
+
+В большинстве этих примеров классы Mock и MagicMock взаимозаменяемы. Поскольку
+MagicMock является более способным классом, он делает разумным использовать по
+умолчанию.
+|python-api-unittest.mock.Mock| |python-api-unittest.mock.MagicMock|
+
+После того, как макет был назван, его атрибут called устанавливается на
+True.Что еще более важно, мы можем использовать метод assert_called_with() или
+assert_called_once_with(), чтобы проверить, что он был вызван с правильными
+аргументами.
+|python-api-unittest.mock.Mock.called|
+|python-api-unittest.mock.Mock.assert_called_with|
+|python-api-unittest.mock.Mock.assert_called_once_with|
+
+Этот пример тестирует, что вызов ProductionClass().method приводит к вызову
+метода something:
+
+>
+    >>> class ProductionClass:
+    ...     def method(self):
+    ...         self.something(1, 2, 3)
+    ...     def something(self, a, b, c):
+    ...         pass
+    ...
+    >>> real = ProductionClass()
+    >>> real.something = MagicMock()
+    >>> real.method()
+    >>> real.something.assert_called_once_with(1, 2, 3)
+<
+
+*python-doc-library-unittest.mock-examples--mock-for-method-calls-on-an-object*
+
+Мокс для метода вызывает объект
+
+В последнем примере мы исправили метод непосредственно на объекте, чтобы
+проверить, правильно ли он был назван. Другой распространенный случай
+использования - передать объект в метод (или некоторую часть тестируемой
+системы) и затем проверить, что он используется правильным образом.
+
+Простой ProductionClass ниже имеет метод closer. Если он вызывается объектом,
+то он вызывает close на нем.
+
+>
+    >>> class ProductionClass:
+    ...     def closer(self, something):
+    ...         something.close()
+    ...
+<
+
+Чтобы проверить его, нужно пройти в объекте методом close и проверить,
+правильно ли он называется.
+
+>
+    >>> real = ProductionClass()
+    >>> mock = Mock()
+    >>> real.closer(mock)
+    >>> mock.close.assert_called_with()
+<
+
+Нам не нужно делать никакой работы, чтобы обеспечить метод «закрыть» на нашем
+макете. Доступ к закрытому создает его. Так что, если «закрыть» еще не было
+названо, то доступ к нему в тесте создаст его, но assert_called_with()
+поднимет исключение из отказа.
+|python-api-unittest.mock.Mock.assert_called_with|
+
+*python-doc-library-unittest.mock-examples--mocking-classes*
+
+Классы пересмеивания
+
+Распространенный вариант использования - высмеивать классы, созданные вашим
+тестируемым кодом. Когда вы исправляете класс, этот класс заменяется макетом.
+Случаи создаются путем вызова класса. Это означает, что вы получаете доступ к
+«примеру макета», глядя на возвращаемое значение высмеянного класса.
+
+В приведенном ниже примере мы имеем функцию some_function, которая
+инстанцирует Foo и вызывает на нем способ. Звонок в patch() заменяет класс Foo
+макетом. экземпляр Foo является результатом вызова макета, поэтому он
+настраивается путем модификации макета return_value.
+|python-api-unittest.mock.patch| |python-api-unittest.mock.Mock.return_value|
+
+>
+    >>> def some_function():
+    ...     instance = module.Foo()
+    ...     return instance.method()
+    ...
+    >>> with patch('module.Foo') as mock:
+    ...     instance = mock.return_value
+    ...     instance.method.return_value = 'the result'
+    ...     result = some_function()
+    ...     assert result == 'the result'
+<
+
+*python-doc-library-unittest.mock-examples--naming-your-mocks*
+
+Назови свои шутки
+
+Может быть полезно дать своим макетам имя. Имя показано в повторе макета и
+может быть полезно, когда макет появляется в сообщениях о неудаче теста. Имя
+также распространяется на атрибуты или методы макета:
+
+>
+    >>> mock = MagicMock(name='foo')
+    >>> mock
+    <MagicMock name='foo' id='...'>
+    >>> mock.method
+    <MagicMock name='foo.method' id='...'>
+<
+
+*python-doc-library-unittest.mock-examples--tracking-all-calls*
+
+Отслеживание всех звонков
+
+Часто хочется отследить более одного звонка до метода. Атрибут mock_calls
+записывает все звонки на детские атрибуты макета - а также на своих детей.
+|python-api-unittest.mock.Mock.mock_calls|
+
+>
+    >>> mock = MagicMock()
+    >>> mock.method()
+    <MagicMock name='mock.method()' id='...'>
+    >>> mock.attribute.method(10, x=53)
+    <MagicMock name='mock.attribute.method()' id='...'>
+    >>> mock.mock_calls
+    [call.method(), call.attribute.method(10, x=53)]
+<
+
+Если вы сделаете утверждение о mock_calls и были вызваны какие-либо
+неожиданные методы, то утверждение не сработает. Это полезно, потому что, а
+также утверждая, что звонки, которые вы ожидали, были сделаны, вы также
+проверяете, что они были сделаны в правильном порядке и без дополнительных
+вызовов:
+
+Вы используете объект call для построения списков для сравнения с mock_calls:
+|python-api-unittest.mock.call|
+
+>
+    >>> expected = [call.method(), call.attribute.method(10, x=53)]
+    >>> mock.mock_calls == expected
+    True
+<
+
+Однако параметры вызовов, возвращающих макеты, не регистрируются, а значит,
+отследить вложенные вызовы там, где важны параметры, используемые для создания
+предков, не представляется возможным:
+
+>
+    >>> m = Mock()
+    >>> m.factory(important=True).deliver()
+    <Mock name='mock.factory().deliver()' id='...'>
+    >>> m.mock_calls[-1] == call.factory(important=False).deliver()
+    True
+<
+
+*python-doc-library-unittest.mock-examples--setting-return-values-and-attributes*
+
+Установка значений возврата и атрибутов
+
+Установить значения возврата на макет объекта тривиально просто:
+
+>
+    >>> mock = Mock()
+    >>> mock.return_value = 3
+    >>> mock()
+    3
+<
+
+Конечно, вы можете сделать то же самое для методов на макете:
+
+>
+    >>> mock = Mock()
+    >>> mock.method.return_value = 3
+    >>> mock.method()
+    3
+<
+
+Возвратное значение также может быть установлено в конструкторе:
+
+>
+    >>> mock = Mock(return_value=3)
+    >>> mock()
+    3
+<
+
+Если вам нужен атрибут, устанавливающий на макет, просто сделайте это:
+
+>
+    >>> mock = Mock()
+    >>> mock.x = 3
+    >>> mock.x
+    3
+<
+
+Иногда хочется высмеять более сложную ситуацию, как, например,
+mock.connection.cursor().execute("SELECT 1").Если мы хотели, чтобы этот звонок
+вернул список, то нам приходится настраивать результат вложенного вызова.
+
+Мы можем использовать call для построения набора вызовов в «цепном вызове» для
+простого утверждения после этого:
+|python-api-unittest.mock.call|
+
+>
+    >>> mock = Mock()
+    >>> cursor = mock.connection.cursor.return_value
+    >>> cursor.execute.return_value = ['foo']
+    >>> mock.connection.cursor().execute("SELECT 1")
+    ['foo']
+    >>> expected = call.connection.cursor().execute("SELECT 1").call_list()
+    >>> mock.mock_calls
+    [call.connection.cursor(), call.connection.cursor().execute('SELECT 1')]
+    >>> mock.mock_calls == expected
+    True
+<
+
+Именно вызов.call_list() превращает наш объект вызова в список вызовов,
+представляющих собой цепные вызовы.
+
+*python-doc-library-unittest.mock-examples--raising-exceptions-with-mocks*
+
+Растущие исключения с макетами
+
+Полезным атрибутом является side_effect.Если вы установите это в класс
+исключения или экземпляр, то исключение будет поднято, когда макет называется.
+|python-api-unittest.mock.Mock.side_effect|
+
+>
+    >>> mock = Mock(side_effect=Exception('Boom!'))
+    >>> mock()
+    Traceback (most recent call last):
+      ...
+    Exception: Boom!
+<
+
+*python-doc-library-unittest.mock-examples--side-effect-functions-and-iterables*
+
+Побочные эффекты и функции итерации
+
+side_effect также может быть настроен на функцию или итерируемый. В случае
+использования side_effect в качестве итерируемого, ваш макет будет называться
+несколько раз, и вы хотите, чтобы каждый вызов возвращал другое значение.
+Когда вы устанавливаете side_effect на итерируемый каждый вызов макета
+возвращает следующее значение от итерируемого:
+
+>
+    >>> mock = MagicMock(side_effect=[4, 5, 6])
+    >>> mock()
+    4
+    >>> mock()
+    5
+    >>> mock()
+    6
+<
+
+Для более продвинутых вариантов использования, таких как динамические
+изменения значений возврата в зависимости от того, с чем называется макет,
+side_effect может быть функцией. Функция будет называться с теми же
+аргументами, что и макет. Независимо от того, что функция возвращает, это то,
+что возвращает вызов:
+
+>
+    >>> vals = {(1, 2): 1, (2, 3): 2}
+    >>> def side_effect(*args):
+    ...     return vals[args]
+    ...
+    >>> mock = MagicMock(side_effect=side_effect)
+    >>> mock(1, 2)
+    1
+    >>> mock(2, 3)
+    2
+<
+
+*python-doc-library-unittest.mock-examples--mocking-asynchronous-iterators*
+
+Смешивание асинхронных итераторов
+
+Поскольку Python 3.8, AsyncMock и MagicMock имеют поддержку для макетирования
+Асинхронные итераторы через __aiter__. атрибут return_value __aiter__ может
+использоваться для установки значений возврата, которые будут использоваться
+для итерации.
+|python-doc-reference-datamodel| |python-api-unittest.mock.Mock.return_value|
+
+>
+    >>> mock = MagicMock()  # AsyncMock also works here
+    >>> mock.__aiter__.return_value = [1, 2, 3]
+    >>> async def main():
+    ...     return [i async for i in mock]
+    ...
+    >>> asyncio.run(main())
+    [1, 2, 3]
+<
+
+*python-doc-library-unittest.mock-examples--mocking-asynchronous-context-manager*
+
+Смешивание асинхронного контекстного менеджера
+
+Поскольку Python 3.8, AsyncMock и MagicMock имеют поддержку для макетирования
+Асинхронные менеджеры контекста через __aenter__ и __aexit__. По умолчанию
+__aenter__ и __aexit__ являются экземплярами AsyncMock, которые возвращают
+функцию асинхронизации.
+|python-doc-reference-datamodel|
+
+>
+    >>> class AsyncContextManager:
+    ...     async def __aenter__(self):
+    ...         return self
+    ...     async def __aexit__(self, exc_type, exc, tb):
+    ...         pass
+    ...
+    >>> mock_instance = MagicMock(AsyncContextManager())  # AsyncMock also works here
+    >>> async def main():
+    ...     async with mock_instance as result:
+    ...         pass
+    ...
+    >>> asyncio.run(main())
+    >>> mock_instance.__aenter__.assert_awaited_once()
+    >>> mock_instance.__aexit__.assert_awaited_once()
+<
+
+*python-doc-library-unittest.mock-examples--creating-a-mock-from-an-existing-object*
+
+Создание макета из существующего объекта
+
+Одна проблема с чрезмерным использованием насмешек заключается в том, что они
+соединяют ваши тесты с реализацией ваших насмешек, а не с вашим реальным
+кодом. Предположим, у вас есть класс, который реализует some_method. В тесте
+для другого класса вы предоставляете макет этого объекта, который also
+предоставляет some_method. Если позже вы перефакторируете первый класс, так
+что у него больше нет some_method - тогда ваши тесты будут продолжать
+проходить, даже если ваш код теперь сломан!
+
+Mock позволяет предоставить объект в качестве спецификации для макета,
+используя аргумент ключевого слова spec. Доступ к методам / атрибутам на
+макете, которые не существуют на объекте спецификации, немедленно вызовет
+ошибку атрибута. Если вы измените реализацию своей спецификации, то тесты,
+которые используют этот класс, начнут выходить из строя немедленно, без
+необходимости инстанцировать класс в этих тестах.
+|python-api-unittest.mock.Mock|
+
+>
+    >>> mock = Mock(spec=SomeClass)
+    >>> mock.old_method()
+    Traceback (most recent call last):
+       ...
+    AttributeError: Mock object has no attribute 'old_method'. Did you mean: 'class_method'?
+<
+
+Использование спецификации также позволяет более точно сопоставлять вызовы,
+сделанные в макете, независимо от того, были ли некоторые параметры переданы в
+качестве позиционных или названных аргументов:
+
+>
+    >>> def f(a, b, c): pass
+    ...
+    >>> mock = Mock(spec=f)
+    >>> mock(1, 2, 3)
+    <Mock name='mock()' id='140161580456576'>
+    >>> mock.assert_called_with(a=1, b=2, c=3)
+<
+
+Если вы хотите, чтобы это более умное соответствие также работало с вызовами
+метода на макете, вы можете использовать автоспекционный.
+|python-doc-library-unittest.mock|
+
+Если вы хотите более сильную форму спецификации, которая предотвращает
+настройку произвольных атрибутов, а также их получение, вы можете использовать
+spec_set вместо spec.
+
+*python-doc-library-unittest.mock-examples--using-side-effect-to-return-per-file-content*
+
+Использование side_effect для возврата содержимого файла
+
+mock_open() используется для исправления метода open(). side_effect может
+использоваться для возврата нового объекта Mock за вызов. Это может
+использоваться для возврата различного содержимого на файл, хранящийся в
+словаре:
+|python-api-unittest.mock.mock_open| |python-api-open|
+|python-api-unittest.mock.Mock.side_effect|
+
+>
+    DEFAULT = "default"
+    data_dict = {"file1": "data1",
+                 "file2": "data2"}
+
+    def open_side_effect(name):
+        return mock_open(read_data=data_dict.get(name, DEFAULT))()
+
+    with patch("builtins.open", side_effect=open_side_effect):
+        with open("file1") as file1:
+            assert file1.read() == "data1"
+
+        with open("file2") as file2:
+            assert file2.read() == "data2"
+
+        with open("file3") as file2:
+            assert file2.read() == "default"
+<
+
+*python-doc-library-unittest.mock-examples--patch-decorators*
+
+Декораторы патчей
+
+Примечание
+
+С patch() важно, чтобы вы исправляли объекты в пространстве имен, где они
+просматриваются. Обычно это просто, но для быстрого руководства прочитайте где
+починить.
+|python-api-unittest.mock.patch|
+|python-doc-library-unittest.mock--where-to-patch|
+
+Распространенной потребностью в тестах является исправление атрибута класса
+или атрибута модуля, например, исправление встроенного или исправление класса
+в модуле для проверки его инстанциации. Модули и классы эффективно глобальны,
+поэтому исправление на них должно быть отменено после теста или патч будет
+сохраняться в других тестах и вызывать трудности с диагностикой проблем.
+
+Для этого макет предоставляет три удобных декоратора: patch(), patch.object()
+и patch.dict(). patch берет одну строку из формы
+package.module.Class.attribute, чтобы указать атрибут, который вы патчируете.
+Он также необязательно принимает значение, которое вы хотите заменить
+атрибутом (или классом или чем-либо еще).
+|python-api-unittest.mock.patch| |python-api-unittest.mock.patch.object|
+|python-api-unittest.mock.patch.dict|
+
+patch.object:
+
+>
+    >>> original = SomeClass.attribute
+    >>> @patch.object(SomeClass, 'attribute', sentinel.attribute)
+    ... def test():
+    ...     assert SomeClass.attribute == sentinel.attribute
+    ...
+    >>> test()
+    >>> assert SomeClass.attribute == original
+
+    >>> @patch('package.module.attribute', sentinel.attribute)
+    ... def test():
+    ...     from package.module import attribute
+    ...     assert attribute is sentinel.attribute
+    ...
+    >>> test()
+<
+
+Если вы исправляете модуль (включая builtins), используйте patch() вместо
+patch.object():
+|python-api-module-builtins| |python-api-unittest.mock.patch|
+|python-api-unittest.mock.patch.object|
+
+>
+    >>> mock = MagicMock(return_value=sentinel.file_handle)
+    >>> with patch('builtins.open', mock):
+    ...     handle = open('filename', 'r')
+    ...
+    >>> mock.assert_called_with('filename', 'r')
+    >>> assert handle == sentinel.file_handle, "incorrect file handle returned"
+<
+
+Название модуля может быть «точечным» в форме package.module, если это
+необходимо:
+
+>
+    >>> @patch('package.module.ClassName.attribute', sentinel.attribute)
+    ... def test():
+    ...     from package.module import ClassName
+    ...     assert ClassName.attribute == sentinel.attribute
+    ...
+    >>> test()
+<
+
+Хорошая схема заключается в том, чтобы на самом деле украсить сами методы
+тестирования:
+
+>
+    >>> class MyTest(unittest.TestCase):
+    ...     @patch.object(SomeClass, 'attribute', sentinel.attribute)
+    ...     def test_something(self):
+    ...         self.assertEqual(SomeClass.attribute, sentinel.attribute)
+    ...
+    >>> original = SomeClass.attribute
+    >>> MyTest('test_something').test_something()
+    >>> assert SomeClass.attribute == original
+<
+
+Если вы хотите исправиться с помощью Mock, вы можете использовать patch()
+только с одним аргументом (или patch.object() с двумя аргументами).Макет будет
+создан для вас и передан в тестовую функцию/метод:
+|python-api-unittest.mock.patch| |python-api-unittest.mock.patch.object|
+
+>
+    >>> class MyTest(unittest.TestCase):
+    ...     @patch.object(SomeClass, 'static_method')
+    ...     def test_something(self, mock_method):
+    ...         SomeClass.static_method()
+    ...         mock_method.assert_called_with()
+    ...
+    >>> MyTest('test_something').test_something()
+<
+
+Вы можете собрать несколько декораторов патчей, используя этот шаблон:
+
+>
+    >>> class MyTest(unittest.TestCase):
+    ...     @patch('package.module.ClassName1')
+    ...     @patch('package.module.ClassName2')
+    ...     def test_something(self, MockClass2, MockClass1):
+    ...         self.assertIs(package.module.ClassName1, MockClass1)
+    ...         self.assertIs(package.module.ClassName2, MockClass2)
+    ...
+    >>> MyTest('test_something').test_something()
+<
+
+Когда вы гнездите декораторы патчей, макеты передаются в украшенную функцию в
+том же порядке, в котором они применяются (нормальный порядок Python, в
+котором применяются декораторы). Это означает, что снизу вверх, поэтому в
+примере выше макет для package.module.ClassName2 передается в первую очередь.
+
+Существует также patch.dict() для установки значений в словаре во время объема
+и восстановления словаря в исходном состоянии, когда тест заканчивается:
+|python-api-unittest.mock.patch.dict|
+
+>
+    >>> foo = {'key': 'value'}
+    >>> original = foo.copy()
+    >>> with patch.dict(foo, {'newkey': 'newvalue'}, clear=True):
+    ...     assert foo == {'newkey': 'newvalue'}
+    ...
+    >>> assert foo == original
+<
+
+patch, patch.object и patch.dict могут использоваться в качестве контекстных
+менеджеров.
+
+Если вы используете patch() для создания макета для вас, вы можете получить
+ссылку на макет, используя форму «как» с утверждением:
+|python-api-unittest.mock.patch|
+
+>
+    >>> class ProductionClass:
+    ...     def method(self):
+    ...         pass
+    ...
+    >>> with patch.object(ProductionClass, 'method') as mock_method:
+    ...     mock_method.return_value = None
+    ...     real = ProductionClass()
+    ...     real.method(1, 2, 3)
+    ...
+    >>> mock_method.assert_called_with(1, 2, 3)
+<
+
+В качестве альтернативы patch, patch.object и patch.dict могут использоваться
+в качестве классных декораторов.При использовании таким образом это то же
+самое, что индивидуальное применение декоратора к каждому методу, название
+которого начинается с «теста».
+
+*python-doc-library-unittest.mock-examples--further-examples*
+
+Дополнительные примеры
+
+Вот несколько примеров для некоторых более продвинутых сценариев.
+
+*python-doc-library-unittest.mock-examples--mocking-chained-calls*
+
+Смешивание цепных звонков
+
+Пересмешивать цепные вызовы на самом деле просто с помощью макета, как только
+вы понимаете атрибут return_value. Когда макет вызывается впервые, или вы
+получаете его return_value до того, как он был назван, создается новый Mock.
+|python-api-unittest.mock.Mock.return_value| |python-api-unittest.mock.Mock|
+
+Это означает, что вы можете увидеть, как объект, возвращенный из вызова в
+издевательский объект, использовался при опросе макета return_value:
+
+>
+    >>> mock = Mock()
+    >>> mock().foo(a=2, b=3)
+    <Mock name='mock().foo()' id='...'>
+    >>> mock.return_value.foo.assert_called_with(a=2, b=3)
+<
+
+Отсюда простой шаг к настройке, а затем к утверждению о цепных
+звонках.Конечно, другой альтернативой является написание вашего кода более
+проверяемым способом в первую очередь...
+
+Предположим, у нас есть код, который выглядит примерно так:
+
+>
+    >>> class Something:
+    ...     def __init__(self):
+    ...         self.backend = BackendProvider()
+    ...     def method(self):
+    ...         response = self.backend.get_endpoint('foobar').create_call('spam', 'eggs').start_call()
+    ...         # more code
+<
+
+Если предположить, что BackendProvider уже хорошо протестирован, как мы будем
+тестировать method()? В частности, мы хотим проверить, что в разделе кода #
+more code используется объект ответа правильным образом.
+
+Поскольку эта цепочка вызовов производится из атрибута экземпляра, мы можем
+починить атрибут backend на экземпляре Something. В этом конкретном случае нас
+интересует только значение возврата от конечного вызова до start_call, поэтому
+у нас нет большой конфигурации. Давайте предположим, что объект, который он
+возвращает, «файлоподобный», поэтому мы гарантируем, что наш объект ответа
+использует встроенный open() в качестве своего spec.
+|python-api-open|
+
+Для этого мы создаем пример макета в качестве нашего бэкэнда макета и создаем
+объект макета ответа для него. Чтобы задать ответ в качестве значения возврата
+для этого окончательного start_call, мы могли бы сделать это:
+
+>
+    mock_backend.get_endpoint.return_value.create_call.return_value.start_call.return_value = mock_response
+<
+
+Мы можем сделать это немного более приятным способом, используя метод
+configure_mock(), чтобы напрямую установить для нас значение возврата:
+|python-api-unittest.mock.Mock.configure_mock|
+
+>
+    >>> something = Something()
+    >>> mock_response = Mock(spec=open)
+    >>> mock_backend = Mock()
+    >>> config = {'get_endpoint.return_value.create_call.return_value.start_call.return_value': mock_response}
+    >>> mock_backend.configure_mock(**config)
+<
+
+С помощью этих мы, обезьяны, залатаем «мок бэкэнд» на месте и можем сделать
+настоящий звонок:
+
+>
+    >>> something.backend = mock_backend
+    >>> something.method()
+<
+
+Используя mock_calls, мы можем проверить цепной вызов с помощью одного
+утверждения. Цепной вызов — это несколько вызовов в одной строке кода, поэтому
+в mock_calls будет несколько записей. Мы можем использовать call.call_list()
+для создания этого списка вызовов для нас:
+|python-api-unittest.mock.Mock.mock_calls|
+|python-api-unittest.mock.call.call_list|
+
+>
+    >>> chained = call.get_endpoint('foobar').create_call('spam', 'eggs').start_call()
+    >>> call_list = chained.call_list()
+    >>> assert mock_backend.mock_calls == call_list
+<
+
+*python-doc-library-unittest.mock-examples--partial-mocking*
+
+Частичное насмешки
+
+Для некоторых тестов вы можете высмеять вызов datetime.date.today(), чтобы
+вернуть известную дату, но не хотите препятствовать созданию новых объектов
+датирования. К сожалению, datetime.date написан на C, поэтому вы не можете
+просто похлопать статический метод datetime.date.today().
+|python-api-datetime.date.today| |python-api-datetime.date|
+
+Вместо этого вы можете эффективно обернуть класс даты с помощью макета,
+проходя через вызовы конструктору к реальному классу (и возвращая реальные
+экземпляры).
+
+patch decorator используется здесь для высмеивания класса date в тестируемом
+модуле. Атрибут side_effect на классе даты макета затем устанавливается на
+функцию лямбда, которая возвращает реальную дату. Когда класс даты макета
+называется реальной датой, будет построен и возвращен side_effect.
+|python-api-unittest.mock.patch| |python-api-unittest.mock.Mock.side_effect|
+
+>
+    >>> import datetime as dt
+    >>> with patch('mymodule.date') as mock_date:
+    ...     mock_date.today.return_value = dt.date(2010, 10, 8)
+    ...     mock_date.side_effect = lambda *args, **kw: dt.date(*args, **kw)
+    ...
+    ...     assert mymodule.date.today() == dt.date(2010, 10, 8)
+    ...     assert mymodule.date(2009, 6, 8) == dt.date(2009, 6, 8)
+<
+
+Обратите внимание, что мы не патч datetime.date глобально, мы патч date В
+модуле, который uses Видишь? где починить.
+|python-api-datetime.date| |python-doc-library-unittest.mock--where-to-patch|
+
+Когда date.today() называется известной датой, возвращается, но звонки на
+конструктор date(...) все равно возвращают нормальные даты. Без этого вам
+может оказаться, что вы должны вычислить ожидаемый результат с помощью точно
+такого же алгоритма, как и тестируемый код, который является классическим
+тестирующим антипаттерном.
+
+Звонки на дату конструктора записываются в атрибуты mock_date (call_count и
+друзья), которые также могут быть полезны для ваших тестов.
+
+Альтернативный способ борьбы с насмешливыми датами или другими встроенными
+классами обсуждается в Вступление в блог.
+
+*python-doc-library-unittest.mock-examples--mocking-a-generator-method*
+
+Смешивание генераторного метода
+
+Генератор Python — это функция или метод, который использует утверждение yield
+для возврата ряда значений при итерации поверх [1].
+|python-doc-reference-simple_stmts|
+|python-doc-library-unittest.mock-examples|
+
+Для возврата объекта генератора вызывается способ/функция генератора. Затем
+итерируется объект генератора. Метод протокола итерации __iter__(), поэтому мы
+можем высмеять это с помощью MagicMock.
+|python-api-container.__iter__| |python-api-unittest.mock.MagicMock|
+
+Вот пример класса с методом «итера», реализованным в качестве генератора:
+
+>
+    >>> class Foo:
+    ...     def iter(self):
+    ...         for i in [1, 2, 3]:
+    ...             yield i
+    ...
+    >>> foo = Foo()
+    >>> list(foo.iter())
+    [1, 2, 3]
+<
+
+Как бы мы посмеялись над этим классом, и в частности над его «итерным»
+методом?
+
+Для настройки значений, возвращаемых из итерации (имплицитно в вызове list),
+нам необходимо настроить объект, возвращаемый вызовом foo.iter().
+|python-api-list|
+
+>
+    >>> mock_foo = MagicMock()
+    >>> mock_foo.iter.return_value = iter([1, 2, 3])
+    >>> list(mock_foo.iter())
+    [1, 2, 3]
+<
+[
+1
+]
+
+Есть также экспрессии генераторов и больше генераторов Передовые методы, но мы
+не беспокоимся о них здесь. Очень хорошее введение в генераторы и насколько
+они мощные: Генераторные трюки для системных программистов.
+
+*python-doc-library-unittest.mock-examples--applying-the-same-patch-to-every-test-method*
+
+Применение одного и того же патча к каждому методу тестирования
+
+Если вы хотите, чтобы несколько патчей были на месте для нескольких методов
+тестирования, очевидным способом является применение декораторов патчей к
+каждому методу. Это может показаться ненужным повторением. Вместо этого вы
+можете использовать patch() (во всех его различных формах) в качестве
+декоратора класса. Это относится к патчам ко всем методам тестирования на
+классе. Метод тестирования определяется методами, названия которых начинаются
+с test:
+|python-api-unittest.mock.patch|
+
+>
+    >>> @patch('mymodule.SomeClass')
+    ... class MyTest(unittest.TestCase):
+    ...
+    ...     def test_one(self, MockSomeClass):
+    ...         self.assertIs(mymodule.SomeClass, MockSomeClass)
+    ...
+    ...     def test_two(self, MockSomeClass):
+    ...         self.assertIs(mymodule.SomeClass, MockSomeClass)
+    ...
+    ...     def not_a_test(self):
+    ...         return 'something'
+    ...
+    >>> MyTest('test_one').test_one()
+    >>> MyTest('test_two').test_two()
+    >>> MyTest('test_two').not_a_test()
+    'something'
+<
+
+Альтернативный способ управления патчами - использовать Методы патчей: начать
+и остановить, который позволяет перемещать патч в ваши методы setUp и
+tearDown.
+|python-doc-library-unittest.mock|
+
+>
+    >>> class MyTest(unittest.TestCase):
+    ...     def setUp(self):
+    ...         self.patcher = patch('mymodule.foo')
+    ...         self.mock_foo = self.patcher.start()
+    ...
+    ...     def test_foo(self):
+    ...         self.assertIs(mymodule.foo, self.mock_foo)
+    ...
+    ...     def tearDown(self):
+    ...         self.patcher.stop()
+    ...
+    >>> MyTest('test_foo').run()
+<
+
+Если вы используете эту технику, вы должны убедиться, что исправление
+«отменено», позвонив stop. Это может быть сложнее, чем вы думаете, потому что,
+если в наборе поднято исключение, то слеза вниз не называется.
+unittest.TestCase.addCleanup() облегчает это:
+|python-api-unittest.TestCase.addCleanup|
+
+>
+    >>> class MyTest(unittest.TestCase):
+    ...     def setUp(self):
+    ...         patcher = patch('mymodule.foo')
+    ...         self.addCleanup(patcher.stop)
+    ...         self.mock_foo = patcher.start()
+    ...
+    ...     def test_foo(self):
+    ...         self.assertIs(mymodule.foo, self.mock_foo)
+    ...
+    >>> MyTest('test_foo').run()
+<
+
+*python-doc-library-unittest.mock-examples--mocking-unbound-methods*
+
+Несвязанные методы
+
+Иногда тесту нужно исправить несвязанный метод, что означает исправление
+метода на классе, а не на экземпляре. Чтобы сделать утверждения о том, какие
+объекты называли этот конкретный метод, вам нужно пройти self в качестве
+первого аргумента. Проблема в том, что вы не можете исправить с помощью макета
+для этого, потому что если вы замените несвязанный метод с макетом, он не
+станет связанным методом, когда его извлекают из экземпляра, и поэтому он не
+получает self, пройденный в нем. Обход заключается в том, чтобы исправить
+несвязанный метод с реальной функцией вместо этого. декоратор patch() делает
+его настолько простым, чтобы исправить методы с макетом, что необходимость
+создания реальной функции становится неприятностью.
+|python-api-unittest.mock.patch|
+
+Если вы передадите autospec=True на исправление, то он делает исправление с
+помощью объекта функции real. Этот объект функции имеет ту же подпись, что и
+тот, который он заменяет, но делегирует макет под капотом. Вы все равно
+получаете макет автоматически созданным точно так же, как и раньше. Однако это
+означает, что если вы используете его для исправления несвязанного метода на
+классе, макетная функция будет превращена в связанный метод, если она
+извлечена из экземпляра. Он будет иметь self передан в качестве первого
+аргумента, который является именно тем, что было необходимо:
+
+>
+    >>> class Foo:
+    ...   def foo(self):
+    ...     pass
+    ...
+    >>> with patch.object(Foo, 'foo', autospec=True) as mock_foo:
+    ...   mock_foo.return_value = 'foo'
+    ...   foo = Foo()
+    ...   foo.foo()
+    ...
+    'foo'
+    >>> mock_foo.assert_called_once_with(foo)
+<
+
+Если мы не используем autospec=True, то метод unbound залатан экземпляром Mock
+и не вызывается self.
+
+*python-doc-library-unittest.mock-examples--checking-multiple-calls-with-mock*
+
+Проверка нескольких звонков с помощью макета
+
+У нас есть хороший API для создания утверждений о том, как используются ваши
+объекты.
+
+>
+    >>> mock = Mock()
+    >>> mock.foo_bar.return_value = None
+    >>> mock.foo_bar('baz', spam='eggs')
+    >>> mock.foo_bar.assert_called_with('baz', spam='eggs')
+<
+
+Если вы называете макет только один раз, вы можете использовать метод
+assert_called_once_with(), который также утверждает, что call_count является
+одним из них.
+|python-api-unittest.mock.Mock.assert_called_once_with|
+|python-api-unittest.mock.Mock.call_count|
+
+>
+    >>> mock.foo_bar.assert_called_once_with('baz', spam='eggs')
+    >>> mock.foo_bar()
+    >>> mock.foo_bar.assert_called_once_with('baz', spam='eggs')
+    Traceback (most recent call last):
+        ...
+    AssertionError: Expected 'foo_bar' to be called once. Called 2 times.
+    Calls: [call('baz', spam='eggs'), call()].
+<
+
+И assert_called_with, и assert_called_once_with делают утверждения о последнем
+вызове. Если ваш макет будет называться несколько раз, и вы хотите сделать
+утверждения о all, эти вызовы вы можете использовать call_args_list:
+|python-api-unittest.mock.Mock.call_args_list|
+
+>
+    >>> mock = Mock(return_value=None)
+    >>> mock(1, 2, 3)
+    >>> mock(4, 5, 6)
+    >>> mock()
+    >>> mock.call_args_list
+    [call(1, 2, 3), call(4, 5, 6), call()]
+<
+
+Помощник call позволяет легко делать утверждения об этих звонках. Можно
+составить список ожидаемых звонков и сравнить его с call_args_list. Это
+выглядит удивительно похоже на повторение call_args_list:
+|python-api-unittest.mock.call|
+
+>
+    >>> expected = [call(1, 2, 3), call(4, 5, 6), call()]
+    >>> mock.call_args_list == expected
+    True
+<
+
+*python-doc-library-unittest.mock-examples--coping-with-mutable-arguments*
+
+Справиться с непостоянными аргументами
+
+Другая ситуация редка, но может вас укусить, когда ваш макет вызывается с
+изменяемыми аргументами. call_args и call_args_list хранят references к
+аргументам. Если аргументы мутируют тестируемым кодом, то вы больше не можете
+делать утверждения о том, какими были значения, когда макет был назван.
+
+Вот пример кода, который показывает проблему. Представьте следующие функции,
+определенные в «мимодуле»:
+
+>
+    def frob(val):
+        pass
+
+    def grob(val):
+        "First frob and then clear val"
+        frob(val)
+        val.clear()
+<
+
+Когда мы пытаемся проверить, что grob вызывает frob, с правильным аргументом
+посмотрите, что происходит:
+
+>
+    >>> with patch('mymodule.frob') as mock_frob:
+    ...     val = {6}
+    ...     mymodule.grob(val)
+    ...
+    >>> val
+    set()
+    >>> mock_frob.assert_called_with({6})
+    Traceback (most recent call last):
+        ...
+    AssertionError: Expected: (({6},), {})
+    Called with: ((set(),), {})
+<
+
+Одна из возможностей - копировать аргументы, которые вы передаете, это может
+вызвать проблемы, если вы делаете утверждения, которые полагаются на тождество
+объектов для равенства.
+
+Вот одно решение, которое использует функциональность side_effect. Если вы
+предоставляете функцию side_effect для макета, то side_effect будет называться
+с теми же аргами, что и макет. Это дает нам возможность копировать аргументы и
+хранить их для последующих утверждений. В этом примере мы используем макет
+another для хранения аргументов, чтобы мы могли использовать макетные методы
+для выполнения утверждения. Опять же, вспомогательная функция настраивает это
+для нас.
+|python-api-unittest.mock.Mock.side_effect|
+
+>
+    >>> from copy import deepcopy
+    >>> from unittest.mock import Mock, patch, DEFAULT
+    >>> def copy_call_args(mock):
+    ...     new_mock = Mock()
+    ...     def side_effect(*args, **kwargs):
+    ...         args = deepcopy(args)
+    ...         kwargs = deepcopy(kwargs)
+    ...         new_mock(*args, **kwargs)
+    ...         return DEFAULT
+    ...     mock.side_effect = side_effect
+    ...     return new_mock
+    ...
+    >>> with patch('mymodule.frob') as mock_frob:
+    ...     new_mock = copy_call_args(mock_frob)
+    ...     val = {6}
+    ...     mymodule.grob(val)
+    ...
+    >>> new_mock.assert_called_with({6})
+    >>> new_mock.call_args
+    call({6})
+<
+
+copy_call_args называется с помощью макета, который будет называться. Он
+возвращает новый макет, на котором мы делаем утверждение. Функция side_effect
+делает копию args и вызывает наш new_mock с копией.
+
+Примечание
+
+Если ваш макет будет использоваться только после того, как будет более простой
+способ проверки аргументов в точке, где они называются. Вы можете просто
+выполнить проверку внутри функции side_effect.
+
+>
+    >>> def side_effect(arg):
+    ...     assert arg == {6}
+    ...
+    >>> mock = Mock(side_effect=side_effect)
+    >>> mock({6})
+    >>> mock(set())
+    Traceback (most recent call last):
+        ...
+    AssertionError
+<
+
+Альтернативный подход заключается в создании подкласса Mock или MagicMock,
+который копирует (с использованием copy.deepcopy()) аргументы.
+|python-api-unittest.mock.Mock| |python-api-unittest.mock.MagicMock|
+|python-api-copy.deepcopy|
+
+>
+    >>> from copy import deepcopy
+    >>> class CopyingMock(MagicMock):
+    ...     def __call__(self, /, *args, **kwargs):
+    ...         args = deepcopy(args)
+    ...         kwargs = deepcopy(kwargs)
+    ...         return super().__call__(*args, **kwargs)
+    ...
+    >>> c = CopyingMock(return_value=None)
+    >>> arg = set()
+    >>> c(arg)
+    >>> arg.add(1)
+    >>> c.assert_called_with(set())
+    >>> c.assert_called_with(arg)
+    Traceback (most recent call last):
+        ...
+    AssertionError: expected call not found.
+    Expected: mock({1})
+    Actual: mock(set())
+    >>> c.foo
+    <CopyingMock name='mock.foo' id='...'>
+<
+
+Когда вы подкласс Mock или MagicMock все динамически созданные атрибуты, а
+return_value будет использовать ваш подкласс автоматически. Это означает, что
+все дети CopyingMock также будут иметь тип CopyingMock.
+
+*python-doc-library-unittest.mock-examples--nesting-patches*
+
+Вставить патчи
+
+Использование патча в качестве менеджера контекста — это хорошо, но если вы
+сделаете несколько патчей, вы можете в конечном итоге вставить в них
+заявления, которые будут все дальше и дальше справа:
+
+>
+    >>> class MyTest(unittest.TestCase):
+    ...
+    ...     def test_foo(self):
+    ...         with patch('mymodule.Foo') as mock_foo:
+    ...             with patch('mymodule.Bar') as mock_bar:
+    ...                 with patch('mymodule.Spam') as mock_spam:
+    ...                     assert mymodule.Foo is mock_foo
+    ...                     assert mymodule.Bar is mock_bar
+    ...                     assert mymodule.Spam is mock_spam
+    ...
+    >>> original = mymodule.Foo
+    >>> MyTest('test_foo').test_foo()
+    >>> assert mymodule.Foo is original
+<
+
+С помощью юниттеста cleanup функций и Методы патчей: начать и остановить мы
+можем достичь того же эффекта без вложенного углубления. Простой
+вспомогательный метод, create_patch, ставит патч на место и возвращает
+созданный макет для нас:
+|python-doc-library-unittest.mock|
+
+>
+    >>> class MyTest(unittest.TestCase):
+    ...
+    ...     def create_patch(self, name):
+    ...         patcher = patch(name)
+    ...         thing = patcher.start()
+    ...         self.addCleanup(patcher.stop)
+    ...         return thing
+    ...
+    ...     def test_foo(self):
+    ...         mock_foo = self.create_patch('mymodule.Foo')
+    ...         mock_bar = self.create_patch('mymodule.Bar')
+    ...         mock_spam = self.create_patch('mymodule.Spam')
+    ...
+    ...         assert mymodule.Foo is mock_foo
+    ...         assert mymodule.Bar is mock_bar
+    ...         assert mymodule.Spam is mock_spam
+    ...
+    >>> original = mymodule.Foo
+    >>> MyTest('test_foo').run()
+    >>> assert mymodule.Foo is original
+<
+
+*python-doc-library-unittest.mock-examples--mocking-a-dictionary-with-magicmock*
+
+Смешивание словаря с помощью MagicMock
+
+Вы можете высмеять словарь или другой контейнерный объект, записывая все
+доступы к нему, в то время как он все еще ведет себя как словарь.
+
+Мы можем сделать это с помощью MagicMock, который будет вести себя как
+словарь, и с помощью side_effect делегировать словарный доступ к реальному
+базовому словарю, который находится под нашим контролем.
+|python-api-unittest.mock.MagicMock|
+|python-api-unittest.mock.Mock.side_effect|
+
+Когда методы __getitem__() и __setitem__() нашего MagicMock называются
+(обычный доступ к словарю), то side_effect называется ключом (а в случае
+__setitem__ — и значением).
+|python-api-object.__getitem__| |python-api-object.__setitem__|
+
+После того, как MagicMock был использован, мы можем использовать атрибуты,
+такие как call_args_list, чтобы утверждать о том, как использовался словарь:
+|python-api-unittest.mock.Mock.call_args_list|
+
+>
+    >>> my_dict = {'a': 1, 'b': 2, 'c': 3}
+    >>> def getitem(name):
+    ...      return my_dict[name]
+    ...
+    >>> def setitem(name, val):
+    ...     my_dict[name] = val
+    ...
+    >>> mock = MagicMock()
+    >>> mock.__getitem__.side_effect = getitem
+    >>> mock.__setitem__.side_effect = setitem
+<
+
+Примечание
+
+Альтернативой использованию MagicMock является использование Mock и only,
+которые предлагают вам специальные магические методы:
+
+>
+    >>> mock = Mock()
+    >>> mock.__getitem__ = Mock(side_effect=getitem)
+    >>> mock.__setitem__ = Mock(side_effect=setitem)
+<
+
+Вариант third состоит в том, чтобы использовать MagicMock, но передавать в
+dict в качестве аргумента spec (или spec_set), так что MagicMock создан только
+с помощью словарных магических методов:
+
+>
+    >>> mock = MagicMock(spec_set=dict)
+    >>> mock.__getitem__.side_effect = getitem
+    >>> mock.__setitem__.side_effect = setitem
+<
+
+С этими функциями побочных эффектов mock будет вести себя как обычный словарь,
+но записывать доступ. Он даже поднимает KeyError, если вы пытаетесь получить
+доступ к ключу, которого не существует.
+|python-api-KeyError|
+
+>
+    >>> mock['a']
+    1
+    >>> mock['c']
+    3
+    >>> mock['d']
+    Traceback (most recent call last):
+        ...
+    KeyError: 'd'
+    >>> mock['b'] = 'fish'
+    >>> mock['d'] = 'eggs'
+    >>> mock['b']
+    'fish'
+    >>> mock['d']
+    'eggs'
+<
+
+После того, как он был использован, вы можете сделать утверждения о доступе с
+помощью обычных методов и атрибутов:
+
+>
+    >>> mock.__getitem__.call_args_list
+    [call('a'), call('c'), call('d'), call('b'), call('d')]
+    >>> mock.__setitem__.call_args_list
+    [call('b', 'fish'), call('d', 'eggs')]
+    >>> my_dict
+    {'a': 1, 'b': 'fish', 'c': 3, 'd': 'eggs'}
+<
+
+*python-doc-library-unittest.mock-examples--mock-subclasses-and-their-attributes*
+
+Подклассы носков и их атрибуты
+
+Есть несколько причин, по которым вы можете захотеть подкласс Mock. Одной из
+причин может быть добавление вспомогательных методов. Вот глупый пример:
+|python-api-unittest.mock.Mock|
+
+>
+    >>> class MyMock(MagicMock):
+    ...     def has_been_called(self):
+    ...         return self.called
+    ...
+    >>> mymock = MyMock(return_value=None)
+    >>> mymock
+    <MyMock id='...'>
+    >>> mymock.has_been_called()
+    False
+    >>> mymock()
+    >>> mymock.has_been_called()
+    True
+<
+
+Стандартное поведение для экземпляров Mock заключается в том, что атрибуты и
+макеты возвращаемого значения имеют тот же тип, что и макет, к которому они
+доступны. Это гарантирует, что атрибуты Mock являются атрибутами Mocks, а
+атрибуты MagicMock - MagicMocks [2]. Таким образом, если вы подклассируете,
+чтобы добавить вспомогательные методы, они также будут доступны на атрибутах и
+макете возвращаемого значения экземпляров вашего подкласса.
+|python-doc-library-unittest.mock-examples|
+
+>
+    >>> mymock.foo
+    <MyMock name='mock.foo' id='...'>
+    >>> mymock.foo.has_been_called()
+    False
+    >>> mymock.foo()
+    <MyMock name='mock.foo()' id='...'>
+    >>> mymock.foo.has_been_called()
+    True
+<
+
+Иногда это неудобно. Например, один пользователь - это подкласс макета для
+создания Скрученный адаптер. Применение этого к атрибутам тоже на самом деле
+вызывает ошибки.
+
+Mock (во всех своих вкусах) использует метод под названием _get_child_mock для
+создания этих «под-моков» для атрибутов и значений возврата. Вы можете
+предотвратить использование вашего подкласса для атрибутов, переопределив этот
+метод. Подпись заключается в том, что он принимает произвольные аргументы
+ключевых слов (**kwargs), которые затем передаются на макет конструктора:
+
+>
+    >>> class Subclass(MagicMock):
+    ...     def _get_child_mock(self, /, **kwargs):
+    ...         return MagicMock(**kwargs)
+    ...
+    >>> mymock = Subclass()
+    >>> mymock.foo
+    <MagicMock name='mock.foo' id='...'>
+    >>> assert isinstance(mymock, Subclass)
+    >>> assert not isinstance(mymock.foo, Subclass)
+    >>> assert not isinstance(mymock(), Subclass)
+<
+[
+2
+]
+
+Исключением из этого правила являются не вызывающие вызовы макеты. Атрибуты
+используют вызывающий вариант, потому что в противном случае не вызывающие
+вызовы макеты не могли бы иметь вызывающие методы.
+
+*python-doc-library-unittest.mock-examples--mocking-imports-with-patch-dict*
+
+Смешивание импорта с помощью patch.dict
+
+Одна из ситуаций, когда насмешка может быть сложной, - это когда у вас есть
+локальный импорт внутри функции. Это сложнее издеваться, потому что они не
+используют объект из пространства имен модуля, которое мы можем исправить.
+
+Обычно следует избегать местного импорта. Иногда они делаются для
+предотвращения круговых зависимостей, для которых существует usually гораздо
+лучший способ решения проблемы (рефактор кода) или предотвращения «вверху
+затрат» путем задержки импорта. Это также может быть решено лучшим образом,
+чем безусловный местный импорт (хранить модуль как класс или атрибут модуля и
+делать импорт только при первом использовании).
+
+Кроме того, есть способ использовать mock, чтобы повлиять на результаты
+импорта. Импорт извлекает object из словаря sys.modules. Обратите внимание,
+что он извлекает object, который не должен быть модулем. Импорт модуля впервые
+приводит к тому, что модульный объект помещается в sys.modules, поэтому
+обычно, когда вы импортируете что-то, вы получаете модуль обратно. Это не
+обязательно, однако.
+|python-api-sys.modules|
+
+Это означает, что вы можете использовать patch.dict() для temporarily, чтобы
+поставить макет в sys.modules. Любой импорт, пока этот пластырь активен,
+принесет макет. Когда патч будет завершен (украшенная функция выходит, с телом
+утверждения завершена или называется patcher.stop()), тогда все, что было
+ранее, будет безопасно восстановлено.
+|python-api-unittest.mock.patch.dict| |python-api-sys.modules|
+
+Вот пример, который высмеивает модуль «fooble».
+
+>
+    >>> import sys
+    >>> mock = Mock()
+    >>> with patch.dict('sys.modules', {'fooble': mock}):
+    ...    import fooble
+    ...    fooble.blob()
+    ...
+    <Mock name='mock.blob()' id='...'>
+    >>> assert 'fooble' not in sys.modules
+    >>> mock.blob.assert_called_once_with()
+<
+
+Как видите, import fooble удаётся, но на выходе в sys.modules не осталось
+«туманов».
+|python-api-sys.modules|
+
+Это также работает для формы from module import name:
+
+>
+    >>> mock = Mock()
+    >>> with patch.dict('sys.modules', {'fooble': mock}):
+    ...    from fooble import blob
+    ...    blob.blip()
+    ...
+    <Mock name='mock.blob.blip()' id='...'>
+    >>> mock.blob.blip.assert_called_once_with()
+<
+
+С немного большей работой вы также можете издеваться над импортом пакетов:
+
+>
+    >>> mock = Mock()
+    >>> modules = {'package': mock, 'package.module': mock.module}
+    >>> with patch.dict('sys.modules', modules):
+    ...    from package.module import fooble
+    ...    fooble()
+    ...
+    <Mock name='mock.module.fooble()' id='...'>
+    >>> mock.module.fooble.assert_called_once_with()
+<
+
+*python-doc-library-unittest.mock-examples--tracking-order-of-calls-and-less-verbose-call-assertions*
+
+Отслеживание порядка вызовов и менее многословные утверждения вызовов
+
+Класс Mock позволяет отслеживать вызовы метода order на ваших объектах с
+помощью атрибута method_calls. Это не позволяет отслеживать порядок вызовов
+между отдельными объектами с помощью метода, однако мы можем использовать
+mock_calls для достижения того же эффекта.
+|python-api-unittest.mock.Mock| |python-api-unittest.mock.Mock.method_calls|
+|python-api-unittest.mock.Mock.mock_calls|
+
+Поскольку в mock_calls высмеивается трек вызовов детским высмеиваниям, а
+доступ к произвольному атрибуту макета создает детский макет, мы можем создать
+наши отдельные макеты из родительского.Звонки в этот детский макет будут затем
+записаны, по порядку, в mock_calls родителя:
+
+>
+    >>> manager = Mock()
+    >>> mock_foo = manager.foo
+    >>> mock_bar = manager.bar
+<
+
+>
+    >>> mock_foo.something()
+    <Mock name='mock.foo.something()' id='...'>
+    >>> mock_bar.other.thing()
+    <Mock name='mock.bar.other.thing()' id='...'>
+<
+
+>
+    >>> manager.mock_calls
+    [call.foo.something(), call.bar.other.thing()]
+<
+
+Затем мы можем утверждать о звонках, включая заказ, сравнивая атрибут
+mock_calls с макетом менеджера:
+
+>
+    >>> expected_calls = [call.foo.something(), call.bar.other.thing()]
+    >>> manager.mock_calls == expected_calls
+    True
+<
+
+Если patch создает и устанавливает свои макеты, то вы можете прикрепить их к
+макету менеджера с помощью метода attach_mock(). После прикрепления вызовы
+будут записаны в mock_calls менеджера.
+|python-api-unittest.mock.Mock.attach_mock|
+
+>
+    >>> manager = MagicMock()
+    >>> with patch('mymodule.Class1') as MockClass1:
+    ...     with patch('mymodule.Class2') as MockClass2:
+    ...         manager.attach_mock(MockClass1, 'MockClass1')
+    ...         manager.attach_mock(MockClass2, 'MockClass2')
+    ...         MockClass1().foo()
+    ...         MockClass2().bar()
+    <MagicMock name='mock.MockClass1().foo()' id='...'>
+    <MagicMock name='mock.MockClass2().bar()' id='...'>
+    >>> manager.mock_calls
+    [call.MockClass1(),
+    call.MockClass1().foo(),
+    call.MockClass2(),
+    call.MockClass2().bar()]
+<
+
+Если было сделано много звонков, но вас интересует только конкретная
+последовательность из них, то альтернативой является использование метода
+assert_has_calls(). Это берет список вызовов (построенный с объектом call).
+Если эта последовательность вызовов находится в mock_calls, то утверждение
+успешно.
+|python-api-unittest.mock.Mock.assert_has_calls|
+|python-api-unittest.mock.call| |python-api-unittest.mock.Mock.mock_calls|
+
+>
+    >>> m = MagicMock()
+    >>> m().foo().bar().baz()
+    <MagicMock name='mock().foo().bar().baz()' id='...'>
+    >>> m.one().two().three()
+    <MagicMock name='mock.one().two().three()' id='...'>
+    >>> calls = call.one().two().three().call_list()
+    >>> m.assert_has_calls(calls)
+<
+
+Несмотря на то, что прикованный к цепи вызов m.one().two().three() не
+единственный вызов, который был сделан для макета, утверждение все еще
+успешно.
+
+Иногда в макете может быть несколько звонков, и вы заинтересованы только в
+утверждении о some из этих звонков. Возможно, вам даже не важен заказ. В этом
+случае вы можете передать any_order=True на assert_has_calls:
+
+>
+    >>> m = MagicMock()
+    >>> m(1), m.two(2, 3), m.seven(7), m.fifty('50')
+    (...)
+    >>> calls = [call.fifty('50'), call(1), call.seven(7)]
+    >>> m.assert_has_calls(calls, any_order=True)
+<
+
+*python-doc-library-unittest.mock-examples--more-complex-argument-matching*
+
+Более сложные аргументы
+
+Используя ту же базовую концепцию, что и ANY, мы можем реализовать спичечные
+элементы для более сложных утверждений на объектах, используемых в качестве
+аргументов для насмешек.
+|python-api-unittest.mock.ANY|
+
+Предположим, мы ожидаем, что какой-то объект будет передан макету, который по
+умолчанию сравнивается равным на основе идентичности объекта (которая является
+по умолчанию Python для классов, определенных пользователем). Для
+использования assert_called_with() нам нужно будет пройти в том же объекте.
+Если нас интересуют только некоторые из атрибутов этого объекта, то мы можем
+создать спичмер, который проверит эти атрибуты для нас.
+|python-api-unittest.mock.Mock.assert_called_with|
+
+В этом примере вы можете увидеть, что «стандартного» вызова assert_called_with
+недостаточно:
+
+>
+    >>> class Foo:
+    ...     def __init__(self, a, b):
+    ...         self.a, self.b = a, b
+    ...
+    >>> mock = Mock(return_value=None)
+    >>> mock(Foo(1, 2))
+    >>> mock.assert_called_with(Foo(1, 2))
+    Traceback (most recent call last):
+        ...
+    AssertionError: expected call not found.
+    Expected: mock(<__main__.Foo object at 0x...>)
+    Actual: mock(<__main__.Foo object at 0x...>)
+<
+
+Функция сравнения для нашего класса Foo может выглядеть примерно так:
+
+>
+    >>> def compare(self, other):
+    ...     if not type(self) == type(other):
+    ...         return False
+    ...     if self.a != other.a:
+    ...         return False
+    ...     if self.b != other.b:
+    ...         return False
+    ...     return True
+    ...
+<
+
+И объект-матекер, который может использовать функции сравнения для своей
+операции равенства, будет выглядеть примерно так:
+
+>
+    >>> class Matcher:
+    ...     def __init__(self, compare, some_obj):
+    ...         self.compare = compare
+    ...         self.some_obj = some_obj
+    ...     def __eq__(self, other):
+    ...         return self.compare(self.some_obj, other)
+    ...
+<
+
+Соединяя все это вместе:
+
+>
+    >>> match_foo = Matcher(compare, Foo(1, 2))
+    >>> mock.assert_called_with(match_foo)
+<
+
+Matcher инстанцирован с нашей функцией сравнения и объектом Foo, с которым мы
+хотим сравнить. В assert_called_with будет называться метод равенства Matcher,
+который сравнивает объект, который был вызван макетом, с тем, с которым мы
+создали наш спичечный аппарат. Если они совпадают, то assert_called_with
+проходит, и если они не поднимаются AssertionError:
+|python-api-AssertionError|
+
+>
+    >>> match_wrong = Matcher(compare, Foo(3, 4))
+    >>> mock.assert_called_with(match_wrong)
+    Traceback (most recent call last):
+        ...
+    AssertionError: Expected: ((<Matcher object at 0x...>,), {})
+    Called with: ((<Foo object at 0x...>,), {})
+<
+
+С небольшими настройками вы можете иметь функцию сравнения, которая напрямую
+поднимает AssertionError и обеспечивает более полезное сообщение о сбое.
+|python-api-AssertionError|
+
+По состоянию на версию 1.5 библиотека тестирования Python PyHamcrest
+обеспечивает аналогичную функциональность, которая может быть полезна здесь, в
+виде ее равенства (hamcrest.library.integration.match_equality).
+
+
+vim:tw=78:ts=8:ft=help:norl:

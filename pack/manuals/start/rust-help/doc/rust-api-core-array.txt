@@ -1,0 +1,1320 @@
+Rust 1.100.0  |rust-help|  |rust-coverage|
+
+============================================================================
+*rust-api-core::array::from_fn*
+core::array::from_fn
+
+Создает массив, где каждый элемент создается, вызывая `f` с индексом этого
+элемента при прохождении вперед через массив.
+
+>
+    pub fn from_fn<T, const N: usize, F>(f: F) -> [T; N]where
+        F: FnMut(usize) -> T,
+<
+
+Creates an array where each element is produced by calling f with that
+element’s index while walking forward through the array.
+
+This is essentially the same as writing
+
+>
+    [f(0), f(1), f(2), …, f(N - 2), f(N - 1)]
+<
+
+and is similar to (0..i).map(f), just for arrays not iterators.
+
+If N == 0, this produces an empty array without ever calling f.
+
+Example ~
+
+>
+    // type inference is helping us here, the way `from_fn` knows how many
+    // elements to produce is the length of array down there: only arrays of
+    // equal lengths can be compared, so the const generic parameter `N` is
+    // inferred to be 5, thus creating array of 5 elements.
+    
+    let array = core::array::from_fn(|i| i);
+    // indexes are:    0  1  2  3  4
+    assert_eq!(array, [0, 1, 2, 3, 4]);
+    
+    let array2: [usize; 8] = core::array::from_fn(|i| i * 2);
+    // indexes are:     0  1  2  3  4  5   6   7
+    assert_eq!(array2, [0, 2, 4, 6, 8, 10, 12, 14]);
+    
+    let bool_arr = core::array::from_fn::<_, 5, _>(|i| i % 2 == 0);
+    // indexes are:       0     1      2     3      4
+    assert_eq!(bool_arr, [true, false, true, false, true]);
+<
+
+You can also capture things, for example to create an array full of clones
+where you can’t just use [item; N] because it’s not Copy:
+
+>
+    let my_string: [String; 2] = std::array::from_fn(|i| format!("Hello {i}"));
+    assert_eq!(my_string, ["Hello 0", "Hello 1"]);
+<
+
+The array is generated in ascending index order, starting from the front and
+going towards the back, so you can use closures with mutable state:
+
+>
+    let mut state = 1;
+    let a = std::array::from_fn(|_| { let x = state; state *= 2; x });
+    assert_eq!(a, [1, 2, 4, 8, 16, 32]);
+<
+
+============================================================================
+*rust-api-core::array::from_mut*
+core::array::from_mut
+
+Преобразует изменяемую ссылку на `T` в изменяемую ссылку на массив длиной 1
+(без копирования).
+
+>
+    pub const fn from_mut<T>(s: &mut T) -> &mut [T; 1]
+<
+
+Converts a mutable reference to T into a mutable reference to an array of
+length 1 (without copying).
+
+============================================================================
+*rust-api-core::array::from_ref*
+core::array::from_ref
+
+Преобразует ссылку на `T` в ссылку на массив длины 1 (без копирования).
+
+>
+    pub const fn from_ref<T>(s: &T) -> &[T; 1]
+<
+
+Converts a reference to T into a reference to an array of length 1 (without
+copying).
+
+============================================================================
+*rust-api-core::array::repeat*
+core::array::repeat
+
+Создает массив типа `[T; N]` путем многократного клонирования значения.
+
+>
+    pub fn repeat<T: Clone, const N: usize>(val: T) -> [T; N]
+<
+
+Creates an array of type [T; N] by repeatedly cloning a value.
+
+This is the same as [val; N], but it also works for types that do not
+implement Copy.
+
+|rust-api-core::marker::Copy.trait|
+
+The provided value will be used as an element of the resulting array and
+will be cloned N - 1 times to fill up the rest. If N is zero, the value will
+be dropped.
+
+Example ~
+
+Creating multiple copies of a String:
+
+>
+    use std::array;
+    
+    let string = "Hello there!".to_string();
+    let strings = array::repeat(string);
+    assert_eq!(strings, ["Hello there!", "Hello there!"]);
+<
+
+============================================================================
+*rust-api-core::array::try_from_fn*
+core::array::try_from_fn
+
+Создает массив `[T; N]`, где каждый элемент `T` возвращает вызов `cb`. В
+отличие от `from_fn`, где создание элемента не может потерпеть неудачу, эта
+версия вернет ошибку, если создание элемента не увенчалось успехом.
+
+>
+    pub const fn try_from_fn<R, const N: usize, F>(
+        cb: F,
+    ) -> <R::Residual as Residual<[R::Output; N]>>::TryTypewhere
+        R: Try<Residual: Residual<[R::Output; N]>, Output>,
+        F: FnMut(usize) -> R,
+<
+
+🔬This is a nightly-only experimental API. (array_try_from_fn #89379)
+
+Creates an array [T; N] where each fallible array element T is returned by
+the cb call. Unlike from_fn, where the element creation can’t fail, this
+version will return an error if any element creation was unsuccessful.
+
+|rust-api-core::array::from_fn|
+
+The return type of this function depends on the return type of the closure.
+If you return Result<T, E> from the closure, you’ll get a Result<[T; N], E>.
+If you return Option<T> from the closure, you’ll get an Option<[T; N]>.
+
+Arguments ~
+
+• cb: Callback where the passed argument is the current array index.
+
+Example ~
+
+>
+    #![feature(array_try_from_fn)]
+    
+    let array: Result<[u8; 5], _> = std::array::try_from_fn(|i| i.try_into());
+    assert_eq!(array, Ok([0, 1, 2, 3, 4]));
+    
+    let array: Result<[i8; 200], _> = std::array::try_from_fn(|i| i.try_into());
+    assert!(array.is_err());
+    
+    let array: Option<[_; 4]> = std::array::try_from_fn(|i| i.checked_add(100));
+    assert_eq!(array, Some([100, 101, 102, 103]));
+    
+    let array: Option<[_; 4]> = std::array::try_from_fn(|i| i.checked_sub(100));
+    assert_eq!(array, None);
+<
+
+============================================================================
+*rust-api-module-core::array*
+core::array
+
+Утилиты для массива примитивного типа.
+
+Содержимое модуля ~
+
+Utilities for the array primitive type.
+
+See also the array primitive type.
+
+|rust-api-core::array|
+
+Структуры ~
+
+|rust-api-core::array::IntoIter|
+
+Итератор массива по величине.
+
+A by-value array iterator.
+
+|rust-api-core::array|
+
+|rust-api-core::array::TryFromSliceError|
+
+Тип ошибки возвращался, когда конверсия из среза в массив не удалась.
+
+The error type returned when a conversion from a slice to an array fails.
+
+Функции ~
+
+|rust-api-core::array::from_fn|
+
+Creates an array where each element is produced by calling f with that
+element’s index while walking forward through the array.
+
+|rust-api-core::array::from_mut|
+
+Converts a mutable reference to T into a mutable reference to an array of
+length 1 (without copying).
+
+|rust-api-core::array::from_ref|
+
+Converts a reference to T into a reference to an array of length 1 (without
+copying).
+
+|rust-api-core::array::repeat|
+
+Creates an array of type [T; N] by repeatedly cloning a value.
+
+|rust-api-core::array::try_from_fn|
+
+Creates an array [T; N] where each fallible array element T is returned by
+the cb call. Unlike from_fn, where the element creation can’t fail, this
+version will return an error if any element creation was unsuccessful.
+
+|rust-api-core::array::from_fn|
+
+============================================================================
+*rust-api-core::array::IntoIter*
+core::array::IntoIter
+
+Итератор массива по величине.
+
+Связанные элементы ~
+
+|rust-api-core::array::IntoIter::new|
+|rust-api-core::array::IntoIter::new_unchecked|
+|rust-api-core::array::IntoIter::empty|
+|rust-api-core::array::IntoIter::as_mut_slice|
+|rust-api-core::array::IntoIter::as_slice|
+
+>
+    pub struct IntoIter<T, const N: usize> { /* private fields */ }
+<
+
+A by-value array iterator.
+
+|rust-api-core::array|
+
+Реализации ~
+
+impl<T, const N: usize> IntoIter<T, N> ~
+
+*rust-api-core::array::IntoIter::new*
+1.51.0
+
+pub fn new(array: [T; N]) -> Self ~
+
+ ⁇  Устаревший с 1. 59 .0: используйте вместо этого IntoIterator::into_iter
+
+👎Deprecated since 1.59.0: use IntoIterator::into_iter instead
+
+Creates a new iterator over the given array.
+
+*rust-api-core::array::IntoIter::new_unchecked*
+pub const unsafe fn new_unchecked( buffer: [MaybeUninit<T>; N], initialized: Range<usize>, ) -> Self ~
+
+ ⁇  Это ночной эксперимент API. (array_into_iter_constructors # 91583)
+
+🔬This is a nightly-only experimental API. (array_into_iter_constructors
+#91583)
+
+Creates an iterator over the elements in a partially-initialized buffer.
+
+If you have a fully-initialized array, then use IntoIterator. But this is
+useful for returning partial results from unsafe code.
+
+|rust-api-core::iter::IntoIterator|
+
+Условия безопасности ~
+
+• The buffer[initialized] elements must all be initialized.
+
+• The range must be canonical, with initialized.start <= initialized.end.
+
+• The range must be in-bounds for the buffer, with initialized.end <= N.
+(Like how indexing [0][100..100] fails despite the range being empty.)
+
+It’s sound to have more elements initialized than mentioned, though that
+will most likely result in them being leaked.
+
+Примеры ~
+
+>
+    #![feature(array_into_iter_constructors)]
+    #![feature(maybe_uninit_uninit_array_transpose)]
+    use std::array::IntoIter;
+    use std::mem::MaybeUninit;
+    
+    fn next_chunk<T: Copy, const N: usize>(
+        it: &mut impl Iterator<Item = T>,
+    ) -> Result<[T; N], IntoIter<T, N>> {
+        let mut buffer = [const { MaybeUninit::uninit() }; N];
+        let mut i = 0;
+        while i < N {
+            match it.next() {
+                Some(x) => {
+                    buffer[i].write(x);
+                    i += 1;
+                }
+                None => {
+                    // SAFETY: We've initialized the first `i` items
+                    unsafe {
+                        return Err(IntoIter::new_unchecked(buffer, 0..i));
+                    }
+                }
+            }
+        }
+    
+        // SAFETY: We've initialized all N items
+        unsafe { Ok(buffer.transpose().assume_init()) }
+    }
+    
+    let r: [_; 4] = next_chunk(&mut (10..16)).unwrap();
+    assert_eq!(r, [10, 11, 12, 13]);
+    let r: IntoIter<_, 40> = next_chunk(&mut (10..16)).unwrap_err();
+    assert_eq!(r.collect::<Vec<_>>(), vec![10, 11, 12, 13, 14, 15]);
+<
+
+*rust-api-core::array::IntoIter::empty*
+pub const fn empty() -> Self ~
+
+ ⁇  Это ночной эксперимент API. (array_into_iter_constructors # 91583)
+
+🔬This is a nightly-only experimental API. (array_into_iter_constructors
+#91583)
+
+Creates an iterator over T which returns no elements.
+
+If you just need an empty iterator, then use iter::empty() instead. And if
+you need an empty array, use [].
+
+|rust-api-core::iter::empty|
+
+But this is useful when you need an array::IntoIter<T, N> specifically.
+
+Примеры ~
+
+>
+    #![feature(array_into_iter_constructors)]
+    use std::array::IntoIter;
+    
+    let empty = IntoIter::<i32, 3>::empty();
+    assert_eq!(empty.len(), 0);
+    assert_eq!(empty.as_slice(), &[]);
+    
+    let empty = IntoIter::<!, 200>::empty();
+    assert_eq!(empty.len(), 0);
+<
+
+[1, 2].into_iter() and [].into_iter() have different types
+
+>
+    #![feature(array_into_iter_constructors)]
+    use std::array::IntoIter;
+    
+    pub fn get_bytes(b: bool) -> IntoIter<i8, 4> {
+        if b {
+            [1, 2, 3, 4].into_iter()
+        } else {
+            [].into_iter() // error[E0308]: mismatched types
+        }
+    }
+<
+
+But using this method you can get an empty iterator of appropriate size:
+
+ⓘ
+
+>
+    #![feature(array_into_iter_constructors)]
+    use std::array::IntoIter;
+    
+    pub fn get_bytes(b: bool) -> IntoIter<i8, 4> {
+        if b {
+            [1, 2, 3, 4].into_iter()
+        } else {
+            IntoIter::empty()
+        }
+    }
+    
+    assert_eq!(get_bytes(true).collect::<Vec<_>>(), vec![1, 2, 3, 4]);
+    assert_eq!(get_bytes(false).collect::<Vec<_>>(), vec![]);
+<
+
+*rust-api-core::array::IntoIter::as_slice*
+1.51.0
+
+pub fn as_slice(&self) -> &[T] ~
+
+Возвращает неизменный кусочек всех элементов, которые еще не были получены.
+
+Returns an immutable slice of all elements that have not been yielded yet.
+
+*rust-api-core::array::IntoIter::as_mut_slice*
+1.51.0 (const: unstable)
+
+pub fn as_mut_slice(&mut self) -> &mut [T] ~
+
+Возвращает изменяемый кусочек всех элементов, которые еще не были получены.
+
+Returns a mutable slice of all elements that have not been yielded yet.
+
+Реализации трейтов ~
+
+1.51.0
+
+impl<T: Clone, const N: usize> Clone for IntoIter<T, N> ~
+
+*rust-api-core::array::IntoIter::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-core::array::IntoIter::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self)where Self:, ~
+
+source
+
+Read more
+
+1.40.0
+
+impl<T: Debug, const N: usize> Debug for IntoIter<T, N> ~
+
+*rust-api-core::array::IntoIter::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.89.0
+
+impl<T, const N: usize> Default for IntoIter<T, N> ~
+
+*rust-api-core::array::IntoIter::default*
+fn default() -> Self ~
+
+Read more
+
+1.40.0
+
+impl<T, const N: usize> DoubleEndedIterator for IntoIter<T, N> ~
+
+*rust-api-core::array::IntoIter::next_back*
+fn next_back(&mut self) -> Option<Self::Item> ~
+
+Read more
+
+*rust-api-core::array::IntoIter::rfold*
+fn rfold<Acc, Fold>(self, init: Acc, rfold: Fold) -> Accwhere Fold: FnMut(Acc, Self::Item) -> Acc, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::try_rfold*
+fn try_rfold<B, F, R>(&mut self, init: B, f: F) -> Rwhere Self: Sized, F: FnMut(B, Self::Item) -> R, R: Try<Output = B>, ~
+
+Iterator::try_fold()
+
+Read more
+
+*rust-api-core::array::IntoIter::advance_back_by*
+fn advance_back_by(&mut self, n: usize) -> Result<(), NonZero<usize>> ~
+
+ ⁇  Это ночной эксперимент API. (iter_advance_by # 77404)
+
+🔬This is a nightly-only experimental API. (iter_advance_by #77404)
+
+n
+
+Read more
+
+*rust-api-core::array::IntoIter::next_chunk_back*
+fn next_chunk_back<const N: usize>( &mut self, ) -> Result<[Self::Item; N], IntoIter<Self::Item, N>>where Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_next_chunk # 98326)
+
+🔬This is a nightly-only experimental API. (iter_next_chunk #98326)
+
+N
+
+Read more
+
+*rust-api-core::array::IntoIter::nth_back*
+1.37.0 (const: unstable)
+
+fn nth_back(&mut self, n: usize) -> Option<Self::Item>where Self::Item:, ~
+
+n
+
+Read more
+
+*rust-api-core::array::IntoIter::rfind*
+1.27.0 (const: unstable)
+
+fn rfind<P>(&mut self, predicate: P) -> Option<Self::Item>where Self: Sized, P: FnMut(&Self::Item) -> bool, Self::Item:, ~
+
+Read more
+
+1.40.0
+
+impl<T, const N: usize> Drop for IntoIter<T, N> ~
+
+*rust-api-core::array::IntoIter::drop*
+fn drop(&mut self) ~
+
+Read more
+
+*rust-api-core::array::IntoIter::pin_drop*
+fn pin_drop(self: Pin<&mut Self>) ~
+
+Это ночной эксперимент API. (pin_ergonomics # 130494)
+
+🔬This is a nightly-only experimental API. (pin_ergonomics #130494)
+
+Drop::drop
+
+self
+
+Read more
+
+1.40.0
+
+impl<T, const N: usize> ExactSizeIterator for IntoIter<T, N> ~
+
+*rust-api-core::array::IntoIter::len*
+fn len(&self) -> usize ~
+
+Read more
+
+*rust-api-core::array::IntoIter::is_empty*
+fn is_empty(&self) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (exact_size_is_empty # 35428)
+
+🔬This is a nightly-only experimental API. (exact_size_is_empty #35428)
+
+true
+
+Read more
+
+1.40.0
+
+impl<T, const N: usize> FusedIterator for IntoIter<T, N> ~
+
+1.40.0
+
+impl<T, const N: usize> Iterator for IntoIter<T, N> ~
+
+*rust-api-core::array::IntoIter::Item*
+type Item = T ~
+
+*rust-api-core::array::IntoIter::next*
+fn next(&mut self) -> Option<Self::Item> ~
+
+Read more
+
+*rust-api-core::array::IntoIter::size_hint*
+fn size_hint(&self) -> (usize, Option<usize>) ~
+
+Read more
+
+*rust-api-core::array::IntoIter::fold*
+fn fold<Acc, Fold>(self, init: Acc, fold: Fold) -> Accwhere Fold: FnMut(Acc, Self::Item) -> Acc, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::try_fold*
+fn try_fold<B, F, R>(&mut self, init: B, f: F) -> Rwhere Self: Sized, F: FnMut(B, Self::Item) -> R, R: Try<Output = B>, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::count*
+fn count(self) -> usize ~
+
+Read more
+
+*rust-api-core::array::IntoIter::last*
+fn last(self) -> Option<Self::Item> ~
+
+Read more
+
+*rust-api-core::array::IntoIter::advance_by*
+fn advance_by(&mut self, n: usize) -> Result<(), NonZero<usize>> ~
+
+ ⁇  Это ночной эксперимент API. (iter_advance_by # 77404)
+
+🔬This is a nightly-only experimental API. (iter_advance_by #77404)
+
+n
+
+Read more
+
+*rust-api-core::array::IntoIter::next_chunk*
+fn next_chunk<const N: usize>( &mut self, ) -> Result<[Self::Item; N], IntoIter<Self::Item, N>>where Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_next_chunk # 98326)
+
+🔬This is a nightly-only experimental API. (iter_next_chunk #98326)
+
+N
+
+Read more
+
+*rust-api-core::array::IntoIter::nth*
+1.0.0 (const: unstable)
+
+fn nth(&mut self, n: usize) -> Option<Self::Item>where Self::Item:, ~
+
+n
+
+Read more
+
+*rust-api-core::array::IntoIter::step_by*
+1.28.0 (const: unstable)
+
+fn step_by(self, step: usize) -> StepBy<Self> ⓘwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::chain*
+1.0.0 (const: unstable)
+
+fn chain<U>(self, other: U) -> Chain<Self, U::IntoIter> ⓘwhere Self: Sized, U: IntoIterator<Item = Self::Item>, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::zip*
+1.0.0 (const: unstable)
+
+fn zip<U>(self, other: U) -> Zip<Self, U::IntoIter> ⓘwhere Self: Sized, U: IntoIterator, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::intersperse*
+fn intersperse(self, separator: Self::Item) -> Intersperse<Self> ⓘwhere Self: Sized, Self::Item: Clone, ~
+
+ ⁇  Это ночной эксперимент API. (iter_intersperse # 79524)
+
+🔬This is a nightly-only experimental API. (iter_intersperse #79524)
+
+separator
+
+Read more
+
+*rust-api-core::array::IntoIter::intersperse_with*
+fn intersperse_with<G>(self, separator: G) -> IntersperseWith<Self, G> ⓘwhere Self: Sized, G: FnMut() -> Self::Item, ~
+
+ ⁇  Это ночной эксперимент API. (iter_intersperse # 79524)
+
+🔬This is a nightly-only experimental API. (iter_intersperse #79524)
+
+separator
+
+Read more
+
+*rust-api-core::array::IntoIter::map*
+1.0.0 (const: unstable)
+
+fn map<B, F>(self, f: F) -> Map<Self, F> ⓘwhere Self: Sized, F: FnMut(Self::Item) -> B, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::for_each*
+1.21.0 (const: unstable)
+
+fn for_each<F>(self, f: F)where Self: Sized, F: FnMut(Self::Item), ~
+
+Read more
+
+*rust-api-core::array::IntoIter::filter*
+1.0.0 (const: unstable)
+
+fn filter<P>(self, predicate: P) -> Filter<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::filter_map*
+1.0.0 (const: unstable)
+
+fn filter_map<B, F>(self, f: F) -> FilterMap<Self, F> ⓘwhere Self: Sized, F: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::enumerate*
+1.0.0 (const: unstable)
+
+fn enumerate(self) -> Enumerate<Self> ⓘwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::peekable*
+1.0.0 (const: unstable)
+
+fn peekable(self) -> Peekable<Self> ⓘwhere Self: Sized, ~
+
+peek
+
+peek_mut
+
+Read more
+
+*rust-api-core::array::IntoIter::skip_while*
+1.0.0 (const: unstable)
+
+fn skip_while<P>(self, predicate: P) -> SkipWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+skip
+
+Read more
+
+*rust-api-core::array::IntoIter::take_while*
+1.0.0 (const: unstable)
+
+fn take_while<P>(self, predicate: P) -> TakeWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::map_while*
+1.57.0 (const: unstable)
+
+fn map_while<B, P>(self, predicate: P) -> MapWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::skip*
+1.0.0 (const: unstable)
+
+fn skip(self, n: usize) -> Skip<Self> ⓘwhere Self: Sized, ~
+
+n
+
+Read more
+
+*rust-api-core::array::IntoIter::take*
+1.0.0 (const: unstable)
+
+fn take(self, n: usize) -> Take<Self> ⓘwhere Self: Sized, ~
+
+n
+
+Read more
+
+*rust-api-core::array::IntoIter::scan*
+1.0.0 (const: unstable)
+
+fn scan<St, B, F>(self, initial_state: St, f: F) -> Scan<Self, St, F> ⓘwhere Self: Sized, F: FnMut(&mut St, Self::Item) -> Option<B>, ~
+
+fold
+
+fold
+
+Read more
+
+*rust-api-core::array::IntoIter::flat_map*
+1.0.0 (const: unstable)
+
+fn flat_map<U, F>(self, f: F) -> FlatMap<Self, U, F> ⓘwhere Self: Sized, U: IntoIterator, F: FnMut(Self::Item) -> U, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::flatten*
+1.29.0 (const: unstable)
+
+fn flatten(self) -> Flatten<Self> ⓘwhere Self: Sized, Self::Item: IntoIterator, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::map_windows*
+fn map_windows<F, R, const N: usize>(self, f: F) -> MapWindows<Self, F, N> ⓘwhere Self: Sized, F: FnMut(&[Self::Item; N]) -> R, ~
+
+ ⁇  Это ночной эксперимент API. (iter_map_windows # 87155)
+
+🔬This is a nightly-only experimental API. (iter_map_windows #87155)
+
+f
+
+N
+
+self
+
+f
+
+slice::windows()
+
+Read more
+
+*rust-api-core::array::IntoIter::fuse*
+1.0.0 (const: unstable)
+
+fn fuse(self) -> Fuse<Self> ⓘwhere Self: Sized, ~
+
+None
+
+Read more
+
+*rust-api-core::array::IntoIter::inspect*
+1.0.0 (const: unstable)
+
+fn inspect<F>(self, f: F) -> Inspect<Self, F> ⓘwhere Self: Sized, F: FnMut(&Self::Item), ~
+
+Read more
+
+*rust-api-core::array::IntoIter::by_ref*
+1.0.0 (const: unstable)
+
+fn by_ref(&mut self) -> &mut Selfwhere Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-core::array::IntoIter::collect*
+1.0.0 (const: unstable)
+
+fn collect<B: FromIterator<Self::Item>>(self) -> Bwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::try_collect*
+fn try_collect<B>(&mut self) -> <Self::Item::Residual as Residual<B>>::TryTypewhere Self: Sized, Self::Item: Try<Residual: Residual<B>>, B: FromIterator<<Self::Item as Try>::Output>, ~
+
+ ⁇  Это ночной эксперимент API. (iterator_try_collect # 94047)
+
+🔬This is a nightly-only experimental API. (iterator_try_collect #94047)
+
+Read more
+
+*rust-api-core::array::IntoIter::collect_into*
+fn collect_into<E: Extend<Self::Item>>(self, collection: &mut E) -> &mut Ewhere Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_collect_into # 94780)
+
+🔬This is a nightly-only experimental API. (iter_collect_into #94780)
+
+Read more
+
+*rust-api-core::array::IntoIter::partition*
+1.0.0 (const: unstable)
+
+fn partition<B, F>(self, f: F) -> (B, B)where Self: Sized, B: Default + Extend<Self::Item>, F: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::partition_in_place*
+fn partition_in_place<'a, T: 'a, P>(self, predicate: P) -> usizewhere Self: Sized + DoubleEndedIterator<Item = &'a mut T>, P: FnMut(&T) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_partition_in_place # 62543)
+
+🔬This is a nightly-only experimental API. (iter_partition_in_place #62543)
+
+true
+
+false
+
+true
+
+Read more
+
+*rust-api-core::array::IntoIter::is_partitioned*
+fn is_partitioned<P>(self, predicate: P) -> boolwhere Self: Sized, P: FnMut(Self::Item) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_is_partitioned # 62544)
+
+🔬This is a nightly-only experimental API. (iter_is_partitioned #62544)
+
+true
+
+false
+
+Read more
+
+*rust-api-core::array::IntoIter::try_for_each*
+1.27.0 (const: unstable)
+
+fn try_for_each<F, R>(&mut self, f: F) -> Rwhere Self: Sized, F: FnMut(Self::Item) -> R, R: Try<Output = ()>, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::reduce*
+1.51.0 (const: unstable)
+
+fn reduce<F>(self, f: F) -> Option<Self::Item>where Self: Sized, F: FnMut(Self::Item, Self::Item) -> Self::Item, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::try_reduce*
+fn try_reduce<R>( &mut self, f: impl FnMut(Self::Item, Self::Item) -> R, ) -> <R::Residual as Residual<Option<R::Output>>>::TryTypewhere Self: Sized, R: Try<Output = Self::Item, Residual: Residual<Option<Self::Item>>>, ~
+
+ ⁇  Это ночной эксперимент API. (iterator_try_reduce # 87053)
+
+🔬This is a nightly-only experimental API. (iterator_try_reduce #87053)
+
+Read more
+
+*rust-api-core::array::IntoIter::all*
+1.0.0 (const: unstable)
+
+fn all<F>(&mut self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::any*
+1.0.0 (const: unstable)
+
+fn any<F>(&mut self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::find*
+1.0.0 (const: unstable)
+
+fn find<P>(&mut self, predicate: P) -> Option<Self::Item>where Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::find_map*
+1.30.0 (const: unstable)
+
+fn find_map<B, F>(&mut self, f: F) -> Option<B>where Self: Sized, F: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::try_find*
+fn try_find<R>( &mut self, f: impl FnMut(&Self::Item) -> R, ) -> <R::Residual as Residual<Option<Self::Item>>>::TryTypewhere Self: Sized, R: Try<Output = bool, Residual: Residual<Option<Self::Item>>>, ~
+
+ ⁇  Это ночной эксперимент API. (try_find # 63178)
+
+🔬This is a nightly-only experimental API. (try_find #63178)
+
+Read more
+
+*rust-api-core::array::IntoIter::position*
+1.0.0 (const: unstable)
+
+fn position<P>(&mut self, predicate: P) -> Option<usize>where Self: Sized, P: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::rposition*
+1.0.0 (const: unstable)
+
+fn rposition<P>(&mut self, predicate: P) -> Option<usize>where P: FnMut(Self::Item) -> bool, Self: Sized + ExactSizeIterator + DoubleEndedIterator, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::max*
+1.0.0 (const: unstable)
+
+fn max(self) -> Option<Self::Item>where Self: Sized, Self::Item: Ord, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::min*
+1.0.0 (const: unstable)
+
+fn min(self) -> Option<Self::Item>where Self: Sized, Self::Item: Ord, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::max_by_key*
+1.6.0 (const: unstable)
+
+fn max_by_key<B: Ord, F>(self, f: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item) -> B, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::max_by*
+1.15.0 (const: unstable)
+
+fn max_by<F>(self, compare: F) -> Option<Self::Item>where Self: Sized, Self::Item:, F: FnMut(&Self::Item, &Self::Item) -> Ordering, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::min_by_key*
+1.6.0 (const: unstable)
+
+fn min_by_key<B: Ord, F>(self, f: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item) -> B, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::min_by*
+1.15.0 (const: unstable)
+
+fn min_by<F>(self, compare: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> Ordering, Self::Item:, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::rev*
+1.0.0 (const: unstable)
+
+fn rev(self) -> Rev<Self> ⓘwhere Self: Sized + DoubleEndedIterator, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::unzip*
+1.0.0 (const: unstable)
+
+fn unzip<A, B, FromA, FromB>(self) -> (FromA, FromB)where FromA: Default + Extend<A>, FromB: Default + Extend<B>, Self: Sized + Iterator<Item = (A, B)>, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::copied*
+1.36.0 (const: unstable)
+
+fn copied<'a, T>(self) -> Copied<Self> ⓘwhere T: Copy + 'a, Self: Sized + Iterator<Item = &'a T>, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::cloned*
+1.0.0 (const: unstable)
+
+fn cloned<'a, T>(self) -> Cloned<Self> ⓘwhere T: Clone + 'a, Self: Sized + Iterator<Item = &'a T>, ~
+
+clone
+
+Read more
+
+*rust-api-core::array::IntoIter::cycle*
+1.0.0 (const: unstable)
+
+fn cycle(self) -> Cycle<Self> ⓘwhere Self: Sized + Clone, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::array_chunks*
+fn array_chunks<const N: usize>(self) -> ArrayChunks<Self, N> ⓘwhere Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_array_chunks # 100450)
+
+🔬This is a nightly-only experimental API. (iter_array_chunks #100450)
+
+N
+
+Read more
+
+*rust-api-core::array::IntoIter::sum*
+1.11.0 (const: unstable)
+
+fn sum<S>(self) -> Swhere Self: Sized, S: Sum<Self::Item>, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::product*
+1.11.0 (const: unstable)
+
+fn product<P>(self) -> Pwhere Self: Sized, P: Product<Self::Item>, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::cmp*
+1.5.0 (const: unstable)
+
+fn cmp<I>(self, other: I) -> Orderingwhere I: IntoIterator<Item = Self::Item>, Self::Item: Ord, Self: Sized, ~
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-core::array::IntoIter::cmp_by*
+fn cmp_by<I, F>(self, other: I, cmp: F) -> Orderingwhere Self: Sized, I: IntoIterator, F: FnMut(Self::Item, I::Item) -> Ordering, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-core::array::IntoIter::partial_cmp*
+1.5.0 (const: unstable)
+
+fn partial_cmp<I>(self, other: I) -> Option<Ordering>where I: IntoIterator, Self::Item: PartialOrd<I::Item>, Self: Sized, ~
+
+Lexicographically
+
+PartialOrd
+
+Iterator
+
+Read more
+
+*rust-api-core::array::IntoIter::partial_cmp_by*
+fn partial_cmp_by<I, F>(self, other: I, partial_cmp: F) -> Option<Ordering>where Self: Sized, I: IntoIterator, F: FnMut(Self::Item, I::Item) -> Option<Ordering>, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-core::array::IntoIter::eq*
+1.5.0 (const: unstable)
+
+fn eq<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialEq<I::Item>, Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-core::array::IntoIter::eq_by*
+fn eq_by<I, F>(self, other: I, eq: F) -> boolwhere Self: Sized, I: IntoIterator, F: FnMut(Self::Item, I::Item) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Iterator
+
+Read more
+
+*rust-api-core::array::IntoIter::ne*
+1.5.0 (const: unstable)
+
+fn ne<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialEq<I::Item>, Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-core::array::IntoIter::lt*
+1.5.0 (const: unstable)
+
+fn lt<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<I::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-core::array::IntoIter::le*
+1.5.0 (const: unstable)
+
+fn le<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<I::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-core::array::IntoIter::gt*
+1.5.0 (const: unstable)
+
+fn gt<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<I::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-core::array::IntoIter::ge*
+1.5.0 (const: unstable)
+
+fn ge<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<I::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-core::array::IntoIter::is_sorted*
+1.82.0 (const: unstable)
+
+fn is_sorted(self) -> boolwhere Self: Sized, Self::Item: PartialOrd, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::is_sorted_by*
+1.82.0 (const: unstable)
+
+fn is_sorted_by<F>(self, compare: F) -> boolwhere Self: Sized, Self::Item:, F: FnMut(&Self::Item, &Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-core::array::IntoIter::is_sorted_by_key*
+1.82.0 (const: unstable)
+
+fn is_sorted_by_key<F, K>(self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> K, K: PartialOrd, ~
+
+Read more
+
+1.40.0
+
+impl<T, const N: usize> TrustedLen for IntoIter<T, N> ~
+
+============================================================================
+*rust-api-core::array::TryFromSliceError*
+core::array::TryFromSliceError
+
+Тип ошибки возвращался, когда конверсия из среза в массив не удалась.
+
+>
+    pub struct TryFromSliceError(/* private fields */);
+<
+
+The error type returned when a conversion from a slice to an array fails.
+
+Реализации трейтов ~
+
+1.34.0
+
+impl Clone for TryFromSliceError ~
+
+*rust-api-core::array::TryFromSliceError::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-core::array::TryFromSliceError::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self)where Self:, ~
+
+source
+
+Read more
+
+1.34.0
+
+impl Copy for TryFromSliceError ~
+
+1.34.0
+
+impl Debug for TryFromSliceError ~
+
+*rust-api-core::array::TryFromSliceError::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.35.0
+
+impl Display for TryFromSliceError ~
+
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.34.0
+
+impl Error for TryFromSliceError ~
+
+*rust-api-core::array::TryFromSliceError::source*
+1.30.0
+
+fn source(&self) -> Option<&(dyn Error + 'static)> ~
+
+Read more
+
+*rust-api-core::array::TryFromSliceError::description*
+1.0.0
+
+fn description(&self) -> &str ~
+
+ ⁇  Преобразовано с 1. 42 .0: используйте Display impl или to_string()
+
+👎Deprecated since 1.42.0: use the Display impl or to_string()
+
+Read more
+
+*rust-api-core::array::TryFromSliceError::cause*
+1.0.0
+
+fn cause(&self) -> Option<&dyn Error> ~
+
+Устаревший с 1. 33 .0: заменен Error::source, который может поддерживать
+нисходящее течение
+
+👎Deprecated since 1.33.0: replaced by Error::source, which can support
+downcasting
+
+*rust-api-core::array::TryFromSliceError::provide*
+fn provide<'a>(&'a self, request: &mut Request<'a>) ~
+
+ ⁇  Это ночной эксперимент API. (ошибка_generic_member_access # 99301)
+
+🔬This is a nightly-only experimental API. (error_generic_member_access
+#99301)
+
+Read more
+
+1.36.0 (const: unstable)
+
+impl From<!> for TryFromSliceError ~
+
+*rust-api-core::array::TryFromSliceError::from*
+fn from(x: !) -> TryFromSliceError ~
+
+vim:tw=78:ft=help:norl:

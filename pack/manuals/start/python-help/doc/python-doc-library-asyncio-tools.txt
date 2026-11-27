@@ -1,0 +1,162 @@
+*python-doc-library-asyncio-tools*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-library-asyncio-tools--command-line-introspection-tools*
+
+Инструменты интроспекции командной строки
+
+Источник: Lib/asyncio/tools.py
+
+Модуль asyncio может быть использован в качестве скрипта через python -m
+asyncio для проверки графика задач другого запущенного процесса Python без
+изменения или перезапуска.Подмодуль asyncio.tools реализует этот интерфейс.
+
+Следующие команды проверяют процесс, идентифицированный PID:
+
+>
+    $ python -m asyncio pstree [--retries N] PID
+    $ python -m asyncio ps [--retries N] PID
+<
+
+Команды читают состояние целевого процесса без выполнения в нем какого-либо
+кода. Они доступны только на поддерживаемых платформах и могут потребовать
+разрешения на проверку другого процесса. См. Требования к разрешению для
+подробностей.
+
+См. также
+
+Интроспекция графа вызова
+|python-doc-library-asyncio-graph|
+
+Программные API для проверки графика вызова асинхронизации задачи или будущего
+в текущем процессе.
+
+Приведенные ниже примеры команд используют эту программу, которая создает
+иерархию задач, подходящую для проверки и распечатывает идентификатор
+процесса:
+
+example.py
+
+>
+    import asyncio
+    import os
+
+    async def play(track):
+        await asyncio.sleep(3600)
+        print(f"🎵 Finished: {track}")
+
+    async def album(name, tracks):
+        async with asyncio.TaskGroup() as tg:
+            for track in tracks:
+                tg.create_task(play(track), name=track)
+
+    async def main():
+        print(f"PID: {os.getpid()}")
+        async with asyncio.TaskGroup() as tg:
+            tg.create_task(
+                album("Sundowning", ["TNDNBTG", "Levitate"]),
+                name="Sundowning",
+            )
+            tg.create_task(
+                album("TMBTE", ["DYWTYLM", "Aqua Regia"]),
+                name="TMBTE",
+            )
+
+    asyncio.run(main())
+<
+
+Запустите программу в одном терминале и оставьте ее запущенной:
+
+>
+    $ python example.py
+    PID: 12345
+<
+
+Затем передайте распечатанный идентификатор процесса командам с другого
+терминала. Идентификаторы потока, идентификаторы задач, пути файлов и номера
+строк варьируются между запусками и макетами источников.
+
+Добавлено в версии 3.14.
+
+*python-doc-library-asyncio-tools--command-line-options*
+
+Варианты командной строки
+
+pstree PID
+
+Каждая задача показана с полным стеком корутина, вложенным в ожидающую ее
+задачу (если таковая имеется). Эта подкоманда полезна для быстрого определения
+того, какая ветвь иерархии задач заблокирована и где в ее исполнении
+корутенция стека остановилась:
+
+>
+    $ python -m asyncio pstree 12345
+    └── (T) Task-1
+        └──  main example.py:12
+            └──  TaskGroup.__aexit__ Lib/asyncio/taskgroups.py:75
+                └──  TaskGroup._aexit Lib/asyncio/taskgroups.py:124
+                    ├── (T) Sundowning
+                    │   └──  album example.py:7
+                    │       └──  TaskGroup.__aexit__ Lib/asyncio/taskgroups.py:75
+                    │           └──  TaskGroup._aexit Lib/asyncio/taskgroups.py:124
+                    │               ├── (T) TNDNBTG
+                    │               │   └──  play example.py:4
+                    │               │       └──  sleep Lib/asyncio/tasks.py:702
+                    │               └── (T) Levitate
+                    │                   └──  play example.py:4
+                    │                       └──  sleep Lib/asyncio/tasks.py:702
+                    └── (T) TMBTE
+                        └──  album example.py:7
+                            └──  TaskGroup.__aexit__ Lib/asyncio/taskgroups.py:75
+                                └──  TaskGroup._aexit Lib/asyncio/taskgroups.py:124
+                                    ├── (T) DYWTYLM
+                                    │   └──  play example.py:4
+                                    │       └──  sleep Lib/asyncio/tasks.py:702
+                                    └── (T) Aqua Regia
+                                        └──  play example.py:4
+                                            └──  sleep Lib/asyncio/tasks.py:702
+<
+
+Если график ожидания содержит цикл, pstree сообщает об ошибке вместо печати
+дерева.Цикл на графике ожидания необычен и обычно указывает на ошибку
+программирования:
+
+>
+    $ python -m asyncio pstree 12345
+    ERROR: await-graph contains cycles - cannot print a tree!
+
+    cycle: Task-2 → Task-3 → Task-2
+<
+
+ps PID
+
+Отобразите плоскую таблицу всех ожидающих задач в процессе PID. Каждая строка
+показывает идентификатор потока событий, идентификатор задачи и имя, стек
+корутин и стек ожидаемой задачи, имя и идентификатор, если таковые имеются.
+
+Эта подкоманда печатает все задачи независимо от того, содержит ли граф
+ожидания циклы:
+
+>
+    $ python -m asyncio ps 12345
+    tid        task id              task name            coroutine stack                                    awaiter chain                                      awaiter name    awaiter id
+    ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+    18445801   0x10a456060          Task-1               TaskGroup._aexit -> TaskGroup.__aexit__ -> main                                                                       0x0
+    18445801   0x10a439f60          Sundowning           TaskGroup._aexit -> TaskGroup.__aexit__ -> album   TaskGroup._aexit -> TaskGroup.__aexit__ -> main    Task-1          0x10a456060
+    18445801   0x10a439d70          TMBTE                TaskGroup._aexit -> TaskGroup.__aexit__ -> album   TaskGroup._aexit -> TaskGroup.__aexit__ -> main    Task-1          0x10a456060
+    18445801   0x10a2a3a80          TNDNBTG              sleep -> play                                      TaskGroup._aexit -> TaskGroup.__aexit__ -> album   Sundowning      0x10a439f60
+    18445801   0x10a2a38a0          Levitate             sleep -> play                                      TaskGroup._aexit -> TaskGroup.__aexit__ -> album   Sundowning      0x10a439f60
+    18445801   0x10a2d7150          DYWTYLM              sleep -> play                                      TaskGroup._aexit -> TaskGroup.__aexit__ -> album   TMBTE           0x10a439d70
+    18445801   0x10a6bdaa0          Aqua Regia           sleep -> play                                      TaskGroup._aexit -> TaskGroup.__aexit__ -> album   TMBTE           0x10a439d70
+<
+
+--retries N
+
+Ретри не удалось проверить целевой процесс до N раз. Это может помочь, когда
+целевой процесс изменяется во время чтения его состояния.
+
+Добавлено в версии 3.15.
+
+
+vim:tw=78:ts=8:ft=help:norl:

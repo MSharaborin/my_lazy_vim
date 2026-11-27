@@ -1,0 +1,490 @@
+Rust 1.100.0  |rust-help|  |rust-coverage|
+
+============================================================================
+*rust-doc-reference-items-enumerations*
+Enumerations
+
+Enumerations ~
+
+Syntax Enumeration → enum IDENTIFIER GenericParams? WhereClause? {
+EnumVariants? }
+
+|rust-doc-reference-identifiers|  |rust-doc-reference-items-generics|
+
+EnumVariants → EnumVariant ( , EnumVariant )* ,?
+
+EnumVariant → OuterAttribute* Visibility? IDENTIFIER ( EnumVariantTuple |
+EnumVariantStruct )? EnumVariantDiscriminant?
+
+|rust-doc-reference-attributes|  |rust-doc-reference-visibility-and-privacy|
+|rust-doc-reference-identifiers|
+
+EnumVariantTuple → ( TupleFields? )
+
+|rust-doc-reference-items-structs|
+
+EnumVariantStruct → { StructFields? }
+
+|rust-doc-reference-items-structs|
+
+EnumVariantDiscriminant → = Expression
+
+|rust-doc-reference-expressions|
+
+An enumeration, also referred to as an enum, is a simultaneous definition of
+a nominal enumerated type as well as a set of constructors, that can be used
+to create or pattern-match values of the corresponding enumerated type.
+
+|rust-doc-reference-types-enum|
+
+Enumerations are declared with the keyword enum.
+
+The enum declaration defines the enumeration type in the type namespace of
+the module or block where it is located.
+
+|rust-doc-reference-names-namespaces|
+
+An example of an enum item and its use:
+
+>
+    #![allow(unused)]
+    fn main() {
+    enum Animal {
+        Dog,
+        Cat,
+    }
+    
+    let mut a: Animal = Animal::Dog;
+    a = Animal::Cat;
+    }
+<
+
+Enum constructors can have either named or unnamed fields:
+
+>
+    #![allow(unused)]
+    fn main() {
+    enum Animal {
+        Dog(String, f64),
+        Cat { name: String, weight: f64 },
+    }
+    
+    let mut a: Animal = Animal::Dog("Cocoa".to_string(), 37.2);
+    a = Animal::Cat { name: "Spotty".to_string(), weight: 2.7 };
+    }
+<
+
+In this example, Cat is a struct-like enum variant, whereas Dog is simply
+called an enum variant.
+
+An enum where no constructors contain fields is called a field-less enum.
+For example, this is a fieldless enum:
+
+>
+    #![allow(unused)]
+    fn main() {
+    enum Fieldless {
+        Tuple(),
+        Struct{},
+        Unit,
+    }
+    }
+<
+
+If a field-less enum only contains unit variants, the enum is called an
+unit-only enum. For example:
+
+>
+    #![allow(unused)]
+    fn main() {
+    enum Enum {
+        Foo = 3,
+        Bar = 2,
+        Baz = 1,
+    }
+    }
+<
+
+Variant constructors are similar to struct definitions, and can be
+referenced by a path from the enumeration name, including in use
+declarations.
+
+|rust-doc-reference-items-structs|
+|rust-doc-reference-items-use-declarations|
+
+Each variant defines its type in the type namespace, though that type cannot
+be used as a type specifier. Tuple-like and unit-like variants also define a
+constructor in the value namespace.
+
+|rust-doc-reference-names-namespaces|
+
+A struct-like variant can be instantiated with a struct expression.
+
+|rust-doc-reference-expressions-struct-expr|
+
+A tuple-like variant can be instantiated with a call expression or a struct
+expression.
+
+|rust-doc-reference-expressions-call-expr|
+|rust-doc-reference-expressions-struct-expr|
+
+A unit-like variant can be instantiated with a path expression or a struct
+expression. For example:
+
+|rust-doc-reference-expressions-path-expr|
+|rust-doc-reference-expressions-struct-expr|
+
+>
+    #![allow(unused)]
+    fn main() {
+    enum Examples {
+        UnitLike,
+        TupleLike(i32),
+        StructLike { value: i32 },
+    }
+    
+    use Examples::*; // Creates aliases to all variants.
+    let x = UnitLike; // Path expression of the const item.
+    let x = UnitLike {}; // Struct expression.
+    let y = TupleLike(123); // Call expression.
+    let y = TupleLike { 0: 123 }; // Struct expression using integer field names.
+    let z = StructLike { value: 123 }; // Struct expression.
+    }
+<
+
+Discriminants ~
+
+Each enum instance has a discriminant: an integer logically associated to it
+that is used to determine which variant it holds.
+
+Enums without a primitive representation have discriminants of type isize.
+However, the compiler may use a smaller type or another means of
+distinguishing variants in the actual memory layout.
+
+|rust-doc-reference-type-layout|
+
+>
+    #![allow(unused)]
+    fn main() {
+    use core::mem::size_of;
+    enum E {
+        V1 = 0isize, // OK: `isize` is the discriminant type.
+        V2,
+    }
+    
+    assert!(size_of::<E>() <= size_of::<isize>());
+    }
+<
+
+>
+    #![allow(unused)]
+    fn main() {
+    enum E {
+        V = 0u8, // ERROR: Expected `isize`, found `u8`.
+    }
+    }
+<
+
+Enums with a primitive representation have discriminants of the type named
+by the representation. This also applies to enums that combine the C
+representation with a primitive representation (see
+layout.repr.primitive-c).
+
+|rust-doc-reference-type-layout|
+
+>
+    #![allow(unused)]
+    fn main() {
+    #[repr(u8)]
+    enum E {
+        V = 0u8, // OK: `u8` is the discriminant type.
+    }
+    }
+<
+
+>
+    #![allow(unused)]
+    fn main() {
+    #[repr(u8)]
+    enum E {
+        V = 0isize, // ERROR: Expected `u8`, found `isize`.
+    }
+    }
+<
+
+Assigning discriminant values ~
+
+Explicit discriminants ~
+
+In two circumstances, the discriminant of a variant may be explicitly set by
+following the variant name with = and a constant expression:
+
+|rust-doc-reference-const_eval|
+
+• if the enumeration is “unit-only”.
+
+• if a primitive representation is used. For example: #![allow(unused)] fn
+main() { #[repr(u8)] enum Enum { Unit = 3, Tuple(u16), Struct { a: u8, b:
+u16, } = 1, } }
+
+>
+    #![allow(unused)]
+    fn main() {
+    #[repr(u8)]
+    enum Enum {
+        Unit = 3,
+        Tuple(u16),
+        Struct {
+            a: u8,
+            b: u16,
+        } = 1,
+    }
+    }
+<
+
+|rust-doc-reference-type-layout|
+
+Implicit discriminants ~
+
+If a discriminant for a variant is not specified, then it is set to one
+higher than the discriminant of the previous variant in the declaration. If
+the discriminant of the first variant in the declaration is unspecified,
+then it is set to zero.
+
+>
+    #![allow(unused)]
+    fn main() {
+    enum Foo {
+        Bar,            // 0
+        Baz = 123,      // 123
+        Quux,           // 124
+    }
+    
+    let baz_discriminant = Foo::Baz as u32;
+    assert_eq!(baz_discriminant, 123);
+    }
+<
+
+Restrictions ~
+
+It is an error when two variants share the same discriminant.
+
+>
+    #![allow(unused)]
+    fn main() {
+    enum SharedDiscriminantError {
+        SharedA = 1,
+        SharedB = 1,
+    }
+    
+    enum SharedDiscriminantError2 {
+        Zero,       // 0
+        One,        // 1
+        OneToo = 1, // 1 (collision with previous!)
+    }
+    }
+<
+
+It is also an error to have an unspecified discriminant where the previous
+discriminant is the maximum value for the size of the discriminant.
+
+>
+    #![allow(unused)]
+    fn main() {
+    #[repr(u8)]
+    enum OverflowingDiscriminantError {
+        Max = 255,
+        MaxPlusOne, // Would be 256, but that overflows the enum.
+    }
+    
+    #[repr(u8)]
+    enum OverflowingDiscriminantError2 {
+        MaxMinusOne = 254, // 254
+        Max,               // 255
+        MaxPlusOne,        // Would be 256, but that overflows the enum.
+    }
+    }
+<
+
+Explicit enum discriminant initializers may not use generic parameters from
+the enclosing enum.
+
+>
+    #![allow(unused)]
+    fn main() {
+    #[repr(u32)]
+    enum E<'a, T, const N: u32> {
+        Lifetime(&'a T) = {
+            let a: &'a (); // ERROR.
+            1
+        },
+        Type(T) = {
+            let x: T; // ERROR.
+            2
+        },
+        Const = N, // ERROR.
+    }
+    }
+<
+
+Accessing discriminant ~
+
+Via mem::discriminant ~
+
+std::mem::discriminant returns an opaque reference to the discriminant of an
+enum value which can be compared. This cannot be used to get the value of
+the discriminant.
+
+|rust-api-core::mem::discriminant|
+
+Casting ~
+
+If an enumeration is unit-only (with no tuple and struct variants), then its
+discriminant can be directly accessed with a numeric cast; e.g.:
+
+|rust-doc-reference-expressions-operator-expr|
+
+>
+    #![allow(unused)]
+    fn main() {
+    enum Enum {
+        Foo,
+        Bar,
+        Baz,
+    }
+    
+    assert_eq!(0, Enum::Foo as isize);
+    assert_eq!(1, Enum::Bar as isize);
+    assert_eq!(2, Enum::Baz as isize);
+    }
+<
+
+Field-less enums can be cast if they do not have explicit discriminants, or
+where only unit variants are explicit.
+
+>
+    #![allow(unused)]
+    fn main() {
+    enum Fieldless {
+        Tuple(),
+        Struct{},
+        Unit,
+    }
+    
+    assert_eq!(0, Fieldless::Tuple() as isize);
+    assert_eq!(1, Fieldless::Struct{} as isize);
+    assert_eq!(2, Fieldless::Unit as isize);
+    
+    #[repr(u8)]
+    enum FieldlessWithDiscriminants {
+        First = 10,
+        Tuple(),
+        Second = 20,
+        Struct{},
+        Unit,
+    }
+    
+    assert_eq!(10, FieldlessWithDiscriminants::First as u8);
+    assert_eq!(11, FieldlessWithDiscriminants::Tuple() as u8);
+    assert_eq!(20, FieldlessWithDiscriminants::Second as u8);
+    assert_eq!(21, FieldlessWithDiscriminants::Struct{} as u8);
+    assert_eq!(22, FieldlessWithDiscriminants::Unit as u8);
+    }
+<
+
+Pointer casting ~
+
+If the enumeration specifies a primitive representation, then the
+discriminant may be reliably accessed via unsafe pointer casting:
+
+|rust-doc-reference-type-layout|
+
+>
+    #![allow(unused)]
+    fn main() {
+    #[repr(u8)]
+    enum Enum {
+        Unit,
+        Tuple(bool),
+        Struct{a: bool},
+    }
+    
+    impl Enum {
+        fn discriminant(&self) -> u8 {
+            unsafe { *(self as *const Self as *const u8) }
+        }
+    }
+    
+    let unit_like = Enum::Unit;
+    let tuple_like = Enum::Tuple(true);
+    let struct_like = Enum::Struct{a: false};
+    
+    assert_eq!(0, unit_like.discriminant());
+    assert_eq!(1, tuple_like.discriminant());
+    assert_eq!(2, struct_like.discriminant());
+    }
+<
+
+Zero-variant enums ~
+
+Enums with zero variants are known as zero-variant enums. As they have no
+valid values, they cannot be instantiated.
+
+>
+    #![allow(unused)]
+    fn main() {
+    enum ZeroVariants {}
+    }
+<
+
+Zero-variant enums are equivalent to the never type, but they cannot be
+coerced into other types.
+
+|rust-doc-reference-types-never|
+
+>
+    #![allow(unused)]
+    fn main() {
+    enum ZeroVariants {}
+    let x: ZeroVariants = panic!();
+    let y: u32 = x; // mismatched type error
+    }
+<
+
+Variant visibility ~
+
+Enum variants syntactically allow a Visibility annotation, but this is
+rejected when the enum is validated. This allows items to be parsed with a
+unified syntax across different contexts where they are used.
+
+|rust-doc-reference-visibility-and-privacy|
+
+>
+    #![allow(unused)]
+    fn main() {
+    macro_rules! mac_variant {
+        ($vis:vis $name:ident) => {
+            enum $name {
+                $vis Unit,
+    
+                $vis Tuple(u8, u16),
+    
+                $vis Struct { f: u8 },
+            }
+        }
+    }
+    
+    // Empty `vis` is allowed.
+    mac_variant! { E }
+    
+    // This is allowed, since it is removed before being validated.
+    #[cfg(false)]
+    enum E {
+        pub U,
+        pub(crate) T(u8),
+        pub(super) T { f: String },
+    }
+    }
+<
+
+vim:tw=78:ft=help:norl:

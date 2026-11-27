@@ -1,0 +1,822 @@
+Rust 1.100.0  |rust-help|  |rust-coverage|
+
+============================================================================
+*rust-api-core::clone::Clone*
+core::clone::Clone
+
+Порождаемый макрос генерирует имплея черти `Clone`.
+
+>
+    #[derive(Clone)]
+<
+
+Derive macro generating an impl of the trait Clone.
+
+============================================================================
+*rust-api-module-core::clone*
+core::clone
+
+Характер `Clone` для типов, которые нельзя «неявно скопировать».
+
+Содержимое модуля ~
+
+The Clone trait for types that cannot be ‘implicitly copied’.
+
+In Rust, some simple types are “implicitly copyable” and when you assign
+them or pass them as arguments, the receiver will get a copy, leaving the
+original value in place. These types do not require allocation to copy and
+do not have finalizers (i.e., they do not contain owned boxes or implement
+Drop), so the compiler considers them cheap and safe to copy. For other
+types copies must be made explicitly, by convention implementing the Clone
+trait and calling the clone method.
+
+|rust-api-core::ops::Drop|  |rust-api-core::clone::Clone.trait::clone|
+
+Basic usage example:
+
+>
+    let s = String::new(); // String type implements Clone
+    let copy = s.clone(); // so we can clone it
+<
+
+To easily implement the Clone trait, you can also use #[derive(Clone)].
+Example:
+
+>
+    #[derive(Clone)] // we add the Clone trait to Morpheus struct
+    struct Morpheus {
+       blue_pill: f32,
+       red_pill: i64,
+    }
+    
+    fn main() {
+       let f = Morpheus { blue_pill: 0.0, red_pill: 0 };
+       let copy = f.clone(); // and now we can clone it!
+    }
+<
+
+Трейты ~
+
+|rust-api-core::clone::Clone.trait|
+
+Общая черта, которая позволяет явно создавать дубликатное значение.
+
+A common trait that allows explicit creation of a duplicate value.
+
+|rust-api-core::clone::CloneToUninit|
+
+A generalization of Clone to dynamically-sized types stored in arbitrary
+containers.
+
+|rust-api-core::clone::Clone.trait|
+|rust-doc-reference-dynamically-sized-types|
+
+|rust-api-core::clone::Share|
+
+A trait for types whose Clone operation creates another alias to the same
+logical resource or shared state.
+
+|rust-api-core::clone::Clone.trait|
+
+|rust-api-core::clone::TrivialClone|
+
+Indicates that the Clone implementation is identical to copying the value.
+
+|rust-api-core::clone::UseCloned|
+
+Trait for objects whose Clone impl is lightweight (e.g. reference-counted)
+
+|rust-api-core::clone::Clone.trait|
+
+Derive Macros ~
+
+|rust-api-core::clone::Clone|
+
+Derive macro generating an impl of the trait Clone.
+
+============================================================================
+*rust-api-core::clone::Clone.trait*
+core::clone::Clone.trait
+
+Общая черта, которая позволяет явно создавать дубликатное значение.
+
+Связанные элементы ~
+
+|rust-api-core::clone::Clone.trait::clone|
+|rust-api-core::clone::Clone.trait::clone_from|
+
+>
+    pub trait Clone: Sized {
+        // Required method
+        fn clone(&self) -> Self;
+    
+        // Provided method
+        fn clone_from(&mut self, source: &Self)
+           where Self: { ... }
+    }
+<
+
+A common trait that allows explicit creation of a duplicate value.
+
+Calling clone always produces a new value. However, for types that are
+references to other data (such as smart pointers or references), the new
+value may still point to the same underlying data, rather than duplicating
+it. See Clone::clone for more details.
+
+This distinction is especially important when using #[derive(Clone)] on
+structs containing smart pointers like Arc<Mutex<T>> - the cloned struct
+will share mutable state with the original.
+
+Differs from Copy in that Copy is implicit and an inexpensive bit-wise copy,
+while Clone is always explicit and may or may not be expensive. Copy has no
+methods, so you cannot change its behavior, but when implementing Clone, the
+clone method you provide may run arbitrary code.
+
+|rust-api-core::marker::Copy.trait|
+
+Since Clone is a supertrait of Copy, any type that implements Copy must also
+implement Clone.
+
+|rust-api-core::marker::Copy.trait|
+
+Derivable ~
+
+This trait can be used with #[derive] if all fields are Clone. The derived
+implementation of Clone calls clone on each field.
+
+For a generic struct, #[derive] implements Clone conditionally by adding
+bound Clone on generic parameters.
+
+>
+    // `derive` implements Clone for Reading<T> when T is Clone.
+    #[derive(Clone)]
+    struct Reading<T> {
+        frequency: T,
+    }
+<
+
+How can I implement Clone? ~
+
+Types that are Copy should have a trivial implementation of Clone. More
+formally: if T: Copy, x: T, and y: &T, then let x = y.clone(); is equivalent
+to let x = *y;. Manual implementations should be careful to uphold this
+invariant; however, unsafe code must not rely on it to ensure memory safety.
+
+|rust-api-core::marker::Copy.trait|
+
+An example is a generic struct holding a function pointer. In this case, the
+implementation of Clone cannot be derived, but can be implemented as:
+
+>
+    struct Generate<T>(fn() -> T);
+    
+    impl<T> Copy for Generate<T> {}
+    
+    impl<T> Clone for Generate<T> {
+        fn clone(&self) -> Self {
+            *self
+        }
+    }
+<
+
+If we derive:
+
+>
+    #[derive(Copy, Clone)]
+    struct Generate<T>(fn() -> T);
+<
+
+the auto-derived implementations will have unnecessary T: Copy and T: Clone
+bounds:
+
+>
+    // Automatically derived
+    impl<T: Copy> Copy for Generate<T> { }
+    
+    // Automatically derived
+    impl<T: Clone> Clone for Generate<T> {
+        fn clone(&self) -> Generate<T> {
+            Generate(Clone::clone(&self.0))
+        }
+    }
+<
+
+The bounds are unnecessary because clearly the function itself should be
+copy- and cloneable even if its return type is not:
+
+ⓘ
+
+>
+    #[derive(Copy, Clone)]
+    struct Generate<T>(fn() -> T);
+    
+    struct NotCloneable;
+    
+    fn generate_not_cloneable() -> NotCloneable {
+        NotCloneable
+    }
+    
+    Generate(generate_not_cloneable).clone(); // error: trait bounds were not satisfied
+    // Note: With the manual implementations the above line will compile.
+<
+
+Clone and PartialEq/Eq ~
+
+Clone is intended for the duplication of objects. Consequently, when
+implementing both Clone and PartialEq, the following property is expected to
+hold:
+
+|rust-api-core::cmp::PartialEq.trait|
+
+>
+    x == x -> x.clone() == x
+<
+
+In other words, if an object compares equal to itself, its clone must also
+compare equal to the original.
+
+For types that also implement Eq – for which x == x always holds – this
+implies that x.clone() == x must always be true. Standard library
+collections such as HashMap, HashSet, BTreeMap, BTreeSet and BinaryHeap rely
+on their keys respecting this property for correct behavior. Furthermore,
+these collections require that cloning a key preserves the outcome of the
+Hash and Ord methods. Thankfully, this follows automatically from x.clone()
+== x if Hash and Ord are correctly implemented according to their own
+requirements.
+
+|rust-api-core::cmp::Eq.trait|  |rust-api-std::collections::HashMap|
+|rust-api-std::collections::HashSet|  |rust-api-std::collections::BTreeMap|
+|rust-api-std::collections::BTreeSet|
+|rust-api-std::collections::BinaryHeap|  |rust-api-core::hash::Hash|
+|rust-api-core::cmp::Ord.trait|
+
+When deriving both Clone and PartialEq using #[derive(Clone, PartialEq)] or
+when additionally deriving Eq using #[derive(Clone, PartialEq, Eq)], then
+this property is automatically upheld – provided that it is satisfied by the
+underlying types.
+
+|rust-api-core::cmp::PartialEq.trait|  |rust-api-core::cmp::Eq.trait|
+
+Violating this property is a logic error. The behavior resulting from a
+logic error is not specified, but users of the trait must ensure that such
+logic errors do not result in undefined behavior. This means that unsafe
+code must not rely on this property being satisfied.
+
+Additional implementors ~
+
+In addition to the implementors listed below, the following types also
+implement Clone:
+
+• Function item types (i.e., the distinct types defined for each function)
+
+• Function pointer types (e.g., fn() -> i32)
+
+• Closure types, if they capture no value from the environment or if all
+such captured values implement Clone themselves. Note that variables
+captured by shared reference always implement Clone (even if the referent
+doesn’t), while variables captured by mutable reference never implement
+Clone.
+
+Обязательные методы ~
+
+*rust-api-core::clone::Clone.trait::clone*
+1.0.0 (const: unstable)
+
+fn clone(&self) -> Self ~
+
+Возвращает дубликат стоимости.
+
+Returns a duplicate of the value.
+
+Note that what “duplicate” means varies by type:
+
+• For most types, this creates a deep, independent copy
+
+• For reference types like &T, this creates another reference to the same
+value
+
+• For smart pointers like Arc or Rc, this increments the reference count but
+still points to the same underlying data
+
+|rust-api-std::sync::Arc|  |rust-api-std::rc::Rc|
+
+Примеры ~
+
+>
+    let hello = "Hello"; // &str implements Clone
+    
+    assert_eq!("Hello", hello.clone());
+<
+
+Example with a reference-counted type:
+
+>
+    use std::sync::{Arc, Mutex};
+    
+    let data = Arc::new(Mutex::new(vec![1, 2, 3]));
+    let data_clone = data.clone(); // Creates another Arc pointing to the same Mutex
+    
+    {
+        let mut lock = data.lock().unwrap();
+        lock.push(4);
+    }
+    
+    // Changes are visible through the clone because they share the same underlying data
+    assert_eq!(*data_clone.lock().unwrap(), vec![1, 2, 3, 4]);
+<
+
+Методы с реализацией по умолчанию ~
+
+*rust-api-core::clone::Clone.trait::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self)where Self:, ~
+
+Выполняет копирование-назначение из источника.
+
+Performs copy-assignment from source.
+
+a.clone_from(&b) is equivalent to a = b.clone() in functionality, but can be
+overridden to reuse the resources of a to avoid unnecessary allocations.
+
+Dyn Compatibility ~
+
+This trait is not dyn compatible.In older versions of Rust, dyn
+compatibility was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-core::clone::CloneToUninit*
+core::clone::CloneToUninit
+
+Обобщение `Clone` на динамические типы, хранящиеся в произвольных
+контейнерах.
+
+Связанные элементы ~
+
+|rust-api-core::clone::CloneToUninit::clone_to_uninit|
+
+>
+    pub unsafe trait CloneToUninit {
+        // Required method
+        unsafe fn clone_to_uninit(&self, dest: *mut u8);
+    }
+<
+
+ ⁇  Это ночной эксперимент API. (клон_to_uninit # 126799)
+
+🔬This is a nightly-only experimental API. (clone_to_uninit #126799)
+
+A generalization of Clone to dynamically-sized types stored in arbitrary
+containers.
+
+|rust-api-core::clone::Clone.trait|
+|rust-doc-reference-dynamically-sized-types|
+
+This trait is implemented for all types implementing Clone, slices of all
+such types, and other dynamically-sized types in the standard library. You
+may also implement this trait to enable cloning custom DSTs (structures
+containing dynamically-sized fields), or use it as a supertrait to enable
+cloning a trait object.
+
+|rust-api-core::clone::Clone.trait|  |rust-api-core::slice|
+|rust-doc-reference-types-trait-object|
+
+This trait is normally used via operations on container types which support
+DSTs, so you should not typically need to call .clone_to_uninit() explicitly
+except when implementing such a container or otherwise performing explicit
+management of an allocation, or when implementing CloneToUninit itself.
+
+Условия безопасности ~
+
+Implementations must ensure that when .clone_to_uninit(dest) returns
+normally rather than panicking, it always leaves *dest initialized as a
+valid value of type Self.
+
+Примеры ~
+
+If you are defining a trait, you can add CloneToUninit as a supertrait to
+enable cloning of dyn values of your trait:
+
+>
+    #![feature(clone_to_uninit)]
+    use std::rc::Rc;
+    
+    trait Foo: std::fmt::Debug + std::clone::CloneToUninit {
+        fn modify(&mut self);
+        fn value(&self) -> i32;
+    }
+    
+    impl Foo for i32 {
+        fn modify(&mut self) {
+            *self *= 10;
+        }
+        fn value(&self) -> i32 {
+            *self
+        }
+    }
+    
+    let first: Rc<dyn Foo> = Rc::new(1234);
+    
+    let mut second = first.clone();
+    Rc::make_mut(&mut second).modify(); // make_mut() will call clone_to_uninit()
+    
+    assert_eq!(first.value(), 1234);
+    assert_eq!(second.value(), 12340);
+<
+
+The following is an example of implementing CloneToUninit for a custom DST.
+(It is essentially a limited form of what derive(CloneToUninit) would do, if
+such a derive macro existed.)
+
+>
+    #![feature(clone_to_uninit)]
+    use std::clone::CloneToUninit;
+    use std::mem::offset_of;
+    use std::rc::Rc;
+    
+    #[derive(PartialEq)]
+    struct MyDst<T: ?Sized> {
+        label: String,
+        contents: T,
+    }
+    
+    unsafe impl<T: ?Sized + CloneToUninit> CloneToUninit for MyDst<T> {
+        unsafe fn clone_to_uninit(&self, dest: *mut u8) {
+            // The offset of `self.contents` is dynamic because it depends on the alignment of T
+            // which can be dynamic (if `T = dyn SomeTrait`). Therefore, we have to obtain it
+            // dynamically by examining `self`, rather than using `offset_of!`.
+            //
+            // SAFETY: `self` by definition points somewhere before `&self.contents` in the same
+            // allocation.
+            let offset_of_contents = unsafe {
+                (&raw const self.contents).byte_offset_from_unsigned(self)
+            };
+    
+            // Clone the *sized* fields of `self` (just one, in this example).
+            // (By cloning this first and storing it temporarily in a local variable, we avoid
+            // leaking it in case of any panic, using the ordinary automatic cleanup of local
+            // variables. Such a leak would be sound, but undesirable.)
+            let label = self.label.clone();
+    
+            // SAFETY: The caller must provide a `dest` such that these field offsets are valid
+            // to write to.
+            unsafe {
+                // Clone the unsized field directly from `self` to `dest`.
+                self.contents.clone_to_uninit(dest.add(offset_of_contents));
+    
+                // Now write all the sized fields.
+                //
+                // Note that we only do this once all of the clone() and clone_to_uninit() calls
+                // have completed, and therefore we know that there are no more possible panics;
+                // this ensures no memory leaks in case of panic.
+                dest.add(offset_of!(Self, label)).cast::<String>().write(label);
+            }
+            // All fields of the struct have been initialized; therefore, the struct is initialized,
+            // and we have satisfied our `unsafe impl CloneToUninit` obligations.
+        }
+    }
+    
+    fn main() {
+        // Construct MyDst<[u8; 4]>, then coerce to MyDst<[u8]>.
+        let first: Rc<MyDst<[u8]>> = Rc::new(MyDst {
+            label: String::from("hello"),
+            contents: [1, 2, 3, 4],
+        });
+    
+        let mut second = first.clone();
+        // make_mut() will call clone_to_uninit().
+        for elem in Rc::make_mut(&mut second).contents.iter_mut() {
+            *elem *= 10;
+        }
+    
+        assert_eq!(first.contents, [1, 2, 3, 4]);
+        assert_eq!(second.contents, [10, 20, 30, 40]);
+        assert_eq!(second.label, "hello");
+    }
+<
+
+See Also ~
+
+• Clone::clone_from is a safe function which may be used instead when Self:
+Sized and the destination is already initialized; it may be able to reuse
+allocations owned by the destination, whereas clone_to_uninit cannot, since
+its destination is assumed to be uninitialized.
+
+|rust-api-core::clone::Clone.trait::clone_from|
+|rust-api-core::marker::Sized|
+
+• ToOwned, which allocates a new destination container.
+
+|rust-api-std::borrow::ToOwned|
+
+Обязательные методы ~
+
+*rust-api-core::clone::CloneToUninit::clone_to_uninit*
+unsafe fn clone_to_uninit(&self, dest: *mut u8) ~
+
+ ⁇  Это ночной эксперимент API. (клон_to_uninit # 126799)
+
+🔬This is a nightly-only experimental API. (clone_to_uninit #126799)
+
+Performs copy-assignment from self to dest.
+
+This is analogous to std::ptr::write(dest.cast(), self.clone()), except that
+Self may be a dynamically-sized type (!Sized).
+
+|rust-api-core::marker::Sized|
+
+Before this function is called, dest may point to uninitialized memory.
+After this function is called, dest will point to initialized memory; it
+will be sound to create a &Self reference from the pointer with the pointer
+metadata from self.
+
+|rust-api-core::ptr::metadata|
+
+Условия безопасности ~
+
+Behavior is undefined if any of the following conditions are violated:
+
+• dest must be valid for writes for size_of_val(self) bytes.
+
+|rust-api-module-core::ptr|
+
+• dest must be properly aligned to align_of_val(self).
+
+Паники ~
+
+This function may panic. (For example, it might panic if memory allocation
+for a clone of a value owned by self fails.) If the call panics, then *dest
+should be treated as uninitialized memory; it must not be read or dropped,
+because even if it was previously valid, it may have been partially
+overwritten.
+
+The caller may wish to take care to deallocate the allocation pointed to by
+dest, if applicable, to avoid a memory leak (but this is not a requirement).
+
+Implementors should avoid leaking values by, upon unwinding, dropping all
+component values that might have already been created. (For example, if a
+[Foo] of length 3 is being cloned, and the second of the three calls to
+Foo::clone() unwinds, then the first Foo cloned should be dropped.)
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-core::clone::Share*
+core::clone::Share
+
+Характер для типов, чья операция `Clone` создает другой псевдоним для того
+же логического ресурса или общего состояния.
+
+Связанные элементы ~
+
+|rust-api-core::clone::Share::share|
+
+>
+    pub trait Share: Clone {
+        // Provided method
+        final fn share(&self) -> Self { ... }
+    }
+<
+
+ ⁇  Это ночной эксперимент API. (share_trait # 156756)
+
+🔬This is a nightly-only experimental API. (share_trait #156756)
+
+A trait for types whose Clone operation creates another alias to the same
+logical resource or shared state.
+
+|rust-api-core::clone::Clone.trait|
+
+Share refines the meaning of Clone for types where cloning a value creates
+another handle, reference, or alias to the same logical resource or shared
+state, rather than an independent owned value. The distinction is semantic,
+not operational: Share does not mean merely that cloning is cheap,
+constant-time, allocation-free, or convenient.
+
+|rust-api-core::clone::Clone.trait|
+
+Share is a third way to think about creating another usable value:
+
+• Copy may duplicate a value implicitly.
+
+|rust-api-core::marker::Copy.trait|
+
+• Clone explicitly creates another value.
+
+|rust-api-core::clone::Clone.trait|
+
+• Share explicitly creates another value that aliases the same underlying
+logical resource or shared state.
+
+Share is not a replacement for either Copy or Clone, and neither trait
+implies it. For example, integers are Copy but not Share, because copying an
+integer creates an independent value. Likewise, not every cheap Clone
+implementation is Share.
+
+|rust-api-core::marker::Copy.trait|  |rust-api-core::clone::Clone.trait|
+
+Shared references, Rc<T>, Arc<T>, Sender<T>, and SyncSender<T> are examples
+of types that can be shared this way. Types such as Vec<T>, String, Box<T>,
+owned collections, and similar owned values are not Share, even though they
+implement Clone, because cloning them creates independent owned storage or
+value ownership. Mutable references (&mut T) are neither Clone nor Share,
+because you cannot have two active at once.
+
+|rust-api-core::clone::Clone.trait|
+
+Calling share is equivalent to calling clone for implementors, but
+communicates that the resulting value aliases the same underlying resource.
+The share method is final, so implementors should define the operation
+through Clone::clone and implement Share only when those cloning semantics
+are clone-as-alias semantics.
+
+|rust-api-core::clone::Clone.trait::clone|
+
+Примеры ~
+
+>
+    #![feature(share_trait)]
+    
+    use std::cell::Cell;
+    use std::clone::Share;
+    use std::rc::Rc;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    
+    let value = 1;
+    let reference = &value;
+    assert!(std::ptr::eq(reference, reference.share()));
+    
+    let rc = Rc::new(Cell::new(2));
+    let shared_rc = rc.share();
+    assert!(Rc::ptr_eq(&rc, &shared_rc));
+    shared_rc.set(3);
+    assert_eq!(rc.get(), 3);
+    
+    let arc = Arc::new(AtomicUsize::new(4));
+    let shared_arc = arc.share();
+    assert!(Arc::ptr_eq(&arc, &shared_arc));
+    shared_arc.store(5, Ordering::Relaxed);
+    assert_eq!(arc.load(Ordering::Relaxed), 5);
+<
+
+>
+    #![feature(share_trait)]
+    
+    use std::clone::Share;
+    use std::sync::mpsc::{channel, sync_channel};
+    
+    let (sender, receiver) = channel();
+    let shared_sender = sender.share();
+    sender.send(1).unwrap();
+    shared_sender.send(2).unwrap();
+    
+    let mut received = [receiver.recv().unwrap(), receiver.recv().unwrap()];
+    received.sort();
+    assert_eq!(received, [1, 2]);
+    
+    let (sync_sender, sync_receiver) = sync_channel(2);
+    let shared_sync_sender = sync_sender.share();
+    sync_sender.send(3).unwrap();
+    shared_sync_sender.send(4).unwrap();
+    
+    let mut received = [sync_receiver.recv().unwrap(), sync_receiver.recv().unwrap()];
+    received.sort();
+    assert_eq!(received, [3, 4]);
+<
+
+Методы с реализацией по умолчанию ~
+
+*rust-api-core::clone::Share::share*
+final fn share(&self) -> Self ~
+
+ ⁇  Это ночной эксперимент API. (share_trait # 156756)
+
+🔬This is a nightly-only experimental API. (share_trait #156756)
+
+Creates another alias to the same underlying resource or shared state.
+
+This is equivalent to calling Clone::clone. Use share at call sites to make
+aliasing intent explicit; implementors define this operation through
+Clone::clone, not by overriding this method.
+
+|rust-api-core::clone::Clone.trait::clone|
+
+Dyn Compatibility ~
+
+This trait is not dyn compatible.In older versions of Rust, dyn
+compatibility was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-core::clone::TrivialClone*
+core::clone::TrivialClone
+
+Указывает, что реализация `Clone` идентична копированию значения.
+
+>
+    pub unsafe trait TrivialClone: Clone { }
+<
+
+🔬This is a nightly-only experimental API. (trivial_clone)
+
+Indicates that the Clone implementation is identical to copying the value.
+
+This is used for some optimizations in the standard library, which
+specializes on this trait to select faster implementations of functions such
+as clone_from_slice. It is automatically implemented when using
+#[derive(Clone, Copy)].
+
+|rust-api-core::slice::clone_from_slice|
+
+Note that this trait does not imply that the type is Copy, because e.g.
+core::ops::Range<i32> could soundly implement this trait.
+
+Условия безопасности ~
+
+Clone::clone must be equivalent to copying the value, otherwise calling
+functions such as slice::clone_from_slice can have undefined behaviour.
+
+Dyn Compatibility ~
+
+This trait is not dyn compatible.In older versions of Rust, dyn
+compatibility was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-core::clone::UseCloned*
+core::clone::UseCloned
+
+Травма для объектов, у которых `Clone` impl легкий (например, учтенный в
+ссылке)
+
+>
+    pub trait UseCloned: Clone { }
+<
+
+🔬This is a nightly-only experimental API. (ergonomic_clones #132290)
+
+Trait for objects whose Clone impl is lightweight (e.g. reference-counted)
+
+|rust-api-core::clone::Clone.trait|
+
+Cloning an object implementing this trait should in general:
+
+• be O(1) (constant) time regardless of the amount of data managed by the
+object,
+
+• not require a memory allocation,
+
+• not require copying more than roughly 64 bytes (a typical cache line
+size),
+
+• not block the current thread,
+
+• not have any semantic side effects (e.g. allocating a file descriptor),
+and
+
+• not have overhead larger than a couple of atomic operations.
+
+The UseCloned trait does not provide a method; instead, it indicates that
+Clone::clone is lightweight, and allows the use of the .use syntax.
+
+.use postfix syntax ~
+
+Values can be .used by adding .use postfix to the value you want to use.
+
+ⓘ
+
+>
+    fn foo(f: Foo) {
+        // if `Foo` implements `Copy` f would be copied into x.
+        // if `Foo` implements `UseCloned` f would be cloned into x.
+        // otherwise f would be moved into x.
+        let x = f.use;
+        // ...
+    }
+<
+
+use closures ~
+
+Use closures allow captured values to be automatically used. This is similar
+to have a closure that you would call .use over each captured value.
+
+Dyn Compatibility ~
+
+This trait is not dyn compatible.In older versions of Rust, dyn
+compatibility was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+vim:tw=78:ft=help:norl:

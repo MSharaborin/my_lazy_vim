@@ -1,0 +1,233 @@
+*python-doc-library-asyncio-runner*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-library-asyncio-runner--runners*
+
+Бегуны
+
+Источник: Lib/asyncio/runners.py
+
+В этом разделе описываются примитивы асинцио высокого уровня для запуска кода
+асинцио.
+
+Они построены поверх цикл событий с целью упрощения использования кода
+асинхронизации для распространенных сценариев.
+|python-doc-library-asyncio-eventloop|
+
+Запуск программы асинхронизации
+|python-doc-library-asyncio-runner--running-an-asyncio-program|
+
+Контекстный менеджер Runner
+|python-doc-library-asyncio-runner--runner-context-manager|
+
+Обработка прерывания клавиатуры
+|python-doc-library-asyncio-runner--handling-keyboard-interruption|
+
+*python-doc-library-asyncio-runner--running-an-asyncio-program*
+
+Запуск программы асинхронизации
+|python-doc-library-asyncio-runner|
+
+*python-api-asyncio.run*
+
+asyncio.run(coro, *, debug=None, loop_factory=None)
+Запускает корутину в цикле событий и возвращает её результат.
+
+>
+    import asyncio
+    async def main():
+        return 42
+    print(asyncio.run(main()))  # 42
+<
+
+Выполните coro в цикле событий асинхронизации и верните результат.
+
+Аргумент может быть любым ожидаемым объектом.
+
+Эта функция выполняет ожидаемое, заботясь об управлении циклом событий
+асинхронного синтеза, завершая асинхронные генераторы и закрывая исполнителя.
+
+Эту функцию нельзя назвать, когда другой цикл событий асинхронизации работает
+в той же нити.
+
+Если debug является True, цикл событий будет запущен в режиме отладки. False
+отключает режим отладки явно. None используется для соблюдения глобальных
+настроек Режим отладки.
+|python-doc-library-asyncio-dev|
+
+Если loop_factory не None, то используется для создания нового цикла событий;
+в противном случае используется asyncio.new_event_loop(). Замыкается контур в
+конце. Эту функцию следует использовать в качестве основной точки входа для
+программ асинхронизации, а в идеале ее следует называть только один раз.
+Рекомендуется использовать loop_factory для настройки цикла событий вместо
+политик. Прохождение asyncio.EventLoop позволяет работать асинхронно без
+системы политик.
+|python-api-asyncio.new_event_loop| |python-api-asyncio.EventLoop|
+
+Исполнителю предоставляется тайм-аут продолжительностью 5 минут до
+отключения.Если исполнитель не закончил в течение этого срока, выдается
+предупреждение и исполнитель закрывается.
+
+Пример:
+
+>
+    async def main():
+        await asyncio.sleep(1)
+        print('hello')
+
+    asyncio.run(main())
+<
+
+Добавлено в версии 3.7.
+
+Изменено в версии 3.9: Обновлено для использования
+loop.shutdown_default_executor().
+|python-api-asyncio.loop.shutdown_default_executor|
+
+Изменено в версии 3.10: debug по умолчанию является None для соблюдения
+глобальных настроек режима отладки.
+
+Изменено в версии 3.12: Добавлен параметр loop_factory.
+
+Изменено в версии 3.14: coro может быть любым ожидаемым объектом.
+
+Примечание
+
+Система политики asyncio будет удалена в Python 3.16; оттуда для настройки
+цикла событий требуется явный loop_factory.
+
+*python-doc-library-asyncio-runner--runner-context-manager*
+
+Контекстный менеджер Runner
+|python-doc-library-asyncio-runner|
+
+*python-api-asyncio.Runner*
+Перечень элементов: |python-members-api-asyncio.Runner|
+
+class asyncio.Runner(*, debug=None, loop_factory=None)
+
+Контекстный менеджер, упрощающий функцию асинхронизации multiple, вызывает в
+том же контексте.
+
+Иногда несколько функций асинхронизации верхнего уровня должны быть названы в
+тех же цикл событий и contextvars.Context.
+|python-doc-library-asyncio-eventloop| |python-api-contextvars.Context|
+
+Если debug является True, цикл событий будет запущен в режиме отладки. False
+отключает режим отладки явно. None используется для соблюдения глобальных
+настроек Режим отладки.
+|python-doc-library-asyncio-dev|
+
+loop_factory может использоваться для преодоления создания цикла.
+Ответственность loop_factory заключается в том, чтобы установить созданный
+цикл в качестве текущего. По умолчанию asyncio.new_event_loop() используется и
+устанавливается в качестве текущего цикла событий с asyncio.set_event_loop(),
+если loop_factory является None.
+|python-api-asyncio.new_event_loop| |python-api-asyncio.set_event_loop|
+
+В основном, пример asyncio.run() может быть переписан с использованием бегуна:
+|python-api-asyncio.run|
+
+>
+    async def main():
+        await asyncio.sleep(1)
+        print('hello')
+
+    with asyncio.Runner() as runner:
+        runner.run(main())
+<
+
+Добавлено в версии 3.11.
+
+*python-api-asyncio.Runner.run*
+
+run(coro, *, context=None)
+
+Выполнить coro во встроенной петле событий.
+
+Аргумент может быть любым ожидаемым объектом.
+
+Если аргумент является корутиной, он завернут в Задание.
+
+Дополнительный аргумент context только для ключевых слов позволяет указать
+пользовательский contextvars.Context для запуска кода.Контекст по умолчанию
+бегуна используется, если контекст None.
+|python-api-contextvars.Context|
+
+Возвращает ожидаемый результат или поднимает исключение.
+
+Эту функцию нельзя назвать, когда другой цикл событий асинхронизации работает
+в той же нити.
+
+Изменено в версии 3.14: coro может быть любым ожидаемым объектом.
+
+*python-api-asyncio.Runner.close*
+
+close()
+
+Закрой бегуна.
+
+Завершите работу асинхронных генераторов, отключите по умолчанию исполнителя,
+закройте цикл событий и выпустите встроенный contextvars.Context.
+|python-api-contextvars.Context|
+
+*python-api-asyncio.Runner.get_loop*
+
+get_loop()
+
+Возврат цикла событий, связанного с экземпляром бегуна.
+
+Примечание
+
+Runner использует ленивую стратегию инициализации, его конструктор не
+инициализирует лежащие в основе низкоуровневые структуры.
+
+Встроенные loop и context создаются на корпусе with, входящем или первом
+вызове run() или get_loop().
+|python-doc-reference-compound_stmts| |python-api-asyncio.run|
+|python-api-asyncio.Runner.get_loop|
+
+*python-doc-library-asyncio-runner--handling-keyboard-interruption*
+
+Обработка прерывания клавиатуры
+|python-doc-library-asyncio-runner|
+
+Добавлено в версии 3.11.
+
+Когда signal.SIGINT поднимается Ctrl - C, исключение KeyboardInterrupt
+поднимается в основной поток по умолчанию. Однако это не работает с asyncio,
+потому что он может прерывать внутренние процессы асинхронизации и может
+повесить программу от выхода.
+|python-api-signal.SIGINT| |python-api-KeyboardInterrupt|
+|python-api-module-asyncio|
+
+Чтобы смягчить эту проблему, asyncio обрабатывает signal.SIGINT следующим
+образом:
+|python-api-module-asyncio| |python-api-signal.SIGINT|
+
+asyncio.Runner.run() устанавливает пользовательский обработчик signal.SIGINT
+перед выполнением любого кода пользователя и удаляет его при выходе из
+функции.
+|python-api-asyncio.Runner.run| |python-api-signal.SIGINT|
+
+Runner создает основную задачу для пройденного корутина для его выполнения.
+|python-api-asyncio.Runner|
+
+Когда signal.SIGINT поднимается Ctrl - C, пользовательский обработчик сигналов
+отменяет основную задачу, вызывая asyncio.Task.cancel(), который поднимает
+asyncio.CancelledError внутри основной задачи. Это заставляет стек Python
+разматываться, блоки try/except и try/finally могут использоваться для очистки
+ресурсов. После отмены основной задачи asyncio.Runner.run() поднимает
+KeyboardInterrupt.
+|python-api-signal.SIGINT| |python-api-asyncio.Task.cancel|
+|python-api-asyncio.CancelledError| |python-api-asyncio.Runner.run|
+|python-api-KeyboardInterrupt|
+
+Пользователь может написать узкий цикл, который не может быть прерван
+asyncio.Task.cancel(), и в этом случае второй после Ctrl - C сразу поднимает
+KeyboardInterrupt, не отменяя основную задачу.
+|python-api-asyncio.Task.cancel| |python-api-KeyboardInterrupt|
+
+
+vim:tw=78:ts=8:ft=help:norl:

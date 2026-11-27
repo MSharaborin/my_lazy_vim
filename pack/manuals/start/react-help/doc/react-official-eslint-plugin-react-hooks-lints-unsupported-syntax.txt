@@ -1,0 +1,129 @@
+*react-api-eslint-plugin-react-hooks-lints-unsupported-syntax*
+unsupported-syntax
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+Проверка синтаксиса, который не поддерживается компилятором React. Если вам
+нужно, вы все равно можете использовать этот синтаксис за пределами React,
+например, в автономной функции утилиты.
+
+Validates against syntax that React Compiler does not support. If you need
+to, you can still use this syntax outside of React, such as in a standalone
+utility function.
+
+Rule Details ~
+
+Компилятор React должен статично анализировать ваш код для применения
+оптимизаторов. Такие функции, как `eval` и `with`, делают невозможным
+статически понять, что делает код во время компиляции, поэтому компилятор не
+может оптимизировать компоненты, которые их используют.
+
+React Compiler needs to statically analyze your code to apply optimizations.
+Features like `eval` and `with` make it impossible to statically understand
+what the code does at compile time, so the compiler can't optimize
+components that use them.
+
+Invalid ~
+
+Примеры неправильного кода для этого правила:
+
+Examples of incorrect code for this rule:
+
+>
+    // ❌ Using eval in component
+    function Component({ code }) {
+      const result = eval(code); // Can't be analyzed
+      return <div>{result}</div>;
+    }
+    
+    // ❌ Using with statement
+    function Component() {
+      with (Math) { // Changes scope dynamically
+        return <div>{sin(PI / 2)}</div>;
+      }
+    }
+    
+    // ❌ Dynamic property access with eval
+    function Component({propName}) {
+      const value = eval(`props.${propName}`);
+      return <div>{value}</div>;
+    }
+<
+
+Valid ~
+
+Примеры правильного кода для этого правила:
+
+Examples of correct code for this rule:
+
+>
+    // ✅ Use normal property access
+    function Component({propName, props}) {
+      const value = props[propName]; // Analyzable
+      return <div>{value}</div>;
+    }
+    
+    // ✅ Use standard Math methods
+    function Component() {
+      return <div>{Math.sin(Math.PI / 2)}</div>;
+    }
+<
+
+Разбор ошибок ~
+
+I need to evaluate dynamic code ~
+
+Возможно, вам потребуется оценить пользовательский код:
+
+You might need to evaluate user-provided code:
+
+>
+    // ❌ Wrong: eval in component
+    function Calculator({expression}) {
+      const result = eval(expression); // Unsafe and unoptimizable
+      return <div>Result: {result}</div>;
+    }
+<
+
+Используйте безопасный парсер выражения вместо:
+
+Use a safe expression parser instead:
+
+>
+    // ✅ Better: Use a safe parser
+    import {evaluate} from 'mathjs'; // or similar library
+    
+    function Calculator({expression}) {
+      const [result, setResult] = useState(null);
+    
+      const calculate = () => {
+        try {
+          // Safe mathematical expression evaluation
+          setResult(evaluate(expression));
+        } catch (error) {
+          setResult('Invalid expression');
+        }
+      };
+    
+      return (
+        <div>
+          <button onClick={calculate}>Calculate</button>
+          {result && <div>Result: {result}</div>}
+        </div>
+      );
+    }
+<
+
+Никогда не используйте `eval` с пользовательским вводом - это риск
+безопасности. Используйте выделенные библиотеки анализа для конкретных
+случаев использования, таких как математические выражения, анализ JSON или
+оценка шаблона.
+
+Never use `eval` with user input - it's a security risk. Use dedicated
+parsing libraries for specific use cases like mathematical expressions, JSON
+parsing, or template evaluation.
+
+vim:tw=78:ft=help:norl:

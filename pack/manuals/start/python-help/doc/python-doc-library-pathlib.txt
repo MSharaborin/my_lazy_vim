@@ -1,0 +1,2621 @@
+*python-doc-library-pathlib*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-pathlib*
+Перечень элементов: |python-members-api-module-pathlib|
+Рабочие примеры чтения, записи и обхода каталога: |python-files|.
+
+pathlib - Объектно-ориентированные пути файловой системы
+
+Добавлено в версии 3.4.
+
+Источник: Lib/pathlib/
+
+Этот модуль предлагает классы, представляющие пути файловой системы с
+семантикой, подходящей для различных операционных систем. Классы путей делятся
+между Чистые пути, которые обеспечивают чисто вычислительные операции без
+ввода/вывода, и Конкретные пути, которые наследуют от чистых путей, но также
+обеспечивают операции ввода/вывода.
+|python-doc-library-pathlib--pure-paths|
+|python-doc-library-pathlib--concrete-paths|
+
+Если вы никогда не использовали этот модуль раньше или просто не уверены,
+какой класс подходит для вашей задачи, Path Скорее всего, это то, что вам
+нужно. Конкретный путь Для платформы, на которой работает код.
+|python-api-pathlib.Path| |python-doc-library-pathlib--concrete-paths|
+
+Чистые пути полезны в некоторых особых случаях, например:
+
+Если вы хотите манипулировать путями Windows на машине Unix (или наоборот). Вы
+не можете инстанцировать WindowsPath при работе на Unix, но вы можете
+инстанцировать PureWindowsPath.
+|python-api-pathlib.WindowsPath| |python-api-pathlib.PureWindowsPath|
+
+Вы хотите убедиться, что ваш код манипулирует только путями без фактического
+доступа к ОС. В этом случае может быть полезно создание одного из чистых
+классов, поскольку у них просто нет операций доступа к ОС.
+
+См. также
+
+PEP 428: Модуль Pathlib — объектно-ориентированные пути файловой системы.
+
+См. также
+
+Для низкоуровневых манипуляций с дорожками на струнах также можно использовать
+модуль os.path.
+|python-api-module-os.path|
+
+*python-doc-library-pathlib--basic-use*
+
+Базовое использование
+
+Импорт основного класса:
+
+>
+    >>> from pathlib import Path
+<
+
+Перечисление подкаталогов:
+
+>
+    >>> p = Path('.')
+    >>> [x for x in p.iterdir() if x.is_dir()]
+    [PosixPath('.hg'), PosixPath('docs'), PosixPath('dist'),
+     PosixPath('__pycache__'), PosixPath('build')]
+<
+
+Перечисление исходных файлов Python в этом дереве каталогов:
+
+>
+    >>> list(p.glob('**/*.py'))
+    [PosixPath('test_pathlib.py'), PosixPath('setup.py'),
+     PosixPath('pathlib.py'), PosixPath('docs/conf.py'),
+     PosixPath('build/lib/pathlib.py')]
+<
+
+Навигация внутри дерева каталогов:
+
+>
+    >>> p = Path('/etc')
+    >>> q = p / 'init.d' / 'reboot'
+    >>> q
+    PosixPath('/etc/init.d/reboot')
+    >>> q.resolve()
+    PosixPath('/etc/rc.d/init.d/halt')
+<
+
+Свойства пути поиска:
+
+>
+    >>> q.exists()
+    True
+    >>> q.is_dir()
+    False
+<
+
+Откройте файл:
+
+>
+    >>> with q.open() as f: f.readline()
+    ...
+    '#!/bin/bash\n'
+<
+
+*python-doc-library-pathlib--exceptions*
+
+Исключения
+
+*python-api-pathlib.UnsupportedOperation*
+
+exception pathlib.UnsupportedOperation
+
+Исключение, наследующее NotImplementedError, которое возникает, когда
+неподдерживаемая операция вызывается на объект пути.
+|python-api-NotImplementedError|
+
+Добавлено в версии 3.13.
+
+*python-doc-library-pathlib--pure-paths*
+
+Чистые пути
+
+Объекты с чистыми путями обеспечивают операции обработки пути, которые
+фактически не имеют доступа к файловой системе. Есть три способа доступа к
+этим классам, которые мы также называем flavours:
+
+*python-api-pathlib.PurePath*
+Перечень элементов: |python-members-api-pathlib.PurePath|
+
+class pathlib.PurePath(*pathsegments)
+
+Общий класс, который представляет собой вкус пути системы (обосновывая его,
+создается либо PurePosixPath, либо PureWindowsPath):
+|python-api-pathlib.PurePosixPath| |python-api-pathlib.PureWindowsPath|
+
+>
+    >>> PurePath('setup.py')      # Running on a Unix machine
+    PurePosixPath('setup.py')
+<
+
+Каждый элемент pathsegments может быть либо строкой, представляющей сегмент
+пути, либо объектом, реализующим интерфейс os.PathLike, где способ
+__fspath__() возвращает строку, например, другим объектом пути:
+|python-api-os.PathLike| |python-api-os.PathLike.__fspath__|
+
+>
+    >>> PurePath('foo', 'some/path', 'bar')
+    PurePosixPath('foo/some/path/bar')
+    >>> PurePath(Path('foo'), Path('bar'))
+    PurePosixPath('foo/bar')
+<
+
+Если pathsegments пуст или состоит только из пустых строк, то предполагается,
+что текущий каталог:
+
+>
+    >>> PurePath(), PurePath('')
+    (PurePosixPath('.'), PurePosixPath('.'))
+<
+
+Если сегмент является абсолютным путем, все предыдущие сегменты игнорируются
+(например, os.path.join()):
+|python-api-os.path.join|
+
+>
+    >>> PurePath('/etc', '/usr', 'lib64')
+    PurePosixPath('/usr/lib64')
+    >>> PureWindowsPath('c:/Windows', 'd:bar')
+    PureWindowsPath('d:bar')
+<
+
+В Windows диск не сбрасывается, когда встречается укорененный сегмент
+относительного пути (например, r'\foo'):
+
+>
+    >>> PureWindowsPath('c:/Windows', '/Program Files')
+    PureWindowsPath('c:/Program Files')
+<
+
+Ложные слэши и одиночные точки разрушаются, но двойные точки ('..') и ведущие
+двойные слэши ('//') не являются таковыми, поскольку это изменило бы значение
+пути по различным причинам (например, символические ссылки, пути UNC):
+
+>
+    >>> PurePath('foo//bar')
+    PurePosixPath('foo/bar')
+    >>> PurePath('//foo/bar')
+    PurePosixPath('//foo/bar')
+    >>> PurePath('foo/./bar')
+    PurePosixPath('foo/bar')
+    >>> PurePath('foo/../bar')
+    PurePosixPath('foo/../bar')
+<
+
+(Наивный подход делает PurePosixPath('foo/../bar') эквивалентным
+PurePosixPath('bar'), что неверно, если foo является символической ссылкой на
+другой каталог).
+
+Объекты с чистыми дорожками реализуют интерфейс os.PathLike, позволяя
+использовать их в любом месте, где принимается интерфейс.
+|python-api-os.PathLike|
+
+Изменено в версии 3.6: Добавлена поддержка интерфейса os.PathLike.
+|python-api-os.PathLike|
+
+*python-api-pathlib.PurePosixPath*
+
+class pathlib.PurePosixPath(*pathsegments)
+
+Подкласс PurePath, этот вкус пути представляет собой пути файловой системы, не
+относящиеся к Windows:
+|python-api-pathlib.PurePath|
+
+>
+    >>> PurePosixPath('/etc/hosts')
+    PurePosixPath('/etc/hosts')
+<
+
+pathsegments определяется аналогично PurePath.
+|python-api-pathlib.PurePath|
+
+*python-api-pathlib.PureWindowsPath*
+
+class pathlib.PureWindowsPath(*pathsegments)
+
+Подкласс PurePath, этот вкус пути представляет собой пути файловой системы
+Windows, включая Пути UNC:
+|python-api-pathlib.PurePath|
+
+>
+    >>> PureWindowsPath('c:/', 'Users', 'Ximénez')
+    PureWindowsPath('c:/Users/Ximénez')
+    >>> PureWindowsPath('//server/share/file')
+    PureWindowsPath('//server/share/file')
+<
+
+pathsegments определяется аналогично PurePath.
+|python-api-pathlib.PurePath|
+
+Независимо от системы, в которой вы работаете, вы можете мгновенно создать все
+эти классы, поскольку они не обеспечивают никакой операции, которая выполняет
+системные вызовы.
+
+*python-doc-library-pathlib--general-properties*
+
+Общие свойства
+
+Пути неизменны и hashable. Пути одного и того же вкуса сопоставимы и
+упорядочены. Эти свойства соответствуют семантике сворачивания корпуса
+аромата:
+
+>
+    >>> PurePosixPath('foo') == PurePosixPath('FOO')
+    False
+    >>> PureWindowsPath('foo') == PureWindowsPath('FOO')
+    True
+    >>> PureWindowsPath('FOO') in { PureWindowsPath('foo') }
+    True
+    >>> PureWindowsPath('C:') < PureWindowsPath('d:')
+    True
+<
+
+Пути иного вкуса сравниваются неравномерно и не могут быть упорядочены:
+
+>
+    >>> PureWindowsPath('foo') == PurePosixPath('foo')
+    False
+    >>> PureWindowsPath('foo') < PurePosixPath('foo')
+    Traceback (most recent call last):
+      File "<stdin>", line 1, in <module>
+    TypeError: '<' not supported between instances of 'PureWindowsPath' and 'PurePosixPath'
+<
+
+*python-doc-library-pathlib--operators*
+
+Операторы
+
+Оператор слэша помогает создавать пути для детей, такие как os.path.join().
+Если аргумент является абсолютным путем, предыдущий путь игнорируется. В
+Windows диск не сбрасывается, когда аргумент является укорененным
+относительным путем (например, r'\foo'):
+|python-api-os.path.join|
+
+>
+    >>> p = PurePath('/etc')
+    >>> p
+    PurePosixPath('/etc')
+    >>> p / 'init.d' / 'apache2'
+    PurePosixPath('/etc/init.d/apache2')
+    >>> q = PurePath('bin')
+    >>> '/usr' / q
+    PurePosixPath('/usr/bin')
+    >>> p / '/an_absolute_path'
+    PurePosixPath('/an_absolute_path')
+    >>> PureWindowsPath('c:/Windows', '/Program Files')
+    PureWindowsPath('c:/Program Files')
+<
+
+Объект пути может быть использован в любом месте, где принимается объект,
+реализующий os.PathLike:
+|python-api-os.PathLike|
+
+>
+    >>> import os
+    >>> p = PurePath('/etc')
+    >>> os.fspath(p)
+    '/etc'
+<
+
+Стенограмма пути представляет собой сам путь файловой системы (в нативной
+форме, например, с обратными слэшами под Windows), который вы можете передать
+любой функции, взяв путь файла в качестве строки:
+
+>
+    >>> p = PurePath('/etc')
+    >>> str(p)
+    '/etc'
+    >>> p = PureWindowsPath('c:/Program Files')
+    >>> str(p)
+    'c:\\Program Files'
+<
+
+Аналогично, вызов bytes на пути дает исходный путь файловой системы в виде
+байт-объекта, закодированного os.fsencode():
+|python-api-bytes| |python-api-os.fsencode|
+
+>
+    >>> bytes(p)
+    b'/etc'
+<
+
+Примечание
+
+Звонок bytes рекомендуется только под Unix.Под Windows форма уникод —
+каноническое представление путей файловой системы.
+|python-api-bytes|
+
+*python-doc-library-pathlib--accessing-individual-parts*
+
+Доступ к отдельным частям
+
+Для доступа к отдельным «частям» (компонентам) пути используйте следующее
+свойство:
+
+*python-api-pathlib.PurePath.parts*
+
+PurePath.parts
+
+Кортеж, дающий доступ к различным компонентам пути:
+
+>
+    >>> p = PurePath('/usr/bin/python3')
+    >>> p.parts
+    ('/', 'usr', 'bin', 'python3')
+
+    >>> p = PureWindowsPath('c:/Program Files/PSF')
+    >>> p.parts
+    ('c:\\', 'Program Files', 'PSF')
+<
+
+(Обратите внимание, как диск и локальный корень перегруппированы в одну часть)
+
+*python-doc-library-pathlib--methods-and-properties*
+
+Методы и свойства
+
+Свойства parent, name, stem и suffix описывают различные части пути.
+|python-api-pathlib.PurePath.parent| |python-api-pathlib.PurePath.name|
+|python-api-pathlib.PurePath.stem| |python-api-pathlib.PurePath.suffix|
+
+>
+    >>> p = PurePosixPath('/srv/holy/grail.tar.gz')
+<
+
+Стебель исключает только конечный суффикс: в этом примере он включает.tar.
+
+Чистые пути обеспечивают следующие методы и свойства:
+
+*python-api-pathlib.PurePath.parser*
+
+PurePath.parser
+
+Реализация модуля os.path, используемого для низкоуровневого анализа и
+соединения путей: либо posixpath, либо ntpath.
+|python-api-module-os.path|
+
+Добавлено в версии 3.13.
+
+*python-api-pathlib.PurePath.drive*
+
+PurePath.drive
+
+Струна, представляющая собой букву или имя привода, если таковые имеются:
+
+>
+    >>> PureWindowsPath('c:/Program Files/').drive
+    'c:'
+    >>> PureWindowsPath('/Program Files/').drive
+    ''
+    >>> PurePosixPath('/etc').drive
+    ''
+<
+
+Акции UNC также считаются дисками:
+
+>
+    >>> PureWindowsPath('//host/share/foo.txt').drive
+    '\\\\host\\share'
+<
+
+*python-api-pathlib.PurePath.root*
+
+PurePath.root
+
+Струна, представляющая (локальный или глобальный) корень, если таковой
+имеется:
+
+>
+    >>> PureWindowsPath('c:/Program Files/').root
+    '\\'
+    >>> PureWindowsPath('c:Program Files/').root
+    ''
+    >>> PurePosixPath('/etc').root
+    '/'
+<
+
+Акции УНК всегда имеют корень:
+
+>
+    >>> PureWindowsPath('//host/share').root
+    '\\'
+<
+
+Если путь начинается с более чем двух последовательных срезов, PurePosixPath
+разрушает их:
+|python-api-pathlib.PurePosixPath|
+
+>
+    >>> PurePosixPath('//etc').root
+    '//'
+    >>> PurePosixPath('///etc').root
+    '/'
+    >>> PurePosixPath('////etc').root
+    '/'
+<
+
+Примечание
+
+Это поведение соответствует спецификациям базы Open Group Issue 6, параграф
+4.11 Патименная резолюция:
+
+«Название пути, начинающееся с двух последовательных слэшей, может быть
+истолковано в определенном порядке, хотя более двух ведущих слэшей должны
+рассматриваться как один слэш».
+
+*python-api-pathlib.PurePath.anchor*
+
+PurePath.anchor
+
+Сцепление привода и корня:
+
+>
+    >>> PureWindowsPath('c:/Program Files/').anchor
+    'c:\\'
+    >>> PureWindowsPath('c:Program Files/').anchor
+    'c:'
+    >>> PurePosixPath('/etc').anchor
+    '/'
+    >>> PureWindowsPath('//host/share').anchor
+    '\\\\host\\share\\'
+<
+
+*python-api-pathlib.PurePath.parents*
+
+PurePath.parents
+
+Неизменная последовательность, обеспечивающая доступ к логическим предкам
+пути:
+
+>
+    >>> p = PureWindowsPath('c:/foo/bar/setup.py')
+    >>> p.parents[0]
+    PureWindowsPath('c:/foo/bar')
+    >>> p.parents[1]
+    PureWindowsPath('c:/foo')
+    >>> p.parents[2]
+    PureWindowsPath('c:/')
+<
+
+Изменено в версии 3.10: Последовательность родителей теперь поддерживает
+значения slices и отрицательных индексов.
+
+*python-api-pathlib.PurePath.parent*
+
+PurePath.parent
+
+Логический родитель пути:
+
+>
+    >>> p = PurePosixPath('/a/b/c/d')
+    >>> p.parent
+    PurePosixPath('/a/b/c')
+<
+
+Вы не можете пройти мимо якоря или пустого пути.
+
+>
+    >>> p = PurePosixPath('/')
+    >>> p.parent
+    PurePosixPath('/')
+    >>> p = PurePosixPath('.')
+    >>> p.parent
+    PurePosixPath('.')
+<
+
+Примечание
+
+Это чисто лексическая операция, отсюда и следующее поведение:
+
+>
+    >>> p = PurePosixPath('foo/..')
+    >>> p.parent
+    PurePosixPath('foo')
+<
+
+Если вы хотите пройти произвольный путь файловой системы вверх, рекомендуется
+сначала позвонить в Path.resolve(), чтобы устранить симлинки и устранить
+компоненты "..".
+|python-api-pathlib.Path.resolve|
+
+*python-api-pathlib.PurePath.name*
+
+PurePath.name
+
+Струна, представляющая конечный компонент пути, исключая привод и корень, если
+таковые имеются:
+
+>
+    >>> PurePosixPath('my/library/setup.py').name
+    'setup.py'
+<
+
+Имена дисков UNC не рассматриваются:
+
+>
+    >>> PureWindowsPath('//some/share/setup.py').name
+    'setup.py'
+    >>> PureWindowsPath('//some/share').name
+    ''
+<
+
+*python-api-pathlib.PurePath.suffix*
+
+PurePath.suffix
+
+Последняя точка-отдельная часть конечного компонента, если таковая имеется:
+
+>
+    >>> PurePosixPath('my/library/setup.py').suffix
+    '.py'
+    >>> PurePosixPath('my/library.tar.gz').suffix
+    '.gz'
+    >>> PurePosixPath('my/library').suffix
+    ''
+<
+
+Обычно это называется расширением файла.
+
+Изменено в версии 3.14: Одна точка (".") считается действительным суффиксом.
+
+*python-api-pathlib.PurePath.suffixes*
+
+PurePath.suffixes
+
+Список суффиксов пути, часто называемых расширениями файлов:
+
+>
+    >>> PurePosixPath('my/library.tar.gar').suffixes
+    ['.tar', '.gar']
+    >>> PurePosixPath('my/library.tar.gz').suffixes
+    ['.tar', '.gz']
+    >>> PurePosixPath('my/library').suffixes
+    []
+<
+
+Изменено в версии 3.14: Одна точка (".") считается действительным суффиксом.
+
+*python-api-pathlib.PurePath.stem*
+
+PurePath.stem
+
+Конечная траектория без суффикса:
+
+>
+    >>> PurePosixPath('my/library.tar.gz').stem
+    'library.tar'
+    >>> PurePosixPath('my/library.tar').stem
+    'library'
+    >>> PurePosixPath('my/library').stem
+    'library'
+<
+
+Изменено в версии 3.14: Одна точка (".") считается действительным суффиксом.
+
+*python-api-pathlib.PurePath.as_posix*
+
+PurePath.as_posix()
+
+Возврат строкового представления пути с передними косыми чертами (/):
+
+>
+    >>> p = PureWindowsPath('c:\\windows')
+    >>> str(p)
+    'c:\\windows'
+    >>> p.as_posix()
+    'c:/windows'
+<
+
+*python-api-pathlib.PurePath.is_absolute*
+
+PurePath.is_absolute()
+
+Возврат, является ли путь абсолютным или нет. Путь считается абсолютным, если
+он имеет как корень, так и (если вкус позволяет) привод:
+
+>
+    >>> PurePosixPath('/a/b').is_absolute()
+    True
+    >>> PurePosixPath('a/b').is_absolute()
+    False
+
+    >>> PureWindowsPath('c:/a/b').is_absolute()
+    True
+    >>> PureWindowsPath('/a/b').is_absolute()
+    False
+    >>> PureWindowsPath('c:').is_absolute()
+    False
+    >>> PureWindowsPath('//some/share').is_absolute()
+    True
+<
+
+*python-api-pathlib.PurePath.is_relative_to*
+
+PurePath.is_relative_to(other)
+
+Возвращайтесь, независимо от того, является ли этот путь относительно пути
+other.
+
+>
+    >>> p = PurePath('/etc/passwd')
+    >>> p.is_relative_to('/etc')
+    True
+    >>> p.is_relative_to('/usr')
+    False
+<
+
+Этот метод основан на строках; он не обращается к файловой системе и не
+обрабатывает сегменты «..» специально.
+
+>
+    >>> u = PurePath('/usr')
+    >>> u == p or u in p.parents
+    False
+<
+
+Добавлено в версии 3.9.
+
+Устарело с версии 3.12, удалено в версии 3.14: Прохождение дополнительных
+аргументов обесценивается; если они поставляются, они соединяются с other.
+
+*python-api-pathlib.PurePath.joinpath*
+
+PurePath.joinpath(*pathsegments)
+
+Назвать этот метод равносильно соединению пути с каждым из заданных
+pathsegments в свою очередь:
+
+>
+    >>> PurePosixPath('/etc').joinpath('passwd')
+    PurePosixPath('/etc/passwd')
+    >>> PurePosixPath('/etc').joinpath(PurePosixPath('passwd'))
+    PurePosixPath('/etc/passwd')
+    >>> PurePosixPath('/etc').joinpath('init.d', 'apache2')
+    PurePosixPath('/etc/init.d/apache2')
+    >>> PureWindowsPath('c:').joinpath('/Program Files')
+    PureWindowsPath('c:/Program Files')
+<
+
+*python-api-pathlib.PurePath.full_match*
+
+PurePath.full_match(pattern, *, case_sensitive=None)
+
+Сопоставьте этот путь с приведенным шаблоном в стиле шара. Возврат True, если
+совпадение успешно, False в противном случае. Например:
+
+>
+    >>> PurePath('a/b.py').full_match('a/*.py')
+    True
+    >>> PurePath('a/b.py').full_match('*.py')
+    False
+    >>> PurePath('/a/b/c.py').full_match('**/*.py')
+    True
+    >>> PurePath('/a/b/c.py').full_match('/a/**')
+    True
+<
+
+Паттерны, заканчивающиеся на «/**», как в примере выше, могут удивить, когда
+переходят на full_match. Несмотря на то, что «**» может соответствовать 0
+сегментам, «.../**» требует сепаратора для соответствия. Следовательно,
+«/a/**» не соответствует пути «/a». Поскольку PurePath падает на скользящие
+слэши, этот шаблон также не соответствует «/a/».
+|python-api-pathlib.PurePath|
+
+>
+    >>> PurePath('/a').full_match('/a/**')
+    False
+    >>> PurePath('/a/').full_match('/a/**')
+    False
+<
+
+См. также
+
+Документация Язык шаблонов.
+|python-doc-library-pathlib|
+
+Как и в случае с другими методами, чувствительность к регистру следует за по
+умолчанию платформой:
+
+>
+    >>> PurePosixPath('b.py').full_match('*.PY')
+    False
+    >>> PureWindowsPath('b.py').full_match('*.PY')
+    True
+<
+
+Установите case_sensitive на True или False, чтобы переопределить это
+поведение.
+
+Добавлено в версии 3.13.
+
+*python-api-pathlib.PurePath.match*
+
+PurePath.match(pattern, *, case_sensitive=None)
+
+Сопоставьте этот путь с предоставленным нерекурсивным шаблоном в стиле шара.
+Возврат True, если совпадение будет успешным, False в противном случае.
+
+Этот метод аналогичен full_match(), но пустые шаблоны не допускаются
+(ValueError поднят), рекурсивная wildcard «**» не поддерживается (он действует
+как нерекурсивный «*»), и если предоставляется относительный шаблон, то
+сопоставление выполняется справа:
+|python-api-pathlib.PurePath.full_match| |python-api-ValueError|
+
+>
+    >>> PurePath('a/b.py').match('*.py')
+    True
+    >>> PurePath('/a/b/c.py').match('b/*.py')
+    True
+    >>> PurePath('/a/b/c.py').match('a/*.py')
+    False
+<
+
+Изменено в версии 3.12: Параметр pattern принимает тропоподобный объект.
+
+Изменено в версии 3.12: Добавлен параметр case_sensitive.
+
+*python-api-pathlib.PurePath.relative_to*
+
+PurePath.relative_to(other, walk_up=False)
+
+Вычислите версию этого пути относительно пути, представленного other.Если это
+невозможно, ValueError поднимается:
+|python-api-ValueError|
+
+>
+    >>> p = PurePosixPath('/etc/passwd')
+    >>> p.relative_to('/')
+    PurePosixPath('etc/passwd')
+    >>> p.relative_to('/etc')
+    PurePosixPath('passwd')
+    >>> p.relative_to('/usr')
+    Traceback (most recent call last):
+      File "<stdin>", line 1, in <module>
+      File "pathlib.py", line 941, in relative_to
+        raise ValueError(error_message.format(str(self), str(formatted)))
+    ValueError: '/etc/passwd' is not in the subpath of '/usr' OR one path is relative and the other is absolute.
+<
+
+Когда walk_up ложный (по умолчанию), путь должен начинаться с other. Когда
+аргумент верен, записи.. могут быть добавлены, чтобы сформировать
+относительный путь. Во всех других случаях, таких как пути, ссылающиеся на
+различные диски, ValueError поднимается:
+|python-api-ValueError|
+
+>
+    >>> p.relative_to('/usr', walk_up=True)
+    PurePosixPath('../etc/passwd')
+    >>> p.relative_to('foo', walk_up=True)
+    Traceback (most recent call last):
+      File "<stdin>", line 1, in <module>
+      File "pathlib.py", line 941, in relative_to
+        raise ValueError(error_message.format(str(self), str(formatted)))
+    ValueError: '/etc/passwd' is not on the same drive as 'foo' OR one path is relative and the other is absolute.
+<
+
+Предупреждение
+
+Эта функция является частью PurePath и работает со строками. Она не проверяет
+и не получает доступ к базовой файловой структуре. Это может повлиять на опцию
+walk_up, поскольку предполагает, что в пути нет симлинков; сначала позвоните
+resolve(), если необходимо разрешить симлинки.
+|python-api-pathlib.PurePath| |python-api-pathlib.Path.resolve|
+
+Изменено в версии 3.12: Добавлен параметр walk_up (старое поведение совпадает
+с walk_up=False).
+
+Устарело с версии 3.12, удалено в версии 3.14: Прохождение дополнительных
+позиционных аргументов обесценивается; если они поставляются, они соединяются
+с other.
+
+*python-api-pathlib.PurePath.with_name*
+
+PurePath.with_name(name)
+
+Возврат нового пути с изменением name. Если исходный путь не имеет названия,
+ValueError поднимается:
+|python-api-pathlib.PurePath.name|
+
+>
+    >>> p = PureWindowsPath('c:/Downloads/pathlib.tar.gz')
+    >>> p.with_name('setup.py')
+    PureWindowsPath('c:/Downloads/setup.py')
+    >>> p = PureWindowsPath('c:/')
+    >>> p.with_name('setup.py')
+    Traceback (most recent call last):
+      File "<stdin>", line 1, in <module>
+      File "/home/antoine/cpython/default/Lib/pathlib.py", line 751, in with_name
+        raise ValueError("%r has an empty name" % (self,))
+    ValueError: PureWindowsPath('c:/') has an empty name
+<
+
+*python-api-pathlib.PurePath.with_stem*
+
+PurePath.with_stem(stem)
+
+Возврат нового пути с изменением stem. Если исходный путь не имеет названия,
+ValueError поднимается:
+|python-api-pathlib.PurePath.stem|
+
+>
+    >>> p = PureWindowsPath('c:/Downloads/draft.txt')
+    >>> p.with_stem('final')
+    PureWindowsPath('c:/Downloads/final.txt')
+    >>> p = PureWindowsPath('c:/Downloads/pathlib.tar.gz')
+    >>> p.with_stem('lib')
+    PureWindowsPath('c:/Downloads/lib.gz')
+    >>> p = PureWindowsPath('c:/')
+    >>> p.with_stem('')
+    Traceback (most recent call last):
+      File "<stdin>", line 1, in <module>
+      File "/home/antoine/cpython/default/Lib/pathlib.py", line 861, in with_stem
+        return self.with_name(stem + self.suffix)
+      File "/home/antoine/cpython/default/Lib/pathlib.py", line 851, in with_name
+        raise ValueError("%r has an empty name" % (self,))
+    ValueError: PureWindowsPath('c:/') has an empty name
+<
+
+Добавлено в версии 3.9.
+
+*python-api-pathlib.PurePath.with_suffix*
+
+PurePath.with_suffix(suffix)
+
+Возвращаем новый путь с измененным suffix. Если исходный путь не имеет
+суффикса, вместо него добавляется новый suffix. Если suffix представляет собой
+пустую строку, исходный суффикс удаляется:
+|python-api-pathlib.PurePath.suffix|
+
+>
+    >>> p = PureWindowsPath('c:/Downloads/pathlib.tar.gz')
+    >>> p.with_suffix('.bz2')
+    PureWindowsPath('c:/Downloads/pathlib.tar.bz2')
+    >>> p = PureWindowsPath('README')
+    >>> p.with_suffix('.txt')
+    PureWindowsPath('README.txt')
+    >>> p = PureWindowsPath('README.txt')
+    >>> p.with_suffix('')
+    PureWindowsPath('README')
+<
+
+Изменено в версии 3.14: Одиночная точка (".") считается действительным
+суффиксом.В предыдущих версиях ValueError поднимается, если поставляется одна
+точка.
+|python-api-ValueError|
+
+*python-api-pathlib.PurePath.with_segments*
+
+PurePath.with_segments(*pathsegments)
+
+Создать новый объект пути того же типа путем объединения данного pathsegments.
+Этот метод называется всякий раз, когда создается производный путь, например,
+из parent и relative_to(). Подклассы могут переопределять этот метод для
+передачи информации производным путям, например:
+|python-api-pathlib.PurePath.parent| |python-api-pathlib.PurePath.relative_to|
+
+>
+    from pathlib import PurePosixPath
+
+    class MyPath(PurePosixPath):
+        def __init__(self, *pathsegments, session_id):
+            super().__init__(*pathsegments)
+            self.session_id = session_id
+
+        def with_segments(self, *pathsegments):
+            return type(self)(*pathsegments, session_id=self.session_id)
+
+    etc = MyPath('/etc', session_id=42)
+    hosts = etc / 'hosts'
+    print(hosts.session_id)  # 42
+<
+
+Добавлено в версии 3.12.
+
+*python-doc-library-pathlib--concrete-paths*
+
+Конкретные пути
+
+Бетонные пути являются подклассами чистых классов путей. Помимо операций,
+предоставляемых последними, они также предоставляют способы делать системные
+вызовы на объектах путей. Существует три способа осуществления конкретных
+путей:
+
+*python-api-pathlib.Path*
+Перечень элементов: |python-members-api-pathlib.Path|
+
+class pathlib.Path(*pathsegments)
+Пример
+
+>
+    from pathlib import Path
+    print(Path("notes") / "day.txt")  # notes/day.txt
+<
+
+Подкласс PurePath, этот класс представляет конкретные пути вкуса пути системы
+(обосновывая это создает либо PosixPath или WindowsPath):
+|python-api-pathlib.PurePath| |python-api-pathlib.PosixPath|
+|python-api-pathlib.WindowsPath|
+
+>
+    >>> Path('setup.py')
+    PosixPath('setup.py')
+<
+
+pathsegments определяется аналогично PurePath.
+|python-api-pathlib.PurePath|
+
+*python-api-pathlib.PosixPath*
+
+class pathlib.PosixPath(*pathsegments)
+
+Подкласс Path и PurePosixPath, этот класс представляет конкретные пути
+файловой системы, не связанные с Windows:
+|python-api-pathlib.Path| |python-api-pathlib.PurePosixPath|
+
+>
+    >>> PosixPath('/etc/hosts')
+    PosixPath('/etc/hosts')
+<
+
+pathsegments определяется аналогично PurePath.
+|python-api-pathlib.PurePath|
+
+Изменено в версии 3.13: Поднимает UnsupportedOperation на Windows. В
+предыдущих версиях вместо этого был поднят NotImplementedError.
+|python-api-pathlib.UnsupportedOperation| |python-api-NotImplementedError|
+
+*python-api-pathlib.WindowsPath*
+
+class pathlib.WindowsPath(*pathsegments)
+
+Подкласс Path и PureWindowsPath, этот класс представляет конкретные пути
+файловой системы Windows:
+|python-api-pathlib.Path| |python-api-pathlib.PureWindowsPath|
+
+>
+    >>> WindowsPath('c:/', 'Users', 'Ximénez')
+    WindowsPath('c:/Users/Ximénez')
+<
+
+pathsegments определяется аналогично PurePath.
+|python-api-pathlib.PurePath|
+
+Изменено в версии 3.13: Поднимает UnsupportedOperation на не-Windows
+платформах.В предыдущих версиях вместо этого поднимался NotImplementedError.
+|python-api-pathlib.UnsupportedOperation| |python-api-NotImplementedError|
+
+Вы можете только мгновенно создать классный вкус, соответствующий вашей
+системе (разрешение системных вызовов на несовместимые вкусы пути может
+привести к ошибкам или сбоям в вашем приложении):
+
+>
+    >>> import os
+    >>> os.name
+    'posix'
+    >>> Path('setup.py')
+    PosixPath('setup.py')
+    >>> PosixPath('setup.py')
+    PosixPath('setup.py')
+    >>> WindowsPath('setup.py')
+    Traceback (most recent call last):
+      File "<stdin>", line 1, in <module>
+      File "pathlib.py", line 798, in __new__
+        % (cls.__name__,))
+    UnsupportedOperation: cannot instantiate 'WindowsPath' on your system
+<
+
+Некоторые конкретные методы могут поднять OSError, если системный вызов не
+работает (например, потому что пути не существует).
+|python-api-OSError|
+
+*python-doc-library-pathlib--parsing-and-generating-uris*
+
+Парсинг и генерация URI
+
+Объекты с конкретными путями могут быть созданы из URI и представлены как
+«файловые» URI, соответствующие RFC 8089.
+
+Примечание
+
+Файловые URI не переносятся на машины с разными кодирование файловой системы.
+|python-doc-library-os|
+
+*python-api-pathlib.Path.from_uri*
+
+classmethod Path.from_uri(uri)
+
+Возвратить новый объект пути из анализа URI-файла. Например:
+
+>
+    >>> p = Path.from_uri('file:///etc/hosts')
+    PosixPath('/etc/hosts')
+<
+
+В Windows, DOS-устройстве и UNC-путях можно разобрать URI:
+
+>
+    >>> p = Path.from_uri('file:///c:/windows')
+    WindowsPath('c:/windows')
+    >>> p = Path.from_uri('file://server/share')
+    WindowsPath('//server/share')
+<
+
+Поддерживаются несколько вариантов форм:
+
+>
+    >>> p = Path.from_uri('file:////server/share')
+    WindowsPath('//server/share')
+    >>> p = Path.from_uri('file://///server/share')
+    WindowsPath('//server/share')
+    >>> p = Path.from_uri('file:c:/windows')
+    WindowsPath('c:/windows')
+    >>> p = Path.from_uri('file:/c|/windows')
+    WindowsPath('c:/windows')
+<
+
+ValueError повышается, если URI не начинается с file:, или разрезанный путь не
+является абсолютным.
+|python-api-ValueError|
+
+Добавлено в версии 3.13.
+
+Изменено в версии 3.14: В противном случае, если полномочия не пусты или
+localhost, то в Windows путь UNC возвращается (как и раньше), а на других
+платформах поднимается ValueError.
+|python-api-ValueError|
+
+*python-api-pathlib.Path.as_uri*
+
+Path.as_uri()
+
+Представляет собой путь как «файл» URI. ValueError поднимается, если путь не
+является абсолютным.
+|python-api-ValueError|
+
+>
+    >>> p = PosixPath('/etc/passwd')
+    >>> p.as_uri()
+    'file:///etc/passwd'
+    >>> p = WindowsPath('c:/Windows')
+    >>> p.as_uri()
+    'file:///c:/Windows'
+<
+
+Устарело с версии 3.14, будет удалено в версии 3.19: Называть этот метод из
+PurePath, а не Path, возможно, но обесценено.Использование метода
+os.fsencode() делает его строго нечистым.
+|python-api-pathlib.PurePath| |python-api-pathlib.Path|
+|python-api-os.fsencode|
+
+*python-doc-library-pathlib--expanding-and-resolving-paths*
+
+Расширение и разрешение путей
+
+*python-api-pathlib.Path.home*
+
+classmethod Path.home()
+
+Возврат нового объекта пути, представляющего домашний каталог пользователя
+(как возвращено os.path.expanduser() с конструкцией ~). Если домашний каталог
+не может быть решен, RuntimeError поднимается.
+|python-api-os.path.expanduser| |python-api-RuntimeError|
+
+>
+    >>> Path.home()
+    PosixPath('/home/antoine')
+<
+
+Добавлено в версии 3.5.
+
+*python-api-pathlib.Path.expanduser*
+
+Path.expanduser()
+
+Возвратить новый путь с расширенными конструкциями ~ и ~user, как возвращено
+os.path.expanduser().Если домашний каталог не может быть решен, RuntimeError
+поднимается.
+|python-api-os.path.expanduser| |python-api-RuntimeError|
+
+>
+    >>> p = PosixPath('~/films/Monty Python')
+    >>> p.expanduser()
+    PosixPath('/home/eric/films/Monty Python')
+<
+
+Добавлено в версии 3.5.
+
+*python-api-pathlib.Path.cwd*
+
+classmethod Path.cwd()
+
+Возврат нового объекта пути, представляющего текущий каталог (как возвращено
+os.getcwd()):
+|python-api-os.getcwd|
+
+>
+    >>> Path.cwd()
+    PosixPath('/home/antoine/pathlib')
+<
+
+*python-api-pathlib.Path.absolute*
+
+Path.absolute()
+
+Сделайте путь абсолютным, без нормализации или разрешения симлинков.
+Возвращает новый объект пути:
+
+>
+    >>> p = Path('tests')
+    >>> p
+    PosixPath('tests')
+    >>> p.absolute()
+    PosixPath('/home/antoine/pathlib/tests')
+<
+
+*python-api-pathlib.Path.resolve*
+
+Path.resolve(strict=False)
+
+Сделайте путь абсолютным, разрешив любые симлинки. Возвращается новый объект
+пути:
+
+>
+    >>> p = Path()
+    >>> p
+    PosixPath('.')
+    >>> p.resolve()
+    PosixPath('/home/antoine/pathlib')
+<
+
+Также устраняются компоненты «..» (это единственный способ сделать это):
+
+>
+    >>> p = Path('docs/../setup.py')
+    >>> p.resolve()
+    PosixPath('/home/antoine/pathlib/setup.py')
+<
+
+Если путь не существует или встречается петля симлинк, и strict - True,
+OSError поднимается. Если strict - False, путь разрешается насколько это
+возможно, и любые останки добавляются без проверки, существует ли он.
+|python-api-OSError|
+
+Изменено в версии 3.6: Добавлен параметр strict (поведение до 3,6 строго).
+
+Изменено в версии 3.13: Симлинковые петли обрабатываются как и другие ошибки:
+OSError поднимается в строгом режиме, и ни одно исключение не поднимается в
+нестрогом режиме.В предыдущих версиях RuntimeError поднимается независимо от
+значения strict.
+|python-api-OSError| |python-api-RuntimeError|
+
+*python-api-pathlib.Path.readlink*
+
+Path.readlink()
+
+Возврат пути, на который указывает символическая связь (как возвращено
+os.readlink()):
+|python-api-os.readlink|
+
+>
+    >>> p = Path('mylink')
+    >>> p.symlink_to('setup.py')
+    >>> p.readlink()
+    PosixPath('setup.py')
+<
+
+Добавлено в версии 3.9.
+
+Изменено в версии 3.13: Поднимает UnsupportedOperation, если os.readlink()
+недоступен.В предыдущих версиях NotImplementedError поднимался.
+|python-api-pathlib.UnsupportedOperation| |python-api-os.readlink|
+|python-api-NotImplementedError|
+
+*python-doc-library-pathlib--querying-file-type-and-status*
+
+Запрос типа файла и статуса
+
+Изменено в версии 3.8: exists(), is_dir(), is_file(), is_mount(),
+is_symlink(), is_block_device(), is_char_device(), is_fifo(), is_socket()
+теперь возвращают False вместо того, чтобы поднимать исключение для путей,
+которые содержат символы, непредставляемые на уровне ОС.
+|python-api-pathlib.Path.exists| |python-api-pathlib.Path.is_dir|
+|python-api-pathlib.Path.is_file| |python-api-pathlib.Path.is_mount|
+|python-api-pathlib.Path.is_symlink| |python-api-pathlib.Path.is_block_device|
+|python-api-pathlib.Path.is_char_device| |python-api-pathlib.Path.is_fifo|
+|python-api-pathlib.Path.is_socket|
+
+Изменено в версии 3.14: Приведенные выше методы теперь возвращают False вместо
+того, чтобы поднимать любое исключение OSError из операционной системы. В
+предыдущих версиях некоторые виды исключения OSError поднимаются, а другие
+подавляются. Новое поведение согласуется с os.path.exists(), os.path.isdir() и
+т. Д. Используйте stat() для извлечения статуса файла без подавления
+исключений.
+|python-api-OSError| |python-api-os.path.exists| |python-api-os.path.isdir|
+|python-api-pathlib.Path.stat|
+
+*python-api-pathlib.Path.stat*
+
+Path.stat(*, follow_symlinks=True)
+
+Возврат объекта os.stat_result, содержащего информацию об этом пути, например
+os.stat(). Результат просматривается при каждом вызове этого метода.
+|python-api-os.stat_result| |python-api-os.stat|
+
+Этот метод обычно следует за симлинками; для получения симлинка добавьте
+аргумент follow_symlinks=False или используйте lstat().
+|python-api-pathlib.Path.lstat|
+
+>
+    >>> p = Path('setup.py')
+    >>> p.stat().st_size
+    956
+    >>> p.stat().st_mtime
+    1327883547.852554
+<
+
+Изменено в версии 3.10: Добавлен параметр follow_symlinks.
+
+*python-api-pathlib.Path.lstat*
+
+Path.lstat()
+
+Как и Path.stat(), но если путь указывает на символическую ссылку, возвращайте
+информацию символической ссылки, а не ее цель.
+|python-api-pathlib.Path.stat|
+
+*python-api-pathlib.Path.exists*
+
+Path.exists(*, follow_symlinks=True)
+
+Возврат True, если путь указывает на существующий файл или каталог, и False,
+если путь недействителен, недоступен или отсутствует. Используйте Path.stat(),
+чтобы различать эти случаи.
+|python-api-pathlib.Path.stat|
+
+Этот метод обычно следует за симлинками; чтобы проверить, существует ли
+симлинк, добавьте аргумент follow_symlinks=False.
+
+>
+    >>> Path('').exists()  # The current directory.
+    True
+    >>> Path('.').exists()
+    True
+    >>> Path('setup.py').exists()
+    True
+    >>> Path('/etc').exists()
+    True
+    >>> Path('nonexistentfile').exists()
+    False
+<
+
+Изменено в версии 3.12: Добавлен параметр follow_symlinks.
+
+*python-api-pathlib.Path.is_file*
+
+Path.is_file(*, follow_symlinks=True)
+
+Возврат True, если путь указывает на обычный файл. False будет возвращен, если
+путь недействителен, недоступен или отсутствует, или если он указывает на
+что-то другое, чем обычный файл. Используйте Path.stat(), чтобы различать эти
+случаи.
+|python-api-pathlib.Path.stat|
+
+Этот метод обычно следует за симлинками; чтобы исключить симлинки, добавьте
+аргумент follow_symlinks=False.
+
+Изменено в версии 3.13: Добавлен параметр follow_symlinks.
+
+*python-api-pathlib.Path.is_dir*
+
+Path.is_dir(*, follow_symlinks=True)
+
+Возврат True, если путь указывает на каталог. False будет возвращен, если путь
+недействителен, недоступен или отсутствует, или если он указывает на что-то
+другое, кроме каталога. Используйте Path.stat(), чтобы различать эти случаи.
+|python-api-pathlib.Path.stat|
+
+Этот метод обычно следует за симлинками; чтобы исключить симлинки в каталоги,
+добавьте аргумент follow_symlinks=False.
+
+Изменено в версии 3.13: Добавлен параметр follow_symlinks.
+
+*python-api-pathlib.Path.is_symlink*
+
+Path.is_symlink()
+
+Возврат True, если путь указывает на символическую ссылку, даже если эта
+симлинка нарушена. False будет возвращен, если путь недействителен, недоступен
+или отсутствует, или если он указывает на что-то другое, чем символическая
+ссылка. Используйте Path.stat(), чтобы различать эти случаи.
+|python-api-pathlib.Path.stat|
+
+*python-api-pathlib.Path.is_junction*
+
+Path.is_junction()
+
+Возврат True, если путь указывает на соединение, и False для любого другого
+типа файла.В настоящее время только Windows поддерживает соединения.
+
+Добавлено в версии 3.12.
+
+*python-api-pathlib.Path.is_mount*
+
+Path.is_mount()
+
+Возврат True, если путь является точкой крепления: точкой в файловой системе,
+где была установлена другая файловая система. На POSIX функция проверяет,
+находится ли родитель path, path/.., на другом устройстве, чем path, или
+path/.. и path указывают на один и тот же i-узел на одном и том же устройстве
+— это должно обнаруживать точки крепления для всех вариантов Unix и POSIX. На
+Windows точкой крепления считается корень буквы диска (например, c:\), доля
+UNC (например, \\server\share) или каталог смонтированной файловой системой.
+
+Добавлено в версии 3.7.
+
+Изменено в версии 3.12: Добавлена поддержка Windows.
+
+*python-api-pathlib.Path.is_socket*
+
+Path.is_socket()
+
+Возврат True, если путь указывает на разъем Unix. False будет возвращен, если
+путь недействителен, недоступен или отсутствует, или если он указывает на
+что-то другое, кроме разъема Unix. Используйте Path.stat(), чтобы различать
+эти случаи.
+|python-api-pathlib.Path.stat|
+
+*python-api-pathlib.Path.is_fifo*
+
+Path.is_fifo()
+
+Возврат True, если путь указывает на FIFO. False будет возвращен, если путь
+недействителен, недоступен или отсутствует, или если он указывает на что-то
+другое, чем FIFO. Используйте Path.stat(), чтобы различать эти случаи.
+|python-api-pathlib.Path.stat|
+
+*python-api-pathlib.Path.is_block_device*
+
+Path.is_block_device()
+
+Возврат True, если путь указывает на блок-устройство. False будет возвращен,
+если путь недействителен, недоступен или отсутствует, или если он указывает на
+что-то другое, чем блок-устройство. Используйте Path.stat(), чтобы различать
+эти случаи.
+|python-api-pathlib.Path.stat|
+
+*python-api-pathlib.Path.is_char_device*
+
+Path.is_char_device()
+
+Возврат True, если путь указывает на устройство символов. False будет
+возвращен, если путь недействителен, недоступен или отсутствует, или если он
+указывает на что-то другое, чем устройство символов. Используйте Path.stat(),
+чтобы различать эти случаи.
+|python-api-pathlib.Path.stat|
+
+*python-api-pathlib.Path.samefile*
+
+Path.samefile(other_path)
+
+Возвращать ли этот путь указывает на тот же файл, что и other_path, который
+может быть либо объектом Пути, либо строкой.Семантика аналогична
+os.path.samefile() и os.path.samestat().
+|python-api-os.path.samefile| |python-api-os.path.samestat|
+
+OSError может быть поднят, если любой из файлов не может быть доступен по
+какой-либо причине.
+|python-api-OSError|
+
+>
+    >>> p = Path('spam')
+    >>> q = Path('eggs')
+    >>> p.samefile(q)
+    False
+    >>> p.samefile('spam')
+    True
+<
+
+Добавлено в версии 3.5.
+
+*python-api-pathlib.Path.info*
+
+Path.info
+
+Объект PathInfo, поддерживающий запрос информации о типе файла. Объект
+раскрывает методы кэширования их результатов, которые могут помочь уменьшить
+количество системных вызовов, необходимых при переключении на тип файла.
+Например:
+|python-api-pathlib.types.PathInfo|
+
+>
+    >>> p = Path('src')
+    >>> if p.info.is_symlink():
+    ...     print('symlink')
+    ... elif p.info.is_dir():
+    ...     print('directory')
+    ... elif p.info.exists():
+    ...     print('something else')
+    ... else:
+    ...     print('not found')
+    ...
+    directory
+<
+
+Если путь был сгенерирован из Path.iterdir(), то этот атрибут инициализируется
+с некоторой информацией о типе файла, полученной при сканировании
+родительского каталога.Простой доступ к Path.info не выполняет никаких
+запросов файловой системы.
+|python-api-pathlib.Path.iterdir|
+
+Чтобы получить актуальную информацию, лучше всего называть Path.is_dir(),
+is_file() и is_symlink(), а не методы этого атрибута. Нет способа сбросить
+кэш; вместо этого вы можете создать новый объект пути с пустым кэшем
+информации через p = Path(p).
+|python-api-pathlib.Path.is_dir| |python-api-pathlib.Path.is_file|
+|python-api-pathlib.Path.is_symlink|
+
+Добавлено в версии 3.14.
+
+*python-doc-library-pathlib--reading-and-writing-files*
+
+Чтение и запись файлов
+
+*python-api-pathlib.Path.open*
+
+Path.open(mode='r', buffering=-1, encoding=None, errors=None, newline=None)
+Путь должен существовать при открытии в режиме чтения. with закроет поток.
+
+>
+    from tempfile import TemporaryDirectory
+    from pathlib import Path
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp) / "f.txt"
+        path.write_text("Привет", encoding="utf-8")
+        with path.open(encoding="utf-8") as stream:
+            print(stream.read())  # Привет
+<
+
+Откройте файл, на который указывает путь, как это делает встроенная функция
+open():
+|python-api-open|
+
+>
+    >>> p = Path('setup.py')
+    >>> with p.open() as f:
+    ...     f.readline()
+    ...
+    '#!/usr/bin/env python3\n'
+<
+
+*python-api-pathlib.Path.read_text*
+
+Path.read_text(encoding=None, errors=None, newline=None)
+Пример
+
+>
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory() as tmp:
+        p = Path(tmp) / "note.txt"
+        p.write_text("кот", encoding="utf-8")
+        print(p.read_text(encoding="utf-8"))  # кот
+<
+
+Верните декодированное содержимое файла point-to в виде строки:
+
+>
+    >>> p = Path('my_text_file')
+    >>> p.write_text('Text file contents')
+    18
+    >>> p.read_text()
+    'Text file contents'
+<
+
+Файл открывается, а затем закрывается.Необязательные параметры имеют то же
+значение, что и в open().
+|python-api-open|
+
+Добавлено в версии 3.5.
+
+Изменено в версии 3.13: Добавлен параметр newline.
+
+*python-api-pathlib.Path.read_bytes*
+
+Path.read_bytes()
+
+Возврат двоичного содержимого файла point-to в виде байта объекта:
+
+>
+    >>> p = Path('my_binary_file')
+    >>> p.write_bytes(b'Binary file contents')
+    20
+    >>> p.read_bytes()
+    b'Binary file contents'
+<
+
+Добавлено в версии 3.5.
+
+*python-api-pathlib.Path.write_text*
+
+Path.write_text(data, encoding=None, errors=None, newline=None)
+Пример
+
+>
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory() as tmp:
+        p = Path(tmp) / "note.txt"
+        p.write_text("кот", encoding="utf-8")
+        print(p.read_text(encoding="utf-8"))  # кот
+<
+
+Откройте файл, указанный в текстовом режиме, напишите на него data и закройте
+файл:
+
+>
+    >>> p = Path('my_text_file')
+    >>> p.write_text('Text file contents')
+    18
+    >>> p.read_text()
+    'Text file contents'
+<
+
+Существующий файл с тем же именем перезаписан.Необязательные параметры имеют
+то же значение, что и в open().
+|python-api-open|
+
+Добавлено в версии 3.5.
+
+Изменено в версии 3.10: Добавлен параметр newline.
+
+*python-api-pathlib.Path.write_bytes*
+
+Path.write_bytes(data)
+
+Откройте файл, указанный в байтовом режиме, напишите на него data и закройте
+файл:
+
+>
+    >>> p = Path('my_binary_file')
+    >>> p.write_bytes(b'Binary file contents')
+    20
+    >>> p.read_bytes()
+    b'Binary file contents'
+<
+
+Существующий файл с таким же названием перезаписан.
+
+Добавлено в версии 3.5.
+
+*python-doc-library-pathlib--reading-directories*
+
+Чтение каталогов
+
+*python-api-pathlib.Path.iterdir*
+
+Path.iterdir()
+
+Когда путь указывает на каталог, выдают пути объектов содержимого каталога:
+
+>
+    >>> p = Path('docs')
+    >>> for child in p.iterdir(): child
+    ...
+    PosixPath('docs/conf.py')
+    PosixPath('docs/_templates')
+    PosixPath('docs/make.bat')
+    PosixPath('docs/index.rst')
+    PosixPath('docs/_build')
+    PosixPath('docs/_static')
+    PosixPath('docs/Makefile')
+<
+
+Дети выдаются в произвольном порядке, а специальные записи '.' и '..' не
+включены.Если файл удаляется из каталога или добавляется в него после создания
+итератора, то не уточняется, включен ли объект пути для этого файла.
+
+Если путь не является каталогом или иным образом недоступен, OSError
+поднимается.
+|python-api-OSError|
+
+*python-api-pathlib.Path.glob*
+
+Path.glob(pattern, *, case_sensitive=None, recurse_symlinks=False)
+
+Заглушить данный относительный pattern в каталоге, представленном этим путем,
+выдавая все соответствующие файлы (любого вида):
+
+>
+    >>> sorted(Path('.').glob('*.py'))
+    [PosixPath('pathlib.py'), PosixPath('setup.py'), PosixPath('test_pathlib.py')]
+    >>> sorted(Path('.').glob('*/*.py'))
+    [PosixPath('docs/conf.py')]
+    >>> sorted(Path('.').glob('**/*.py'))
+    [PosixPath('build/lib/pathlib.py'),
+     PosixPath('docs/conf.py'),
+     PosixPath('pathlib.py'),
+     PosixPath('setup.py'),
+     PosixPath('test_pathlib.py')]
+<
+
+Примечание
+
+Пути возвращаются в не определенном порядке. Если вам нужен конкретный
+порядок, сортируйте результаты.
+
+См. также
+
+Документация Язык шаблонов.
+|python-doc-library-pathlib|
+
+по умолчанию или когда case_sensitive Аргумент только по ключевым словам
+настроен на None, этот метод соответствует путям с использованием правил
+корпуса для конкретной платформы: обычно, чувствительный к регистру на POSIX и
+чувствительный к регистру на Windows. case_sensitive то True или False чтобы
+преодолеть это поведение.
+
+по умолчанию или когда recurse_symlinks Аргумент только по ключевым словам
+настроен на False, этот метод следует за симлинками, за исключением случаев
+расширения". ** "Дикие карточки". recurse_symlinks то True Всегда следуйте за
+симликсами.
+
+Примечание
+
+Любые исключения OSError, возникающие при сканировании файловой системы,
+подавляются. Это включает PermissionError при доступе к каталогам без
+разрешения на чтение.
+|python-api-OSError| |python-api-PermissionError|
+
+Поднимает событие аудита pathlib.Path.glob с аргументами self, pattern.
+|python-doc-library-sys|
+
+Изменено в версии 3.12: Добавлен параметр case_sensitive.
+
+Изменено в версии 3.13: Добавлен параметр recurse_symlinks.
+
+Изменено в версии 3.13: Параметр pattern принимает тропоподобный объект.
+
+Изменено в версии 3.13: Любые исключения OSError, возникающие при сканировании
+файловой системы, подавляются.В предыдущих версиях такие исключения
+подавляются во многих случаях, но не во всех.
+|python-api-OSError|
+
+*python-api-pathlib.Path.rglob*
+
+Path.rglob(pattern, *, case_sensitive=None, recurse_symlinks=False)
+
+Звенит данный относительный pattern рекурсивно. Это как звонить Path.glob() с
+«**/» добавленным перед pattern.
+|python-api-pathlib.Path.glob|
+
+Примечание
+
+Пути возвращаются в не определенном порядке. Если вам нужен конкретный
+порядок, сортируйте результаты.
+
+Примечание
+
+Любые исключения OSError, возникающие при сканировании файловой системы,
+подавляются. Это включает PermissionError при доступе к каталогам без
+разрешения на чтение.
+|python-api-OSError| |python-api-PermissionError|
+
+См. также
+
+Язык шаблонов и Path.glob() документация.
+|python-doc-library-pathlib| |python-api-pathlib.Path.glob|
+
+Поднимает событие аудита pathlib.Path.rglob с аргументами self, pattern.
+|python-doc-library-sys|
+
+Изменено в версии 3.12: Добавлен параметр case_sensitive.
+
+Изменено в версии 3.13: Добавлен параметр recurse_symlinks.
+
+Изменено в версии 3.13: Параметр pattern принимает тропоподобный объект.
+
+*python-api-pathlib.Path.walk*
+
+Path.walk(top_down=True, on_error=None, follow_symlinks=False)
+
+Создайте имена файлов в дереве каталогов, прогуливая дерево вверх-вниз или
+снизу-вверх.
+
+Для каждого каталога в дереве каталогов, укорененном в self (включая self, но
+исключая «.» и «..»), метод дает 3-х каскад (dirpath, dirnames, filenames).
+
+dirpath является Path в каталог, в настоящее время идет, dirnames является
+список строк для имен подкаталогов в dirpath (исключая '.' и '..'), и
+filenames является список строк для имен файлов некаталогов в dirpath. Чтобы
+получить полный путь (который начинается с self) к файлу или каталогу в
+dirpath, сделать dirpath / name.
+|python-api-pathlib.Path|
+
+Если необязательный аргумент top_down является истинным (который является по
+умолчанию), тройка для каталога генерируется до тройки для любой из его
+подкаталогов (каталоги проходят сверху вниз). Если top_down ложный, тройка для
+каталога генерируется после тройки для всех его подкаталогов (каталоги
+проходят снизу вверх). Независимо от значения top_down, список подкаталогов
+извлекается до того, как тройки для каталога и его подкаталогов проходят.
+
+Когда top_down является истинным, абонент может изменить список dirnames на
+месте (например, используя del или назначение среза), и Path.walk() будет
+повторяться только в подкаталогах, имена которых остаются в dirnames. Это
+может быть использовано для обрезки поиска, или наложить конкретный порядок
+посещения, или даже сообщить Path.walk() о каталогах, которые абонент создает
+или переименовывает, прежде чем он возобновит Path.walk() снова. Изменение
+dirnames, когда top_down является ложным, не влияет на поведение Path.walk(),
+поскольку каталоги в dirnames уже были созданы к тому времени, когда dirnames
+будет передан абоненту.
+|python-doc-reference-simple_stmts|
+
+По умолчанию ошибки от os.scandir() игнорируются. Если указан необязательный
+аргумент on_error, он должен быть вызывающим; он будет вызываться одним
+аргументом, экземпляром OSError. Призывной может обрабатывать ошибку, чтобы
+продолжить прогулку или повторно поднять ее, чтобы остановить прогулку.
+Обратите внимание, что имя файла доступно как атрибут filename объекта
+исключения.
+|python-api-os.scandir| |python-api-OSError|
+
+По умолчанию Path.walk() не следует за символическими ссылками, а вместо этого
+добавляет их в список filenames. Установить follow_symlinks для истинного
+разрешения симлинков и поместить их в dirnames и filenames в соответствии с их
+целями, и, следовательно, посещать каталоги, на которые указывают симлинки
+(где поддерживается).
+
+Примечание
+
+Имейте в виду, что установка follow_symlinks на истинность может привести к
+бесконечной рекурсии, если ссылка указывает на родительский каталог себя.
+Path.walk() не отслеживает каталоги, которые он уже посетил.
+
+Примечание
+
+Path.walk() предполагает, что каталоги, по которым он ходит, не изменяются во
+время выполнения. Например, если каталог из dirnames был заменен на симлинк и
+follow_symlinks является ложным, Path.walk() все равно попытается спуститься в
+него. Чтобы предотвратить такое поведение, удалите каталоги из dirnames по
+мере необходимости.
+
+Примечание
+
+В отличие от os.walk(), Path.walk() перечисляет симлинки в каталоги в
+filenames, если follow_symlinks является ложным.
+|python-api-os.walk|
+
+В этом примере отображается количество байтов, используемых всеми файлами в
+каждом каталоге, при этом игнорируются каталоги __pycache__:
+
+>
+    from pathlib import Path
+    for root, dirs, files in Path("cpython/Lib/concurrent").walk(on_error=print):
+      print(
+          root,
+          "consumes",
+          sum((root / file).stat().st_size for file in files),
+          "bytes in",
+          len(files),
+          "non-directory files"
+      )
+      if '__pycache__' in dirs:
+            dirs.remove('__pycache__')
+<
+
+Следующий пример — простая реализация shutil.rmtree(). Прогулка по дереву
+снизу вверх необходима, так как rmdir() не позволяет удалить каталог до того,
+как он опустеет:
+|python-api-shutil.rmtree| |python-api-pathlib.Path.rmdir|
+
+>
+    # Delete everything reachable from the directory "top".
+    # CAUTION:  This is dangerous! For example, if top == Path('/'),
+    # it could delete all of your files.
+    for root, dirs, files in top.walk(top_down=False):
+        for name in files:
+            (root / name).unlink()
+        for name in dirs:
+            (root / name).rmdir()
+<
+
+Добавлено в версии 3.12.
+
+*python-doc-library-pathlib--creating-files-and-directories*
+
+Создание файлов и каталогов
+
+*python-api-pathlib.Path.touch*
+
+Path.touch(mode=0o666, exist_ok=True)
+
+Если mode дан, он сочетается со значением процесса umask для определения
+режима файла и флагов доступа. Если файл уже существует, функция преуспевает,
+когда exist_ok соответствует действительности (и время его модификации
+обновляется до текущего времени), в противном случае FileExistsError
+поднимается.
+|python-api-FileExistsError|
+
+См. также
+
+Методы open(), write_text() и write_bytes() часто используются для создания
+файлов.
+|python-api-pathlib.Path.open| |python-api-pathlib.Path.write_text|
+|python-api-pathlib.Path.write_bytes|
+
+*python-api-pathlib.Path.mkdir*
+
+Path.mkdir(mode=0o777, parents=False, exist_ok=False, *, parent_mode=None)
+
+Создайте новый каталог на данном пути. Если mode дан, он сочетается со
+значением процесса umask для определения режима файла и флагов доступа. Если
+путь уже существует, FileExistsError поднимается.
+|python-api-FileExistsError|
+
+Если parents соответствует действительности, то любые недостающие родители
+этого пути создаются по мере необходимости; они создаются с разрешениями по
+умолчанию без учета mode (имитируя команду POSIX mkdir -p).
+
+Если parent_mode не None, то он используется в качестве режима для любых вновь
+созданных каталогов промежуточного уровня, когда parents соответствует
+действительности. Как и mode, он сочетается со значением процесса umask. В
+противном случае промежуточные каталоги создаются с разрешениями по умолчанию
+(также подпадают под действие umask).
+
+Если parents ложный (по умолчанию), то недостающий родитель поднимает
+FileNotFoundError.
+|python-api-FileNotFoundError|
+
+Если exist_ok является ложным (по умолчанию), FileExistsError повышается, если
+целевой каталог уже существует.
+|python-api-FileExistsError|
+
+Если exist_ok соответствует действительности, FileExistsError не будет поднят,
+если данный путь уже существует в файловой системе и не является каталогом
+(такое же поведение, как команда POSIX mkdir -p).
+|python-api-FileExistsError|
+
+Изменено в версии 3.5: Добавлен параметр exist_ok.
+
+Добавлено в версии 3.15: Параметр parent_mode.
+
+*python-api-pathlib.Path.symlink_to*
+
+Path.symlink_to(target, target_is_directory=False)
+
+Сделайте этот путь символическим звеном, указывающим на target.
+
+В Windows симлинк представляет собой либо файл, либо каталог, и динамически не
+трансформируется в цель. Если цель присутствует, тип симлика будет создан для
+соответствия. В противном случае симлинк будет создан в качестве каталога,
+если target_is_directory соответствует действительности или симлинк файла (по
+умолчанию) в противном случае. На платформах, не входящих в Windows,
+target_is_directory игнорируется.
+
+>
+    >>> p = Path('mylink')
+    >>> p.symlink_to('setup.py')
+    >>> p.resolve()
+    PosixPath('/home/antoine/pathlib/setup.py')
+    >>> p.stat().st_size
+    956
+    >>> p.lstat().st_size
+    8
+<
+
+Примечание
+
+Порядок аргументов (ссылка, цель) является обратным по отношению к
+os.symlink() "s.
+|python-api-os.symlink|
+
+Изменено в версии 3.13: Поднимает UnsupportedOperation, если os.symlink()
+недоступен.В предыдущих версиях NotImplementedError поднимался.
+|python-api-pathlib.UnsupportedOperation| |python-api-os.symlink|
+|python-api-NotImplementedError|
+
+*python-api-pathlib.Path.hardlink_to*
+
+Path.hardlink_to(target)
+
+Сделайте этот путь жесткой ссылкой на тот же файл, что и target.
+
+Примечание
+
+Порядок аргументов (ссылка, цель) является обратным по отношению к os.link()
+"s.
+|python-api-os.link|
+
+Добавлено в версии 3.10.
+
+Изменено в версии 3.13: Поднимает UnsupportedOperation, если os.link()
+недоступен.В предыдущих версиях NotImplementedError поднимался.
+|python-api-pathlib.UnsupportedOperation| |python-api-os.link|
+|python-api-NotImplementedError|
+
+*python-doc-library-pathlib--copying-moving-and-deleting*
+
+Копирование, перемещение и удаление
+
+*python-api-pathlib.Path.copy*
+
+Path.copy(target, *, follow_symlinks=True, preserve_metadata=False)
+
+Скопируйте этот файл или дерево каталогов в заданный target и верните новый
+экземпляр Path, указывающий на target.
+
+Если источником является файл, то цель будет заменена, если это существующий
+файл. Если источником является симлинк и follow_symlinks является истинным (по
+умолчанию), цель симлинка копируется. В противном случае, симлинк воссоздается
+в пункте назначения.
+
+Если preserve_metadata является ложным (по умолчанию), то только структуры
+каталогов и данные файлов гарантированно копируются. Набор preserve_metadata
+соответствует действительности, чтобы гарантировать, что разрешения на файлы и
+каталоги, флаги, последние времена доступа и модификации и расширенные
+атрибуты копируются там, где они поддерживаются. Этот аргумент не имеет
+никакого эффекта при копировании файлов в Windows (где метаданные всегда
+сохраняются).
+
+Примечание
+
+При поддержке операционной системы и файловой системы этот метод выполняет
+легкую копию, где блоки данных копируются только при изменении. Это известно
+как копирование на запись.
+
+Добавлено в версии 3.14.
+
+*python-api-pathlib.Path.copy_into*
+
+Path.copy_into(target_dir, *, follow_symlinks=True, preserve_metadata=False)
+
+Копировать этот файл или дерево каталогов в данный target_dir, который должен
+быть существующим каталогом.Другие аргументы обрабатываются идентично
+Path.copy().Возвращает новый экземпляр Path, указывающий на копию.
+|python-api-pathlib.Path.copy|
+
+Добавлено в версии 3.14.
+
+*python-api-pathlib.Path.rename*
+
+Path.rename(target)
+
+Переименовать этот файл или каталог в данный target, и вернуть новый экземпляр
+Path, указывающий на target. На Unix, если target существует и является
+файлом, он будет заменен молча, если пользователь имеет разрешение. На
+Windows, если target существует, FileExistsError будет поднят. target может
+быть либо строкой, либо другим объектом пути:
+|python-api-FileExistsError|
+
+>
+    >>> p = Path('foo')
+    >>> p.open('w').write('some text')
+    9
+    >>> target = Path('bar')
+    >>> p.rename(target)
+    PosixPath('bar')
+    >>> target.open().read()
+    'some text'
+<
+
+Целевой путь может быть абсолютным или относительным.Относительные пути
+интерпретируются относительно текущего рабочего каталога, not - каталога
+объекта Path.
+
+Он реализован в условиях os.rename() и дает те же гарантии.
+|python-api-os.rename|
+
+Изменено в версии 3.8: Добавлено обратное значение, возврат нового экземпляра
+Path.
+
+*python-api-pathlib.Path.replace*
+
+Path.replace(target)
+
+Переименуйте этот файл или каталог в данный target и верните новый экземпляр
+Path, указывающий на target.Если target указывает на существующий файл или
+пустую директорию, он будет безоговорочно заменен.
+
+Целевой путь может быть абсолютным или относительным.Относительные пути
+интерпретируются относительно текущего рабочего каталога, not - каталога
+объекта Path.
+
+Изменено в версии 3.8: Добавлено обратное значение, возврат нового экземпляра
+Path.
+
+*python-api-pathlib.Path.move*
+
+Path.move(target)
+
+Переместите этот файл или дерево каталогов в заданный target и верните новый
+экземпляр Path, указывающий на target.
+
+Если target не существует, то он будет создан. Если и этот путь, и target
+являются существующими файлами, то цель перезаписывается. Если оба пути
+указывают на один и тот же файл или каталог, или target является непустым
+каталогом, то OSError поднимается.
+|python-api-OSError|
+
+Если оба пути находятся в одной файловой системе, то перемещение выполняется с
+помощью os.replace(). В противном случае этот путь копируется (сохранение
+метаданных и симлинков) и затем удаляется.
+|python-api-os.replace|
+
+Добавлено в версии 3.14.
+
+*python-api-pathlib.Path.move_into*
+
+Path.move_into(target_dir)
+
+Переместите этот файл или дерево каталогов в заданный target_dir, который
+должен быть существующим каталогом. Возвращает новый экземпляр Path,
+указывающий на перемещенный путь.
+
+Добавлено в версии 3.14.
+
+*python-api-pathlib.Path.unlink*
+
+Path.unlink(missing_ok=False)
+
+Удалите этот файл или символическую ссылку. Если путь указывает на каталог,
+используйте вместо этого Path.rmdir().
+|python-api-pathlib.Path.rmdir|
+
+Если missing_ok ложный (по умолчанию), FileNotFoundError поднимается, если
+пути не существует.
+|python-api-FileNotFoundError|
+
+Если missing_ok соответствует действительности, исключения FileNotFoundError
+будут проигнорированы (такое же поведение, как и команда POSIX rm -f).
+|python-api-FileNotFoundError|
+
+Изменено в версии 3.8: Добавлен параметр missing_ok.
+
+*python-api-pathlib.Path.rmdir*
+
+Path.rmdir()
+
+Удалите этот каталог. Справочник должен быть пуст.
+
+*python-doc-library-pathlib--permissions-and-ownership*
+
+Разрешения и право собственности
+
+*python-api-pathlib.Path.owner*
+
+Path.owner(*, follow_symlinks=True)
+
+Верните имя пользователя, владеющего файлом. KeyError поднимается, если
+идентификатор пользователя файла (UID) не найден в системной базе данных.
+|python-api-KeyError|
+
+Этот метод обычно следует за симлинками; чтобы получить владельца симлинка,
+добавьте аргумент follow_symlinks=False.
+
+Изменено в версии 3.13: Поднимает UnsupportedOperation, если модуль pwd
+недоступен. В более ранних версиях был поднят NotImplementedError.
+|python-api-pathlib.UnsupportedOperation| |python-api-module-pwd|
+|python-api-NotImplementedError|
+
+Изменено в версии 3.13: Добавлен параметр follow_symlinks.
+
+*python-api-pathlib.Path.group*
+
+Path.group(*, follow_symlinks=True)
+
+Возврат имени группы, владеющей файлом. KeyError поднимается, если
+идентификатор группы файла (GID) не найден в системной базе данных.
+|python-api-KeyError|
+
+Этот метод обычно следует за симлинками; чтобы получить группу симлинка,
+добавьте аргумент follow_symlinks=False.
+
+Изменено в версии 3.13: Поднимает UnsupportedOperation, если модуль grp
+недоступен. В более ранних версиях был поднят NotImplementedError.
+|python-api-pathlib.UnsupportedOperation| |python-api-module-grp|
+|python-api-NotImplementedError|
+
+Изменено в версии 3.13: Добавлен параметр follow_symlinks.
+
+*python-api-pathlib.Path.chmod*
+
+Path.chmod(mode, *, follow_symlinks=True)
+
+Измените режим работы файла и разрешения, например, os.chmod().
+|python-api-os.chmod|
+
+Этот метод обычно следует за симлинками.Некоторые ароматы Unix поддерживают
+изменение разрешений на самой симлинке; на этих платформах вы можете добавить
+аргумент follow_symlinks=False или использовать lchmod().
+|python-api-pathlib.Path.lchmod|
+
+>
+    >>> p = Path('setup.py')
+    >>> p.stat().st_mode
+    33277
+    >>> p.chmod(0o444)
+    >>> p.stat().st_mode
+    33060
+<
+
+Изменено в версии 3.10: Добавлен параметр follow_symlinks.
+
+*python-api-pathlib.Path.lchmod*
+
+Path.lchmod(mode)
+
+Как и Path.chmod(), но если путь указывает на символическую ссылку, режим
+символической ссылки изменяется, а не на целевую.
+|python-api-pathlib.Path.chmod|
+
+*python-doc-library-pathlib--pattern-language*
+
+Язык шаблонов
+
+Следующие карты поддерживаются в шаблонах для full_match(), glob() и rglob():
+|python-api-pathlib.PurePath.full_match| |python-api-pathlib.Path.glob|
+|python-api-pathlib.Path.rglob|
+
+** (entire segment)
+
+Соответствует любому количеству сегментов файлов или каталогов, включая ноль.
+Обратите внимание, что в full_match() «a/**» не соответствует «a», тогда как
+glob() дает «a» для этого шаблона.
+|python-api-pathlib.PurePath.full_match| |python-api-pathlib.Path.glob|
+
+* (entire segment)
+
+Соответствует одному сегменту файла или каталога.
+
+* (part of a segment)
+
+Соответствует любому количеству неразлучников, включая ноль.
+
+?
+
+Соответствует одному несепаратору.
+
+[seq]
+
+Соответствует одному символу в seq, где seq является последовательностью
+символов. Поддерживаются выражения диапазона; например, [a-z] соответствует
+любой строчке ASCII-литературы.Множественные диапазоны могут быть объединены:
+[a-zA-Z0-9_] соответствует любой букве ASCII, цифре или подчеркиванию.
+
+[!seq]
+
+Соответствует одному символу не в seq, где seq следует тем же правилам, что и
+выше.
+
+Для буквального матча заверните мета-персонажи в скобки. Например, "[?]"
+соответствует персонажу "?".
+
+Дикая карта ** позволяет рекурсивно глотать. Несколько примеров:
+
+шаблон
+
+значение
+
+« **/* »
+
+Любой путь, имеющий хотя бы один сегмент.
+
+« **/*.py »
+
+Любой путь с конечным сегментом, заканчивающимся «.py».
+
+« assets/** »
+
+Любой путь начинается с «assets/».
+
+« assets/**/* »
+
+Любой путь, начинающийся с «assets/», исключая сам «assets/».
+
+Примечание
+
+Глоббинг с помощью карты «**» посещает каждый каталог на дереве. Большие
+деревья каталогов могут занять много времени для поиска.
+
+Изменено в версии 3.13: Глоббинг с рисунком, заканчивающимся на «**»,
+возвращает как файлы, так и каталоги.В предыдущих версиях возвращались только
+каталоги.
+
+В Path.glob() и rglob(), следующая косая черта может быть добавлена к шаблону,
+чтобы соответствовать только каталогам.
+|python-api-pathlib.Path.glob| |python-api-pathlib.Path.rglob|
+
+Изменено в версии 3.11: Глоббирование с шаблоном, который заканчивается
+сепаратором компонентов имени пути (sep или altsep), возвращает только
+каталоги.
+|python-api-os.sep| |python-api-os.altsep|
+
+*python-doc-library-pathlib--comparison-to-the-glob-module*
+
+Сравнение с модулем glob
+|python-api-module-glob|
+
+Принятые модели и результаты, полученные Path.glob() и Path.rglob(), немного
+отличаются от моделей модуля glob:
+|python-api-pathlib.Path.glob| |python-api-pathlib.Path.rglob|
+|python-api-module-glob|
+
+Файлы, начинающиеся с точки, не являются особыми в пателибе. Это как передача
+include_hidden=True на glob.glob().
+|python-api-glob.glob|
+
+Компоненты шаблона «**» всегда рекурсивны в пателибе. Это как передача
+recursive=True на glob.glob().
+|python-api-glob.glob|
+
+Компоненты шаблона «**» не следуют по умолчанию по пателям в Pathlib. Это
+поведение не имеет эквивалента в glob.glob(), но вы можете передать
+recurse_symlinks=True Path.glob() для совместимого поведения.
+|python-api-glob.glob| |python-api-pathlib.Path.glob|
+
+Как и все объекты PurePath и Path, значения, возвращаемые из Path.glob() и
+Path.rglob(), не включают в себя скользящие срезы.
+|python-api-pathlib.PurePath| |python-api-pathlib.Path|
+|python-api-pathlib.Path.glob| |python-api-pathlib.Path.rglob|
+
+Значения, полученные от Pathlib path.glob() и path.rglob(), включают path в
+качестве префикса, в отличие от результатов glob.glob(root_dir=path).
+
+Значения, возвращаемые из значений path.glob() и path.rglob() Pathlib, могут
+включать сам path, например, при глобулировании «**», тогда как результаты
+glob.glob(root_dir=path) никогда не включают пустую строку, которая
+соответствовала бы path.
+
+*python-doc-library-pathlib--comparison-to-the-os-and-os-path-modules*
+
+Сравнение с модулями os и os.path
+|python-api-module-os| |python-api-module-os.path|
+
+Pathlib реализует операции пути с использованием объектов PurePath и Path, и
+поэтому считается, что это object-oriented. С другой стороны, модули os и
+os.path обеспечивают функции, которые работают с объектами низкого уровня str
+и bytes, что является более подходом procedural. Некоторые пользователи
+считают объектно-ориентированный стиль более читаемым.
+|python-api-pathlib.PurePath| |python-api-pathlib.Path| |python-api-module-os|
+|python-api-module-os.path|
+
+Многие функции в os и os.path поддерживают bytes-пути и Пути относительно
+дескрипторов каталогов.
+|python-api-module-os| |python-api-module-os.path| |python-doc-library-os|
+
+Типы str и bytes Python, а также части модулей os и os.path написаны на C и
+очень быстры. pathlib написан на чистом Python и часто медленнее, но редко
+достаточно медленными, чтобы иметь значение.
+|python-api-module-os| |python-api-module-os.path|
+
+Нормализация пути палиба немного более самоуверенна и последовательна, чем
+os.path Например, если os.path.abspath() исключить ".. « сегменты пути,
+которые могут изменить свое значение, если в них задействованы симлинки;
+Path.absolute() Сохраняет эти сегменты для большей безопасности.
+|python-api-module-os.path| |python-api-os.path.abspath|
+|python-api-pathlib.Path.absolute|
+
+Нормализация пути может сделать его непригодным для некоторых применений:
+
+Pathlib нормализует Path("my_folder/") до Path("my_folder"), что изменяет
+значение пути при поставке в различные API операционной системы и утилиты
+командной строки.В частности, отсутствие следующего разделителя может
+позволить пути быть решены либо как файл или каталог, а не только каталог.
+
+Pathlib нормализует Path("./my_program") до Path("my_program"), что изменяет
+значение пути при использовании в качестве исполняемого пути поиска, например,
+в оболочке или при нерестилище процесса ребенка.В частности, отсутствие
+разделителя в пути может заставить его искать в PATH, а не в текущем каталоге.
+
+Вследствие этих различий, Pathlib не является заменой os.path.
+|python-api-module-os.path|
+
+*python-doc-library-pathlib--corresponding-tools*
+
+Соответствующие инструменты
+
+Ниже приведена таблица, отображающая различные функции os в их соответствующем
+эквиваленте PurePath / Path.
+|python-api-module-os| |python-api-pathlib.PurePath| |python-api-pathlib.Path|
+
+os и os.path
+|python-api-module-os| |python-api-module-os.path|
+
+pathlib
+
+os.path.dirname()
+|python-api-os.path.dirname|
+
+PurePath.parent
+|python-api-pathlib.PurePath.parent|
+
+os.path.basename()
+|python-api-os.path.basename|
+
+PurePath.name
+|python-api-pathlib.PurePath.name|
+
+os.path.splitext()
+|python-api-os.path.splitext|
+
+PurePath.stem, PurePath.suffix
+|python-api-pathlib.PurePath.stem| |python-api-pathlib.PurePath.suffix|
+
+os.path.join()
+|python-api-os.path.join|
+
+PurePath.joinpath()
+|python-api-pathlib.PurePath.joinpath|
+
+os.path.isabs()
+|python-api-os.path.isabs|
+
+PurePath.is_absolute()
+|python-api-pathlib.PurePath.is_absolute|
+
+os.path.relpath()
+|python-api-os.path.relpath|
+
+PurePath.relative_to() [1]
+|python-api-pathlib.PurePath.relative_to| |python-doc-library-pathlib|
+
+os.path.expanduser()
+|python-api-os.path.expanduser|
+
+Path.expanduser() [2]
+|python-api-pathlib.Path.expanduser| |python-doc-library-pathlib|
+
+os.path.realpath()
+|python-api-os.path.realpath|
+
+Path.resolve()
+|python-api-pathlib.Path.resolve|
+
+os.path.abspath()
+|python-api-os.path.abspath|
+
+Path.absolute() [3]
+|python-api-pathlib.Path.absolute| |python-doc-library-pathlib|
+
+os.path.exists()
+|python-api-os.path.exists|
+
+Path.exists()
+|python-api-pathlib.Path.exists|
+
+os.path.isfile()
+|python-api-os.path.isfile|
+
+Path.is_file()
+|python-api-pathlib.Path.is_file|
+
+os.path.isdir()
+|python-api-os.path.isdir|
+
+Path.is_dir()
+|python-api-pathlib.Path.is_dir|
+
+os.path.islink()
+|python-api-os.path.islink|
+
+Path.is_symlink()
+|python-api-pathlib.Path.is_symlink|
+
+os.path.isjunction()
+|python-api-os.path.isjunction|
+
+Path.is_junction()
+|python-api-pathlib.Path.is_junction|
+
+os.path.ismount()
+|python-api-os.path.ismount|
+
+Path.is_mount()
+|python-api-pathlib.Path.is_mount|
+
+os.path.samefile()
+|python-api-os.path.samefile|
+
+Path.samefile()
+|python-api-pathlib.Path.samefile|
+
+os.getcwd()
+|python-api-os.getcwd|
+
+Path.cwd()
+|python-api-pathlib.Path.cwd|
+
+os.stat()
+|python-api-os.stat|
+
+Path.stat()
+|python-api-pathlib.Path.stat|
+
+os.lstat()
+|python-api-os.lstat|
+
+Path.lstat()
+|python-api-pathlib.Path.lstat|
+
+os.listdir()
+|python-api-os.listdir|
+
+Path.iterdir()
+|python-api-pathlib.Path.iterdir|
+
+os.walk()
+|python-api-os.walk|
+
+Path.walk() [4]
+|python-api-pathlib.Path.walk| |python-doc-library-pathlib|
+
+os.mkdir(), os.makedirs()
+|python-api-os.mkdir| |python-api-os.makedirs|
+
+Path.mkdir()
+|python-api-pathlib.Path.mkdir|
+
+os.link()
+|python-api-os.link|
+
+Path.hardlink_to()
+|python-api-pathlib.Path.hardlink_to|
+
+os.symlink()
+|python-api-os.symlink|
+
+Path.symlink_to()
+|python-api-pathlib.Path.symlink_to|
+
+os.readlink()
+|python-api-os.readlink|
+
+Path.readlink()
+|python-api-pathlib.Path.readlink|
+
+os.rename()
+|python-api-os.rename|
+
+Path.rename()
+|python-api-pathlib.Path.rename|
+
+os.replace()
+|python-api-os.replace|
+
+Path.replace()
+|python-api-pathlib.Path.replace|
+
+os.remove(), os.unlink()
+|python-api-os.remove| |python-api-os.unlink|
+
+Path.unlink()
+|python-api-pathlib.Path.unlink|
+
+os.rmdir()
+|python-api-os.rmdir|
+
+Path.rmdir()
+|python-api-pathlib.Path.rmdir|
+
+os.chmod()
+|python-api-os.chmod|
+
+Path.chmod()
+|python-api-pathlib.Path.chmod|
+
+os.lchmod()
+|python-api-os.lchmod|
+
+Path.lchmod()
+|python-api-pathlib.Path.lchmod|
+
+Примечания
+
+[
+1
+]
+
+os.path.relpath() вызывает abspath(), чтобы сделать пути абсолютными и удалить
+части «..», тогда как PurePath.relative_to() является лексической операцией,
+которая поднимает ValueError, когда его входы «якоря отличаются (например,
+если один путь является абсолютным, а другой относительным).
+|python-api-os.path.relpath| |python-api-os.path.abspath|
+|python-api-pathlib.PurePath.relative_to| |python-api-ValueError|
+
+[
+2
+]
+
+os.path.expanduser() возвращает путь без изменений, если домашний каталог не
+может быть решен, тогда как Path.expanduser() поднимает RuntimeError.
+|python-api-os.path.expanduser| |python-api-pathlib.Path.expanduser|
+|python-api-RuntimeError|
+
+[
+3
+]
+
+os.path.abspath() удаляет компоненты «..» без разрешения симлинков, что может
+изменить значение пути, тогда как Path.absolute() оставляет любые компоненты
+«..» на пути.
+|python-api-os.path.abspath| |python-api-pathlib.Path.absolute|
+
+[
+4
+]
+
+os.walk() всегда следует за симлинками при категоризации путей в dirnames и
+filenames, тогда как Path.walk() категоризирует все симлинки в filenames,
+когда follow_symlinks является ложным (по умолчанию).
+|python-api-os.walk| |python-api-pathlib.Path.walk|
+
+*python-api-module-pathlib.types*
+Перечень элементов: |python-members-api-module-pathlib.types|
+
+Протоколы
+
+Модуль pathlib.types предоставляет типы для статической проверки типа.
+
+Добавлено в версии 3.14.
+
+*python-api-pathlib.types.PathInfo*
+Перечень элементов: |python-members-api-pathlib.types.PathInfo|
+
+class pathlib.types.PathInfo
+
+typing.Protocol, описывающий атрибут Path.info. Реализации могут возвращать
+кэшированные результаты из своих методов.
+|python-api-typing.Protocol| |python-api-pathlib.Path.info|
+
+*python-api-pathlib.types.PathInfo.exists*
+
+exists(*, follow_symlinks=True)
+
+Возврат True, если путь является существующим файлом или каталогом, или любым
+другим видом файла; возврат False, если путь не существует.
+
+Если follow_symlinks — False, возвращайте True для симлинков, не проверяя,
+существуют ли их цели.
+
+*python-api-pathlib.types.PathInfo.is_dir*
+
+is_dir(*, follow_symlinks=True)
+
+Возвращение True, если путь является каталогом или символической ссылкой,
+указывающей на каталог; возвращение False, если путь является (или указывает
+на) любым другим типом файла, или если его не существует.
+
+Если follow_symlinks является False, возвращайте True только в том случае,
+если путь является каталогом (без следования по симлинкам); возвращайте False,
+если путь является каким-либо другим видом файла, или если его не существует.
+
+*python-api-pathlib.types.PathInfo.is_file*
+
+is_file(*, follow_symlinks=True)
+
+Возврат True, если путь является файлом, или символической ссылкой,
+указывающей на файл; возврат False, если путь является (или указывает на)
+каталогом или другим нефайлом, или если его не существует.
+
+Если follow_symlinks является False, возвращайте True только в том случае,
+если путь является файлом (без следующих симлинков); возвращайте False, если
+путь является каталогом или другим нефайлом, или если его не существует.
+
+*python-api-pathlib.types.PathInfo.is_symlink*
+
+is_symlink()
+
+Возврат True, если путь является символической ссылкой (даже если он сломан);
+возврат False, если путь является каталогом или любым файлом, или если его не
+существует.
+
+
+vim:tw=78:ts=8:ft=help:norl:

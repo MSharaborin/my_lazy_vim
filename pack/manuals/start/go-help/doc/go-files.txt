@@ -1,0 +1,203 @@
+ФАЙЛЫ И КАТАЛОГИ                                        *go-files* *go-файлы*
+
+  |go-read-file|     Прочитать текст целиком и по строкам
+  |go-write-file|    Запись и добавление в конец
+  |go-binary-file|   Байты и позиция
+  |go-dirs|          Пути и каталоги
+
+Каждый блок — отдельный main.go. Запустите его командой go run main.go.
+
+ЧТЕНИЕ                                                  *go-read-file* *go-чтение*
+
+  os.ReadFile(name string) ([]byte, error)
+      Получить содержимое целиком. Кодировку функция не проверяет.
+  os.Open(name string) (*os.File, error)
+      Открыть файл на чтение. errors.Is(err, fs.ErrNotExist) проверяет
+      отсутствие файла. Закрывайте файловый дескриптор после работы.
+  bufio.NewScanner(r io.Reader) *bufio.Scanner
+      Читает по строке. Вызывайте Scan, затем Text, а после цикла — Err.
+      Scanner имеет предел размера токена. Для больших строк настройте
+      Buffer или используйте bufio.Reader.
+
+Пример сам создаёт тестовый файл. Вывод — «Строк: 2» и строки «кот», «пёс».
+>
+    package main
+
+    import (
+        "bufio"
+        "bytes"
+        "fmt"
+        "os"
+        "path/filepath"
+    )
+
+    func main() {
+        dir, err := os.MkdirTemp("", "go-help-")
+        if err != nil {
+            panic(err)
+        }
+        defer os.RemoveAll(dir)
+        path := filepath.Join(dir, "animals.txt")
+        if err := os.WriteFile(path, []byte("кот\nпёс\n"), 0o600); err != nil {
+            panic(err)
+        }
+
+        data, err := os.ReadFile(path)
+        if err != nil {
+            panic(err)
+        }
+        fmt.Println("Строк:", bytes.Count(data, []byte("\n")))
+
+        f, err := os.Open(path)
+        if err != nil {
+            panic(err)
+        }
+        defer f.Close()
+        scanner := bufio.NewScanner(f)
+        for scanner.Scan() {
+            fmt.Println(scanner.Text())
+        }
+        if err := scanner.Err(); err != nil {
+            panic(err)
+        }
+    }
+<
+См. |go-api-os.ReadFile|, |go-api-os.Open|, |go-api-bufio.Scanner.Scan|.
+
+ЗАПИСЬ И ДОБАВЛЕНИЕ                                    *go-write-file* *go-запись*
+
+  os.WriteFile(name, data, perm) — создать файл или заменить содержимое.
+  os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_APPEND, perm)
+      Открыть на запись в конец и создать файл при отсутствии.
+  f.WriteString(s) (int, error) — записать строку и вернуть число байтов.
+  f.Sync() error — запросить запись содержимого на устойчивое хранилище.
+
+Передайте путь к новому файлу. Ожидаются две строки, «первая» и «вторая».
+>
+    package main
+
+    import (
+        "fmt"
+        "os"
+    )
+
+    func main() {
+        if len(os.Args) != 2 {
+            panic("нужен путь к тестовому файлу")
+        }
+        path := os.Args[1]
+        if err := os.WriteFile(path, []byte("первая\n"), 0o600); err != nil {
+            panic(err)
+        }
+        f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+        if err != nil {
+            panic(err)
+        }
+        _, writeErr := f.WriteString("вторая\n")
+        closeErr := f.Close()
+        if writeErr != nil {
+            panic(writeErr)
+        }
+        if closeErr != nil {
+            panic(closeErr)
+        }
+        data, err := os.ReadFile(path)
+        if err != nil {
+            panic(err)
+        }
+        fmt.Print(string(data))
+    }
+<
+os.O_EXCL вместе с os.O_CREATE требует, чтобы файл ещё не существовал.
+Режим perm применяется при создании. В Unix его ограничивает umask,
+а на Windows разрешения Go отображаются на модель прав этой ОС.
+См. |go-api-os.WriteFile|, |go-api-os.OpenFile|, |go-api-os.File.WriteString|.
+
+БАЙТЫ И ПОЗИЦИЯ                                   *go-binary-file* *go-байты-файла*
+
+  f.Seek(offset, io.SeekStart) (int64, error) — смещение в байтах от начала.
+  io.ReadFull(r, buf) (int, error) — заполнить буфер. Если чтение закончилось
+      после части данных, возвращает io.ErrUnexpectedEOF.
+  f.Seek(0, io.SeekCurrent) — узнать позицию файла без перемещения.
+
+Пример выводит «[66 67] 3», то есть байты BC и новую позицию.
+>
+    package main
+
+    import (
+        "fmt"
+        "io"
+        "os"
+    )
+
+    func main() {
+        f, err := os.CreateTemp("", "go-help-*.bin")
+        if err != nil {
+            panic(err)
+        }
+        defer os.Remove(f.Name())
+        defer f.Close()
+
+        if _, err := f.Write([]byte("ABCD")); err != nil {
+            panic(err)
+        }
+        if _, err := f.Seek(1, io.SeekStart); err != nil {
+            panic(err)
+        }
+        var data [2]byte
+        if _, err := io.ReadFull(f, data[:]); err != nil {
+            panic(err)
+        }
+        pos, err := f.Seek(0, io.SeekCurrent)
+        if err != nil {
+            panic(err)
+        }
+        fmt.Println(data, pos)
+    }
+<
+Обычный Read может вернуть меньше байтов, чем размер буфера.
+См. |go-api-os.File.Seek|, |go-api-io.ReadFull|, |go-api-io.Reader.Read|.
+
+КАТАЛОГИ                                               *go-dirs* *go-каталоги*
+
+  filepath.Join(elem ...string) string — собрать путь по правилам ОС.
+  os.MkdirAll(path, perm) error — создать каталог вместе с родителями.
+  os.ReadDir(name) ([]os.DirEntry, error) — прочитать записи по имени.
+  filepath.WalkDir(root, fn) error — пройти дерево и обработать ошибки.
+
+Программа создаёт src/main.go и выводит «main.go».
+>
+    package main
+
+    import (
+        "fmt"
+        "os"
+        "path/filepath"
+    )
+
+    func main() {
+        root, err := os.MkdirTemp("", "go-help-")
+        if err != nil {
+            panic(err)
+        }
+        defer os.RemoveAll(root)
+        src := filepath.Join(root, "src")
+        if err := os.MkdirAll(src, 0o700); err != nil {
+            panic(err)
+        }
+        p := filepath.Join(src, "main.go")
+        if err := os.WriteFile(p, []byte("package main\n"), 0o600); err != nil {
+            panic(err)
+        }
+        entries, err := os.ReadDir(src)
+        if err != nil {
+            panic(err)
+        }
+        for _, entry := range entries {
+            fmt.Println(entry.Name())
+        }
+    }
+<
+См. |go-api-path/filepath.Join|, |go-api-os.ReadDir|, |go-api-path/filepath.WalkDir|.
+
+vim:tw=78:ft=help:norl:

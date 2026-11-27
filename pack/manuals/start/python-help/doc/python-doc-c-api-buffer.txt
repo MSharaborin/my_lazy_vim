@@ -1,0 +1,886 @@
+*python-doc-c-api-buffer*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-c-api-buffer--buffer-protocol*
+
+Буферный протокол
+
+Некоторые объекты, доступные в Python, обернуть доступ к базовому массиву
+памяти или buffer. Такие объекты включают встроенные bytes и bytearray, а
+также некоторые типы расширений, такие как array.array. Сторонние библиотеки
+могут определять свои собственные типы для специальных целей, таких как
+обработка изображений или численный анализ.
+|python-api-bytes| |python-api-bytearray| |python-api-array.array|
+
+Хотя каждый из этих типов имеет свою собственную семантику, они имеют общую
+характеристику, которая поддерживается, возможно, большим буфером памяти.
+Затем в некоторых ситуациях желательно получить доступ к этому буферу
+непосредственно и без промежуточного копирования.
+
+Python предоставляет такую возможность на уровне C и Python в виде буферный
+протокол.
+|python-doc-c-api-buffer|
+
+со стороны производителя, тип может экспортировать «буферный интерфейс»,
+который позволяет объектам этого типа выставлять информацию об их базовом
+буфере. Этот интерфейс описан в разделе Буферные объектные структуры; для
+Python см. Эмуляция буферных типов.
+|python-doc-c-api-typeobj| |python-doc-reference-datamodel|
+
+на стороне потребителя доступно несколько средств для получения указателя на
+исходные базовые данные объекта (например, параметр метода). memoryview.
+|python-api-memoryview|
+
+Простые объекты, такие как bytes и bytearray, выставляют свой базовый буфер в
+байт-ориентированной форме. Возможны и другие формы; например, элементы,
+выставленные array.array, могут быть многобайтовыми значениями.
+|python-api-bytes| |python-api-bytearray| |python-api-array.array|
+
+Примером потребителя буферного интерфейса является метод файловых объектов
+write(): любой объект, который может экспортировать серию байтов через
+буферный интерфейс, может быть записан в файл.write() нужен только доступ к
+внутреннему содержимому переданного ему объекта, другим методам, таким как
+readinto(), нужен доступ к содержимому их аргумента.Буферный интерфейс
+позволяет объектам выборочно разрешать или отклонять экспорт буферов только
+для чтения-записи и чтения.
+|python-api-io.BufferedIOBase.write| |python-api-io.BufferedIOBase.readinto|
+
+Существует два способа приобретения потребителем буферного интерфейса буфера
+над целевым объектом:
+
+вызов PyObject_GetBuffer() с правильными параметрами;
+|python-capi-PyObject_GetBuffer|
+
+Позвоните PyArg_ParseTuple() (или одному из его братьев и сестер) с одним из
+y*, w* или s* Формат кодов.
+|python-capi-PyArg_ParseTuple| |python-doc-c-api-arg|
+
+В обоих случаях PyBuffer_Release() должен быть вызван, когда буфер больше не
+нужен. Неспособность сделать это может привести к различным проблемам, таким
+как утечка ресурсов.
+|python-capi-PyBuffer_Release|
+
+Добавлено в версии 3.12: Буферный протокол теперь доступен в Python, см.
+Эмуляция буферных типов и memoryview.
+|python-doc-reference-datamodel| |python-api-memoryview|
+
+*python-doc-c-api-buffer--buffer-structure*
+
+Структура буфера
+
+Буферные структуры (или просто «буферы») полезны как способ разоблачения
+двоичных данных с другого объекта программисту Python. Они также могут
+использоваться в качестве механизма срезания с нулевой копией. Используя их
+способность ссылаться на блок памяти, можно довольно легко разоблачить любые
+данные программисту Python. Память может быть большим, постоянным массивом в
+расширении C, она может быть сырым блоком памяти для манипулирования перед
+передачей в библиотеку операционной системы, или она может использоваться для
+передачи структурированных данных в своем родном формате в памяти.
+
+Вопреки большинству типов данных, которые выявляются интерпретатором Python,
+буферы представляют собой не указатели PyObject, а довольно простые структуры
+C. Это позволяет создавать и копировать их очень просто. Когда нужна общая
+обертка вокруг буфера, может быть создан объект memoryview.
+|python-capi-PyObject| |python-doc-c-api-memoryview|
+
+Краткие инструкции по написанию экспортирующего объекта см. в Буферные
+объектные структуры. Для получения буфера см. в PyObject_GetBuffer().
+|python-doc-c-api-typeobj| |python-capi-PyObject_GetBuffer|
+
+*python-capi-Py_buffer*
+Перечень элементов: |python-members-capi-Py_buffer|
+
+type Py_buffer
+Часть
+Стабильный ABI
+(включая всех участников) начиная с версии 3.11.
+
+*python-capi-Py_buffer.buf*
+
+void *buf
+
+Указатель на начало логической структуры, описанной буферными полями. Это
+может быть любое местоположение в базовом блоке физической памяти экспортера.
+Например, при отрицательном strides значение может указывать на конец блока
+памяти.
+|python-capi-Py_buffer.strides|
+
+Для массивов contiguous значение указывает на начало блока памяти.
+
+*python-capi-Py_buffer.obj*
+
+PyObject *obj
+
+Новая ссылка на объект экспорта. Ссылка принадлежит потребителю и
+автоматически выпускается (т.е. счисление ссылок уменьшается) и
+устанавливается на NULL по PyBuffer_Release(). Поле является эквивалентом
+возвратной стоимости любой стандартной функции C-API.
+|python-capi-PyBuffer_Release|
+
+В особом случае для буферов temporary, которые обертываются
+PyMemoryView_FromBuffer() или PyBuffer_FillInfo() это поле является NULL. В
+общем, экспортирующие объекты НЕ ДОЛЖНЫ использовать эту схему.
+|python-capi-PyMemoryView_FromBuffer| |python-capi-PyBuffer_FillInfo|
+
+*python-capi-Py_buffer.len*
+
+Py_ssize_t len
+
+product(shape) * itemsize. Для смежных массивов это длина базового блока
+памяти. Для несмежных массивов это длина, которую имела бы логическая
+структура, если бы она была скопирована в смежные представления.
+
+Доступ к ((char *)buf)[0] up to ((char *)buf)[len-1] действителен только в том
+случае, если буфер был получен по запросу, который гарантирует смежность.В
+большинстве случаев такой запрос будет PyBUF_SIMPLE или PyBUF_WRITABLE.
+|python-capi-PyBUF_SIMPLE| |python-capi-PyBUF_WRITABLE|
+
+*python-capi-Py_buffer.readonly*
+
+int readonly
+
+Показатель того, является ли буфер только считываемым. Это поле контролируется
+флагом PyBUF_WRITABLE.
+|python-capi-PyBUF_WRITABLE|
+
+*python-capi-Py_buffer.itemsize*
+
+Py_ssize_t itemsize
+
+Размер элемента в байтах одного элемента.Так же, как значение
+struct.calcsize(), называется не-NULL format значениями.
+|python-api-struct.calcsize| |python-capi-Py_buffer.format|
+
+Важное исключение: если потребитель запрашивает буфер без флага PyBUF_FORMAT,
+format будет установлен на NULL, но itemsize по-прежнему имеет значение для
+исходного формата.
+|python-capi-PyBUF_FORMAT| |python-capi-Py_buffer.format|
+|python-capi-Py_buffer.itemsize|
+
+Если shape присутствует, равенство product(shape) * itemsize == len все еще
+сохраняется, и потребитель может использовать itemsize для навигации по
+буферу.
+|python-capi-Py_buffer.shape| |python-capi-Py_buffer.itemsize|
+
+Если shape является NULL в результате запроса PyBUF_SIMPLE или PyBUF_WRITABLE,
+потребитель должен игнорировать itemsize и принять itemsize == 1.
+|python-capi-Py_buffer.shape| |python-capi-PyBUF_SIMPLE|
+|python-capi-PyBUF_WRITABLE| |python-capi-Py_buffer.itemsize|
+
+*python-capi-Py_buffer.format*
+
+char *format
+
+NULL завершённая строка в синтаксисе стиля модуля struct, описывающая
+содержимое одного элемента.Если это NULL, предполагается "B" (неподписанные
+байты).
+|python-api-module-struct|
+
+Это поле контролируется флагом PyBUF_FORMAT.
+|python-capi-PyBUF_FORMAT|
+
+*python-capi-Py_buffer.ndim*
+
+int ndim
+
+Число измерений, которое память представляет как n-мерный массив. Если это 0,
+buf указывает на один элемент, представляющий скаляр. В этом случае shape,
+strides и suboffsets ДОЛЖНЫ быть NULL. Максимальное количество измерений
+задается PyBUF_MAX_NDIM.
+|python-capi-Py_buffer.buf| |python-capi-Py_buffer.shape|
+|python-capi-Py_buffer.strides| |python-capi-Py_buffer.suboffsets|
+|python-capi-PyBUF_MAX_NDIM|
+
+*python-capi-Py_buffer.shape*
+
+Py_ssize_t *shape
+
+Массив Py_ssize_t длины ndim, указывающий на форму памяти как n-мерного
+массива. Обратите внимание, что shape[0] *... * shape[ndim-1] * itemsize
+ДОЛЖЕН быть равен len.
+|python-capi-Py_ssize_t| |python-capi-Py_buffer.ndim|
+|python-capi-Py_buffer.len|
+
+Значения формы ограничены shape[n] >= 0. Случай shape[n] == 0 требует особого
+внимания. См. сложные массивы для получения дополнительной информации.
+|python-doc-c-api-buffer--complex-arrays|
+
+Форма массива читается только для потребителя.
+
+*python-capi-Py_buffer.strides*
+
+Py_ssize_t *strides
+
+Массив Py_ssize_t длины ndim, дающий количество байтов, чтобы пропустить,
+чтобы получить новый элемент в каждом измерении.
+|python-capi-Py_ssize_t| |python-capi-Py_buffer.ndim|
+
+Значения полосы могут быть любым целым числом. Для обычных массивов шаги
+обычно положительные, но потребитель должен иметь возможность обрабатывать
+случай strides[n] <= 0. См. сложные массивы для получения дополнительной
+информации.
+|python-doc-c-api-buffer--complex-arrays|
+
+Массив шагов читается только для потребителя.
+
+*python-capi-Py_buffer.suboffsets*
+
+Py_ssize_t *suboffsets
+
+Массив Py_ssize_t длины ndim. Если suboffsets[n] >= 0, значения, хранящиеся
+вдоль n-го измерения, являются указателями, и значение подзагрузки диктует,
+сколько байтов добавить к каждому указателю после дереференсации. Значение
+подзагрузки, которое является отрицательным, указывает на то, что не должно
+происходить дереференсации (попадание в смежный блок памяти).
+|python-capi-Py_ssize_t| |python-capi-Py_buffer.ndim|
+
+Если все подмножества отрицательны (т.е. не требуется никакой дереференции),
+то это поле должно быть NULL (значение по умолчанию).
+
+Этот тип представления массива используется библиотекой изображений Python
+(PIL). См. сложные массивы для получения дополнительной информации о том, как
+получить доступ к элементам такого массива.
+|python-doc-c-api-buffer--complex-arrays|
+
+Массив подмножеств читается только для потребителя.
+
+*python-capi-Py_buffer.internal*
+
+void *internal
+
+Это предназначено для использования внутри объекта экспорта. Например, это
+может быть переформировано экспортером в целое число и использовано для
+хранения флагов о том, должны ли быть освобождены массивы формы, шагов и
+подмножеств, когда буфер выпущен. Потребитель НЕ ДОЛЖЕН изменять это значение.
+
+Константы:
+
+*python-capi-PyBUF_MAX_NDIM*
+
+PyBUF_MAX_NDIM
+Часть
+Стабильный ABI
+начиная с версии 3.11.
+
+Максимальное количество измерений, которое представляет память. Экспортеры
+ДОЛЖНЫ соблюдать этот предел, потребители многомерных буферов ДОЛЖНЫ иметь
+возможность обрабатывать до размеров PyBUF_MAX_NDIM. В настоящее время
+установлено 64.
+
+*python-doc-c-api-buffer--buffer-request-types*
+
+Типы запросов буфера
+
+Буферы обычно получают путем отправки буферного запроса на экспортируемый
+объект через PyObject_GetBuffer().Так как сложность логической структуры
+памяти может сильно различаться, потребитель использует аргумент flags для
+указания точного типа буфера, с которым он может справиться.
+|python-capi-PyObject_GetBuffer|
+
+Все поля Py_buffer однозначно определяются типом запроса.
+|python-capi-Py_buffer|
+
+*python-doc-c-api-buffer--request-independent-fields*
+
+Запрос-независимые поля
+
+На следующие поля не влияет flags и всегда должны быть заполнены правильными
+значениями: obj, buf, len, itemsize, ndim.
+|python-capi-Py_buffer.obj| |python-capi-Py_buffer.buf|
+|python-capi-Py_buffer.len| |python-capi-Py_buffer.itemsize|
+|python-capi-Py_buffer.ndim|
+
+*python-doc-c-api-buffer--readonly-format*
+
+Readonly, формат
+
+*python-capi-PyBUF_WRITABLE*
+
+PyBUF_WRITABLE
+Часть
+Стабильный ABI
+начиная с версии 3.11.
+
+Контролирует поле readonly. При его наборе экспортер ДОЛЖЕН предоставить
+пишущийся буфер или сообщить о сбое. В противном случае экспортер ДОЛЖЕН
+предоставить либо только для чтения, либо для записи буфер, но выбор ДОЛЖЕН
+быть последовательным для всех потребителей. Например, PyBUF_SIMPLE |
+PyBUF_WRITABLE может быть использован для запроса простого пишущегося буфера.
+|python-capi-Py_buffer.readonly| |python-capi-PyBUF_SIMPLE|
+|python-capi-PyBUF_WRITABLE|
+
+*python-capi-PyBUF_WRITEABLE*
+
+PyBUF_WRITEABLE
+
+Это псевдоним PyBUF_WRITABLE.
+|python-capi-PyBUF_WRITABLE|
+
+Слегка устарело с версии 3.13.
+
+*python-capi-PyBUF_FORMAT*
+
+PyBUF_FORMAT
+Часть
+Стабильный ABI
+начиная с версии 3.11.
+
+Управляет полем format. Если установлено, это поле ДОЛЖНО быть заполнено
+правильно. В противном случае это поле ДОЛЖНО быть NULL.
+|python-capi-Py_buffer.format|
+
+PyBUF_WRITABLE может быть |'d для любого из флагов в следующем разделе.
+Поскольку PyBUF_SIMPLE определяется как 0, PyBUF_WRITABLE может использоваться
+в качестве отдельного флага для запроса простого записываемого буфера.
+|python-capi-PyBUF_WRITABLE| |python-capi-PyBUF_SIMPLE|
+
+PyBUF_FORMAT должен быть |'d любому из флагов, кроме PyBUF_SIMPLE, поскольку
+последний уже подразумевает формат B (неподписанные байты). PyBUF_FORMAT не
+может использоваться самостоятельно.
+|python-capi-PyBUF_FORMAT| |python-capi-PyBUF_SIMPLE|
+
+*python-doc-c-api-buffer--shape-strides-suboffsets*
+
+форма, шаг, подмножество
+
+Флаги, управляющие логической структурой памяти, перечислены в порядке
+убывания сложности.Заметим, что каждый флаг содержит все биты флагов под ним.
+
+Эти значения доступны при компиляции для Стабильный ABI начиная с версии 3.11.
+|python-doc-c-api-stable|
+
+Просьба
+
+форма
+
+шагать
+
+подзачеты
+
+*python-capi-PyBUF_INDIRECT*
+
+PyBUF_INDIRECT
+
+да
+
+да
+
+Если необходимо
+
+*python-capi-PyBUF_STRIDES*
+
+PyBUF_STRIDES
+
+да
+
+да
+
+нуль
+
+*python-capi-PyBUF_ND*
+
+PyBUF_ND
+
+да
+
+нуль
+
+нуль
+
+*python-capi-PyBUF_SIMPLE*
+
+PyBUF_SIMPLE
+
+нуль
+
+нуль
+
+нуль
+
+*python-doc-c-api-buffer--contiguity-requests*
+
+просьбы о взаимном согласии
+
+C или Fortran contiguity могут быть явно запрошены, с информацией шага и без
+нее.Без информации шага буфер должен быть C-сопряженным.
+
+Эти значения доступны при компиляции для Стабильный ABI начиная с версии 3.11.
+|python-doc-c-api-stable|
+
+Просьба
+
+форма
+
+шагать
+
+подзачеты
+
+контиг
+
+*python-capi-PyBUF_C_CONTIGUOUS*
+
+PyBUF_C_CONTIGUOUS
+
+да
+
+да
+
+нуль
+
+C
+
+*python-capi-PyBUF_F_CONTIGUOUS*
+
+PyBUF_F_CONTIGUOUS
+
+да
+
+да
+
+нуль
+
+F
+
+*python-capi-PyBUF_ANY_CONTIGUOUS*
+
+PyBUF_ANY_CONTIGUOUS
+
+да
+
+да
+
+нуль
+
+C или F
+
+PyBUF_ND
+|python-capi-PyBUF_ND|
+
+да
+
+нуль
+
+нуль
+
+C
+
+*python-doc-c-api-buffer--compound-requests*
+
+сложные запросы
+
+Все возможные запросы полностью определяются некоторой комбинацией флагов в
+предыдущем разделе.Для удобства буферный протокол предоставляет часто
+используемые комбинации в качестве единичных флагов.
+
+В следующей таблице U обозначает неопределенную смежность. Потребитель должен
+был бы позвонить PyBuffer_IsContiguous(), чтобы определить смежность.
+|python-capi-PyBuffer_IsContiguous|
+
+Эти значения доступны при компиляции для Стабильный ABI начиная с версии 3.11.
+|python-doc-c-api-stable|
+
+Просьба
+
+форма
+
+шагать
+
+подзачеты
+
+контиг
+
+по-честному
+
+формат
+
+*python-capi-PyBUF_FULL*
+
+PyBUF_FULL
+
+да
+
+да
+
+Если необходимо
+
+U
+
+0
+
+да
+
+*python-capi-PyBUF_FULL_RO*
+
+PyBUF_FULL_RO
+
+да
+
+да
+
+Если необходимо
+
+U
+
+1 или 0
+
+да
+
+*python-capi-PyBUF_RECORDS*
+
+PyBUF_RECORDS
+
+да
+
+да
+
+нуль
+
+U
+
+0
+
+да
+
+*python-capi-PyBUF_RECORDS_RO*
+
+PyBUF_RECORDS_RO
+
+да
+
+да
+
+нуль
+
+U
+
+1 или 0
+
+да
+
+*python-capi-PyBUF_STRIDED*
+
+PyBUF_STRIDED
+
+да
+
+да
+
+нуль
+
+U
+
+0
+
+нуль
+
+*python-capi-PyBUF_STRIDED_RO*
+
+PyBUF_STRIDED_RO
+
+да
+
+да
+
+нуль
+
+U
+
+1 или 0
+
+нуль
+
+*python-capi-PyBUF_CONTIG*
+
+PyBUF_CONTIG
+
+да
+
+нуль
+
+нуль
+
+C
+
+0
+
+нуль
+
+*python-capi-PyBUF_CONTIG_RO*
+
+PyBUF_CONTIG_RO
+
+да
+
+нуль
+
+нуль
+
+C
+
+1 или 0
+
+нуль
+
+*python-doc-c-api-buffer--complex-arrays*
+
+Сложные массивы
+
+*python-doc-c-api-buffer--numpy-style-shape-and-strides*
+
+NumPy-стиль: форма и шаги
+
+Логическая структура массивов в стиле NumPy определяется itemsize, ndim, shape
+и strides.
+|python-capi-Py_buffer.itemsize| |python-capi-Py_buffer.ndim|
+|python-capi-Py_buffer.shape| |python-capi-Py_buffer.strides|
+
+Если ndim == 0, то местоположение памяти, на которое указывает buf,
+интерпретируется как скаляр размера itemsize. В этом случае и shape, и strides
+являются NULL.
+|python-capi-Py_buffer.buf| |python-capi-Py_buffer.itemsize|
+|python-capi-Py_buffer.shape| |python-capi-Py_buffer.strides|
+
+Если strides является NULL, массив интерпретируется как стандартный n-мерный
+C-массив. В противном случае потребитель должен получить доступ к n-мерному
+массиву следующим образом:
+|python-capi-Py_buffer.strides|
+
+>
+    ptr = (char *)buf + indices[0] * strides[0] + ... + indices[n-1] * strides[n-1];
+    item = *((typeof(item) *)ptr);
+<
+
+Как отмечалось выше, buf может указывать на любое местоположение в пределах
+фактического блока памяти. Экспортер может проверить обоснованность буфера с
+помощью этой функции:
+|python-capi-Py_buffer.buf|
+
+>
+    def verify_structure(memlen, itemsize, ndim, shape, strides, offset):
+        """Verify that the parameters represent a valid array within
+           the bounds of the allocated memory:
+               char *mem: start of the physical memory block
+               memlen: length of the physical memory block
+               offset: (char *)buf - mem
+        """
+        if offset % itemsize:
+            return False
+        if offset < 0 or offset+itemsize > memlen:
+            return False
+        if any(v % itemsize for v in strides):
+            return False
+
+        if ndim <= 0:
+            return ndim == 0 and not shape and not strides
+        if 0 in shape:
+            return True
+
+        imin = sum(strides[j]*(shape[j]-1) for j in range(ndim)
+                   if strides[j] <= 0)
+        imax = sum(strides[j]*(shape[j]-1) for j in range(ndim)
+                   if strides[j] > 0)
+
+        return 0 <= offset+imin and offset+imax+itemsize <= memlen
+<
+
+*python-doc-c-api-buffer--pil-style-shape-strides-and-suboffsets*
+
+PIL-стиль: форма, шаги и подмножества
+
+В дополнение к обычным элементам массивы в стиле PIL могут содержать
+указатели, которые должны следовать, чтобы добраться до следующего элемента в
+измерении. Например, обычный трехмерный C-array char v[2][2][3] также может
+рассматриваться как массив из 2 указателей на 2 двумерных массива: char
+(*v[2])[2][3]. В представлении подзаголовков эти два указателя могут быть
+встроены в начале buf, указывая на два массива char x[2][3], которые могут
+быть расположены в любом месте памяти.
+|python-capi-Py_buffer.buf|
+
+Вот функция, которая возвращает указатель на элемент в массиве N-D, на который
+указывает индекс N-мерности, когда есть как не NULL-шаги, так и подмножества:
+
+>
+    void *get_item_pointer(int ndim, void *buf, Py_ssize_t *strides,
+                           Py_ssize_t *suboffsets, Py_ssize_t *indices) {
+        char *pointer = (char*)buf;
+        int i;
+        for (i = 0; i < ndim; i++) {
+            pointer += strides[i] * indices[i];
+            if (suboffsets[i] >=0 ) {
+                pointer = *((char**)pointer) + suboffsets[i];
+            }
+        }
+        return (void*)pointer;
+    }
+<
+
+*python-doc-c-api-buffer--buffer-related-functions*
+
+Функции, связанные с буфером
+
+*python-capi-PyObject_CheckBuffer*
+
+int PyObject_CheckBuffer(PyObject *obj)
+Часть
+Стабильный ABI
+начиная с версии 3.11.
+
+Возврат 1, если obj поддерживает буферный интерфейс, в противном случае 0.
+Когда 1 возвращается, это не гарантирует, что PyObject_GetBuffer() будет
+успешным. Эта функция всегда будет успешной.
+|python-capi-PyObject_GetBuffer|
+
+*python-capi-PyObject_GetBuffer*
+
+int PyObject_GetBuffer(PyObject *exporter, Py_buffer *view, int flags)
+Часть
+Стабильный ABI
+начиная с версии 3.11.
+
+Отправьте запрос exporter для заполнения view, как указано в flags. Если
+экспортер не может предоставить буфер точного типа, он ДОЛЖЕН поднять
+BufferError, установить view->obj на NULL и вернуть -1.
+|python-api-BufferError|
+
+При успехе заполните view, установите view->obj на новую ссылку на exporter и
+верните 0.В случае с сетевыми буферными провайдерами, которые перенаправляют
+запросы на один объект, view->obj MAY ссылается на этот объект вместо exporter
+(см. Буферные объектные структуры).
+|python-doc-c-api-typeobj|
+
+Успешные звонки на PyObject_GetBuffer() должны быть сопряжены с вызовами на
+PyBuffer_Release(), похожими на malloc() и free(). Таким образом, после того,
+как потребитель закончит с буфером, PyBuffer_Release() должен быть вызван
+ровно один раз.
+|python-capi-PyObject_GetBuffer| |python-capi-PyBuffer_Release|
+
+*python-capi-PyBuffer_Release*
+
+void PyBuffer_Release(Py_buffer *view)
+Часть
+Стабильный ABI
+начиная с версии 3.11.
+
+Выпустите буфер view и выпустите сильная ссылка (т.е. уменьшите количество
+ссылок) на поддерживающий объект просмотра, view->obj. Эта функция должна быть
+вызвана, когда буфер больше не используется, в противном случае могут
+произойти утечки ссылок.
+
+Ошибочно называть эту функцию буфером, который не был получен через
+PyObject_GetBuffer().
+|python-capi-PyObject_GetBuffer|
+
+*python-capi-PyBuffer_SizeFromFormat*
+
+Py_ssize_t PyBuffer_SizeFromFormat(const char *format)
+Часть
+Стабильный ABI
+начиная с версии 3.11.
+
+Возврат подразумеваемого itemsize из format. По ошибке поднимайте исключение и
+возвращайте -1.
+|python-capi-Py_buffer.itemsize| |python-capi-Py_buffer.format|
+
+Добавлено в версии 3.9.
+
+*python-capi-PyBuffer_IsContiguous*
+
+int PyBuffer_IsContiguous(const Py_buffer *view, char order)
+Часть
+Стабильный ABI
+начиная с версии 3.11.
+
+Возврат 1, если память, определяемая view, является C-стилем (order — 'C') или
+Fortran-стилем (order — 'F') contiguous или одним из них (order — 'A').
+Возвращение 0 в противном случае. Эта функция всегда удаётся.
+
+*python-capi-PyBuffer_GetPointer*
+
+void *PyBuffer_GetPointer(const Py_buffer *view, const Py_ssize_t *indices)
+Часть
+Стабильный ABI
+начиная с версии 3.11.
+
+Получите область памяти, на которую указывает indices внутри заданного view.
+indices должен указывать на массив индексов view->ndim.
+
+*python-capi-PyBuffer_FromContiguous*
+
+int PyBuffer_FromContiguous(const Py_buffer *view, const void *buf, Py_ssize_t
+len, char order)
+Часть
+Стабильный ABI
+начиная с версии 3.11.
+
+Копирование смежных байтов len от buf до view. order может быть 'C' или 'F'
+или 'A' (для заказа в стиле C или в стиле Fortran или в любом другом). 0
+возвращается на успех, -1 на ошибку.
+
+*python-capi-PyBuffer_ToContiguous*
+
+int PyBuffer_ToContiguous(void *buf, const Py_buffer *src, Py_ssize_t len,
+char order)
+Часть
+Стабильный ABI
+начиная с версии 3.11.
+
+Копирование байтов len из src в его смежные представления в buf. order может
+быть 'C' или 'F' или 'A' (для заказа в стиле C или в стиле Fortran или любой
+другой). 0 возвращается на успех, -1 на ошибку.
+
+Эта функция не работает, если len!= src->len.
+
+*python-capi-PyObject_CopyData*
+
+int PyObject_CopyData(PyObject *dest, PyObject *src)
+Часть
+Стабильный ABI
+начиная с версии 3.11.
+
+Копии данных из буфера src в буфер dest. Могут конвертировать между буферами в
+стиле C и или в стиле Fortran.
+
+0 возвращается на успех, -1 — на ошибку.
+
+*python-capi-PyBuffer_FillContiguousStrides*
+
+void PyBuffer_FillContiguousStrides(int ndims, Py_ssize_t *shape, Py_ssize_t
+*strides, int itemsize, char order)
+Часть
+Стабильный ABI
+начиная с версии 3.11.
+
+Заполните массив strides байт-страйдами contiguous (в стиле C, если order 'C'
+или в стиле Fortran, если order 'F') массива заданной формы с заданным
+количеством байтов на элемент.
+
+*python-capi-PyBuffer_FillInfo*
+
+int PyBuffer_FillInfo(Py_buffer *view, PyObject *exporter, void *buf,
+Py_ssize_t len, int readonly, int flags)
+Часть
+Стабильный ABI
+начиная с версии 3.11.
+
+Обработка буферных запросов для экспортера, который хочет выставить buf
+размера len с набором записываемости в соответствии с readonly. buf
+интерпретируется как последовательность неподписанных байтов.
+
+Аргумент flags указывает тип запроса. Эта функция всегда заполняется view, как
+указано флагами, если buf не обозначен как только для чтения, а PyBUF_WRITABLE
+установлен в flags.
+|python-capi-PyBUF_WRITABLE|
+
+При успехе установите view->obj на новую отсылку к exporter и верните 0. В
+противном случае поднимите BufferError, установите view->obj на NULL и верните
+-1;
+|python-api-BufferError|
+
+Если эта функция используется как часть getbufferproc, exporter должны быть
+установлены на объект экспорта и flags - должны быть неизменены. exporter
+Должно быть NULL.
+|python-doc-c-api-typeobj|
+
+
+vim:tw=78:ts=8:ft=help:norl:

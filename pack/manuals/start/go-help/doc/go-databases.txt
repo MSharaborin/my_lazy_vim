@@ -1,0 +1,212 @@
+ХРАНЕНИЕ ДАННЫХ                                     *go-databases* *go-базы*
+
+  |go-sqlite|         SQL через database/sql и SQLite
+  |go-postgresql|     PostgreSQL и параметризованный запрос
+  |go-mongodb|        Поиск документа через BSON-фильтр
+  |go-elasticsearch|  Поиск через HTTP и JSON
+
+Пакет database/sql предоставляет интерфейс SQL, пул соединений и
+транзакции. Драйвер подключается отдельно. *sql.DB безопасно использовать
+из нескольких горутин. QueryContext возвращает набор строк, который надо
+закрыть и после обхода проверить через rows.Err. QueryRowContext
+откладывает ошибку до Scan. См. |go-api-module-database/sql|.
+
+SQLITE                                                        *go-sqlite*
+
+Пример создаёт таблицу в памяти и печатает «привет». Драйвер
+github.com/mattn/go-sqlite3 требует CGO_ENABLED=1 и C-компилятор.
+Зарегистрируйте зависимость в go.mod. Для локального примера ограничиваем
+пул одним соединением, поскольку :memory: создаётся отдельно на соединение.
+>
+    package main
+
+    import (
+        "context"
+        "database/sql"
+        "fmt"
+        "time"
+
+        _ "github.com/mattn/go-sqlite3"
+    )
+
+    func main() {
+        ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+        defer cancel()
+        db, err := sql.Open("sqlite3", ":memory:")
+        if err != nil {
+            panic(err)
+        }
+        defer db.Close()
+        db.SetMaxOpenConns(1)
+        if _, err := db.ExecContext(ctx, "CREATE TABLE notes (body TEXT NOT NULL)"); err != nil {
+            panic(err)
+        }
+        if _, err := db.ExecContext(ctx, "INSERT INTO notes VALUES (?)", "привет"); err != nil {
+            panic(err)
+        }
+        var text string
+        if err := db.QueryRowContext(ctx, "SELECT body FROM notes").Scan(&text); err != nil {
+            panic(err)
+        }
+        fmt.Println(text)
+    }
+<
+Для файла используйте путь вместо :memory:. Для нескольких связанных
+операций используйте BeginTx, Commit и Rollback на одном *sql.Tx.
+См. |go-api-database/sql.DB.BeginTx| и |go-api-database/sql.Row.Scan|.
+
+POSTGRESQL                                      *go-postgresql* *go-постгрес*
+
+Нужны локальный PostgreSQL и модуль github.com/jackc/pgx/v5.
+Передайте параметры подключения через PG_DSN. Успешный SELECT выводит 42.
+>
+    package main
+
+    import (
+        "context"
+        "database/sql"
+        "fmt"
+        "os"
+        "time"
+
+        _ "github.com/jackc/pgx/v5/stdlib"
+    )
+
+    func main() {
+        dsn := os.Getenv("PG_DSN")
+        if dsn == "" {
+            panic("задайте PG_DSN")
+        }
+        ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+        defer cancel()
+        db, err := sql.Open("pgx", dsn)
+        if err != nil {
+            panic(err)
+        }
+        defer db.Close()
+        var total int
+        err = db.QueryRowContext(ctx, "SELECT $1::int + 2", 40).Scan(&total)
+        if err != nil {
+            panic(err)
+        }
+        fmt.Println(total)
+    }
+<
+Параметры передаются отдельно от SQL. sql.ErrNoRows сообщает, что
+запрос одной строки ничего не вернул. Ошибки соединения и протокола
+также возвращаются через Scan. См. |go-api-database/sql.DB.QueryRowContext|.
+
+MONGODB                                                        *go-mongodb*
+
+Пример использует go.mongodb.org/mongo-driver версии 1.17.9.
+Задайте MONGO_URI для своего тестового сервера. Запрос читает документ
+из demo.notes, выводит title или «совпадений нет».
+>
+    package main
+
+    import (
+        "context"
+        "errors"
+        "fmt"
+        "os"
+        "time"
+
+        "go.mongodb.org/mongo-driver/bson"
+        "go.mongodb.org/mongo-driver/mongo"
+        "go.mongodb.org/mongo-driver/mongo/options"
+    )
+
+    func main() {
+        uri := os.Getenv("MONGO_URI")
+        if uri == "" {
+            panic("задайте MONGO_URI")
+        }
+        ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+        defer cancel()
+        db, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
+        if err != nil {
+            panic(err)
+        }
+        defer db.Disconnect(context.Background())
+
+        var item struct {
+            Title string `bson:"title"`
+        }
+        err = db.Database("demo").Collection("notes").
+            FindOne(ctx, bson.M{"topic": "go"}).Decode(&item)
+        switch {
+        case errors.Is(err, mongo.ErrNoDocuments):
+            fmt.Println("совпадений нет")
+        case err != nil:
+            panic(err)
+        default:
+            fmt.Println(item.Title)
+        }
+    }
+<
+FindOne выполняет выборку одного документа. Decode получает BSON-данные
+в структуру. У драйвера v2 другой путь импорта и сигнатура Connect.
+
+ELASTICSEARCH                                             *go-elasticsearch*
+
+Пример отправляет запрос локальному тестовому экземпляру через net/http.
+Задайте ES_URL с адресом. Если сервер использует API-ключ, передайте
+его в ES_API_KEY. Для TLS-адреса сертификат должен быть доверенным.
+Ожидается до трёх исходных документов из индекса notes.
+>
+    package main
+
+    import (
+        "context"
+        "encoding/json"
+        "fmt"
+        "net/http"
+        "os"
+        "strings"
+        "time"
+    )
+
+    func main() {
+        base := strings.TrimRight(os.Getenv("ES_URL"), "/")
+        if base == "" {
+            panic("задайте ES_URL")
+        }
+        ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+        defer cancel()
+        query := strings.NewReader(`{"size":3,"query":{"match":{"body":"go"}}}`)
+        req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/notes/_search", query)
+        if err != nil {
+            panic(err)
+        }
+        req.Header.Set("Content-Type", "application/json")
+        if key := os.Getenv("ES_API_KEY"); key != "" {
+            req.Header.Set("Authorization", "ApiKey "+key)
+        }
+        response, err := http.DefaultClient.Do(req)
+        if err != nil {
+            panic(err)
+        }
+        defer response.Body.Close()
+        if response.StatusCode != http.StatusOK {
+            panic(response.Status)
+        }
+
+        var result struct {
+            Hits struct {
+                Hits []struct {
+                    Source json.RawMessage `json:"_source"`
+                } `json:"hits"`
+            } `json:"hits"`
+        }
+        if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
+            panic(err)
+        }
+        for _, hit := range result.Hits.Hits {
+            fmt.Println(string(hit.Source))
+        }
+    }
+<
+Пустой список совпадений не печатает строк. Проверяйте статус HTTP,
+ошибки формата ответа и дедлайн. См. |go-http|, |go-context|, |go-json|.
+
+vim:tw=78:ft=help:norl:

@@ -1,0 +1,416 @@
+*python-doc-library-contextvars*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-contextvars*
+Перечень элементов: |python-members-api-module-contextvars|
+
+contextvars — контекстные переменные
+
+Этот модуль предоставляет API для управления, хранения и доступа к
+контекстно-локальному состоянию. Класс ContextVar используется для
+декларирования и работы с переменными контекста. Функция copy_context() и
+класс Context должны использоваться для управления текущим контекстом в
+асинхронных фреймворках.
+|python-api-contextvars.ContextVar| |python-api-contextvars.copy_context|
+|python-api-contextvars.Context|
+
+Менеджеры контекста, которые имеют состояние, должны использовать переменные
+контекста вместо threading.local(), чтобы предотвратить их состояние от
+кровотечения в другой код неожиданно, при использовании в параллельном коде.
+|python-api-threading.local|
+
+См. также PEP 567 для получения дополнительной информации.
+
+Добавлено в версии 3.7.
+
+*python-doc-library-contextvars--context-variables*
+
+Контекстные переменные
+
+*python-api-contextvars.ContextVar*
+Перечень элементов: |python-members-api-contextvars.ContextVar|
+
+class contextvars.ContextVar(name[, *, default])
+
+Этот класс используется для объявления новой переменной контекста, например:
+
+>
+    var: ContextVar[int] = ContextVar('var', default=42)
+<
+
+Необходимый параметр name используется для интроспекции и отладки.
+
+Параметр default, который используется только для ключевых слов, возвращается
+ContextVar.get(), когда значение переменной не найдено в текущем контексте.
+|python-api-contextvars.ContextVar.get|
+
+Важно: Переменные контекста должны быть созданы на верхнем уровне модуля и
+никогда не в замыканиях. Объекты Context имеют сильные ссылки на переменные
+контекста, которые не позволяют соответствующим образом собирать переменные
+контекста.
+|python-api-contextvars.Context|
+
+ContextVar s являются generic по типу их содержательной стоимости.
+|python-doc-library-typing--generics|
+
+*python-api-contextvars.ContextVar.name*
+
+name
+
+Имя переменной. Это свойство только для чтения.
+
+Добавлено в версии 3.7.1.
+
+*python-api-contextvars.ContextVar.get*
+
+get([default])
+
+Возврат значения для переменной контекста для текущего контекста.
+
+Если в текущем контексте переменная не имеет значения, то метод будет:
+
+возвращает значение аргумента default метода, если он предусмотрен; или
+
+возвращает значение по умолчанию для переменной контекста, если оно было
+создано с одной; или
+
+Поднимите LookupError.
+|python-api-LookupError|
+
+*python-api-contextvars.ContextVar.set*
+
+set(value)
+
+Призыв к установлению нового значения для переменной контекста в текущем
+контексте.
+
+Требуемый аргумент value является новым значением для контекстной переменной.
+
+Возвращает объект Token, который может быть использован для восстановления
+переменной до ее предыдущего значения с помощью метода ContextVar.reset().
+|python-api-contextvars.Token| |python-api-contextvars.ContextVar.reset|
+
+Для удобства, объект токена может использоваться в качестве контекстного
+менеджера, чтобы избежать вызова ContextVar.reset() вручную:
+|python-api-contextvars.ContextVar.reset|
+
+>
+    var = ContextVar('var', default='default value')
+
+    with var.set('new value'):
+        assert var.get() == 'new value'
+
+    assert var.get() == 'default value'
+<
+
+Это сокращение для:
+
+>
+    var = ContextVar('var', default='default value')
+
+    token = var.set('new value')
+    try:
+        assert var.get() == 'new value'
+    finally:
+        var.reset(token)
+
+    assert var.get() == 'default value'
+<
+
+Добавлено в версии 3.14: Добавлена поддержка использования токенов в качестве
+менеджеров контекста.
+
+*python-api-contextvars.ContextVar.reset*
+
+reset(token)
+
+Сброс контекстной переменной до значения, которое она имела до
+ContextVar.set(), создавшего token, был использован.
+|python-api-contextvars.ContextVar.set|
+
+Например:
+
+>
+    var = ContextVar('var')
+
+    token = var.set('new value')
+    # code that uses 'var'; var.get() returns 'new value'.
+    var.reset(token)
+
+    # After the reset call the var has no value again, so
+    # var.get() would raise a LookupError.
+<
+
+Один и тот же token не может быть использован дважды.
+
+*python-api-contextvars.Token*
+Перечень элементов: |python-members-api-contextvars.Token|
+
+class contextvars.Token
+
+Объекты Token возвращаются методом ContextVar.set(). Они могут быть переданы
+методу ContextVar.reset() для возврата значения переменной к тому, что было до
+соответствующего set. Один токен не может сбросить контекстную переменную
+более одного раза.
+|python-api-contextvars.ContextVar.set|
+|python-api-contextvars.ContextVar.reset|
+
+Токены поддерживают Контекстный менеджер для автоматического сброса
+контекстных переменных. См. ContextVar.set().
+|python-doc-reference-datamodel| |python-api-contextvars.ContextVar.set|
+
+Токены generic имеют тот же тип, что и ContextVar, который их создал.
+|python-doc-library-typing--generics| |python-api-contextvars.ContextVar|
+
+Добавлено в версии 3.14: Добавлена поддержка использования в качестве
+контекстного менеджера.
+
+*python-api-contextvars.Token.var*
+
+var
+
+Свойство только для чтения указывает на объект ContextVar, который создал
+токен.
+|python-api-contextvars.ContextVar|
+
+*python-api-contextvars.Token.old_value*
+
+old_value
+
+Установить значение переменной перед вызовом метода ContextVar.set(), который
+создал токен. Он указывает на Token.MISSING, если переменная не была
+установлена перед вызовом.
+|python-api-contextvars.ContextVar.set| |python-api-contextvars.Token.MISSING|
+
+*python-api-contextvars.Token.MISSING*
+
+MISSING
+
+Маркерный объект, используемый Token.old_value.
+|python-api-contextvars.Token.old_value|
+
+*python-doc-library-contextvars--manual-context-management*
+
+Ручное управление контекстом
+
+*python-api-contextvars.copy_context*
+
+contextvars.copy_context()
+
+Возвращает копию текущего объекта Context.
+|python-api-contextvars.Context|
+
+Следующий фрагмент получает копию текущего контекста и печатает все переменные
+и их значения, которые в нем установлены:
+
+>
+    ctx: Context = copy_context()
+    print(list(ctx.items()))
+<
+
+Функция имеет сложность O (1), то есть работает одинаково быстро для
+контекстов с несколькими переменными контекста и для контекстов, которые имеют
+много из них.
+
+*python-api-contextvars.Context*
+Перечень элементов: |python-members-api-contextvars.Context|
+
+class contextvars.Context
+
+Сопоставление ContextVars с их значениями.
+|python-api-contextvars.ContextVar|
+
+Context() создает пустой контекст без значений в нём. Для получения копии
+текущего контекста воспользуйтесь функцией copy_context().
+|python-api-contextvars.copy_context|
+
+Каждый поток имеет свой собственный эффективный стек объектов Context. Текущий
+контекст является объектом Context в верхней части стека текущего потока. Все
+объекты Context в стеках считаются entered.
+
+Entering контекст, который можно сделать, назвав его методом run(), делает
+контекст текущим контекстом, подталкивая его к верхней части контекстного
+стека текущего потока.
+|python-api-contextvars.Context.run|
+
+Exiting из текущего контекста, который может быть выполнен путем возврата из
+обратного вызова, переданного методу run(), восстанавливает текущий контекст к
+тому, что он был до того, как контекст был введен, выскакивая контекст из
+верхней части контекстного стека.
+|python-api-contextvars.Context.run|
+
+Поскольку каждая нить имеет свой собственный контекстный стек, объекты
+ContextVar ведут себя аналогично threading.local(), когда значения
+присваиваются в разных нитях.
+|python-api-contextvars.ContextVar| |python-api-threading.local|
+
+Попытка ввести уже введенный контекст, включая контексты, введенные в другие
+потоки, поднимает RuntimeError.
+|python-api-RuntimeError|
+
+После выхода из контекста, он может быть позже повторно введен (из любой
+нити).
+
+Любые изменения значений ContextVar с помощью метода ContextVar.set()
+регистрируются в текущем контексте. Метод ContextVar.get() возвращает
+значение, связанное с текущим контекстом. Выход из контекста эффективно
+возвращает любые изменения, внесенные в переменные контекста, в то время как
+контекст был введен (при необходимости значения могут быть восстановлены путем
+повторного входа в контекст).
+|python-api-contextvars.ContextVar| |python-api-contextvars.ContextVar.set|
+|python-api-contextvars.ContextVar.get|
+
+Контекст реализует интерфейс collections.abc.Mapping.
+|python-api-collections.abc.Mapping|
+
+*python-api-contextvars.Context.run*
+
+run(callable, *args, **kwargs)
+
+Вводит контекст, выполняет callable(*args, **kwargs), затем выходит из
+контекста. возвращает значение возврата callable или распространяет
+исключение, если оно произошло.
+
+Пример:
+
+>
+    import contextvars
+
+    var = contextvars.ContextVar('var')
+    var.set('spam')
+    print(var.get())  # 'spam'
+
+    ctx = contextvars.copy_context()
+
+    def main():
+        # 'var' was set to 'spam' before
+        # calling 'copy_context()' and 'ctx.run(main)', so:
+        print(var.get())  # 'spam'
+        print(ctx[var])  # 'spam'
+
+        var.set('ham')
+
+        # Now, after setting 'var' to 'ham':
+        print(var.get())  # 'ham'
+        print(ctx[var])  # 'ham'
+
+    # Any changes that the 'main' function makes to 'var'
+    # will be contained in 'ctx'.
+    ctx.run(main)
+
+    # The 'main()' function was run in the 'ctx' context,
+    # so changes to 'var' are contained in it:
+    print(ctx[var])  # 'ham'
+
+    # However, outside of 'ctx', 'var' is still set to 'spam':
+    print(var.get())  # 'spam'
+<
+
+*python-api-contextvars.Context.copy*
+
+copy()
+
+Возврат небольшой копии контекстного объекта.
+
+var in context
+
+Возврат True, если context имеет значение для набора var; возврат False в
+противном случае.
+
+context[var]
+
+Возвращает значение переменной var ContextVar. Если переменная не установлена
+в объекте контекста, то поднимается KeyError.
+|python-api-contextvars.ContextVar| |python-api-KeyError|
+
+*python-api-contextvars.Context.get*
+
+get(var[, default])
+
+Возврат значения для var, если var имеет значение в объекте контекста.
+Возвращение default в противном случае. Если default не дается, возврат None.
+
+iter(context)
+
+Возврат итератора по переменным, хранящимся в объекте контекста.
+
+len(proxy)
+
+Возврат количества переменных, заданных в объекте контекста.
+
+*python-api-contextvars.Context.keys*
+
+keys()
+
+Возврат списка всех переменных в объекте контекста.
+
+*python-api-contextvars.Context.values*
+
+values()
+
+Возвратить список всех значений переменных в объекте контекста.
+
+*python-api-contextvars.Context.items*
+
+items()
+
+Возврат списка 2-х элементов, содержащих все переменные и их значения в
+объекте контекста.
+
+*python-doc-library-contextvars--asyncio-support*
+
+поддержка асинхронизма
+
+Контекстные переменные изначально поддерживаются в asyncio и готовы к
+использованию без какой-либо дополнительной конфигурации. Например, вот
+простой эхо-сервер, который использует контекстную переменную, чтобы сделать
+адрес удаленного клиента доступным в Задаче, которая обрабатывает этот клиент:
+|python-api-module-asyncio|
+
+>
+    import asyncio
+    import contextvars
+
+    client_addr_var = contextvars.ContextVar('client_addr')
+
+    def render_goodbye():
+        # The address of the currently handled client can be accessed
+        # without passing it explicitly to this function.
+
+        client_addr = client_addr_var.get()
+        return f'Good bye, client @ {client_addr}\r\n'.encode()
+
+    async def handle_request(reader, writer):
+        addr = writer.transport.get_extra_info('socket').getpeername()
+        client_addr_var.set(addr)
+
+        # In any code that we call, it is now possible to get the
+        # client's address by calling 'client_addr_var.get()'.
+
+        while True:
+            line = await reader.readline()
+            print(line)
+            if not line.strip():
+                break
+
+        writer.write(b'HTTP/1.1 200 OK\r\n')  # status line
+        writer.write(b'\r\n')  # headers
+        writer.write(render_goodbye())  # body
+        writer.close()
+
+    async def main():
+        srv = await asyncio.start_server(
+            handle_request, '127.0.0.1', 8081)
+
+        async with srv:
+            await srv.serve_forever()
+
+    asyncio.run(main())
+
+    # To test it you can use telnet or curl:
+    #     telnet 127.0.0.1 8081
+    #     curl 127.0.0.1:8081
+<
+
+vim:tw=78:ts=8:ft=help:norl:

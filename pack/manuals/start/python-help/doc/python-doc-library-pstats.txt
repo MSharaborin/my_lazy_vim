@@ -1,0 +1,511 @@
+*python-doc-library-pstats*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-pstats*
+Перечень элементов: |python-members-api-module-pstats|
+
+pstats — Статистика для профилировщиков
+
+Источник: Lib/pstats.py
+
+Модуль pstats предоставляет инструменты для чтения, манипулирования и
+отображения статистики профилирования, генерируемой профилировщиками Python.
+Он считывает выход как из profiling.tracing (детерминированный профайлер), так
+и из profiling.sampling (статистический профайлер).
+|python-api-module-profiling.tracing| |python-api-module-profiling.sampling|
+
+*python-doc-library-pstats--reading-and-displaying-profile-data*
+
+Чтение и отображение данных профиля
+
+Класс Stats является основным интерфейсом для работы с данными профиля. Он
+может считывать статистику из файлов или непосредственно с объекта Profile.
+|python-api-pstats.Stats| |python-api-profiling.tracing.Profile|
+
+Статистика загрузки из файла и распечатка базового отчета:
+
+>
+    import pstats
+
+    p = pstats.Stats('profile_output.prof')
+    p.print_stats()
+<
+
+Объект Stats предоставляет способы сортировки и фильтрации данных перед
+печатью. Например, увидеть десять функций с наибольшим кумулятивным временем:
+|python-api-pstats.Stats|
+
+>
+    from pstats import SortKey
+
+    p = pstats.Stats('profile_output.prof')
+    p.sort_stats(SortKey.CUMULATIVE).print_stats(10)
+<
+
+*python-doc-library-pstats--working-with-statistics*
+
+Работа со статистикой
+
+Класс Stats поддерживает метод цепной обработки, что делает его удобным для
+выполнения нескольких операций:
+|python-api-pstats.Stats|
+
+>
+    p = pstats.Stats('restats')
+    p.strip_dirs().sort_stats(-1).print_stats()
+<
+
+Метод strip_dirs() удаляет пути каталогов из имен файлов, делая вывод более
+компактным. Метод sort_stats() принимает различные ключи для управления
+порядком сортировки.
+|python-api-pstats.Stats.strip_dirs| |python-api-pstats.Stats.sort_stats|
+
+Различные типы ключей подчеркивают различные аспекты производительности:
+
+>
+    from pstats import SortKey
+
+    # Functions that consume the most cumulative time
+    p.sort_stats(SortKey.CUMULATIVE).print_stats(10)
+
+    # Functions that consume the most time in their own code
+    p.sort_stats(SortKey.TIME).print_stats(10)
+
+    # Functions sorted by name
+    p.sort_stats(SortKey.NAME).print_stats()
+<
+
+*python-doc-library-pstats--filtering-output*
+
+Выход фильтрации
+
+Метод print_stats() принимает ограничения, которые фильтруют, какие функции
+отображаются.Ограничения могут быть целыми числами (ограничивая счет),
+плавающими между 0 и 1 (выбирая процент) или строками (соответствуя именам
+функций посредством регулярного выражения).
+|python-api-pstats.Stats.print_stats|
+
+Печатайте только 10% лучших:
+
+>
+    p.print_stats(.1)
+<
+
+Печать только тех функций, названия которых содержат «init»:
+
+>
+    p.print_stats('init')
+<
+
+Комбинированные ограничения (они применяются последовательно):
+
+>
+    # Top 10%, then only those containing "init"
+    p.print_stats(.1, 'init')
+
+    # Functions in files matching "foo:", limited to top 50%
+    p.sort_stats(SortKey.FILENAME).print_stats('foo:', .5)
+<
+
+*python-doc-library-pstats--analyzing-call-relationships*
+
+Анализ отношений Call
+
+Метод print_callers() показывает, какие функции называются каждой отображаемой
+функцией:
+|python-api-pstats.Stats.print_callers|
+
+>
+    p.print_callers()
+<
+
+Метод print_callees() показывает противоположную зависимость, перечисляя
+функции, которые каждая отображаемая функция называется:
+|python-api-pstats.Stats.print_callees|
+
+>
+    p.print_callees()
+<
+
+Оба метода принимают те же аргументы ограничения, что и print_stats().
+|python-api-pstats.Stats.print_stats|
+
+*python-doc-library-pstats--combining-multiple-profiles*
+
+Объединение нескольких профилей
+
+Статистика из нескольких профилирующих прогонов может быть объединена в один
+объект Stats:
+|python-api-pstats.Stats|
+
+>
+    # Load multiple files at once
+    p = pstats.Stats('run1.prof', 'run2.prof', 'run3.prof')
+
+    # Or add files incrementally
+    p = pstats.Stats('run1.prof')
+    p.add('run2.prof')
+    p.add('run3.prof')
+<
+
+Когда файлы объединяются, накапливается статистика для идентичных функций
+(один и тот же файл, строка и имя), что дает общее представление обо всех
+профилирующих запусках.
+
+*python-doc-library-pstats--the-stats-class*
+
+Класс Stats
+
+*python-api-pstats.Stats*
+Перечень элементов: |python-members-api-pstats.Stats|
+
+class pstats.Stats(*filenames_or_profile, stream=sys.stdout)
+
+Создайте объект статистики из данных профиля.
+
+Аргументами могут быть имена файлов (струны или объекты, похожие на пути) или
+объекты Profile. Если предоставлено несколько источников, их статистика
+объединена.
+|python-api-profiling.tracing.Profile|
+
+Аргумент stream указывает, где записан выход из print_stats() и связанных с
+ним методов. Он по умолчанию sys.stdout.
+|python-api-pstats.Stats.print_stats| |python-api-sys.stdout|
+
+Формат данных профиля специфичен для версии Python, которая его создала.
+Гарантий совместимости между версиями Python или между разными
+профилировщиками нет.
+
+*python-api-pstats.Stats.strip_dirs*
+
+strip_dirs()
+
+Удалите информацию о ведущих путях из всех имен файлов.
+
+Этот метод модифицирует объект на месте и возвращает его для привязки
+метода.После стриптиза статистика считается в случайном порядке.
+
+Если удаление вызывает неразличимость двух функций (одно и то же имя файла,
+номер строки и имя функции), их статистика объединяется в одну запись.
+
+*python-api-pstats.Stats.add*
+
+add(*filenames)
+
+Добавьте профилирующие данные из дополнительных файлов.
+
+Файлы должны были быть созданы одним и тем же типом профайлера.Стоимость для
+одинаковых функций накапливается.
+
+*python-api-pstats.Stats.dump_stats*
+
+dump_stats(filename)
+
+Сохраните текущую статистику в файл.
+
+Файл создается, если его нет, и перезаписывается, если он есть.Спасенные
+данные можно загрузить, создав новый объект Stats.
+
+*python-api-pstats.Stats.sort_stats*
+
+sort_stats(*keys)
+
+Сортировать статистику по указанным критериям.
+
+Каждый ключ может быть строкой или элементом SortKey enum. При наличии
+нескольких ключей более поздние ключи разрывают связи в более ранних ключах.
+|python-api-pstats.SortKey|
+
+Использование элементов SortKey enum предпочтительнее строк, поскольку
+обеспечивает лучшую проверку ошибок:
+|python-api-pstats.SortKey|
+
+>
+    from pstats import SortKey
+    p.sort_stats(SortKey.CUMULATIVE)
+<
+
+Действительные ключи сортировки:
+
+Струна
+
+Ено
+
+значение
+
+'calls'
+
+SortKey.CALLS
+
+счетчик звонков
+
+'cumulative'
+
+SortKey.CUMULATIVE
+
+кумулятивное время
+
+'cumtime'
+
+N/A
+
+кумулятивное время
+
+'file'
+
+N/A
+
+имя файла
+
+'filename'
+
+SortKey.FILENAME
+
+имя файла
+
+'module'
+
+N/A
+
+имя файла
+
+'ncalls'
+
+N/A
+
+счетчик звонков
+
+'pcalls'
+
+SortKey.PCALLS
+
+примитивный счетчик
+
+'line'
+
+SortKey.LINE
+
+номер строки
+
+'name'
+
+SortKey.NAME
+
+Функция имени
+
+'nfl'
+
+SortKey.NFL
+
+Имя/файл/линия
+
+'stdname'
+
+SortKey.STDNAME
+
+Стандартное название
+
+'time'
+
+SortKey.TIME
+
+Внутреннее время
+
+'tottime'
+
+N/A
+
+Внутреннее время
+
+Все виды статистики находятся в порядке убывания (большинство времени занимает
+первое), в то время как имена, файлы и номера строки растут (алфавитные).
+
+Разница между SortKey.NFL и SortKey.STDNAME заключается в том, что NFL
+сортирует номера строк численно, в то время как STDNAME сортирует их как
+строки. sort_stats(SortKey.NFL) эквивалентен sort_stats(SortKey.NAME,
+SortKey.FILENAME, SortKey.LINE).
+
+Для обратной совместимости также принимаются числовые аргументы -1, 0, 1 и 2,
+что означает 'stdname', 'calls', 'time' и 'cumulative' соответственно.
+
+Добавлено в версии 3.7: SortKey enum.
+|python-api-pstats.SortKey|
+
+*python-api-pstats.Stats.reverse_order*
+
+reverse_order()
+
+Обратный текущий порядок сортировки.
+
+По умолчанию направление сортировки выбрано соответствующим образом для ключа
+сортировки (спускаясь для ключей на основе времени, поднимаясь для ключей на
+основе имени). Этот метод инвертирует этот выбор.
+
+*python-api-pstats.Stats.print_stats*
+
+print_stats(*restrictions)
+
+Распечатайте отчет о статистике профилирования.
+
+Выход включает в себя строку заголовка, суммирующую данные, за которой следует
+таблица статистики функций, отсортированная в соответствии с последним вызовом
+sort_stats().
+|python-api-pstats.Stats.sort_stats|
+
+Ограничения фильтруют выход. Каждое ограничение либо:
+
+Целое число: ограничивает выход до такого количества входов
+
+Плавающий от 0,0 до 1,0: выбирает эту долю записей
+
+Струна: соответствует именам функций посредством регулярного выражения
+
+Ограничения применяются последовательно. Например:
+
+>
+    print_stats(.1, 'foo:')
+<
+
+Сначала ограничивается верхними 10%, затем фильтрует функции, соответствующие
+«foo:».
+
+*python-api-pstats.Stats.print_callers*
+
+print_callers(*restrictions)
+
+Распечатайте абонентов каждой функции в статистике.
+
+Для каждой функции в фильтрованных результатах показано, какие функции ее
+называют и как часто.
+
+С profiling.tracing (или cProfile) каждая линия звонящего показывает три
+номера: количество звонков от этого звонящего и общее и совокупное время для
+этих конкретных звонков.
+|python-api-module-profiling.tracing|
+
+Принять те же аргументы ограничения, что и print_stats().
+|python-api-pstats.Stats.print_stats|
+
+*python-api-pstats.Stats.print_callees*
+
+print_callees(*restrictions)
+
+Печать функций, называемых каждой функцией в статистике.
+
+Это обратная сторона print_callers(), показывающая, какие функции каждая
+перечисленная функция называется.
+|python-api-pstats.Stats.print_callers|
+
+Принять те же аргументы ограничения, что и print_stats().
+|python-api-pstats.Stats.print_stats|
+
+*python-api-pstats.Stats.get_stats_profile*
+
+get_stats_profile()
+
+Возврат объекта StatsProfile, содержащего статистику.
+
+Возвращенный объект обеспечивает программный доступ к данным профиля, с
+именами функций, отображаемыми на объекты FunctionProfile, содержащие
+информацию о времени и счетчике вызовов.
+
+Добавлено в версии 3.9.
+
+*python-api-pstats.SortKey*
+Перечень элементов: |python-members-api-pstats.SortKey|
+
+class pstats.SortKey
+
+Перечисление ключей действительного типа для Stats.sort_stats().
+|python-api-pstats.Stats.sort_stats|
+
+*python-api-pstats.SortKey.CALLS*
+
+CALLS
+
+Сортировать по счету звонков.
+
+*python-api-pstats.SortKey.CUMULATIVE*
+
+CUMULATIVE
+
+Сортировать по кумулятивному времени.
+
+*python-api-pstats.SortKey.FILENAME*
+
+FILENAME
+
+Сортировать по имени файла.
+
+*python-api-pstats.SortKey.LINE*
+
+LINE
+
+Сортировать по номеру линии.
+
+*python-api-pstats.SortKey.NAME*
+
+NAME
+
+Сортировать по названию функции.
+
+*python-api-pstats.SortKey.NFL*
+
+NFL
+
+Сортировать по имени, затем файл, затем номер строки (сортировать по числовым
+линиям).
+
+*python-api-pstats.SortKey.PCALLS*
+
+PCALLS
+
+Сортировать по примитивному (нерекурсивному) счету вызовов.
+
+*python-api-pstats.SortKey.STDNAME*
+
+STDNAME
+
+Сортировка по стандартному названию (строковая линия сортировки).
+
+*python-api-pstats.SortKey.TIME*
+
+TIME
+
+Сортировать по внутреннему времени (время в функции, исключая подзвонки).
+
+*python-doc-library-pstats--command-line-interface*
+
+Интерфейс командной строки
+
+Модуль pstats можно использовать в качестве скрипта для интерактивного
+просмотра данных профиля:
+
+>
+    python -m pstats profile_output.prof
+<
+
+Это открывает линейно-ориентированный интерфейс (построенный на cmd) для
+изучения статистики. Тип help по запросу для доступных команд.
+|python-api-module-cmd|
+
+См. также
+
+profiling
+|python-api-module-profiling|
+
+Обзор инструментов профилирования Python.
+
+profiling.tracing
+|python-api-module-profiling.tracing|
+
+Детерминированный профильер.
+
+profiling.sampling
+|python-api-module-profiling.sampling|
+
+Профильер статистической выборки.
+
+
+vim:tw=78:ts=8:ft=help:norl:

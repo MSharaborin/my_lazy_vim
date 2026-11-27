@@ -1,0 +1,180 @@
+ОКРУЖЕНИЕ И ПРОЦЕССЫ                                *go-system* *go-процессы*
+                                                         *go-ос* *go-окружение*
+
+  os.Getwd() (string, error) — рабочий каталог.
+  os.LookupEnv(key) (string, bool) — получить значение, отличая пустое
+      от отсутствующего.
+  exec.CommandContext(ctx, name, args...) *exec.Cmd — подготовить запуск.
+  cmd.Output() ([]byte, error) — выполнить и получить stdout.
+  cmd.CombinedOutput() — получить stdout и stderr вместе.
+
+Программа запускает саму себя с аргументом child и считывает вывод.
+Ожидаемый результат — «дочерний процесс: 42».
+>
+    package main
+
+    import (
+        "context"
+        "fmt"
+        "os"
+        "os/exec"
+        "strings"
+        "time"
+    )
+
+    func main() {
+        if len(os.Args) == 2 && os.Args[1] == "child" {
+            fmt.Println(42)
+            return
+        }
+        exe, err := os.Executable()
+        if err != nil {
+            panic(err)
+        }
+        ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+        defer cancel()
+        out, err := exec.CommandContext(ctx, exe, "child").Output()
+        if err != nil {
+            panic(err)
+        }
+        fmt.Println("дочерний процесс:", strings.TrimSpace(string(out)))
+    }
+<
+Каждый аргумент передаётся отдельной строкой. exec.CommandContext не
+интерпретирует конвейеры и шаблоны оболочки. Ошибка ненулевого кода
+завершения обычно представлена *exec.ExitError.
+См. |go-api-os/exec.CommandContext|, |go-api-os/exec.Cmd.Output|.
+
+ПАМЯТЬ И УКАЗАТЕЛИ                                   *go-memory* *go-память*
+
+  &value — взять адрес. *p — прочитать или изменить значение по указателю.
+  new(T) *T — указатель на нулевое значение T.
+  new(expr) *T — с Go 1.26 указатель на новое значение из expr.
+  make([]T, length, capacity) — создать срез с длиной и ёмкостью.
+
+Вывод — «42 3 6». Перемещать адреса вручную не нужно, место размещения
+определяет компилятор. Память недостижимых объектов собирает GC.
+>
+    package main
+
+    import "fmt"
+
+    func counter(v int) *int {
+        return &v
+    }
+
+    func main() {
+        p := counter(41)
+        *p++
+        q := new(3)
+        s := make([]int, 0, 6)
+        s = append(s, *q)
+        fmt.Println(*p, s[0], cap(s))
+    }
+<
+Разыменование nil вызывает панику. Для файла, сокета и другого ресурса ОС
+используйте явное закрытие. Для анализа размещения есть go build -gcflags=-m,
+для анализа выделений — профили памяти.
+См. |go-api-builtin.new|, |go-api-builtin.make|,
+|go-api-module-runtime|, |go-api-module-runtime/pprof|.
+
+ГОРУТИНЫ И КАНАЛЫ                              *go-concurrency* *go-горутины*
+                                               *go-каналы* *go-конкурентность*
+
+  go f() — запустить вызов в отдельной горутине.
+  ch := make(chan T, n) — канал с буфером на n значений.
+  ch <- value — отправить. <-ch — получить. v, ok := <-ch распознаёт
+      завершение после закрытия и получения всех буферизованных значений.
+  close(ch) — запретить дальнейшие отправки.
+  for v := range ch — получать значения до закрытия.
+  select — выбрать готовую операцию с каналом.
+
+Вывод — «42». Отправитель закрывает канал после отправки. main завершается
+после обработки всех значений.
+>
+    package main
+
+    import "fmt"
+
+    func main() {
+        results := make(chan int)
+        go func() {
+            defer close(results)
+            results <- 6 * 7
+        }()
+        for result := range results {
+            fmt.Println(result)
+        }
+    }
+<
+Отправка в закрытый канал вызывает панику. Получение из закрытого пустого
+канала даёт нулевое значение и ok == false. Отправка и получение на nil
+канале блокируются. Общие данные синхронизируют каналами, Mutex или
+операциями sync/atomic. WaitGroup.Go запускает задачу и учитывает её
+завершение. См. |go-keyword-go|, |go-keyword-select|,
+|go-api-sync.WaitGroup.Go|, |go-api-sync.Mutex|.
+
+КОНТЕКСТ, ОТМЕНА И ДЕДЛАЙНЫ                      *go-context* *go-контекст*
+
+  context.Background() — корневой контекст.
+  context.WithCancel(parent) (Context, CancelFunc) — отменяемый контекст.
+  context.WithTimeout(parent, timeout) — тайм-аут для потомка.
+  <-ctx.Done() — ждать закрытия канала при отмене или сроке.
+  ctx.Err() — Canceled, DeadlineExceeded или nil до завершения.
+
+Программа отменяет контекст, а горутина подтверждает получение сигнала.
+Вывод — «context canceled».
+>
+    package main
+
+    import (
+        "context"
+        "fmt"
+    )
+
+    func main() {
+        ctx, cancel := context.WithCancel(context.Background())
+        defer cancel()
+        result := make(chan error, 1)
+        go func() {
+            <-ctx.Done()
+            result <- ctx.Err()
+        }()
+        cancel()
+        fmt.Println(<-result)
+    }
+<
+Передавайте контекст первым параметром операции, которая может
+блокироваться. Отмена не останавливает произвольную горутину сама:
+операция должна наблюдать Done или использовать API с контекстом.
+См. |go-api-context.WithCancel|, |go-api-context.WithTimeout|,
+|go-api-net/http.NewRequestWithContext|.
+
+CGO И UNSAFE                                           *go-interop* *go-cgo*
+                                                      *go-небезопасный-код*
+
+import "C" включает cgo для файла. Комментарий перед импортом содержит
+код или заголовки C. Нужны C-компилятор и CGO_ENABLED=1. Псевдопакет C
+доступен только в файлах с таким импортом. Ожидаемый вывод — 42.
+>
+    package main
+
+    /*
+    static int answer(void) { return 42; }
+    */
+    import "C"
+
+    import "fmt"
+
+    func main() {
+        fmt.Println(int(C.answer()))
+    }
+<
+Типы Go и C преобразуйте явно. Для передачи буферов изучите правила
+передачи указателей cgo. C.CString выделяет память в C, которая требует
+C.free. unsafe.Sizeof показывает размер значения или заголовка структуры,
+без памяти, на которую ссылается значение. Корректность преобразований
+unsafe.Pointer зависит от правил сборщика и платформы.
+См. |go-api-module-unsafe|, |go-spec-package-unsafe|.
+
+vim:tw=78:ft=help:norl:

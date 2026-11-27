@@ -1,0 +1,406 @@
+Rust 1.100.0  |rust-help|  |rust-coverage|
+
+============================================================================
+*rust-api-std::random::random*
+std::random::random
+
+Генерирует случайное значение из распределения, используя случайный источник
+по умолчанию.
+
+>
+    pub fn random<T>(dist: impl Distribution<T>) -> T
+<
+
+Это ночной эксперимент API (случайный # 130703)
+
+🔬This is a nightly-only experimental API. (random #130703)
+
+Generates a random value from a distribution, using the default random
+source.
+
+This is a convenience function for dist.sample(&mut SystemRng) and will
+sample according to the same distribution as the underlying Distribution
+trait implementation. See SystemRng for more information about how
+randomness is sourced.
+
+|rust-api-std::random::Distribution|  |rust-api-std::random::SystemRng|
+
+Примеры ~
+
+Generating a version 4/variant 1 UUID represented as text:
+
+>
+    #![feature(random)]
+    
+    use std::random::random;
+    
+    let bits: u128 = random(..);
+    let g1 = (bits >> 96) as u32;
+    let g2 = (bits >> 80) as u16;
+    let g3 = (0x4000 | (bits >> 64) & 0x0fff) as u16;
+    let g4 = (0x8000 | (bits >> 48) & 0x3fff) as u16;
+    let g5 = (bits & 0xffffffffffff) as u64;
+    let uuid = format!("{g1:08x}-{g2:04x}-{g3:04x}-{g4:04x}-{g5:012x}");
+    println!("{uuid}");
+<
+
+============================================================================
+*rust-api-module-std::random*
+std::random
+
+Случайное генерирование ценностей.
+
+Содержимое модуля ~
+
+Это ночной эксперимент API (случайный # 130703)
+
+🔬This is a nightly-only experimental API. (random #130703)
+
+Random value generation.
+
+This module provides two low-level interfaces for random number generation:
+
+• The Rng trait abstracts over all random number generators (RNGs) and is
+intended to be used in all cases where the choice of RNG is left to the
+user. It provides the fill_bytes method that fills a buffer of u8s with
+freshly-generated random data.
+
+|rust-api-std::random::Rng|  |rust-api-std::random::Rng::fill_bytes|
+|rust-api-std::u8|
+
+• The SystemRng implements the Rng trait by asking the operating system for
+cryptographically-secure random data on every call to fill_bytes.
+
+|rust-api-std::random::SystemRng|  |rust-api-std::random::Rng|
+
+In the future, higher-level interfaces for features like sampling
+distributions may be added to this module. Until that time, users of
+fill_bytes should take care to avoid sampling bias when using the filled
+byte buffer to create an instance of another type. In particular, the modulo
+operation is not suitable for constraining the range of an unconstrained
+number:
+
+ⓘ
+
+>
+    let mut buf = [0; 2];
+    rng.fill_bytes(&mut buf);
+    // 💀 **DO NOT DO THIS** 💀
+    // Numbers below ca. 22000 will be twice as likely.
+    let very_bad_random_number = u16::from_ne_bytes(buf) % 45000;
+<
+
+Примеры ~
+
+Generating a version 4/variant 1 UUID represented as text:
+
+>
+    #![feature(random)]
+    
+    use std::random::{Rng, SystemRng};
+    
+    fn uuid(rng: &mut impl Rng) -> String {
+        let mut buf = [0; 16];
+        rng.fill_bytes(&mut buf);
+        // Use little-endian to make the result reproducible across architectures.
+        let bits = u128::from_le_bytes(buf);
+        let g1 = (bits >> 96) as u32;
+        let g2 = (bits >> 80) as u16;
+        let g3 = (0x4000 | (bits >> 64) & 0x0fff) as u16;
+        let g4 = (0x8000 | (bits >> 48) & 0x3fff) as u16;
+        let g5 = (bits & 0xffffffffffff) as u64;
+        format!("{g1:08x}-{g2:04x}-{g3:04x}-{g4:04x}-{g5:012x}")
+    }
+    
+    println!("{}", uuid(&mut SystemRng));
+<
+
+Структуры ~
+
+|rust-api-std::random::SystemRng|
+
+Генератор случайных чисел системы.
+
+The system random number generator.
+
+Трейты ~
+
+|rust-api-std::random::Distribution|
+
+Черта, представляющая распределение случайных значений для типа.
+
+A trait representing a distribution of random values for a type.
+
+|rust-api-std::random::Rng|
+
+Источник случайности.
+
+A source of randomness.
+
+Функции ~
+
+|rust-api-std::random::random|
+
+Генерирует случайное значение из распределения, используя случайный источник
+по умолчанию.
+
+Generates a random value from a distribution, using the default random
+source.
+
+============================================================================
+*rust-api-std::random::SystemRng*
+std::random::SystemRng
+
+Генератор случайных чисел системы.
+
+>
+    pub struct SystemRng;
+<
+
+Это ночной эксперимент API (случайный # 130703)
+
+🔬This is a nightly-only experimental API. (random #130703)
+
+The system random number generator.
+
+This asks the system for random data suitable for cryptographic purposes
+such as key generation. If security is a concern, consult the platform
+documentation below for the specific guarantees your target provides.
+
+The high quality of randomness provided by this source means it can be quite
+slow on some targets. If you need a large quantity of random numbers and
+security is not a concern, you might want to consider using an alternative
+random number generator. That said, std attempts to use the fastest source
+available on the system that still provides strong security. A custom random
+number generator will in nearly all cases have weaker security attributes
+than SystemRng.
+
+Blocking ~
+
+The underlying syscalls might block the calling thread until there is
+sufficient entropy in the system to seed a procedural random number
+generator. This is usually only a concern if the program runs immediately
+after the system boots.
+
+Panicking ~
+
+Calling fill_bytes will panic if the system cannot provide the required
+random data. Due to the blocking behaviour described above, this is a
+permanent condition in nearly all cases and implies that the system lacks
+the facilities (hardware or software) necessary for collecting entropy.
+Non-embedded systems usually do not suffer from this limitation.
+
+Underlying sources ~
+
+Platform · Source
+
+Linux · getrandom or /dev/urandom after polling /dev/random
+
+Windows · ProcessPrng
+
+Apple · CCRandomGenerateBytes
+
+DragonFly · arc4random_buf
+
+ESP-IDF · esp_fill_random
+
+FreeBSD · arc4random_buf
+
+Fuchsia · cprng_draw
+
+Haiku · arc4random_buf
+
+Illumos · arc4random_buf
+
+NetBSD · arc4random_buf
+
+OpenBSD · arc4random_buf
+
+Solaris · arc4random_buf
+
+Vita · arc4random_buf
+
+Hermit · read_entropy
+
+Horizon, Cygwin · getrandom
+
+AIX, Hurd, QNX · /dev/urandom
+
+Redox · /scheme/rand
+
+RTEMS · arc4random_buf
+
+SGX · rdrand
+
+SOLID · SOLID_RNG_SampleRandomBytes
+
+TEEOS · TEE_GenerateRandom
+
+UEFI · EFI_RNG_PROTOCOL
+
+VxWorks · randABytes after waiting for randSecure to become ready
+
+WASIp1 · random_get
+
+WASIp2 · get-random-bytes
+
+WASIp3 · get-random-bytes
+
+ZKVM · sys_rand
+
+Note that the sources used might change over time.
+
+Consult the documentation for the underlying operations on your supported
+targets to determine whether they provide any particular desired properties,
+such as support for reseeding on VM fork operations.
+
+Примеры ~
+
+Filling a buffer with random bytes
+
+>
+    #![feature(random)]
+    
+    use std::random::{Rng, SystemRng};
+    
+    let mut buf = [0; 16];
+    SystemRng.fill_bytes(&mut buf);
+    dbg!(buf);
+<
+
+Реализации трейтов ~
+
+impl Clone for SystemRng ~
+
+*rust-api-std::random::SystemRng::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-std::random::SystemRng::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self) ~
+
+source
+
+Read more
+
+impl Copy for SystemRng ~
+
+impl Debug for SystemRng ~
+
+*rust-api-std::random::SystemRng::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl Default for SystemRng ~
+
+*rust-api-std::random::SystemRng::default*
+fn default() -> Self ~
+
+Read more
+
+impl Rng for SystemRng ~
+
+*rust-api-std::random::SystemRng::fill_bytes*
+fn fill_bytes(&mut self, bytes: &mut [u8]) ~
+
+Это ночной эксперимент API (случайный # 130703)
+
+🔬This is a nightly-only experimental API. (random #130703)
+
+bytes
+
+Read more
+
+============================================================================
+*rust-api-std::random::Distribution*
+std::random::Distribution
+
+Черта, представляющая распределение случайных значений для типа.
+
+Связанные элементы ~
+
+|rust-api-std::random::Distribution::sample|
+
+>
+    pub trait Distribution<T> {
+        // Required method
+        fn sample(&self, source: &mut (impl Rng + ?Sized)) -> T;
+    }
+<
+
+Это ночной эксперимент API (случайный # 130703)
+
+🔬This is a nightly-only experimental API. (random #130703)
+
+A trait representing a distribution of random values for a type.
+
+Обязательные методы ~
+
+*rust-api-std::random::Distribution::sample*
+fn sample(&self, source: &mut (impl Rng + ?Sized)) -> T ~
+
+Это ночной эксперимент API (случайный # 130703)
+
+🔬This is a nightly-only experimental API. (random #130703)
+
+Samples a random value from the distribution, using the specified random
+source.
+
+Dyn Compatibility ~
+
+This trait is not dyn compatible.In older versions of Rust, dyn
+compatibility was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-std::random::Rng*
+std::random::Rng
+
+Источник случайности.
+
+Связанные элементы ~
+
+|rust-api-std::random::Rng::fill_bytes|
+
+>
+    pub trait Rng {
+        // Required method
+        fn fill_bytes(&mut self, bytes: &mut [u8]);
+    }
+<
+
+Это ночной эксперимент API (случайный # 130703)
+
+🔬This is a nightly-only experimental API. (random #130703)
+
+A source of randomness.
+
+Обязательные методы ~
+
+*rust-api-std::random::Rng::fill_bytes*
+fn fill_bytes(&mut self, bytes: &mut [u8]) ~
+
+Это ночной эксперимент API (случайный # 130703)
+
+🔬This is a nightly-only experimental API. (random #130703)
+
+Fills bytes with random bytes.
+
+Note that calling fill_bytes multiple times is not equivalent to calling
+fill_bytes once with a larger buffer. An Rng is allowed to return different
+bytes for those two cases. For instance, this allows an Rng to generate a
+word at a time and throw part of it away if not needed.
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+vim:tw=78:ft=help:norl:

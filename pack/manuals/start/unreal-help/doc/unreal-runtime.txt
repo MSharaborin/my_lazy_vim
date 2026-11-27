@@ -1,0 +1,186 @@
+*unreal-runtime.txt*             Unreal Engine 5 — задачи и репликация
+Оглавление |unreal-help|. Модель игры |unreal-framework|.
+
+==============================================================================
+ДЕЛЕГАТЫ, ТАЙМЕРЫ И ЗАДАЧИ                         *unreal-async* *unreal-задачи*
+
+Делегат вызывает подписанную функцию. Обычный делегат поддерживает
+BindUObject/BindLambda, ExecuteIfBound запускает привязанный обработчик.
+Multicast делегат поддерживает несколько обработчиков через Add/Remove
+и Broadcast. Динамический делегат сериализуется через рефлексию:
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam с BlueprintAssignable
+даёт подписку в графе Blueprint, AddDynamic требует UFUNCTION у
+обработчика. Сохраняйте FDelegateHandle для отписки от обычного
+многоадресного делегата и очищайте подписки при EndPlay.
+
+Таймер исполняется через FTimerManager игрового мира. Для AHelpSpinner
+добавьте в HelpSpinner.h #include "TimerManager.h" перед .generated.h
+и private-поля и методы:
+>cpp
+    FTimerHandle PulseTimer;
+    void Pulse();
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+<
+В HelpSpinner.cpp добавьте после Super::BeginPlay():
+>cpp
+    GetWorldTimerManager().SetTimer(PulseTimer, this, &AHelpSpinner::Pulse,
+                                    1.f, true);
+<
+В том же .cpp:
+>cpp
+    void AHelpSpinner::Pulse()
+    {
+        UE_LOG(LogTemp, Display, TEXT("Pulse"));
+    }
+
+    void AHelpSpinner::EndPlay(const EEndPlayReason::Type Reason)
+    {
+        GetWorldTimerManager().ClearTimer(PulseTimer);
+        Super::EndPlay(Reason);
+    }
+<
+Лог показывает Pulse примерно раз в секунду игрового времени. При
+завершении PIE таймер очищается. Для одноразового вызова передайте
+false. Повторный SetTimer с тем же handle заменяет предыдущий таймер.
+Для Blueprint аналог |unreal-bp-SetTimerByEvent|.
+
+Время CPU разгружайте на потоки через UE::Tasks::Launch или Async.
+Пользуйтесь копиями входных данных. Actor, визуальные компоненты и UI
+обновляйте на игровом потоке. Проверяйте TWeakObjectPtr после возврата
+на игровой поток. Таймер сам исполняет callback на игровом потоке.
+Блокировка Wait на игровом потоке может остановить кадр.
+
+Функция для вызова из Actor с безопасной проверкой времени жизни:
+>cpp
+    #include "Async/Async.h"
+    #include "GameFramework/Actor.h"
+    #include "Tasks/Task.h"
+
+    void QueueHelpScore(AActor& Actor, TArray<int32> Scores)
+    {
+        TWeakObjectPtr<AActor> Target(&Actor);
+        UE::Tasks::Launch(UE_SOURCE_LOCATION, [Target, Values = MoveTemp(Scores)]
+        {
+            int64 Sum = 0;
+            for (const int32 Score : Values)
+            {
+                Sum += Score;
+            }
+            AsyncTask(ENamedThreads::GameThread, [Target, Sum]
+            {
+                if (AActor* Alive = Target.Get())
+                {
+                    UE_LOG(LogTemp, Display, TEXT("%s sum=%lld"),
+                           *Alive->GetName(), static_cast<long long>(Sum));
+                }
+            });
+        });
+    }
+<
+QueueHelpScore(*this, {2, 3, 5}) выдаёт sum=10, пока объект существует.
+Для длительных задач добавьте отмену, время ожидания и идентификатор
+сеанса. См. |unreal-api-FTimerManager.SetTimer|, |unreal-objects|.
+
+==============================================================================
+РЕПЛИКАЦИЯ СОСТОЯНИЯ И RPC                      *unreal-replication* *unreal-репликация*
+
+Unreal использует модель авторитетного сервера. Сервер меняет здоровье,
+позиции и счёт. Клиент отдаёт команды ввода и получает обновления.
+Состояние для входящих позже игроков храните в реплицируемых свойствах.
+RPC подходит для событий запроса или уведомления. Для Server RPC на
+клиенте важен владелец Actor. Даже корректно маршрутизированный RPC
+должен проверять параметры, полномочия и частоту запросов на сервере.
+
+Создайте Actor HelpReplicator. В HelpReplicator.h:
+>cpp
+    #pragma once
+    #include "CoreMinimal.h"
+    #include "GameFramework/Actor.h"
+    #include "HelpReplicator.generated.h"
+
+    UCLASS()
+    class UEHELPDEMO_API AHelpReplicator : public AActor
+    {
+        GENERATED_BODY()
+
+    public:
+        AHelpReplicator();
+        virtual void GetLifetimeReplicatedProps(
+            TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+    protected:
+        virtual void BeginPlay() override;
+
+    private:
+        UPROPERTY(ReplicatedUsing=OnRep_Score)
+        int32 Score = 0;
+
+        UFUNCTION()
+        void OnRep_Score();
+    };
+<
+В HelpReplicator.cpp:
+>cpp
+    #include "HelpReplicator.h"
+    #include "Net/UnrealNetwork.h"
+
+    AHelpReplicator::AHelpReplicator()
+    {
+        bReplicates = true;
+        bAlwaysRelevant = true; // Для маленькой демонстрационной карты.
+    }
+
+    void AHelpReplicator::BeginPlay()
+    {
+        Super::BeginPlay();
+        if (HasAuthority())
+        {
+            Score = 7;
+        }
+    }
+
+    void AHelpReplicator::GetLifetimeReplicatedProps(
+        TArray<FLifetimeProperty>& OutLifetimeProps) const
+    {
+        Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+        DOREPLIFETIME(AHelpReplicator, Score);
+    }
+
+    void AHelpReplicator::OnRep_Score()
+    {
+        UE_LOG(LogTemp, Display, TEXT("Replicated score: %d"), Score);
+    }
+<
+Разместите Actor в сцене. В Play Settings установите Number of Players=2
+и Net Mode=Play As Listen Server. На клиенте появится Replicated score: 7.
+Обновление может прийти после BeginPlay клиента. OnRep в C++ выполняется
+при получении обновления, а реакцию сервера на своё присваивание
+вызывайте из серверного метода отдельно. Для карты с большим числом
+объектов выберите подходящую область релевантности.
+
+Пример входной точки RPC для собственного PlayerController:
+>cpp
+    // В AHelpPlayerController.h в классе:
+    UFUNCTION(Server, Reliable)
+    void ServerSelectSlot(int32 Slot);
+
+    // В AHelpPlayerController.cpp после include его заголовка:
+    void AHelpPlayerController::ServerSelectSlot_Implementation(int32 Slot)
+    {
+        if (Slot < 0 || Slot > 3)
+        {
+            return;
+        }
+        UE_LOG(LogTemp, Display, TEXT("Valid slot: %d"), Slot);
+    }
+<
+Вызов ServerSelectSlot(2) на локальном принадлежащем клиенту
+PlayerController отправляет запрос серверу и выводит Valid slot: 2.
+Slot=4 отклоняется. В игре дополнительно проверьте, что слот существует
+в серверном инвентаре. Reliable используйте для редких важных запросов.
+Частые необязательные эффекты отправляйте Unreliable. Client RPC идёт
+владельцу, серверный NetMulticast — релевантным клиентам и серверу.
+См. |unreal-framework|, |unreal-api-AActor.GetLifetimeReplicatedProps|,
+|unreal-sockets|, |unreal-debug|.
+
+vim:tw=78:ft=help:norl:

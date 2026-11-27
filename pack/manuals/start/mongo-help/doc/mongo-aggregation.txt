@@ -1,0 +1,123 @@
+КОНВЕЙЕР И ГРУППИРОВКА                    *mongo-aggregation* *mongo-агрегация*
+                                                         *mongo-api-aggregate*
+
+aggregate([stage, ...], options) передаёт документы через стадии
+по порядку. $match фильтрует, $project меняет выходные поля, $group
+формирует группы по _id, $sort определяет порядок результата. Внутри
+$group агрегирующие значения задаются аккумуляторами.
+
+База. Оплаченные заказы дают группы (1, 2000, 2) и (2, 2200, 1):
+>
+    printjson(db.orders.aggregate([
+      { $match: { status: "paid" } },
+      { $group: { _id: "$customerId", amount: { $sum: "$total" },
+                  n: { $sum: 1 } } },
+      { $sort: { _id: 1 } }
+    ]).toArray());
+<
+Для суммы по всем документам укажите _id: null. $sum в $group
+игнорирует неподходящие числовому типу значения, поэтому валидируйте
+тип суммы на записи. $count как стадия возвращает имя колонки, а
+$count как аккумулятор используется внутри группы без имени колонки
+в аргументе. Стадия $group сама не сортирует выход.
+
+$project может включать поля, исключать поля или вычислять значения.
+{ $set: { factor: { $multiply: ["$total", 2] } } } добавляет поле,
+сохраняя остальные. $set как стадия и $set как оператор обновления
+имеют разный контекст.
+
+Поставьте избирательный $match до дорогих вычислений, чтобы движок
+мог использовать подходящий индекс. $sort и $group могут требовать
+существенной памяти. Возможность записи временных данных на диск
+зависит от стадии и allowDiskUse. См. |mongo-stage-index|,
+|mongo-accumulator-index| и |mongo-indexing|.
+
+СОЕДИНЕНИЕ И РАЗВОРОТ                                *mongo-joining* *mongo-lookup*
+
+База. $lookup кладёт совпавшие документы в поле-массив. В этой
+форме source связывается по localField и foreignField. $unwind
+даёт по строке на элемент. preserveNullAndEmptyArrays сохраняет
+клиента без заказов.
+>
+    printjson(db.customers.aggregate([
+      { $lookup: { from: "orders", localField: "_id",
+                   foreignField: "customerId", as: "purchases" } },
+      { $unwind: { path: "$purchases", preserveNullAndEmptyArrays: true } },
+      { $project: { _id: 0, name: 1,
+                    orderId: { $ifNull: ["$purchases._id", null] } } },
+      { $sort: { name: 1, orderId: 1 } }
+    ]).toArray());
+<
+Получатся Анна 101/102, Борис 103/104 и Вера null. Для регулярного
+соединения индекс на foreignField сокращает работу. Форма с pipeline
+и let позволяет передать поля наружного документа. Внутри $match
+переменные let читают через $expr и $$variable.
+
+База. Разворот внутренних массивов и вычисление сумм по SKU:
+>
+    printjson(db.orders.aggregate([
+      { $unwind: "$items" },
+      { $group: { _id: "$items.sku",
+                  amount: { $sum: { $multiply: ["$items.qty", "$items.price"] } } } },
+      { $sort: { _id: 1 } }
+    ]).toArray());
+<
+Ожидаются bag 1500, book 3400, pen 800. Для чтения одного документа
+с известными небольшими дочерними данными может быть выгодно вложение.
+Для независимого жизненного цикла объектов удобны ссылки. См.
+|mongo-schema|, |mongo-stage-lookup| и |mongo-stage-unwind|.
+
+ОКНА, ВЕТВЛЕНИЯ И ЗАПИСЬ                     *mongo-pipeline-advanced* *mongo-окна*
+
+База. $setWindowFields сохраняет отдельные документы и добавляет
+значения окна. partitionBy здесь разделяет заказы по клиенту,
+sortBy задаёт порядок обработки внутри части. Финальный $sort
+фиксирует порядок выдачи.
+>
+    printjson(db.orders.aggregate([
+      { $setWindowFields: {
+        partitionBy: "$customerId",
+        sortBy: { createdAt: 1, _id: 1 },
+        output: {
+          running: { $sum: "$total", window: { documents: ["unbounded", "current"] } }
+        }
+      } },
+      { $sort: { _id: 1 } },
+      { $project: { _id: 1, running: 1 } }
+    ]).toArray());
+<
+Ожидаются (101,1200), (102,2000), (103,1500) и (104,3700).
+Для рангов используйте $rank и $denseRank. Для сдвига — $shift.
+Стадия доступна с MongoDB 5.0. См. |mongo-window-index|.
+
+База. $facet вычисляет параллельные ветки над одним входом:
+>
+    printjson(db.orders.aggregate([
+      { $facet: {
+        paidCount: [{ $match: { status: "paid" } }, { $count: "n" }],
+        largestId: [{ $sort: { total: -1, _id: 1 } }, { $limit: 1 },
+                    { $project: { _id: 1 } }]
+      } }
+    ]).toArray());
+<
+В результате paidCount содержит { n: 3 }, largestId — { _id: 104 }.
+Массивы веток входят в один документ, поэтому учитывайте ограничения
+$facet и максимальный размер BSON.
+
+База. $merge сохраняет агрегат в отдельную учебную коллекцию.
+Этот пример обновляет результаты двух клиентов, число строк — 2:
+>
+    db.orders.aggregate([
+      { $group: { _id: "$customerId", amount: { $sum: "$total" } } },
+      { $merge: { into: "order_totals", on: "_id",
+                  whenMatched: "replace", whenNotMatched: "insert" } }
+    ]).toArray();
+    print(db.order_totals.countDocuments({}));
+<
+Согласуйте ключ on с уникальным индексом назначения. $merge и $out
+выполняют запись и допустимы только в конце подходящего конвейера.
+$out пересоздаёт содержимое назначения по правилам стадии.
+Перед запуском проверяйте базу и имя целевой коллекции.
+См. |mongo-stage-merge|, |mongo-stage-out|.
+
+vim:tw=78:ft=help:norl:

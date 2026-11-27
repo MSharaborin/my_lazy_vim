@@ -1,0 +1,628 @@
+*react-api-rules-components-and-hooks-must-be-pure*
+Components and Hooks must be pure
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+Чистые функции выполняют только вычисления и ничего больше. Это облегчает
+понимание кода, отладку и позволяет React автоматически оптимизировать ваши
+компоненты и крюки правильно.
+
+Pure functions only perform a calculation and nothing more. It makes your
+code easier to understand, debug, and allows React to automatically optimize
+your components and Hooks correctly.
+
+Эта справочная страница охватывает продвинутые темы и требует знакомства с
+концепциями, описанными на странице «Сохранение компонентов в чистоте».
+
+This reference page covers advanced topics and requires familiarity with the
+concepts covered in the Keeping Components Pure page.
+
+|react-learn-keeping-components-pure|
+
+Why does purity matter? ~
+
+Одним из ключевых понятий, которые делает React, _React_, является _purity_.
+Чистый компонент или крючок - это тот, который:
+
+One of the key concepts that makes React, _React_ is _purity_. A pure
+component or hook is one that is:
+
+* **Idempotent** – You always get the same result every time you run it with
+the same inputs – props, state, context for component inputs; and arguments
+for hook inputs. * **Has no side effects in render** – Code with side
+effects should run **separately from rendering**. For example as an event
+handler – where the user interacts with the UI and causes it to update; or
+as an Effect – which runs after render. * **Does not mutate non-local
+values**: Components and Hooks should never modify values that aren't
+created locally in render.
+
+|react-learn-keeping-components-pure|  |react-learn-responding-to-events|
+|react-api-useEffect|
+
+Когда рендеринг поддерживается в чистоте, React может понять, как расставить
+приоритеты, какие обновления наиболее важны для пользователя, чтобы увидеть
+первыми. Это стало возможным из-за чистоты рендеринга: поскольку компоненты
+не имеют побочных эффектов при рендеринге, React может приостановить
+рендеринговые компоненты, которые не так важны для обновления, и вернуться к
+ним позже, когда это необходимо.
+
+When render is kept pure, React can understand how to prioritize which
+updates are most important for the user to see first. This is made possible
+because of render purity: since components don't have side effects in
+render, React can pause rendering components that aren't as important to
+update, and only come back to them later when it's needed.
+
+Concretely, this means that rendering logic can be run multiple times in a
+way that allows React to give your user a pleasant user experience. However,
+if your component has an untracked side effect – like modifying the value of
+a global variable during render – when React runs your rendering code again,
+your side effects will be triggered in a way that won't match what you want.
+This often leads to unexpected bugs that can degrade how your users
+experience your app. You can see an example of this in the Keeping
+Components Pure page.
+
+|react-learn-keeping-components-pure|
+
+How does React run your code? ~
+
+React является декларативным: вы сообщаете React _что_ для рендеринга, и
+React выяснит _как_ лучше всего отобразить его пользователю. Для этого у
+React есть несколько этапов, где он запускает ваш код. Вам не нужно знать
+обо всех этих этапах, чтобы хорошо использовать React. Но на высоком уровне
+вы должны знать о том, какой код запускается в _render_, и что за его
+пределами.
+
+React is declarative: you tell React _what_ to render, and React will figure
+out _how_ best to display it to your user. To do this, React has a few
+phases where it runs your code. You don't need to know about all of these
+phases to use React well. But at a high level, you should know about what
+code runs in _render_, and what runs outside of it.
+
+_Rendering_ refers to calculating what the next version of your UI should
+look like. After rendering, React takes this new calculation and compares it
+to the calculation used to create the previous version of your UI. Then
+React commits just the minimum changes needed to the DOM (what your user
+actually sees) to apply the changes. Finally, Effects are flushed (meaning
+they are run until there are no more left). For more detailed information
+see the docs for Render and Commit and Effect Hooks.
+
+|react-learn-synchronizing-with-effects|  |react-learn-render-and-commit|
+|react-api-hooks|
+
+How to tell if code runs in render ~
+
+Один быстрый эвристик, чтобы сказать, работает ли код во время рендеринга, -
+это проверить, где он находится: если он написан на верхнем уровне, как в
+примере ниже, есть хороший шанс, что он работает во время рендеринга.
+
+One quick heuristic to tell if code runs during render is to examine where
+it is: if it's written at the top level like in the example below, there's a
+good chance it runs during render.
+
+>
+    function Dropdown() {
+      const selectedItems = new Set(); // created during render
+      // ...
+    }
+<
+
+Обработчики событий и эффекты не работают в рендере:
+
+Event handlers and Effects don't run in render:
+
+>
+    function Dropdown() {
+      const selectedItems = new Set();
+      const onSelect = (item) => {
+        // this code is in an event handler, so it's only run when the user triggers this
+        selectedItems.add(item);
+      }
+    }
+<
+
+>
+    function Dropdown() {
+      const selectedItems = new Set();
+      useEffect(() => {
+        // this code is inside of an Effect, so it only runs after rendering
+        logForAnalytics(selectedItems);
+      }, [selectedItems]);
+    }
+<
+
+Components and Hooks must be idempotent ~
+
+Компоненты всегда должны возвращать один и тот же результат по отношению к
+своим входам — реквизит, состояние и контекст. Это известно как
+_idempotency_. Идемпотентность — это термин, популяризированный в
+функциональном программировании. Это относится к идее, что вы всегда
+получаете один и тот же результат каждый раз, когда запускаете этот фрагмент
+кода с теми же входами.
+
+Components must always return the same output with respect to their inputs –
+props, state, and context. This is known as _idempotency_. Idempotency is a
+term popularized in functional programming. It refers to the idea that you
+always get the same result every time you run that piece of code with the
+same inputs.
+
+Это означает, что _all_код, который работает во время рендеринга, также
+должен быть идемпотентным, чтобы это правило сохранялось. Например, эта
+строка кода не является идемпотентной (и, следовательно, не является
+компонентом):
+
+This means that _all_ code that runs during render must also be idempotent
+in order for this rule to hold. For example, this line of code is not
+idempotent (and therefore, neither is the component):
+
+>
+    function Clock() {
+      const time = new Date(); // 🔴 Bad: always returns a different result!
+      return <span>{time.toLocaleString()}</span>
+    }
+<
+
+`new Date()` не является идемпотентным, поскольку он всегда возвращает
+текущую дату и изменяет ее результат каждый раз, когда он называется. Когда
+вы визуализируете вышеупомянутый компонент, время, отображаемое на экране,
+будет оставаться застрявшим на времени, когда компонент был визуализирован.
+Аналогично, функции, такие как `Math.random()`, также не являются
+идемпотентными, потому что они возвращают разные результаты каждый раз,
+когда они называются, даже когда входы одинаковы.
+
+`new Date()` is not idempotent as it always returns the current date and
+changes its result every time it's called. When you render the above
+component, the time displayed on the screen will stay stuck on the time that
+the component was rendered. Similarly, functions like `Math.random()` also
+aren't idempotent, because they return different results every time they're
+called, even when the inputs are the same.
+
+Это не означает, что вы не должны использовать неидемпотентные функции,
+такие как `new Date()` _at all_ - вы просто должны избегать их использования
+во время рендеринга.
+
+This doesn't mean you shouldn't use non-idempotent functions like `new
+Date()` _at all_ – you should just avoid using them during render. In this
+case, we can _synchronize_ the latest date to this component using an
+Effect:
+
+|react-api-useEffect|
+
+>
+    import { useState, useEffect } from 'react';
+    
+    function useTime() {
+      // 1. Keep track of the current date's state. `useState` receives an initializer function as its
+      //    initial state. It only runs once when the hook is called, so only the current date at the
+      //    time the hook is called is set first.
+      const [time, setTime] = useState(() => new Date());
+    
+      useEffect(() => {
+        // 2. Update the current date every second using `setInterval`.
+        const id = setInterval(() => {
+          setTime(new Date()); // ✅ Good: non-idempotent code no longer runs in render
+        }, 1000);
+        // 3. Return a cleanup function so we don't leak the `setInterval` timer.
+        return () => clearInterval(id);
+      }, []);
+    
+      return time;
+    }
+    
+    export default function Clock() {
+      const time = useTime();
+      return <span>{time.toLocaleString()}</span>;
+    }
+<
+
+Обертывая неидемпотентный вызов `new Date()` в эффект, он перемещает этот
+расчет за пределы рендеринга.
+
+By wrapping the non-idempotent `new Date()` call in an Effect, it moves that
+calculation outside of rendering.
+
+Если вам не нужно синхронизировать какое-либо внешнее состояние с React, вы
+также можете рассмотреть возможность использования обработчика событий, если
+он должен быть обновлен только в ответ на взаимодействие с пользователем.
+
+If you don't need to synchronize some external state with React, you can
+also consider using an event handler if it only needs to be updated in
+response to a user interaction.
+
+|react-learn-responding-to-events|
+
+Side effects must run outside of render ~
+
+Побочные эффекты не должны работать в рендере, так как React может
+отображать компоненты несколько раз, чтобы создать наилучший
+пользовательский опыт.
+
+Side effects should not run in render, as React can render components
+multiple times to create the best possible user experience.
+
+|react-learn-keeping-components-pure|
+
+Побочные эффекты - это более широкий термин, чем эффекты. Эффекты конкретно
+относятся к коду, который обернут в `useEffect`, в то время как побочный
+эффект - это общий термин для кода, который имеет любой наблюдаемый эффект,
+отличный от его основного результата возвращения значения абоненту.
+
+Side effects are a broader term than Effects. Effects specifically refer to
+code that's wrapped in `useEffect`, while a side effect is a general term
+for code that has any observable effect other than its primary result of
+returning a value to the caller.
+
+Побочные эффекты обычно пишутся внутри обработчиков событий или эффектов, но
+никогда во время рендеринга.
+
+Side effects are typically written inside of event handlers or Effects. But
+never during render.
+
+|react-learn-responding-to-events|
+
+While render must be kept pure, side effects are necessary at some point in
+order for your app to do anything interesting, like showing something on the
+screen! The key point of this rule is that side effects should not run in
+render, as React can render components multiple times. In most cases, you'll
+use event handlers to handle side effects. Using an event handler explicitly
+tells React that this code doesn't need to run during render, keeping render
+pure. If you've exhausted all options – and only as a last resort – you can
+also handle side effects using `useEffect`.
+
+When is it okay to have mutation? ~
+
+Одним из распространенных примеров побочных эффектов является мутация,
+которая в JavaScript относится к изменению значения непримитивного значения.
+В целом, хотя мутация не является идиоматической в React, _local_мутация
+абсолютно прекрасна:
+
+#### Local mutation One common example of a side effect is mutation, which
+in JavaScript refers to changing the value of a non-primitive value. In
+general, while mutation is not idiomatic in React, _local_ mutation is
+absolutely fine:
+
+>
+    function FriendList({ friends }) {
+      const items = []; // ✅ Good: locally created
+      for (let i = 0; i < friends.length; i++) {
+        const friend = friends[i];
+        items.push(
+          <Friend key={friend.id} friend={friend} />
+        ); // ✅ Good: local mutation is okay
+      }
+      return <section>{items}</section>;
+    }
+<
+
+Не нужно искажать код, чтобы избежать локальной мутации. `Array.map` также
+может быть использован здесь для краткости, но нет ничего плохого в создании
+локального массива, а затем вталкивании элементов в него во время
+рендеринга.
+
+There is no need to contort your code to avoid local mutation. `Array.map`
+could also be used here for brevity, but there is nothing wrong with
+creating a local array and then pushing items into it during render.
+
+Несмотря на то, что кажется, что мы мутируем `items`, ключевой момент,
+который следует отметить, заключается в том, что этот код делает это только
+локально - мутация не «запоминается», когда компонент отображается снова.
+Другими словами, `items` остается только до тех пор, пока компонент делает.
+Поскольку `items` всегда воссоздается каждый раз, когда `<FriendList />`
+отображается, компонент всегда возвращает тот же результат.
+
+Even though it looks like we are mutating `items`, the key point to note is
+that this code only does so _locally_ – the mutation isn't "remembered" when
+the component is rendered again. In other words, `items` only stays around
+as long as the component does. Because `items` is always _recreated_ every
+time `<FriendList />` is rendered, the component will always return the same
+result.
+
+С другой стороны, если `items` был создан вне компонента, он сохраняет свои
+предыдущие значения и запоминает изменения:
+
+On the other hand, if `items` was created outside of the component, it holds
+on to its previous values and remembers changes:
+
+>
+    const items = []; // 🔴 Bad: created outside of the component
+    function FriendList({ friends }) {
+      for (let i = 0; i < friends.length; i++) {
+        const friend = friends[i];
+        items.push(
+          <Friend key={friend.id} friend={friend} />
+        ); // 🔴 Bad: mutates a value created outside of render
+      }
+      return <section>{items}</section>;
+    }
+<
+
+Когда `<FriendList />` запускается снова, мы будем продолжать добавлять
+`friends` в `items` каждый раз, когда этот компонент запускается, что
+приводит к множественным дублированным результатам. Эта версия `<FriendList
+/>` имеет наблюдаемые побочные эффекты во время рендеринга и ** нарушает
+правило **.
+
+When `<FriendList />` runs again, we will continue appending `friends` to
+`items` every time that component is run, leading to multiple duplicated
+results. This version of `<FriendList />` has observable side effects during
+render and **breaks the rule**.
+
+Lazy initialization ~
+
+Ленивая инициализация также хороша, несмотря на то, что она не является
+полностью «чистой».
+
+Lazy initialization is also fine despite not being fully "pure":
+
+>
+    function ExpenseForm() {
+      SuperCalculator.initializeIfNotReady(); // ✅ Good: if it doesn't affect other components
+      // Continue rendering...
+    }
+<
+
+Changing the DOM ~
+
+Побочные эффекты, которые непосредственно видны пользователю, не допускаются
+в рендерной логике компонентов React. Другими словами, просто вызов функции
+компонента не должен сам по себе производить изменения на экране.
+
+Side effects that are directly visible to the user are not allowed in the
+render logic of React components. In other words, merely calling a component
+function shouldn’t by itself produce a change on the screen.
+
+>
+    function ProductDetailPage({ product }) {
+      document.title = product.title; // 🔴 Bad: Changes the DOM
+    }
+<
+
+Один из способов достижения желаемого результата обновления `document.title`
+вне рендеринга — синхронизация компонента с `document`.
+
+One way to achieve the desired result of updating `document.title` outside
+of render is to synchronize the component with `document`.
+
+|react-learn-synchronizing-with-effects|
+
+Пока многократное вызов компонента является безопасным и не влияет на
+рендеринг других компонентов, React не заботится о том, является ли он 100%
+чистым в строгом функциональном смысле этого слова.
+
+As long as calling a component multiple times is safe and doesn’t affect the
+rendering of other components, React doesn’t care if it’s 100% pure in the
+strict functional programming sense of the word. It is more important that
+components must be idempotent.
+
+Props and state are immutable ~
+
+Пропеллеры и состояния компонентов являются неизменяемыми снимками. Никогда
+не мутируйте их напрямую. Вместо этого, передайте новый реквизит вниз и
+используйте функцию затвора от `useState`.
+
+A component's props and state are immutable snapshots. Never mutate them
+directly. Instead, pass new props down, and use the setter function from
+`useState`.
+
+Вы можете думать о реквизитах и значениях состояния как о снимках, которые
+обновляются после рендеринга. По этой причине вы не изменяете реквизит или
+переменные состояния напрямую: вместо этого вы передаете новый реквизит или
+используете предоставленную вам функцию установки, чтобы сообщить React, что
+состояние должно обновляться при следующем рендеринге компонента.
+
+You can think of the props and state values as snapshots that are updated
+after rendering. For this reason, you don't modify the props or state
+variables directly: instead you pass new props, or use the setter function
+provided to you to tell React that state needs to update the next time the
+component is rendered.
+
+Не мутируйте Props Props неизменны, потому что если вы мутируете их,
+приложение будет производить непоследовательный вывод, который может быть
+трудно отладить, поскольку он может или не может работать в зависимости от
+обстоятельств.
+
+### Don't mutate Props Props are immutable because if you mutate them, the
+application will produce inconsistent output, which can be hard to debug as
+it may or may not work depending on the circumstances.
+
+>
+    function Post({ item }) {
+      item.url = new Url(item.url, base); // 🔴 Bad: never mutate props directly
+      return <Link url={item.url}>{item.title}</Link>;
+    }
+<
+
+>
+    function Post({ item }) {
+      const url = new Url(item.url, base); // ✅ Good: make a copy instead
+      return <Link url={url}>{item.title}</Link>;
+    }
+<
+
+### Не мутируйте состояние `useState` возвращает переменную состояния и
+установщик для обновления этого состояния.
+
+### Don't mutate State `useState` returns the state variable and a setter to
+update that state.
+
+>
+    const [stateVariable, setter] = useState(0);
+<
+
+Вместо того, чтобы обновлять переменную состояния на месте, нам нужно
+обновить ее с помощью функции setter, которая возвращается `useState`.
+Изменение значений переменной состояния не вызывает обновления компонента,
+оставляя ваших пользователей с устаревшим UI. Использование функции setter
+сообщает React, что состояние изменилось, и что нам нужно поставить в
+очередь повторный рендер для обновления UI.
+
+Rather than updating the state variable in-place, we need to update it using
+the setter function that is returned by `useState`. Changing values on the
+state variable doesn't cause the component to update, leaving your users
+with an outdated UI. Using the setter function informs React that the state
+has changed, and that we need to queue a re-render to update the UI.
+
+>
+    function Counter() {
+      const [count, setCount] = useState(0);
+    
+      function handleClick() {
+        count = count + 1; // 🔴 Bad: never mutate state directly
+      }
+    
+      return (
+        <button onClick={handleClick}>
+          You pressed me {count} times
+        </button>
+      );
+    }
+<
+
+>
+    function Counter() {
+      const [count, setCount] = useState(0);
+    
+      function handleClick() {
+        setCount(count + 1); // ✅ Good: use the setter function returned by useState
+      }
+    
+      return (
+        <button onClick={handleClick}>
+          You pressed me {count} times
+        </button>
+      );
+    }
+<
+
+Return values and arguments to Hooks are immutable ~
+
+Как только значения передаются на крючок, вы не должны их изменять. Как
+реквизит в JSX, значения становятся неизменными при переходе на крючок.
+
+Once values are passed to a hook, you should not modify them. Like props in
+JSX, values become immutable when passed to a hook.
+
+>
+    function useIconStyle(icon) {
+      const theme = useContext(ThemeContext);
+      if (icon.enabled) {
+        icon.className = computeStyle(icon, theme); // 🔴 Bad: never mutate hook arguments directly
+      }
+      return icon;
+    }
+<
+
+>
+    function useIconStyle(icon) {
+      const theme = useContext(ThemeContext);
+      const newIcon = { ...icon }; // ✅ Good: make a copy instead
+      if (icon.enabled) {
+        newIcon.className = computeStyle(icon, theme);
+      }
+      return newIcon;
+    }
+<
+
+Одним из важных принципов React является _local reasoning_: способность
+понимать, что делает компонент или крюк, глядя на его код в изоляции. Крючки
+следует рассматривать как «черные ящики», когда они называются. Например,
+пользовательский крюк мог использовать свои аргументы в качестве
+зависимостей для запоминания значений внутри него:
+
+One important principle in React is _local reasoning_: the ability to
+understand what a component or hook does by looking at its code in
+isolation. Hooks should be treated like "black boxes" when they are called.
+For example, a custom hook might have used its arguments as dependencies to
+memoize values inside it:
+
+>
+    function useIconStyle(icon) {
+      const theme = useContext(ThemeContext);
+    
+      return useMemo(() => {
+        const newIcon = { ...icon };
+        if (icon.enabled) {
+          newIcon.className = computeStyle(icon, theme);
+        }
+        return newIcon;
+      }, [icon, theme]);
+    }
+<
+
+Если вы измените аргументы Крюка, мемуализация пользовательского крючка
+станет неправильной, поэтому важно избегать этого.
+
+If you were to mutate the Hook's arguments, the custom hook's memoization
+will become incorrect, so it's important to avoid doing that.
+
+>
+    style = useIconStyle(icon);         // `style` is memoized based on `icon`
+    icon.enabled = false;               // Bad: 🔴 never mutate hook arguments directly
+    style = useIconStyle(icon);         // previously memoized result is returned
+<
+
+>
+    style = useIconStyle(icon);         // `style` is memoized based on `icon`
+    icon = { ...icon, enabled: false }; // Good: ✅ make a copy instead
+    style = useIconStyle(icon);         // new value of `style` is calculated
+<
+
+Точно так же важно не изменять значения возврата крюков, поскольку они,
+возможно, были запомнены.
+
+Similarly, it's important to not modify the return values of Hooks, as they
+may have been memoized.
+
+Values are immutable after being passed to JSX ~
+
+Не мутируйте значения после того, как они были использованы в JSX.
+Переместите мутацию до создания JSX.
+
+Don't mutate values after they've been used in JSX. Move the mutation to
+before the JSX is created.
+
+При использовании JSX в выражении React может с готовностью оценить JSX до
+окончания рендеринга компонента. Это означает, что мутирующие значения после
+их передачи в JSX могут привести к устаревшим пользовательским интерфейсам,
+поскольку React не будет знать, как обновить выход компонента.
+
+When you use JSX in an expression, React may eagerly evaluate the JSX before
+the component finishes rendering. This means that mutating values after
+they've been passed to JSX can lead to outdated UIs, as React won't know to
+update the component's output.
+
+>
+    function Page({ colour }) {
+      const styles = { colour, size: "large" };
+      const header = <Header styles={styles} />;
+      styles.size = "small"; // 🔴 Bad: styles was already used in the JSX above
+      const footer = <Footer styles={styles} />;
+      return (
+        <>
+          {header}
+          <Content />
+          {footer}
+        </>
+      );
+    }
+<
+
+>
+    function Page({ colour }) {
+      const headerStyles = { colour, size: "large" };
+      const header = <Header styles={headerStyles} />;
+      const footerStyles = { colour, size: "small" }; // ✅ Good: we created a new value
+      const footer = <Footer styles={footerStyles} />;
+      return (
+        <>
+          {header}
+          <Content />
+          {footer}
+        </>
+      );
+    }
+<
+
+vim:tw=78:ft=help:norl:

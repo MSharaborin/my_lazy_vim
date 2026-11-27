@@ -1,0 +1,219 @@
+*go-api-module-net/http/pprof*
+Пакет net/http/pprof · Go 1.27.4
+
+|go-help|  |go-api-index|
+
+Пакет pprof служит через свои данные профилирования во время выполнения
+сервера HTTP в формате, ожидаемом инструментом визуализации pprof.
+
+Package pprof serves via its HTTP server runtime profiling data in the
+format expected by the pprof visualization tool.
+
+The package is typically only imported for the side effect of registering
+its HTTP handlers. The handled paths all begin with /debug/pprof/. As of Go
+1.22, all the paths must be requested with GET.
+
+To use pprof, link this package into your program:
+
+>
+    import _ "net/http/pprof"
+<
+
+If your application is not already running an http server, you need to start
+one. Add "net/http" and "log" to your imports and the following code to your
+main function:
+
+>
+    go func() {
+        log.Println(http.ListenAndServe("localhost:6060", nil))
+    }()
+<
+
+By default, all the profiles listed in runtime/pprof.Profile are available
+(via Handler), in addition to the Cmdline, Profile, Symbol, and Trace
+profiles defined in this package. If you are not using DefaultServeMux, you
+will have to register handlers with the mux you are using.
+
+|go-api-runtime/pprof.Profile|  |go-api-net/http/pprof.Handler|
+|go-api-net/http/pprof.Cmdline|  |go-api-net/http/pprof.Profile|
+|go-api-net/http/pprof.Symbol|  |go-api-net/http/pprof.Trace|
+
+# Parameters
+
+Parameters can be passed via GET query params:
+
+>
+    - debug=N (all profiles): response format: N = 0: binary (default), N > 0: plaintext
+    - gc=N (heap profile): N > 0: run a garbage collection cycle before profiling
+    - seconds=N (allocs, block, goroutine, heap, mutex, threadcreate profiles): return a delta profile
+    - seconds=N (cpu (profile), trace profiles): profile for the given duration
+<
+
+# Usage examples
+
+Use the pprof tool to look at the heap profile:
+
+>
+    go tool pprof http://localhost:6060/debug/pprof/heap
+<
+
+Or to look at a 30-second CPU profile:
+
+>
+    go tool pprof http://localhost:6060/debug/pprof/profile?seconds=30
+<
+
+Or to look at the goroutine blocking profile, after calling
+runtime.SetBlockProfileRate in your program:
+
+|go-api-runtime.SetBlockProfileRate|
+
+>
+    go tool pprof http://localhost:6060/debug/pprof/block
+<
+
+Or to look at the holders of contended mutexes, after calling
+runtime.SetMutexProfileFraction in your program:
+
+|go-api-runtime.SetMutexProfileFraction|
+
+>
+    go tool pprof http://localhost:6060/debug/pprof/mutex
+<
+
+The package also exports a handler that serves execution trace data for the
+"go tool trace" command. To collect a 5-second execution trace:
+
+>
+    curl -o trace.out http://localhost:6060/debug/pprof/trace?seconds=5
+    go tool trace trace.out
+<
+
+To view all available profiles, open http://localhost:6060/debug/pprof/ in
+your browser.
+
+For a study of the facility in action, visit
+
+СОСТАВ ПАКЕТА ~
+
+  |go-api-net/http/pprof.Cmdline|  функция
+  |go-api-net/http/pprof.Handler|  функция
+  |go-api-net/http/pprof.Index|  функция
+  |go-api-net/http/pprof.Profile|  функция
+  |go-api-net/http/pprof.Symbol|  функция
+  |go-api-net/http/pprof.Trace|  функция
+
+============================================================================
+*go-api-net/http/pprof.Cmdline*
+net/http/pprof.Cmdline
+
+>
+    func Cmdline(w http.ResponseWriter, r *http.Request)
+<
+
+Cmdline отвечает командной строкой запущенной программы, аргументы которой
+разделены байтами NUL.Первоначализация пакета регистрирует его как
+/debug/pprof/cmdline.
+
+Cmdline responds with the running program's command line, with arguments
+separated by NUL bytes. The package initialization registers it as
+/debug/pprof/cmdline.
+
+Исходник: src/net/http/pprof/pprof.go
+
+============================================================================
+*go-api-net/http/pprof.Handler*
+net/http/pprof.Handler
+
+>
+    func Handler(name string) http.Handler
+<
+
+Handler возвращает обработчик HTTP, который обслуживает названный профиль.
+Доступные профили можно найти в runtime/pprof.Profile.
+
+Handler returns an HTTP handler that serves the named profile. Available
+profiles can be found in runtime/pprof.Profile.
+
+|go-api-runtime/pprof.Profile|
+
+Исходник: src/net/http/pprof/pprof.go
+
+============================================================================
+*go-api-net/http/pprof.Index*
+net/http/pprof.Index
+
+>
+    func Index(w http.ResponseWriter, r *http.Request)
+<
+
+Индекс отвечает с помощью профиля, отформатированного по запросу. Например,
+"/debug/pprof/heap" обслуживает профиль "heap". Индекс отвечает на запрос
+"/debug/pprof/" со страницей HTML, перечисляющей доступные профили.
+
+Index responds with the pprof-formatted profile named by the request. For
+example, "/debug/pprof/heap" serves the "heap" profile. Index responds to a
+request for "/debug/pprof/" with an HTML page listing the available
+profiles.
+
+Исходник: src/net/http/pprof/pprof.go
+
+============================================================================
+*go-api-net/http/pprof.Profile*
+net/http/pprof.Profile
+
+>
+    func Profile(w http.ResponseWriter, r *http.Request)
+<
+
+Профиль отвечает с помощью pprof-форматированного cpu-профиля.
+Профилирование длится в течение секунд, указанных в параметре GET, или в
+течение 30 секунд, если не указано. Первоначальная инициализация пакета
+регистрирует его как /debug/pprof/профиль.
+
+Profile responds with the pprof-formatted cpu profile. Profiling lasts for
+duration specified in seconds GET parameter, or for 30 seconds if not
+specified. The package initialization registers it as /debug/pprof/profile.
+
+Исходник: src/net/http/pprof/pprof.go
+
+============================================================================
+*go-api-net/http/pprof.Symbol*
+net/http/pprof.Symbol
+
+>
+    func Symbol(w http.ResponseWriter, r *http.Request)
+<
+
+Symbol просматривает счетчики программ, перечисленные в запросе, отвечая на
+них таблицей со счетчиками программ для имен функций.Первоначализация пакета
+регистрирует его как /debug/pprof/symbol.
+
+Symbol looks up the program counters listed in the request, responding with
+a table mapping program counters to function names. The package
+initialization registers it as /debug/pprof/symbol.
+
+Исходник: src/net/http/pprof/pprof.go
+
+============================================================================
+*go-api-net/http/pprof.Trace*
+net/http/pprof.Trace
+
+В перечне API с Go 1.5.
+
+>
+    func Trace(w http.ResponseWriter, r *http.Request)
+<
+
+След откликается со следом исполнения в двоичной форме. Следование длится в
+течение продолжительности, указанной в секундах параметра GET, или в течение
+1 секунды, если не указан. Первоначальная инициализация пакета регистрирует
+его как /debug/pprof/trace.
+
+Trace responds with the execution trace in binary form. Tracing lasts for
+duration specified in seconds GET parameter, or for 1 second if not
+specified. The package initialization registers it as /debug/pprof/trace.
+
+Исходник: src/net/http/pprof/pprof.go
+
+vim:tw=78:ft=help:norl:

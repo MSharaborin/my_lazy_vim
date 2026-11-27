@@ -134,24 +134,5 @@ map("n", "]d", vim.diagnostic.goto_next, { desc = "Следующая ошибк
 map("n", "<leader>cd", vim.diagnostic.open_float, { desc = "Показать ошибку" })
 map("n", "<leader>cD", "<cmd>Trouble diagnostics toggle<cr>", { desc = "Все ошибки (Trouble)" })
 
--- ── Шпаргалка (дублируем здесь — надёжнее, чем только через plugin keys) ──────
-local function open_help()
-  if _G.EvroCheatsheet then
-    _G.EvroCheatsheet()
-    return
-  end
-  -- Если плагин ещё не загрузился — открыть markdown файл
-  local path = vim.fn.stdpath("config") .. "/CHEATSHEET.md"
-  if vim.fn.filereadable(path) == 1 then
-    vim.cmd("edit " .. path)
-  else
-    vim.notify(
-      "Шпаргалка не найдена. Нажмите Space затем подождите which-key.",
-      vim.log.levels.WARN
-    )
-  end
-end
-
-map({ "n", "i", "v" }, "<F1>", open_help, { desc = "📚 Шпаргалка" })
-map("n", "<leader>K", open_help, { desc = "📚 Шпаргалка" })
-map("n", "<leader>hk", open_help, { desc = "📚 Шпаргалка" })
+-- Сочетание назначается после стандартных клавиш LazyVim.
+map("n", "<leader>K", "<Cmd>help keys-help<CR>", { desc = "Шпаргалка Neovim" })

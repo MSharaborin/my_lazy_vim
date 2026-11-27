@@ -1,0 +1,252 @@
+*react-api-react-compiler-compilationMode*
+compilationMode
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+Опция `compilationMode` управляет тем, как компилятор React выбирает функции
+для компиляции.
+
+The `compilationMode` option controls how the React Compiler selects which
+functions to compile.
+
+>
+    {
+      compilationMode: 'infer' // or 'annotation', 'syntax', 'all'
+    }
+<
+
+Справка ~
+
+`compilationMode` ~
+
+Контролирует стратегию определения функций, которые оптимизирует компилятор
+React.
+
+Controls the strategy for determining which functions the React Compiler
+will optimize.
+
+Type ~
+
+>
+    'infer' | 'syntax' | 'annotation' | 'all'
+<
+
+Default value ~
+
+`'infer'`
+
+Options ~
+
+- ** `'infer'` ** (по умолчанию): компилятор использует интеллектуальную
+эвристику для идентификации компонентов React и крючков: - Функции, явно
+аннотированные директивой `"use memo"` - Функции, которые называются как
+компоненты ( PascalCase) или крючки (префикс `use`) AND создают JSX и/или
+вызывают другие крючки
+
+- **`'infer'`** (default): The compiler uses intelligent heuristics to
+identify React components and hooks: - Functions explicitly annotated with
+`"use memo"` directive - Functions that are named like components
+(PascalCase) or hooks (`use` prefix) AND create JSX and/or call other hooks
+
+- ** `'annotation'` **: Только компилируйте функции, явно отмеченные
+директивой `"use memo"`. Идеально подходит для постепенного принятия.
+
+- **`'annotation'`**: Only compile functions explicitly marked with the
+`"use memo"` directive. Ideal for incremental adoption.
+
+`'syntax'`: Только компилируйте компоненты и крючки, которые используют
+компонент Flow и синтаксис крючка.
+
+- **`'syntax'`**: Only compile components and hooks that use Flow's
+component and hook syntax.
+
+- ** `'all'` **: Составьте все функции верхнего уровня. Не рекомендуется,
+поскольку может быть составлена функция non-React.
+
+- **`'all'`**: Compile all top-level functions. Not recommended as it may
+compile non-React functions.
+
+Особенности ~
+
+- Режим `'infer'` требует, чтобы функции следовали правилам именования
+React, которые должны быть обнаружены - Использование режима `'all'` может
+негативно повлиять на производительность путем компиляции функций утилиты -
+Режим `'syntax'` требует потока и не будет работать с TypeScript -
+Независимо от режима, функции с директивой `"use no memo"` всегда
+пропускаются
+
+- The `'infer'` mode requires functions to follow React naming conventions
+to be detected - Using `'all'` mode may negatively impact performance by
+compiling utility functions - The `'syntax'` mode requires Flow and won't
+work with TypeScript - Regardless of mode, functions with `"use no memo"`
+directive are always skipped
+
+Использование ~
+
+Default inference mode ~
+
+Режим `'infer'` по умолчанию хорошо работает для большинства кодовых баз,
+следующих соглашениям React:
+
+The default `'infer'` mode works well for most codebases that follow React
+conventions:
+
+>
+    {
+      compilationMode: 'infer'
+    }
+<
+
+С помощью этого режима эти функции будут скомпилированы:
+
+With this mode, these functions will be compiled:
+
+>
+    // ✅ Compiled: Named like a component + returns JSX
+    function Button(props) {
+      return <button>{props.label}</button>;
+    }
+    
+    // ✅ Compiled: Named like a hook + calls hooks
+    function useCounter() {
+      const [count, setCount] = useState(0);
+      return [count, setCount];
+    }
+    
+    // ✅ Compiled: Explicit directive
+    function expensiveCalculation(data) {
+      "use memo";
+      return data.reduce(/* ... */);
+    }
+    
+    // ❌ Not compiled: Not a component/hook pattern
+    function calculateTotal(items) {
+      return items.reduce((a, b) => a + b, 0);
+    }
+<
+
+Incremental adoption with annotation mode ~
+
+Для постепенной миграции используйте режим `'annotation'` только для
+компиляции отмеченных функций:
+
+For gradual migration, use `'annotation'` mode to only compile marked
+functions:
+
+>
+    {
+      compilationMode: 'annotation'
+    }
+<
+
+Затем явным образом пометьте функции для компиляции:
+
+Then explicitly mark functions to compile:
+
+>
+    // Only this function will be compiled
+    function ExpensiveList(props) {
+      "use memo";
+      return (
+        <ul>
+          {props.items.map(item => (
+            <li key={item.id}>{item.name}</li>
+          ))}
+        </ul>
+      );
+    }
+    
+    // This won't be compiled without the directive
+    function NormalComponent(props) {
+      return <div>{props.content}</div>;
+    }
+<
+
+Using Flow syntax mode ~
+
+Если в вашей кодовой базе используется Flow вместо TypeScript:
+
+If your codebase uses Flow instead of TypeScript:
+
+>
+    {
+      compilationMode: 'syntax'
+    }
+<
+
+Затем используйте синтаксис компонента Flow:
+
+Then use Flow's component syntax:
+
+>
+    // Compiled: Flow component syntax
+    component Button(label: string) {
+      return <button>{label}</button>;
+    }
+    
+    // Compiled: Flow hook syntax
+    hook useCounter(initial: number) {
+      const [count, setCount] = useState(initial);
+      return [count, setCount];
+    }
+    
+    // Not compiled: Regular function syntax
+    function helper(data) {
+      return process(data);
+    }
+<
+
+Opting out specific functions ~
+
+Независимо от режима компиляции, используйте `"use no memo"` для пропуска
+компиляции:
+
+Regardless of compilation mode, use `"use no memo"` to skip compilation:
+
+>
+    function ComponentWithSideEffects() {
+      "use no memo"; // Prevent compilation
+    
+      // This component has side effects that shouldn't be memoized
+      logToAnalytics('component_rendered');
+    
+      return <div>Content</div>;
+    }
+<
+
+Разбор ошибок ~
+
+Component not being compiled in infer mode ~
+
+В режиме `'infer'` убедитесь, что ваш компонент соответствует соглашениям
+React:
+
+In `'infer'` mode, ensure your component follows React conventions:
+
+>
+    // ❌ Won't be compiled: lowercase name
+    function button(props) {
+      return <button>{props.label}</button>;
+    }
+    
+    // ✅ Will be compiled: PascalCase name
+    function Button(props) {
+      return <button>{props.label}</button>;
+    }
+    
+    // ❌ Won't be compiled: doesn't create JSX or call hooks
+    function useData() {
+      return window.localStorage.getItem('data');
+    }
+    
+    // ✅ Will be compiled: calls a hook
+    function useData() {
+      const [data] = useState(() => window.localStorage.getItem('data'));
+      return data;
+    }
+<
+
+vim:tw=78:ft=help:norl:

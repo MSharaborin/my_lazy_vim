@@ -1,0 +1,4865 @@
+*python-doc-library-ctypes*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-ctypes*
+Перечень элементов: |python-members-api-module-ctypes|
+
+ctypes — библиотека функций для Python
+
+Источник: Lib/ctypes
+
+ctypes - это библиотека иностранных функций для Python. Она обеспечивает
+C-совместимые типы данных и позволяет вызывать функции в DLL или общих
+библиотеках. Она может использоваться для обертывания этих библиотек в чистый
+Python.
+
+Это - дополнительный модуль Если в вашей копии CPython отсутствует, ищите
+документацию у вашего дистрибьютора (то есть, у того, кто предоставил вам
+Python). Требования к дополнительным модулям.
+|python-doc-using-configure|
+
+Предупреждение
+
+ctypes обеспечивает низкоуровневый доступ к нативным библиотекам и памяти
+процесса, минуя механизмы безопасности Python и позволяя выполнять
+произвольный нативный код.Неправильное использование может повредить данные и
+объекты, выявить конфиденциальную информацию, вызвать сбои или иным образом
+скомпрометировать запущенный процесс.
+
+*python-doc-library-ctypes--ctypes-tutorial*
+
+учебник по типу
+
+Примечание: Некоторые образцы кода ссылаются на тип c_int. На платформах, где
+sizeof(long) == sizeof(int) является псевдонимом c_long. Итак, вы не должны
+путать, если c_long напечатан, если вы ожидаете c_int - они на самом деле
+одного и того же типа.
+|python-api-ctypes.c_int| |python-api-ctypes.c_long|
+
+*python-doc-library-ctypes--loading-dynamic-link-libraries*
+
+Загрузка динамических библиотек ссылок
+
+ctypes экспортирует cdll, а на Windows windll и oledll объекты для загрузки
+динамических библиотек ссылок.
+|python-api-ctypes.cdll| |python-api-ctypes.windll| |python-api-ctypes.oledll|
+
+Вы загружаете библиотеки, получая доступ к ним как атрибуты этих объектов.
+cdll загружает библиотеки, которые экспортируют функции, используя стандартное
+соглашение вызова cdecl, в то время как библиотеки windll вызывают функции,
+используя соглашение вызова stdcall. oledll также использует соглашение вызова
+stdcall и предполагает, что функции возвращают код ошибки Windows HRESULT. Код
+ошибки используется для автоматического увеличения исключения OSError, когда
+вызов функции не удается.
+|python-api-ctypes.oledll| |python-api-OSError|
+
+Изменено в версии 3.3: Ошибки Windows, используемые для повышения
+WindowsError, который теперь является псевдонимом OSError.
+|python-api-WindowsError| |python-api-OSError|
+
+Обратите внимание, что msvcrt - это библиотека стандарта MS C, содержащая
+большинство стандартных функций C, и использует конвенцию вызова cdecl:
+
+>
+    >>> from ctypes import *
+    >>> print(windll.kernel32)
+    <WinDLL 'kernel32', handle ... at ...>
+    >>> print(cdll.msvcrt)
+    <CDLL 'msvcrt', handle ... at ...>
+    >>> libc = cdll.msvcrt
+    >>>
+<
+
+Windows автоматически добавляет обычный суффикс файла.dll.
+
+Примечание
+
+Доступ к стандартной библиотеке C через cdll.msvcrt будет использовать
+устаревшую версию библиотеки, которая может быть несовместима с той, которая
+используется Python. По возможности используйте нативную функциональность
+Python, или используйте и импортируйте модуль msvcrt.
+
+Другие системы требуют расширения имени файла including для загрузки
+библиотеки, поэтому доступ атрибутов не может использоваться для загрузки
+библиотек.Либо должен использоваться метод LoadLibrary() погрузчиков dll, либо
+вы должны загрузить библиотеку, создав экземпляр CDLL, позвонив конструктору.
+|python-api-ctypes.LibraryLoader.LoadLibrary| |python-api-ctypes.CDLL|
+
+Например, в Linux:
+
+>
+    >>> cdll.LoadLibrary("libc.so.6")
+    <CDLL 'libc.so.6', handle ... at ...>
+    >>> libc = CDLL("libc.so.6")
+    >>> libc
+    <CDLL 'libc.so.6', handle ... at ...>
+    >>>
+<
+
+На macOS:
+
+>
+    >>> cdll.LoadLibrary("libc.dylib")
+    <CDLL 'libc.dylib', handle ... at ...>
+    >>> libc = CDLL("libc.dylib")
+    >>> libc
+    <CDLL 'libc.dylib', handle ... at ...>
+<
+
+*python-doc-library-ctypes--accessing-functions-from-loaded-dlls*
+
+Функции доступа из загруженных dlls
+
+Функции доступны как атрибуты объектов dll:
+
+>
+    >>> libc.printf
+    <_FuncPtr object at 0x...>
+    >>> print(windll.kernel32.GetModuleHandleA)
+    <_FuncPtr object at 0x...>
+    >>> print(windll.kernel32.MyOwnFunction)
+    Traceback (most recent call last):
+      File "<stdin>", line 1, in <module>
+      File "ctypes.py", line 239, in __getattr__
+        func = _StdcallFuncPtr(name, self)
+    AttributeError: function 'MyOwnFunction' not found
+    >>>
+<
+
+Отметим, что системы win32 dlls, как kernel32 и user32, часто экспортируют
+ANSI, а также версии UNICODE функции. Версия UNICODE экспортируется с W,
+добавленной к названию, в то время как версия ANSI экспортируется с A,
+добавленной к названию. Функция win32 GetModuleHandle, возвращающая ручку
+модуля для данного имени модуля, имеет следующий прототип C, и макрос
+используется для разоблачения одного из них как GetModuleHandle в зависимости
+от того, определен UNICODE или нет:
+
+>
+    /* ANSI version */
+    HMODULE GetModuleHandleA(LPCSTR lpModuleName);
+    /* UNICODE version */
+    HMODULE GetModuleHandleW(LPCWSTR lpModuleName);
+<
+
+windll не пытается выбрать одну из них по волшебству, необходимо получить
+доступ к нужной версии, указав GetModuleHandleA или GetModuleHandleW в явном
+виде, а затем назвать ее байтами или струнными объектами соответственно.
+
+Иногда dlls экспортирует функции с именами, которые не являются
+действительными идентификаторами Python. "??2@YAPAXI@Z" В этом случае вы
+должны использовать getattr() Чтобы восстановить функцию:
+|python-api-getattr|
+
+>
+    >>> getattr(cdll.msvcrt, "??2@YAPAXI@Z")
+    <_FuncPtr object at 0x...>
+    >>>
+<
+
+В Windows некоторые dll экспортируют функции не по имени, а по порядковому. К
+этим функциям можно получить доступ, проиндексировав объект dll порядковым
+номером:
+
+>
+    >>> cdll.kernel32[1]
+    <_FuncPtr object at 0x...>
+    >>> cdll.kernel32[0]
+    Traceback (most recent call last):
+      File "<stdin>", line 1, in <module>
+      File "ctypes.py", line 310, in __getitem__
+        func = _StdcallFuncPtr(name, self)
+    AttributeError: function ordinal 0 not found
+    >>>
+<
+
+*python-doc-library-ctypes--calling-functions*
+
+Функции вызова
+
+Вы можете назвать эти функции, как и любой другой Python, который можно
+назвать. В этом примере используется функция rand(), которая не принимает
+аргументов и возвращает псевдослучайное целое число:
+
+>
+    >>> print(libc.rand())
+    1804289383
+<
+
+В Windows вы можете позвонить в функцию GetModuleHandleA(), которая возвращает
+ручку модуля win32 (переход None в качестве единственного аргумента для вызова
+его с помощью указателя NULL):
+
+>
+    >>> print(hex(windll.kernel32.GetModuleHandleA(None)))
+    0x1d000000
+    >>>
+<
+
+ctypes не может определить соглашение вызова функции или подпись.
+Проконсультируйтесь с файлом заголовка функции C или документацией, чтобы
+выбрать правильную конвенцию вызова и установить атрибут argtypes, как описано
+в Определение требуемых типов аргументов (прототипов функций). Без argtypes
+количество аргументов не проверяется. Название функции с неправильным
+соглашением вызова или с неправильными аргументами может повредить память или
+сбой Python.
+|python-api-ctypes._CFuncPtr.argtypes| |python-doc-library-ctypes|
+
+В Windows ctypes использует обработку исключений в виде Win32 для
+предотвращения сбоев в общей защите, когда функции вызываются с неверными
+значениями аргументов:
+
+>
+    >>> windll.kernel32.GetModuleHandleA(32)
+    Traceback (most recent call last):
+      File "<stdin>", line 1, in <module>
+    OSError: exception: access violation reading 0x00000020
+    >>>
+<
+
+Модуль faulthandler может помочь отлаживать сбои, такие как ошибки
+сегментации, вызванные ошибочными вызовами библиотеки C.
+|python-api-module-faulthandler|
+
+None, целые числа, байтовые объекты и (однокодовые) строки являются
+единственными нативными объектами Python, которые могут непосредственно
+использоваться в качестве параметров в этих вызовах функций. None передается в
+качестве указателя C NULL, байтовые объекты и строки передаются в качестве
+указателя на блок памяти, который содержит их данные (char * или wchar_t *).
+Целые числа Python передаются в качестве типа C int по умолчанию платформы, их
+значение маскируется для вписывания в тип C.
+
+Прежде чем перейти к функциям вызова с другими типами параметров, мы должны
+узнать больше о типах данных ctypes.
+
+*python-doc-library-ctypes--fundamental-data-types*
+
+Фундаментальные типы данных
+
+ctypes определяет ряд примитивных типов данных, совместимых с C:
+
+тип типа
+
+Тип C
+
+Тип Python
+
+_type_
+|python-api-ctypes._SimpleCData._type_|
+
+c_bool
+|python-api-ctypes.c_bool|
+
+_Bool
+
+bool
+|python-api-bool|
+
+'?'
+
+c_char
+|python-api-ctypes.c_char|
+
+char
+
+1-символ bytes
+|python-api-bytes|
+
+'c'
+
+c_wchar
+|python-api-ctypes.c_wchar|
+
+wchar_t
+
+1-символ str
+|python-api-str|
+
+'u'
+
+c_byte
+|python-api-ctypes.c_byte|
+
+char
+
+int
+|python-api-int|
+
+'b'
+
+c_ubyte
+|python-api-ctypes.c_ubyte|
+
+unsigned char
+
+int
+|python-api-int|
+
+'B'
+
+c_short
+|python-api-ctypes.c_short|
+
+short
+
+int
+|python-api-int|
+
+'h'
+
+c_ushort
+|python-api-ctypes.c_ushort|
+
+unsigned short
+
+int
+|python-api-int|
+
+'H'
+
+c_int
+|python-api-ctypes.c_int|
+
+int
+
+int
+|python-api-int|
+
+'i' *
+
+c_int8
+|python-api-ctypes.c_int8|
+
+int8_t
+
+int
+|python-api-int|
+
+*
+
+c_int16
+|python-api-ctypes.c_int16|
+
+int16_t
+
+int
+|python-api-int|
+
+*
+
+c_int32
+|python-api-ctypes.c_int32|
+
+int32_t
+
+int
+|python-api-int|
+
+*
+
+c_int64
+|python-api-ctypes.c_int64|
+
+int64_t
+
+int
+|python-api-int|
+
+*
+
+c_uint
+|python-api-ctypes.c_uint|
+
+unsigned int
+
+int
+|python-api-int|
+
+'I' *
+
+c_uint8
+|python-api-ctypes.c_uint8|
+
+uint8_t
+
+int
+|python-api-int|
+
+*
+
+c_uint16
+|python-api-ctypes.c_uint16|
+
+uint16_t
+
+int
+|python-api-int|
+
+*
+
+c_uint32
+|python-api-ctypes.c_uint32|
+
+uint32_t
+
+int
+|python-api-int|
+
+*
+
+c_uint64
+|python-api-ctypes.c_uint64|
+
+uint64_t
+
+int
+|python-api-int|
+
+*
+
+c_long
+|python-api-ctypes.c_long|
+
+long
+
+int
+|python-api-int|
+
+'l'
+
+c_ulong
+|python-api-ctypes.c_ulong|
+
+unsigned long
+
+int
+|python-api-int|
+
+'L'
+
+c_longlong
+|python-api-ctypes.c_longlong|
+
+long long
+
+int
+|python-api-int|
+
+'q' *
+
+c_ulonglong
+|python-api-ctypes.c_ulonglong|
+
+unsigned long long
+
+int
+|python-api-int|
+
+'Q' *
+
+c_size_t
+|python-api-ctypes.c_size_t|
+
+size_t
+
+int
+|python-api-int|
+
+*
+
+c_ssize_t
+|python-api-ctypes.c_ssize_t|
+
+Py_ssize_t
+|python-capi-Py_ssize_t|
+
+int
+|python-api-int|
+
+*
+
+c_time_t
+|python-api-ctypes.c_time_t|
+
+time_t
+
+int
+|python-api-int|
+
+*
+
+c_float
+|python-api-ctypes.c_float|
+
+float
+
+float
+|python-api-float|
+
+'f'
+
+c_double
+|python-api-ctypes.c_double|
+
+double
+
+float
+|python-api-float|
+
+'d'
+
+c_longdouble
+|python-api-ctypes.c_longdouble|
+
+long double
+
+float
+|python-api-float|
+
+'g' *
+
+c_char_p
+|python-api-ctypes.c_char_p|
+
+char * (NUL прекращено)
+
+bytes или None
+|python-api-bytes|
+
+'z'
+
+c_wchar_p
+|python-api-ctypes.c_wchar_p|
+
+wchar_t * (NUL прекращено)
+
+str или None
+|python-api-str|
+
+'Z'
+
+c_void_p
+|python-api-ctypes.c_void_p|
+
+void *
+
+int или None
+|python-api-int|
+
+'P'
+
+py_object
+|python-api-ctypes.py_object|
+
+PyObject *
+|python-capi-PyObject|
+
+object
+|python-api-object|
+
+'O'
+
+Вариантная_бул
+|python-doc-library-ctypes|
+
+short int
+
+bool
+|python-api-bool|
+
+'v'
+
+Кроме того, если совместимая с IEC 60559 комплексная арифметика (приложение G)
+поддерживается как в C, так и в libffi, доступны следующие типы комплексов:
+
+тип типа
+
+Тип C
+
+Тип Python
+
+_type_
+|python-api-ctypes._SimpleCData._type_|
+
+c_float_complex
+|python-api-ctypes.c_float_complex|
+
+float complex
+
+complex
+|python-api-complex|
+
+'Zf'
+
+c_double_complex
+|python-api-ctypes.c_double_complex|
+
+double complex
+
+complex
+|python-api-complex|
+
+'Zd'
+
+c_longdouble_complex
+|python-api-ctypes.c_longdouble_complex|
+
+long double complex
+
+complex
+|python-api-complex|
+
+'Zg'
+
+Изменено в версии 3.15: _type_ типов F, D и G были заменены на Zf, Zd и Zg.
+|python-api-ctypes._SimpleCData._type_|
+
+Все эти типы могут быть созданы путем вызова их с помощью дополнительного
+инициализатора правильного типа и значения:
+
+>
+    >>> c_int()
+    c_long(0)
+    >>> c_wchar_p("Hello, World")
+    c_wchar_p(140018365411392)
+    >>> c_ushort(-3)
+    c_ushort(65533)
+    >>>
+<
+
+Конструкторы для числовых типов преобразуют вход с использованием __bool__(),
+__index__() (для int), __float__() или __complex__(). Это означает, что c_bool
+принимает любой объект со значением истинности:
+|python-api-object.__bool__| |python-api-object.__index__|
+|python-api-object.__float__| |python-api-object.__complex__|
+|python-api-ctypes.c_bool|
+
+>
+    >>> empty_list = []
+    >>> c_bool(empty_list)
+    c_bool(False)
+<
+
+Поскольку эти типы являются изменчивыми, их значение также может быть изменено
+после:
+
+>
+    >>> i = c_int(42)
+    >>> print(i)
+    c_long(42)
+    >>> print(i.value)
+    42
+    >>> i.value = -99
+    >>> print(i.value)
+    -99
+    >>>
+<
+
+Присвоение нового значения экземплярам указателей типов c_char_p, c_wchar_p и
+c_void_p изменяет местоположение памяти, на которое они указывают, а не
+содержимое блока памяти (конечно, нет, потому что объекты строк Python
+неизменяемы):
+|python-api-ctypes.c_char_p| |python-api-ctypes.c_wchar_p|
+|python-api-ctypes.c_void_p|
+
+>
+    >>> s = "Hello, World"
+    >>> c_s = c_wchar_p(s)
+    >>> print(c_s)
+    c_wchar_p(139966785747344)
+    >>> print(c_s.value)
+    Hello, World
+    >>> c_s.value = "Hi, there"
+    >>> print(c_s)              # the memory location has changed
+    c_wchar_p(139966783348904)
+    >>> print(c_s.value)
+    Hi, there
+    >>> print(s)                # first object is unchanged
+    Hello, World
+    >>>
+<
+
+Однако следует быть осторожным, чтобы не передавать их функциям, ожидающим
+указателей на изменяемую память. Если вам нужны изменяемые блоки памяти,
+ctypes имеет функцию create_string_buffer(), которая создает их различными
+способами. Текущее содержимое блока памяти можно получить доступ (или
+изменить) с свойством raw; если вы хотите получить доступ к нему как к
+NUL-завершенной строке, используйте свойство value:
+|python-api-ctypes.create_string_buffer|
+
+>
+    >>> from ctypes import *
+    >>> p = create_string_buffer(3)            # create a 3 byte buffer, initialized to NUL bytes
+    >>> print(sizeof(p), repr(p.raw))
+    3 b'\x00\x00\x00'
+    >>> p = create_string_buffer(b"Hello")     # create a buffer containing a NUL terminated string
+    >>> print(sizeof(p), repr(p.raw))
+    6 b'Hello\x00'
+    >>> print(repr(p.value))
+    b'Hello'
+    >>> p = create_string_buffer(b"Hello", 10) # create a 10 byte buffer
+    >>> print(sizeof(p), repr(p.raw))
+    10 b'Hello\x00\x00\x00\x00\x00'
+    >>> p.value = b"Hi"
+    >>> print(sizeof(p), repr(p.raw))
+    10 b'Hi\x00lo\x00\x00\x00\x00\x00'
+    >>>
+<
+
+Функция create_string_buffer() заменяет старую функцию c_buffer() (которая все
+еще доступна в качестве псевдонима). Для создания изменяемого блока памяти,
+содержащего однокодовые символы типа C wchar_t, используйте функцию
+create_unicode_buffer().
+|python-api-ctypes.create_string_buffer|
+|python-api-ctypes.create_unicode_buffer|
+
+*python-doc-library-ctypes--calling-functions-continued*
+
+Функции вызова, продолжающиеся
+
+Обратите внимание, что printf печатает на реальном стандартном выходном канале
+not-sys.stdout, поэтому эти примеры будут работать только в подсказке консоли,
+а не в пределах IDLE или PythonWin:
+|python-api-sys.stdout|
+
+>
+    >>> printf = libc.printf
+    >>> printf(b"Hello, %s\n", b"World!")
+    Hello, World!
+    14
+    >>> printf(b"Hello, %S\n", "World!")
+    Hello, World!
+    14
+    >>> printf(b"%d bottles of beer\n", 42)
+    42 bottles of beer
+    19
+    >>> printf(b"%f bottles of beer\n", 42.5)
+    Traceback (most recent call last):
+      File "<stdin>", line 1, in <module>
+    ctypes.ArgumentError: argument 2: TypeError: Don't know how to convert parameter 2
+    >>>
+<
+
+Как уже упоминалось ранее, все типы Python, кроме целых чисел, строк и байтов,
+должны быть обернуты в соответствующий тип ctypes, чтобы их можно было
+преобразовать в требуемый тип данных C:
+
+>
+    >>> printf(b"An int %d, a double %f\n", 1234, c_double(3.14))
+    An int 1234, a double 3.140000
+    31
+    >>>
+<
+
+*python-doc-library-ctypes--calling-variadic-functions*
+
+Назвать вариадиальные функции
+
+На многих платформах вызов вариадных функций через ctypes точно такой же, как
+вызов функций с фиксированным числом параметров.На некоторых платформах, и в
+частности ARM64 для Apple Platforms, конвенция вызова вариадных функций
+отличается от конвенции вызова для обычных функций.
+
+На этих платформах требуется указать атрибут argtypes для регулярных,
+невариадичных, функциональных аргументов:
+|python-api-ctypes._CFuncPtr.argtypes|
+
+>
+    libc.printf.argtypes = [ctypes.c_char_p]
+<
+
+Поскольку указание атрибута не препятствует переносимости, рекомендуется
+всегда указывать argtypes для всех вариадных функций.
+|python-api-ctypes._CFuncPtr.argtypes|
+
+*python-doc-library-ctypes--calling-functions-with-your-own-custom-data-types*
+
+Функции вызова с вашими собственными пользовательскими типами данных
+
+Вы также можете настроить преобразование аргументов ctypes, чтобы позволить
+использовать экземпляры ваших собственных классов в качестве аргументов
+функций. ctypes ищет атрибут _as_parameter_ и использует его в качестве
+аргумента функции. Атрибутом должно быть целое число, строка, байты, экземпляр
+ctypes или объект с атрибутом _as_parameter_:
+
+>
+    >>> class Bottles:
+    ...     def __init__(self, number):
+    ...         self._as_parameter_ = number
+    ...
+    >>> bottles = Bottles(42)
+    >>> printf(b"%d bottles of beer\n", bottles)
+    42 bottles of beer
+    19
+    >>>
+<
+
+Если вы не хотите хранить данные экземпляра в переменной экземпляра
+_as_parameter_, вы можете определить @property, который делает атрибут
+доступным по запросу.
+|python-api-property|
+
+*python-doc-library-ctypes--specifying-the-required-argument-types-function-prototypes*
+
+Определение требуемых типов аргументов (прототипов функций)
+
+Можно указать требуемые типы аргументов функций, экспортируемых из DLL,
+установив атрибут argtypes.
+|python-api-ctypes._CFuncPtr.argtypes|
+
+argtypes должна быть последовательностью типов данных C (функция printf(),
+вероятно, не является хорошим примером здесь, потому что она принимает
+переменное число и различные типы параметров в зависимости от строки формата,
+с другой стороны, это довольно удобно для эксперимента с этой функцией):
+|python-api-ctypes._CFuncPtr.argtypes|
+
+>
+    >>> printf.argtypes = [c_char_p, c_char_p, c_int, c_double]
+    >>> printf(b"String '%s', Int %d, Double %f\n", b"Hi", 10, 2.2)
+    String 'Hi', Int 10, Double 2.200000
+    37
+    >>>
+<
+
+Определение формата защищает от несовместимых типов аргументов (как прототип
+для функции C) и пытается преобразовать аргументы в действительные типы:
+
+>
+    >>> printf(b"%d %d %d", 1, 2, 3)
+    Traceback (most recent call last):
+      File "<stdin>", line 1, in <module>
+    ctypes.ArgumentError: argument 2: TypeError: 'int' object cannot be interpreted as ctypes.c_char_p
+    >>> printf(b"%s %d %f\n", b"X", 2, 3)
+    X 2 3.000000
+    13
+    >>>
+<
+
+Настройка argtypes также заставляет ctypes поднимать TypeError, если слишком
+мало аргументов принято:
+|python-api-ctypes._CFuncPtr.argtypes| |python-api-TypeError|
+
+>
+    >>> printf(b"%s %d %f\n", b"X", 2)
+    Traceback (most recent call last):
+      File "<stdin>", line 1, in <module>
+    TypeError: this function takes at least 4 arguments (3 given)
+<
+
+Функции, использующие конвенцию вызова stdcall, требуют ровно столько же
+аргументов, сколько есть в argtypes. Функции, использующие конвенцию вызова
+cdecl, принимают дополнительные аргументы для поддержки вариадных функций.
+Декларация должна соответствовать фактической подписи функции; типы не могут
+это проверить.
+|python-api-ctypes._CFuncPtr.argtypes|
+
+Если вы определили свои собственные классы, которые вы передаете вызовам
+функций, вы должны реализовать метод класса from_param(), чтобы они могли
+использовать их в последовательности argtypes. Метод класса from_param()
+получает объект Python, переданный вызову функции, он должен сделать проверку
+типа или все, что необходимо, чтобы убедиться, что этот объект приемлем, а
+затем вернуть сам объект, его атрибут _as_parameter_ или все, что вы хотите
+передать в качестве аргумента функции C в этом случае. Опять же, результат
+должен быть целым числом, строкой, байтами, экземпляром ctypes или объектом с
+атрибутом _as_parameter_.
+|python-api-ctypes._CData.from_param| |python-api-ctypes._CFuncPtr.argtypes|
+
+*python-doc-library-ctypes--return-types*
+
+Типы возврата
+
+По умолчанию предполагается, что функции возвращают тип C int. Другие типы
+возврата могут быть заданы путем установки атрибута restype объекта функции.
+|python-api-ctypes._CFuncPtr.restype|
+
+Прототип time() C - это time_t time(time_t *). Поскольку time_t может быть
+другого типа, чем тип возврата по умолчанию int, вы должны указать атрибут
+restype:
+
+>
+    >>> libc.time.restype = c_time_t
+<
+
+Типы аргументов могут быть определены с помощью argtypes:
+|python-api-ctypes._CFuncPtr.argtypes|
+
+>
+    >>> libc.time.argtypes = (POINTER(c_time_t),)
+<
+
+Чтобы вызвать функцию с указателем NULL в качестве первого аргумента,
+используйте None:
+
+>
+    >>> print(libc.time(None))
+    1150640792
+<
+
+Вот более продвинутый пример, он использует функцию strchr(), которая ожидает
+указатель строки и шар, и возвращает указатель в строку:
+
+>
+    >>> strchr = libc.strchr
+    >>> strchr(b"abcdef", ord("d"))
+    8059983
+    >>> strchr.restype = c_char_p    # c_char_p is a pointer to a string
+    >>> strchr(b"abcdef", ord("d"))
+    b'def'
+    >>> print(strchr(b"abcdef", ord("x")))
+    None
+    >>>
+<
+
+Если вы хотите избежать вызовов ord("x") выше, вы можете установить атрибут
+argtypes, и второй аргумент будет преобразован из одного символа Python байт
+объекта в C-char:
+|python-api-ord| |python-api-ctypes._CFuncPtr.argtypes|
+
+>
+    >>> strchr.restype = c_char_p
+    >>> strchr.argtypes = [c_char_p, c_char]
+    >>> strchr(b"abcdef", b"d")
+    b'def'
+    >>> strchr(b"abcdef", b"def")
+    Traceback (most recent call last):
+    ctypes.ArgumentError: argument 2: TypeError: one character bytes, bytearray or integer expected
+    >>> print(strchr(b"abcdef", b"x"))
+    None
+    >>> strchr(b"abcdef", b"d")
+    b'def'
+    >>>
+<
+
+Вы также можете использовать объект Python (функция или класс, например) в
+качестве атрибута restype, если инородная функция возвращает целое число. При
+этом вызов будет осуществляться с помощью integer, а результат этого вызова
+будет использоваться в результате вызова функции. Это полезно для проверки
+значений возврата ошибок и автоматического увеличения исключения:
+|python-api-ctypes._CFuncPtr.restype|
+
+>
+    >>> GetModuleHandle = windll.kernel32.GetModuleHandleA
+    >>> def ValidHandle(value):
+    ...     if value == 0:
+    ...         raise WinError()
+    ...     return value
+    ...
+    >>>
+    >>> GetModuleHandle.restype = ValidHandle
+    >>> GetModuleHandle(None)
+    486539264
+    >>> GetModuleHandle("something silly")
+    Traceback (most recent call last):
+      File "<stdin>", line 1, in <module>
+      File "<stdin>", line 3, in ValidHandle
+    OSError: [Errno 126] The specified module could not be found.
+    >>>
+<
+
+WinError — это функция, которая будет называть Windows FormatMessage() api,
+чтобы получить представление строки кода ошибки, а returns — исключение.
+WinError принимает дополнительный параметр кода ошибки, если никто не
+используется, он вызывает GetLastError() для его извлечения.
+|python-api-ctypes.GetLastError|
+
+Обратите внимание, что гораздо более мощный механизм проверки ошибок доступен
+через атрибут errcheck; см. справочное руководство для деталей.
+|python-api-ctypes._CFuncPtr.errcheck|
+
+*python-doc-library-ctypes--passing-pointers-or-passing-parameters-by-reference*
+
+Пропускные указатели (или: пропускание параметров по ссылке)
+
+Иногда функция C api ожидает, что pointer будет типом данных в качестве
+параметра, вероятно, для записи в соответствующее местоположение, или если
+данные слишком велики, чтобы их можно было передать по значению. Это также
+известно как параметры передачи по ссылке.
+
+ctypes экспортирует функцию byref(), которая используется для передачи
+параметров по ссылке.То же самое можно достичь с функцией pointer(), хотя
+pointer() делает гораздо больше работы, поскольку он создает реальный объект
+указателя, поэтому он быстрее использует byref(), если вам не нужен объект
+указателя в самом Python:
+|python-api-ctypes.byref| |python-api-ctypes.pointer|
+
+>
+    >>> i = c_int()
+    >>> f = c_float()
+    >>> s = create_string_buffer(b'\000' * 32)
+    >>> print(i.value, f.value, repr(s.value))
+    0 0.0 b''
+    >>> libc.sscanf(b"1 3.14 Hello", b"%d %f %s",
+    ...             byref(i), byref(f), s)
+    3
+    >>> print(i.value, f.value, repr(s.value))
+    1 3.1400001049 b'Hello'
+    >>>
+<
+
+*python-doc-library-ctypes--structures-and-unions*
+
+Структуры и союзы
+
+Структуры и союзы должны происходить из базовых классов Structure и Union,
+которые определены в модуле ctypes. Каждый подкласс должен определять атрибут
+_fields_. _fields_ должен быть списком 2-tuples, содержащим название поля и
+тип поля.
+|python-api-ctypes.Structure| |python-api-ctypes.Union|
+|python-api-ctypes.Structure._fields_|
+
+Тип поля должен быть ctypes типа, как c_int, или любой другой производный
+ctypes типа: структура, союз, массив, указатель.
+|python-api-ctypes.c_int|
+
+Вот простой пример структуры POINT, которая содержит два целых числа,
+названных x и y, а также показывает, как инициализировать структуру в
+конструкторе:
+
+>
+    >>> from ctypes import *
+    >>> class POINT(Structure):
+    ...     _fields_ = [("x", c_int),
+    ...                 ("y", c_int)]
+    ...
+    >>> point = POINT(10, 20)
+    >>> print(point.x, point.y)
+    10 20
+    >>> point = POINT(y=5)
+    >>> print(point.x, point.y)
+    0 5
+    >>> POINT(1, 2, 3)
+    Traceback (most recent call last):
+      File "<stdin>", line 1, in <module>
+    TypeError: too many initializers
+    >>>
+<
+
+Однако можно построить гораздо более сложные структуры.Строение само может
+содержать другие структуры, используя структуру в качестве типа поля.
+
+Вот структура RECT, которая содержит две точки, названные upperleft и
+lowerright:
+
+>
+    >>> class RECT(Structure):
+    ...     _fields_ = [("upperleft", POINT),
+    ...                 ("lowerright", POINT)]
+    ...
+    >>> rc = RECT(point)
+    >>> print(rc.upperleft.x, rc.upperleft.y)
+    0 5
+    >>> print(rc.lowerright.x, rc.lowerright.y)
+    0 0
+    >>>
+<
+
+Вложенные структуры также могут быть инициализированы в конструкторе
+несколькими способами:
+
+>
+    >>> r = RECT(POINT(1, 2), POINT(3, 4))
+    >>> r = RECT((1, 2), (3, 4))
+<
+
+Поле descriptor может быть извлечен из class Они полезны для отладки, потому
+что они могут предоставить полезную информацию. CField:
+|python-api-ctypes.CField|
+
+>
+    >>> POINT.x
+    <ctypes.CField 'x' type=c_int, ofs=0, size=4>
+    >>> POINT.y
+    <ctypes.CField 'y' type=c_int, ofs=4, size=4>
+    >>>
+<
+
+Предупреждение
+
+ctypes не поддерживает передачу союзов или структур с битовыми полями функциям
+по значению. Хотя это может работать на 32-битном x86, библиотека не
+гарантирует работу в общем случае. Союзы и структуры с битовыми полями всегда
+должны передаваться функциям указателем.
+
+*python-doc-library-ctypes--structure-union-layout-alignment-and-byte-order*
+
+Структура/союзная компоновка, выравнивание и порядок байтов
+
+По умолчанию поля Структуры и Союза выкладываются так же, как это делает
+компилятор C. Можно полностью переопределить это поведение, указав атрибут
+класса _layout_ в определении подкласса; см. документацию атрибута для
+деталей.
+|python-api-ctypes.Structure._layout_|
+
+Атрибут класса _align_ определяет минимальное выравнивание для самой
+структуры. См. документацию по атрибутам для деталей.
+|python-api-ctypes.Structure._align_|
+
+ctypes использует нативный байт-порядок для Структур и Союзов. Для построения
+структур с неродным байт-порядком можно использовать один из базовых классов
+BigEndianStructure, LittleEndianStructure, BigEndianUnion и LittleEndianUnion.
+Эти классы не могут содержать указательные поля.
+|python-api-ctypes.BigEndianStructure|
+|python-api-ctypes.LittleEndianStructure| |python-api-ctypes.BigEndianUnion|
+|python-api-ctypes.LittleEndianUnion|
+
+*python-doc-library-ctypes--bit-fields-in-structures-and-unions*
+
+Битовые поля в структурах и союзах
+
+Можно создавать структуры и союзы, содержащие битовые поля.Битовые поля
+возможны только для целых полей, ширина бита указана как третий элемент в
+канавках _fields_:
+|python-api-ctypes.Structure._fields_|
+
+>
+    >>> class Int(Structure):
+    ...     _fields_ = [("first_16", c_int, 16),
+    ...                 ("second_16", c_int, 16)]
+    ...
+    >>> print(Int.first_16)
+    <ctypes.CField 'first_16' type=c_int, ofs=0, bit_size=16, bit_offset=0>
+    >>> print(Int.second_16)
+    <ctypes.CField 'second_16' type=c_int, ofs=0, bit_size=16, bit_offset=16>
+<
+
+Важно отметить, что распределение битового поля и компоновка в памяти не
+определены как стандарт C; их реализация специфична для компилятора. По
+умолчанию Python попытается сопоставить поведение «родного» компилятора для
+текущей платформы. См. атрибут _layout_ для подробностей о поведении по
+умолчанию и о том, как его изменить.
+|python-api-ctypes.Structure._layout_|
+
+*python-doc-library-ctypes--arrays*
+
+стрелки
+
+Массивы представляют собой последовательности, содержащие фиксированное число
+экземпляров одного и того же типа.
+
+Рекомендуемый способ создания типов массивов заключается в умножении типа
+данных на положительное целое число:
+
+>
+    TenPointsArrayType = POINT * 10
+<
+
+Вот пример несколько искусственного типа данных, структуры, содержащей 4
+POINT:
+
+>
+    >>> from ctypes import *
+    >>> class POINT(Structure):
+    ...     _fields_ = ("x", c_int), ("y", c_int)
+    ...
+    >>> class MyStruct(Structure):
+    ...     _fields_ = [("a", c_int),
+    ...                 ("b", c_float),
+    ...                 ("point_array", POINT * 4)]
+    >>>
+    >>> print(len(MyStruct().point_array))
+    4
+    >>>
+<
+
+Случаи создаются обычным способом, позвонив в класс:
+
+>
+    arr = TenPointsArrayType()
+    for pt in arr:
+        print(pt.x, pt.y)
+<
+
+Вышеупомянутый код печатает серию строк 0 0, потому что содержимое массива
+инициализируется до нуля.
+
+Инициализаторы правильного типа также могут быть указаны:
+
+>
+    >>> from ctypes import *
+    >>> TenIntegers = c_int * 10
+    >>> ii = TenIntegers(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
+    >>> print(ii)
+    <c_long_Array_10 object at 0x...>
+    >>> for i in ii: print(i, end=" ")
+    ...
+    1 2 3 4 5 6 7 8 9 10
+    >>>
+<
+
+*python-doc-library-ctypes--pointers*
+
+указатели
+
+Указанные экземпляры создаются путем вызова функции pointer() на тип ctypes:
+|python-api-ctypes.pointer|
+
+>
+    >>> from ctypes import *
+    >>> i = c_int(42)
+    >>> pi = pointer(i)
+    >>>
+<
+
+У указательных экземпляров есть атрибут contents, который возвращает объект,
+на который указывает указатель, объект i выше:
+|python-api-ctypes._Pointer.contents|
+
+>
+    >>> pi.contents
+    c_long(42)
+    >>>
+<
+
+Обратите внимание, что ctypes не имеет OOR (оригинального возврата объекта),
+он создает новый эквивалентный объект каждый раз, когда вы получаете атрибут:
+
+>
+    >>> pi.contents is i
+    False
+    >>> pi.contents is pi.contents
+    False
+    >>>
+<
+
+Присвоение другого экземпляра c_int атрибуту содержимого указателя приведет к
+тому, что указатель укажет на место памяти, где это хранится:
+|python-api-ctypes.c_int|
+
+>
+    >>> i = c_int(99)
+    >>> pi.contents = i
+    >>> pi.contents
+    c_long(99)
+    >>>
+<
+
+Указательные экземпляры также могут быть проиндексированы целыми числами:
+
+>
+    >>> pi[0]
+    99
+    >>>
+<
+
+Присвоение целочисленного индекса изменяет указанное значение:
+
+>
+    >>> print(i)
+    c_long(99)
+    >>> pi[0] = 22
+    >>> print(i)
+    c_long(22)
+    >>>
+<
+
+Также можно использовать индексы, отличные от 0, но вы должны знать, что вы
+делаете, так же как в C: вы можете получить доступ или изменить произвольные
+местоположения памяти.Как правило, вы используете эту функцию только в том
+случае, если вы получаете указатель от функции C, и вы know, что указатель
+фактически указывает на массив вместо одного элемента.
+
+Предупреждение
+
+Поскольку указатели поддерживают подписку, они неявно поддерживают iteration.
+Если это не делать контролируемым образом, например, вручную позвонив next()
+на итераторе pointer(), это обычно приводит к бесконечным циклам или сбоям,
+потому что у типов нет способа узнать, когда прекратить итерацию. Другими
+словами, итератор pointer будет бесконечно генерировать произвольную память.
+|python-api-next| |python-api-ctypes.pointer|
+
+За кулисами функция pointer() делает больше, чем просто создает указатели, она
+должна сначала создать указатель types. Это делается с помощью функции
+POINTER(), которая принимает любой тип ctypes и возвращает новый тип:
+|python-api-ctypes.pointer| |python-api-ctypes.POINTER|
+
+>
+    >>> PI = POINTER(c_int)
+    >>> PI
+    <class 'ctypes.LP_c_long'>
+    >>> PI(42)
+    Traceback (most recent call last):
+      File "<stdin>", line 1, in <module>
+    TypeError: expected c_long instead of int
+    >>> PI(c_int(42))
+    <ctypes.LP_c_long object at 0x...>
+    >>>
+<
+
+Называя тип указателя без аргумента, создается указатель NULL. Указатели NULL
+имеют значение False boolean:
+
+>
+    >>> null_ptr = POINTER(c_int)()
+    >>> print(bool(null_ptr))
+    False
+    >>>
+<
+
+ctypes проверяет NULL при удалении указателей на ссылки (но удаление
+недействительных указателей, не относящихся к NULL, приведет к сбою Python):
+
+>
+    >>> null_ptr[0]
+    Traceback (most recent call last):
+        ....
+    ValueError: NULL pointer access
+    >>>
+
+    >>> null_ptr[0] = 1234
+    Traceback (most recent call last):
+        ....
+    ValueError: NULL pointer access
+    >>>
+<
+
+*python-doc-library-ctypes--thread-safety-without-the-gil*
+
+Безопасность без GIL
+
+Начиная с Python 3.13, GIL может быть отключен на свободная постройка. В
+ctypes, читает и пишет на один объект одновременно является безопасным, но не
+на нескольких объектах:
+
+>
+    >>> number = c_int(42)
+    >>> pointer_a = pointer(number)
+    >>> pointer_b = pointer(number)
+<
+
+В вышесказанном, безопасно только для одного объекта читать и писать по адресу
+сразу, если GIL отключен. Итак, pointer_a может быть разделен и записан в
+несколько потоков, но только если pointer_b также не пытается сделать то же
+самое. Если это проблема, рассмотрите возможность использования threading.Lock
+для синхронизации доступа к памяти:
+|python-api-threading.Lock|
+
+>
+    >>> import threading
+    >>> lock = threading.Lock()
+    >>> # Thread 1
+    >>> with lock:
+    ...    pointer_a[0] = 24
+    >>> # Thread 2
+    >>> with lock:
+    ...    pointer_b[0] = 42
+<
+
+*python-doc-library-ctypes--type-conversions*
+
+Типы конверсий
+
+Обычно ctypes делает строгую проверку типов. Это означает, что если у вас есть
+POINTER(c_int) в списке argtypes функции или как тип поля-члена в определении
+структуры, принимаются только экземпляры точно такого же типа. Есть некоторые
+исключения из этого правила, где ctypes принимает другие объекты. Например, вы
+можете передавать совместимые экземпляры массива вместо типов указателей. Так,
+для POINTER(c_int) ctypes принимает массив c_int:
+|python-api-ctypes._CFuncPtr.argtypes|
+
+>
+    >>> class Bar(Structure):
+    ...     _fields_ = [("count", c_int), ("values", POINTER(c_int))]
+    ...
+    >>> bar = Bar()
+    >>> bar.values = (c_int * 3)(1, 2, 3)
+    >>> bar.count = 3
+    >>> for i in range(bar.count):
+    ...     print(bar.values[i])
+    ...
+    1
+    2
+    3
+    >>>
+<
+
+Кроме того, если аргумент функции явно объявлен типом указателя (например,
+POINTER(c_int)) в argtypes, объект заостренного типа ( c_int в этом случае)
+может быть передана функция. ctypes будет применять требуемые byref()
+Конверсия в этом случае происходит автоматически.
+|python-api-ctypes._CFuncPtr.argtypes| |python-api-ctypes.byref|
+
+Чтобы установить поле типа POINTER на NULL, вы можете назначить None:
+
+>
+    >>> bar.values = None
+    >>>
+<
+
+Иногда у вас есть экземпляры несовместимых типов. В C вы можете отлить один
+тип в другой тип. ctypes обеспечивает функцию cast(), которую можно
+использовать таким же образом. Структура Bar, определенная выше, принимает
+указатели POINTER(c_int) или массивы c_int для своего поля values, но не
+экземпляры других типов:
+|python-api-ctypes.cast| |python-api-ctypes.c_int|
+
+>
+    >>> bar.values = (c_byte * 4)()
+    Traceback (most recent call last):
+      File "<stdin>", line 1, in <module>
+    TypeError: incompatible types, c_byte_Array_4 instance instead of LP_c_long instance
+    >>>
+<
+
+В этих случаях функция cast() удобна.
+|python-api-ctypes.cast|
+
+Функция cast() может быть использована для того, чтобы отлить экземпляр типа в
+указатель на другой тип данных типа ctypes. cast() принимает два параметра,
+объект типа, который является или может быть преобразован в указатель
+какого-либо вида, и тип указателя типа. Он возвращает экземпляр второго
+аргумента, который ссылается на тот же блок памяти, что и первый аргумент:
+|python-api-ctypes.cast|
+
+>
+    >>> a = (c_byte * 4)()
+    >>> cast(a, POINTER(c_int))
+    <ctypes.LP_c_long object at ...>
+    >>>
+<
+
+Таким образом, cast() может быть использован для присвоения values-полю Bar
+структуры:
+|python-api-ctypes.cast|
+
+>
+    >>> bar = Bar()
+    >>> bar.values = cast((c_byte * 4)(), POINTER(c_int))
+    >>> print(bar.values[0])
+    0
+    >>>
+<
+
+*python-doc-library-ctypes--incomplete-types*
+
+Неполные типы
+
+Неполные типы — это структуры, союзы или массивы, члены которых еще не
+определены.В С они определяются форвардными декларациями, которые определяются
+позднее:
+
+>
+    struct cell; /* forward declaration */
+
+    struct cell {
+        char *name;
+        struct cell *next;
+    };
+<
+
+Простой перевод в код типа это, но это не работает:
+
+>
+    >>> class cell(Structure):
+    ...     _fields_ = [("name", c_char_p),
+    ...                 ("next", POINTER(cell))]
+    ...
+    Traceback (most recent call last):
+      File "<stdin>", line 1, in <module>
+      File "<stdin>", line 2, in cell
+    NameError: name 'cell' is not defined
+    >>>
+<
+
+Поскольку новый class cell недоступен в самой классной записи. В ctypes мы
+можем определить класс cell и установить атрибут _fields_ позже, после
+классовой записи:
+|python-api-ctypes.Structure._fields_|
+
+>
+    >>> from ctypes import *
+    >>> class cell(Structure):
+    ...     pass
+    ...
+    >>> cell._fields_ = [("name", c_char_p),
+    ...                  ("next", POINTER(cell))]
+    >>>
+<
+
+Давайте попробуем. Мы создаем два экземпляра cell, и пусть они указывают друг
+на друга, и, наконец, несколько раз следуем по цепочке указателей:
+
+>
+    >>> c1 = cell()
+    >>> c1.name = b"foo"
+    >>> c2 = cell()
+    >>> c2.name = b"bar"
+    >>> c1.next = pointer(c2)
+    >>> c2.next = pointer(c1)
+    >>> p = c1
+    >>> for i in range(8):
+    ...     print(p.name, end=" ")
+    ...     p = p.next[0]
+    ...
+    b'foo' b'bar' b'foo' b'bar' b'foo' b'bar' b'foo' b'bar'
+    >>>
+<
+
+*python-doc-library-ctypes--callback-functions*
+
+Функции обратной связи
+
+ctypes позволяет создавать указатели C-вызываемых функций из
+Python-вызываемых. Иногда их называют функциями обратного вызова.
+
+Сначала нужно создать класс для функции обратного вызова. Класс знает
+конвенцию вызова, тип возврата, а также количество и типы аргументов, которые
+получит эта функция.
+
+Заводская функция CFUNCTYPE() создает типы для функций обратного вызова с
+использованием конвенции вызова cdecl. На Windows фабричная функция
+WINFUNCTYPE() создает типы для функций обратного вызова с использованием
+конвенции вызова stdcall.
+|python-api-ctypes.CFUNCTYPE| |python-api-ctypes.WINFUNCTYPE|
+
+Обе эти фабричные функции называются с типом результата в качестве первого
+аргумента, а функции обратного вызова — ожидаемыми типами аргументов в
+качестве оставшихся аргументов.
+
+Я приведу пример, в котором используется стандартная функция qsort()
+библиотеки C, которая используется для сортировки элементов с помощью функции
+обратного вызова. qsort() будет использоваться для сортировки множества целых
+чисел:
+
+>
+    >>> IntArray5 = c_int * 5
+    >>> ia = IntArray5(5, 1, 7, 33, 99)
+    >>> qsort = libc.qsort
+    >>> qsort.restype = None
+    >>>
+<
+
+qsort() должен быть вызван указателем на данные для сортировки, числом
+элементов в массиве данных, размером одного элемента и указателем на функцию
+сравнения, обратной связью. Затем обратный вызов будет вызван двумя
+указателями на элементы, и он должен вернуть отрицательное целое число, если
+первый элемент меньше второго, ноль, если они равны, и положительное целое
+число в противном случае.
+
+Итак, наша функция обратного вызова получает указатели на целые числа и должна
+вернуть целое число. Сначала мы создаем type для функции обратного вызова:
+
+>
+    >>> CMPFUNC = CFUNCTYPE(c_int, POINTER(c_int), POINTER(c_int))
+    >>>
+<
+
+Чтобы начать, вот простой обратный звонок, который показывает значения,
+которые он проходит:
+
+>
+    >>> def py_cmp_func(a, b):
+    ...     print("py_cmp_func", a[0], b[0])
+    ...     return 0
+    ...
+    >>> cmp_func = CMPFUNC(py_cmp_func)
+    >>>
+<
+
+Результат:
+
+>
+    >>> qsort(ia, len(ia), sizeof(c_int), cmp_func)
+    py_cmp_func 5 1
+    py_cmp_func 33 99
+    py_cmp_func 7 33
+    py_cmp_func 5 7
+    py_cmp_func 1 7
+    >>>
+<
+
+Теперь мы можем сравнить эти два пункта и получить полезный результат:
+
+>
+    >>> def py_cmp_func(a, b):
+    ...     print("py_cmp_func", a[0], b[0])
+    ...     return a[0] - b[0]
+    ...
+    >>>
+    >>> qsort(ia, len(ia), sizeof(c_int), CMPFUNC(py_cmp_func))
+    py_cmp_func 5 1
+    py_cmp_func 33 99
+    py_cmp_func 7 33
+    py_cmp_func 1 7
+    py_cmp_func 5 7
+    >>>
+<
+
+Как мы можем легко проверить, наш массив сортируется сейчас:
+
+>
+    >>> for i in ia: print(i, end=" ")
+    ...
+    1 5 7 33 99
+    >>>
+<
+
+Функциональные фабрики можно использовать в качестве декораторских фабрик,
+поэтому мы можем также написать:
+
+>
+    >>> @CFUNCTYPE(c_int, POINTER(c_int), POINTER(c_int))
+    ... def py_cmp_func(a, b):
+    ...     print("py_cmp_func", a[0], b[0])
+    ...     return a[0] - b[0]
+    ...
+    >>> qsort(ia, len(ia), sizeof(c_int), py_cmp_func)
+    py_cmp_func 5 1
+    py_cmp_func 33 99
+    py_cmp_func 7 33
+    py_cmp_func 1 7
+    py_cmp_func 5 7
+    >>>
+<
+
+Примечание
+
+Убедитесь, что вы держите ссылки на объекты CFUNCTYPE(), пока они используются
+из кода C. ctypes не делает этого, и если вы этого не сделаете, они могут быть
+собраны, что приведет к сбою вашей программы при обратном вызове.
+|python-api-ctypes.CFUNCTYPE|
+
+Кроме того, обратите внимание, что если функция обратного вызова вызывается в
+потоке, созданном вне контроля Python (например, по чужому коду, который
+вызывает обратный вызов), ctypes создает новый фиктивный поток Python на
+каждом вызове. Это поведение правильно для большинства целей, но это означает,
+что значения, сохраненные с threading.local, будут not выживать в разных
+обратных вызовах, даже когда эти вызовы сделаны из одного и того же потока C.
+|python-api-threading.local|
+
+*python-doc-library-ctypes--accessing-values-exported-from-dlls*
+
+Доступ к ценностям, экспортируемым из dlls
+
+Некоторые общие библиотеки не только экспортируют функции, но и экспортируют
+переменные.Примером в самой библиотеке Python является Py_Version, номер
+версии для выполнения Python, закодированный в одном постоянном целом.
+|python-capi-Py_Version|
+
+ctypes может получить доступ к таким значениям с помощью методов класса
+in_dll() типа. pythonapi является предопределенным символом, дающим доступ к
+Python C api:
+|python-api-ctypes._CData.in_dll|
+
+>
+    >>> version = ctypes.c_int.in_dll(ctypes.pythonapi, "Py_Version")
+    >>> print(hex(version.value))
+    0x30c00a0
+<
+
+Расширенный пример, который также демонстрирует использование указателей,
+получает доступ к указателю _PyImport_FrozenBootstrap, экспортируемому Python.
+Он указывает на массив записей _frozen, описывающих замороженные модули,
+используемые во время запуска, заканчиваемые тем, чьи участники все NULL или
+ноль. Это похоже на таблицу PyImport_FrozenModules, которую сторонний код
+может использовать для предоставления дополнительных замороженных модулей.
+|python-capi-_frozen| |python-capi-PyImport_FrozenModules|
+
+Мы можем прочитать эту таблицу с помощью ctypes:
+
+>
+    >>> from ctypes import *
+    >>>
+    >>> class struct_frozen(Structure):
+    ...     _fields_ = [("name", c_char_p),
+    ...                 ("code", POINTER(c_ubyte)),
+    ...                 ("size", c_int),
+    ...                 ("is_package", c_int),
+    ...                ]
+    ...
+    >>>
+<
+
+Мы определили тип данных _frozen, чтобы мы могли получить указатель на
+таблицу:
+|python-capi-_frozen|
+
+>
+    >>> FrozenTable = POINTER(struct_frozen)
+    >>> table = FrozenTable.in_dll(pythonapi, "_PyImport_FrozenBootstrap")
+    >>>
+<
+
+Поскольку table является pointer для массива записей struct_frozen, мы можем
+повторить его, но мы просто должны убедиться, что наш цикл заканчивается,
+потому что указатели не имеют размера. Рано или поздно он, вероятно, сорвется
+с нарушением доступа или что-то еще, поэтому лучше вырваться из цикла, когда
+мы попадем в запись NULL:
+
+>
+    >>> for item in table:
+    ...     if item.name is None:
+    ...         break
+    ...     print(item.name.decode("ascii"), item.size)
+    ...
+    _frozen_importlib 31764
+    _frozen_importlib_external 41499
+    zipimport 12345
+    >>>
+<
+
+Замороженные пакеты обозначаются ненулевым членом is_package. Python также
+включает замороженные модули и пакеты, используемые для тестирования, такие
+как __hello__ и __phello__, в отдельной таблице _PyImport_FrozenTest.
+
+*python-doc-library-ctypes--surprises*
+
+Сюрпризы
+
+В ctypes есть некоторые грани, где вы можете ожидать чего-то другого, чем то,
+что на самом деле происходит.
+
+Рассмотрим следующий пример:
+
+>
+    >>> from ctypes import *
+    >>> class POINT(Structure):
+    ...     _fields_ = ("x", c_int), ("y", c_int)
+    ...
+    >>> class RECT(Structure):
+    ...     _fields_ = ("a", POINT), ("b", POINT)
+    ...
+    >>> p1 = POINT(1, 2)
+    >>> p2 = POINT(3, 4)
+    >>> rc = RECT(p1, p2)
+    >>> print(rc.a.x, rc.a.y, rc.b.x, rc.b.y)
+    1 2 3 4
+    >>> # now swap the two points
+    >>> rc.a, rc.b = rc.b, rc.a
+    >>> print(rc.a.x, rc.a.y, rc.b.x, rc.b.y)
+    3 4 3 4
+    >>>
+<
+
+Мы, конечно, ожидали, что последнее заявление будет напечатано 3 4 1 2. Что
+случилось? Вот шаги линии rc.a, rc.b = rc.b, rc.a выше:
+
+>
+    >>> temp0, temp1 = rc.b, rc.a
+    >>> rc.a = temp0
+    >>> rc.b = temp1
+    >>>
+<
+
+Отметим, что temp0 и temp1 являются объектами, все еще использующими
+внутренний буфер объекта rc выше. Так, выполнение rc.a = temp0 копирует
+буферное содержимое temp0 в буфер rc. Это, в свою очередь, изменяет содержимое
+temp1. Так, последнее назначение rc.b = temp1 не имеет ожидаемого эффекта.
+
+Имейте в виду, что извлечение подобъектов из Структуры, Союзов и Решеток не
+copy подобъекта, а извлекает объект обертки, доступный к базовому буферу
+корневого объекта.
+
+Другой пример, который может вести себя иначе, чем можно было бы ожидать, это:
+
+>
+    >>> s = c_char_p()
+    >>> s.value = b"abc def ghi"
+    >>> s.value
+    b'abc def ghi'
+    >>> s.value is s.value
+    False
+    >>>
+<
+
+Примечание
+
+Объекты, созданные из c_char_p, могут иметь значение только для байтов или
+целых чисел.
+|python-api-ctypes.c_char_p|
+
+Почему печатают False? экземпляры типов - объекты, содержащие блок памяти плюс
+некоторые descriptor s доступ к содержимому памяти. Хранение объекта Python в
+блоке памяти не хранит сам объект, а contents Доступ к содержимому снова
+создает новый объект Python каждый раз!
+
+*python-doc-library-ctypes--variable-sized-data-types*
+
+Типы данных переменного размера
+
+ctypes обеспечивает некоторую поддержку массивов и структур переменного
+размера.
+
+Функция resize() может быть использована для изменения размера буфера памяти
+существующего объекта ctypes. Функция принимает объект в качестве первого
+аргумента, а запрашиваемый размер в байтах в качестве второго аргумента. Блок
+памяти не может быть уменьшен по сравнению с естественным блоком памяти,
+указанным типом объектов, ValueError поднимается, если это опробовано:
+|python-api-ctypes.resize| |python-api-ValueError|
+
+>
+    >>> short_array = (c_short * 4)()
+    >>> print(sizeof(short_array))
+    8
+    >>> resize(short_array, 4)
+    Traceback (most recent call last):
+        ...
+    ValueError: minimum size is 8
+    >>> resize(short_array, 32)
+    >>> sizeof(short_array)
+    32
+    >>> sizeof(type(short_array))
+    8
+    >>>
+<
+
+Это хорошо и прекрасно, но как бы один из них получил доступ к дополнительным
+элементам, содержащимся в этом массиве? Так как тип все еще знает только о 4
+элементах, мы получаем ошибки, получая доступ к другим элементам:
+
+>
+    >>> short_array[:]
+    [0, 0, 0, 0]
+    >>> short_array[7]
+    Traceback (most recent call last):
+        ...
+    IndexError: invalid index
+    >>>
+<
+
+Другой способ использования типов данных с переменным размером с ctypes — это
+использование динамической природы Python и (пере) определение типа данных
+после того, как требуемый размер уже известен, в каждом конкретном случае.
+
+*python-doc-library-ctypes--ctypes-reference*
+
+ctypes reference
+
+*python-doc-library-ctypes--loading-shared-libraries*
+
+Загрузка общих библиотек
+
+Существует несколько способов загрузки общих библиотек в процесс Python. Один
+из способов — это инстанцировать CDLL или один из его подклассов:
+|python-api-ctypes.CDLL|
+
+*python-api-ctypes.CDLL*
+Перечень элементов: |python-members-api-ctypes.CDLL|
+
+class ctypes.CDLL(name, mode=DEFAULT_MODE, handle=None, use_errno=False,
+use_last_error=False, winmode=None)
+
+Представляет собой загруженную общую библиотеку.
+
+Функции в этой библиотеке используют стандартное соглашение вызова C и, как
+предполагается, возвращают int. Python Глобальный замок переводчика
+высвобождается перед вызовом любой функции, экспортируемой этими библиотеками,
+и повторно приобретается впоследствии. Для различного поведения функции
+используйте подкласс: OleDLL, WinDLL или PyDLL.
+|python-api-ctypes.OleDLL| |python-api-ctypes.WinDLL|
+|python-api-ctypes.PyDLL|
+
+Если у вас есть существующий handle в уже загруженной общей библиотеке, он
+может быть передан в качестве аргумента handle для обертывания открытой
+библиотеки в новый объект CDLL.В этом случае name используется только для
+установки атрибута _name, но он может быть отрегулирован и / или проверен.
+|python-api-ctypes.CDLL._handle| |python-api-ctypes.CDLL._name|
+
+Если handle — None, то функция dlopen(3) или LoadLibraryExW базовой платформы
+используется для загрузки библиотеки в процесс и получения к ней ручки.
+
+name — это имя пути для открытия общей библиотеки.Если name не содержит
+разделителя пути, библиотека находится в платформенно-специфическом виде.
+
+В Windows суффикс.DLL может отсутствовать. (Подробнее см. документацию
+LoadLibraryExW.) Другие платформо-специфические префиксы и суффиксы (например,
+lib,.so,.dylib или номера версий) должны присутствовать в name; они не
+добавляются автоматически. См. Поиск общих библиотек для получения
+дополнительной информации.
+|python-doc-library-ctypes|
+
+На системах, не относящихся к Windows, name может быть None. В этом случае
+dlopen() называется NULL, что открывает основную программу как «библиотеку».
+(Некоторые системы делают то же самое, если name пуст; None/NULL более
+портативный).
+
+Подробная информация о реализации CPython
+
+Поскольку CPython связан с libc, None name часто используется для доступа к
+стандартной библиотеке C:
+
+>
+    >>> printf = ctypes.CDLL(None).printf
+    >>> printf.argtypes = [ctypes.c_char_p]
+    >>> printf(b"hello\n")
+    hello
+    6
+<
+
+Чтобы получить доступ к API Python C, предпочтите ctypes.pythonapi, который
+работает на разных платформах.
+|python-api-ctypes.pythonapi|
+
+Параметр mode можно использовать для указания того, как загружается
+библиотека. Для получения подробностей обратитесь к странице dlopen(3). На
+Windows mode игнорируется. На системах posix всегда добавляется RTLD_NOW, и не
+настраивается.
+
+Параметр use_errno, при установлении его на истинность, позволяет механизму
+ctypes безопасно получить доступ к номеру ошибки системы errno. ctypes
+поддерживает потоковую локальную копию переменной errno системы; если вы
+вызываете иностранные функции, созданные с помощью use_errno=True, то значение
+errno перед вызовом функции заменяется частной копией ctypes, то же самое
+происходит сразу после вызова функции. Этот механизм работает только для
+библиотек, которые используют ту же библиотеку времени выполнения C, что и сам
+интерпретатор. Библиотека, связанная с другой средой выполнения C (например,
+другой CRT на Windows), имеет свой собственный errno, который ctypes не может
+наблюдать.
+|python-api-module-errno|
+
+Функция ctypes.get_errno() возвращает значение частной копии типов, а функция
+ctypes.set_errno() изменяет частную копию типов на новое значение и возвращает
+прежнее значение.
+|python-api-ctypes.get_errno| |python-api-ctypes.set_errno|
+
+Параметр use_last_error, если он установлен, позволяет использовать тот же
+механизм для кода ошибки Windows, который управляется функциями GetLastError()
+и SetLastError() Windows API; ctypes.get_last_error() и
+ctypes.set_last_error() используются для запроса и изменения приватной копии
+кода ошибки Windows.
+|python-api-ctypes.GetLastError| |python-api-ctypes.get_last_error|
+|python-api-ctypes.set_last_error|
+
+Параметр winmode используется в Windows для указания того, как загружается
+библиотека (поскольку mode игнорируется). Он принимает любое значение, которое
+действительно для параметра флагов Win32 API LoadLibraryExW. При опущении по
+умолчанию используется флаги, которые приводят к наиболее безопасной загрузке
+DLL, что позволяет избежать таких проблем, как угон DLL. Прохождение полного
+пути к DLL является самым безопасным способом обеспечения правильной загрузки
+библиотеки и зависимостей.
+
+В Windows, создающей экземпляр CDLL, может выйти из строя даже если имя DLL
+существует. Когда зависимый DLL загруженного DLL не найден, ошибка OSError
+поднимается с сообщением «[WinError 126] Указанный модуль не может быть
+найден». Это сообщение об ошибке не содержит имени отсутствующего DLL,
+поскольку API Windows не возвращает эту информацию, что затрудняет
+диагностику. Чтобы устранить эту ошибку и определить, какой DLL не найден, вам
+нужно найти список зависимых DLL и определить, какой из них не найден с
+помощью инструментов отладки и отслеживания Windows.
+|python-api-OSError|
+
+См. также
+
+Microsoft DUMPBIN инструмент — инструмент для поиска зависимых от DLL.
+
+Изменено в версии 3.8: Добавлен параметр winmode.
+
+Изменено в версии 3.12: Параметр name теперь может быть тропоподобный объект.
+
+Случаи этого класса не имеют общедоступных методов. Функции, экспортируемые
+совместно используемой библиотекой, могут быть доступны как атрибуты или как
+индекс. Обратите внимание, что доступ к функции через атрибут кэширует
+результат и, следовательно, доступ к нему неоднократно возвращает один и тот
+же объект каждый раз. С другой стороны, доступ к нему через индекс возвращает
+новый объект каждый раз:
+
+>
+    >>> from ctypes import CDLL
+    >>> libc = CDLL("libc.so.6")  # On Linux
+    >>> libc.time == libc.time
+    True
+    >>> libc['time'] == libc['time']
+    False
+<
+
+Их название начинается с подчеркивания, чтобы не вступать в противоречие с
+экспортируемыми названиями функций:
+
+*python-api-ctypes.CDLL._handle*
+
+_handle
+
+Система, используемая для доступа к библиотеке.
+
+*python-api-ctypes.CDLL._name*
+
+_name
+
+Название библиотеки было передано конструктору.
+
+*python-api-ctypes.OleDLL*
+
+class ctypes.OleDLL
+
+CDLL, суперкласс, для общей информации.
+|python-api-ctypes.CDLL|
+
+Функции в этой библиотеке используют конвенцию вызова stdcall и предполагают
+возврат окнам конкретного кода HRESULT. Значения HRESULT содержат информацию,
+указывающую, не сработал или не справился вызов функции, вместе с
+дополнительным кодом ошибки. Если значение возврата сигнализирует о сбое,
+OSError автоматически поднимается.
+|python-api-ctypes.HRESULT| |python-api-OSError|
+
+Доступность: Windows
+|python-doc-library-intro|
+
+Изменено в версии 3.3: Раньше был поднят WindowsError, который теперь является
+псевдонимом OSError.
+|python-api-WindowsError| |python-api-OSError|
+
+*python-api-ctypes.WinDLL*
+
+class ctypes.WinDLL
+
+CDLL, суперкласс, для общей информации.
+|python-api-ctypes.CDLL|
+
+Функции в этих библиотеках используют конвенцию вызова stdcall и, как
+предполагается, возвращают int по умолчанию.
+
+Доступность: Windows
+|python-doc-library-intro|
+
+*python-api-ctypes.PyDLL*
+
+class ctypes.PyDLL
+
+CDLL, суперкласс, для общей информации.
+|python-api-ctypes.CDLL|
+
+Когда функции в этой библиотеке вызываются, во время вызова функции
+выпускается Python GIL not, а после выполнения функции проверяется флаг ошибки
+Python. Если установлен флаг ошибки, то поднимается исключение Python.
+
+Таким образом, это полезно только для вызова функций Python C API напрямую.
+
+*python-api-ctypes.RTLD_GLOBAL*
+
+ctypes.RTLD_GLOBAL
+
+Флаг для использования в качестве параметра mode. На платформах, где этот флаг
+недоступен, он определяется как целое число ноль.
+
+*python-api-ctypes.RTLD_LOCAL*
+
+ctypes.RTLD_LOCAL
+
+Флаг использовать как параметр mode. На платформах, где это недоступно, он
+такой же, как RTLD_GLOBAL.
+
+*python-api-ctypes.DEFAULT_MODE*
+
+ctypes.DEFAULT_MODE
+
+Режим по умолчанию, который используется для загрузки общих библиотек.На OSX
+10.3 это RTLD_GLOBAL, в противном случае он такой же, как и RTLD_LOCAL.
+
+Общие библиотеки также могут быть загружены с помощью одного из сборных
+объектов, которые являются экземплярами класса LibraryLoader, либо путем
+вызова метода LoadLibrary(), либо путем извлечения библиотеки в качестве
+атрибута экземпляра загрузчика.
+|python-api-ctypes.LibraryLoader|
+|python-api-ctypes.LibraryLoader.LoadLibrary|
+
+*python-api-ctypes.LibraryLoader*
+Перечень элементов: |python-members-api-ctypes.LibraryLoader|
+
+class ctypes.LibraryLoader(dlltype)
+
+Класс, который загружает общие библиотеки. dlltype должен быть одного из типов
+CDLL, PyDLL, WinDLL или OleDLL.
+|python-api-ctypes.CDLL| |python-api-ctypes.PyDLL| |python-api-ctypes.WinDLL|
+|python-api-ctypes.OleDLL|
+
+__getattr__() имеет особое поведение: он позволяет загружать общую библиотеку,
+получая к ней доступ как атрибут экземпляра загрузчика библиотеки. Результат
+кэшируется, поэтому повторные доступы атрибутов каждый раз возвращают одну и
+ту же библиотеку.
+
+*python-api-ctypes.LibraryLoader.LoadLibrary*
+
+LoadLibrary(name)
+
+Загрузите в процесс общую библиотеку и верните ее. Этот метод всегда
+возвращает новый экземпляр библиотеки.
+
+Эти сборные библиотечные погрузчики доступны:
+
+*python-api-ctypes.cdll*
+
+ctypes.cdll
+
+Создает экземпляры CDLL.
+|python-api-ctypes.CDLL|
+
+*python-api-ctypes.windll*
+
+ctypes.windll
+
+Создает экземпляры WinDLL.
+|python-api-ctypes.WinDLL|
+
+Доступность: Windows
+|python-doc-library-intro|
+
+*python-api-ctypes.oledll*
+
+ctypes.oledll
+
+Создает экземпляры OleDLL.
+|python-api-ctypes.OleDLL|
+
+Доступность: Windows
+|python-doc-library-intro|
+
+*python-api-ctypes.pydll*
+
+ctypes.pydll
+
+Создает экземпляры PyDLL.
+|python-api-ctypes.PyDLL|
+
+*python-api-ctypes.pythonapi*
+
+ctypes.pythonapi
+
+Пример PyDLL, который выставляет функции API Python C в качестве атрибутов.
+Обратите внимание, что все эти функции предполагают возвращение C int, что,
+конечно, не всегда верно, поэтому вам нужно назначить правильный атрибут
+restype для использования этих функций.
+|python-api-ctypes.PyDLL|
+
+Примечание
+
+Если интерпретатор Python статически связан, это может быть None.
+
+Загрузка библиотеки через любой из этих объектов поднимает событие аудита
+ctypes.dlopen со строкой аргумента name, имя, используемое для загрузки
+библиотеки.
+|python-doc-library-sys|
+
+Доступ к функции в загруженной библиотеке вызывает событие аудита ctypes.dlsym
+с аргументами library (объект библиотеки) и name (имя символа в виде строки
+или целого числа).
+
+В тех случаях, когда доступ к функции осуществляется только с помощью
+библиотечной ручки, а не объекта, доступ к функции вызывает событие аудита
+ctypes.dlsym/handle с аргументами handle (необработанная библиотечная ручка) и
+name.
+
+*python-doc-library-ctypes--finding-shared-libraries*
+
+Поиск общих библиотек
+
+При программировании на компилируемом языке к общим библиотекам обращаются при
+компиляции/ссылке программы и при запуске программы.Программист указывает
+короткое имя; компилятор C, линкер и динамический загрузчик библиотеки во
+время выполнения затем взаимодействуют системно-специфическими способами,
+чтобы найти имя файла библиотеки для загрузки.
+
+Хотя отображение от коротких имен до имен файлов не всегда отображается
+платформами, модуль ctypes.util предоставляет функцию find_library(), которая
+пытается соответствовать ей. Однако, поскольку проблемы с обратной
+совместимостью затрудняют корректировку его поведения для новых платформ и
+конфигураций, функция мягкий обесценивается.
+
+Если обернуть общую библиотеку с ctypes, рассмотрите возможность определения
+общего названия библиотеки во время разработки и жесткого кодирования его в
+модуль обертки вместо использования find_library() для определения
+местоположения библиотеки во время выполнения. Также рассмотрите возможность
+добавления опции конфигурации или переменной среды, чтобы позволить
+пользователям выбрать библиотеку для использования, а затем, возможно,
+использовать find_library() в качестве по умолчанию или резервного
+копирования.
+
+*python-api-ctypes.util.find_library*
+
+ctypes.util.find_library(name)
+
+Попробуйте найти библиотеку и вернуть имя пути.
+
+name - это название библиотеки «короткого формата» без каких-либо префиксов,
+таких как lib, суффикс, такой как.so,.dylib или номер версии. (это форма,
+используемая для опции линкера для позикса -l.) Результат находится в формате,
+подходящем для перехода на CDLL.
+|python-api-ctypes.CDLL|
+
+Если библиотека не найдена, верните None.
+
+Точная функциональность зависит от системы и не гарантирует соответствия
+поведению компилятора, линкера и загрузчика, используемого для (или) Python.
+Рекомендуется использовать эту функцию только в качестве по умолчанию или
+резервного копирования,
+
+Слегка устарело с версии 3.15: Эта функция сохраняется для использования в тех
+случаях, когда она работает, но не ожидается, что она будет обновлена для
+дополнительных платформ и конфигураций.
+
+На Linux find_library() пытается запустить внешние программы (/sbin/ldconfig,
+gcc, objdump и ld) для поиска библиотечного файла.Если вывод этих программ не
+соответствует динамическому линкеру, используемому Python, результат этой
+функции может вводить в заблуждение.
+
+Изменено в версии 3.6: В Linux значение переменной среды LD_LIBRARY_PATH
+используется при поиске библиотек, если библиотека не может быть найдена
+никакими другими средствами.
+
+Вот несколько примеров:
+
+>
+    >>> from ctypes.util import find_library
+    >>> find_library("m")
+    'libm.so.6'
+    >>> find_library("c")
+    'libc.so.6'
+    >>> find_library("bz2")
+    'libbz2.so.1.0'
+    >>>
+<
+
+На macOS и Android find_library() использует стандартные схемы именования
+системы и пути для определения местоположения библиотеки и возвращает полное
+имя пути, если это будет успешным:
+
+>
+    >>> from ctypes.util import find_library
+    >>> find_library("c")
+    '/usr/lib/libc.dylib'
+    >>> find_library("m")
+    '/usr/lib/libm.dylib'
+    >>> find_library("bz2")
+    '/usr/lib/libbz2.dylib'
+    >>> find_library("AGL")
+    '/System/Library/Frameworks/AGL.framework/AGL'
+    >>>
+<
+
+В Windows find_library() выполняет поиск по пути поиска системы и возвращает
+полное имя пути, но поскольку нет заранее определенной схемы именования,
+вызов, такой как find_library("c"), потерпит неудачу и вернет None.
+
+*python-api-ctypes.util.find_msvcrt*
+
+ctypes.util.find_msvcrt()
+
+Возвращает имя файла библиотеки VC, используемой Python, и модулей расширения.
+
+Если имя библиотеки определить невозможно, None возвращается. Примечательно,
+что это произойдет для последних версий библиотеки времени выполнения VC,
+которые не загружаются напрямую.
+
+Если вам нужна свободная память, например, выделенная модулем расширения с
+вызовом на free(void *), важно, чтобы вы использовали функцию в той же
+библиотеке, которая выделила память.
+
+Доступность: Windows
+|python-doc-library-intro|
+
+*python-doc-library-ctypes--listing-loaded-shared-libraries*
+
+Перечень загруженных общих библиотек
+
+При написании кода, который опирается на код, загруженный из общих библиотек,
+может быть полезно знать, какие общие библиотеки уже были загружены в текущий
+процесс.
+
+Модуль ctypes.util обеспечивает функцию dllist(), которая вызывает различные
+API, предоставляемые различными платформами, чтобы помочь определить, какие
+общие библиотеки уже были загружены в текущий процесс.
+|python-api-ctypes.util.dllist|
+
+Точный вывод этой функции будет зависеть от системы. На большинстве платформ
+первая запись этого списка представляет собой сам текущий процесс, который
+может быть пустой строкой. Например, на основе glibc Linux возврат может
+выглядеть так:
+
+>
+    >>> from ctypes.util import dllist
+    >>> dllist()
+    ['', 'linux-vdso.so.1', '/lib/x86_64-linux-gnu/libm.so.6', '/lib/x86_64-linux-gnu/libc.so.6', ... ]
+<
+
+*python-doc-library-ctypes--foreign-functions*
+
+Иностранные функции
+
+Как объяснялось в предыдущем разделе, к внешним функциям можно получить доступ
+как к атрибутам загруженных общих библиотек. Объекты функций, созданные таким
+образом по умолчанию, принимают любое количество аргументов, принимают любые
+экземпляры данных ctypes в качестве аргументов и возвращают тип результата по
+умолчанию, указанный загрузчиком библиотеки.
+
+Это примеры частного местного класса _FuncPtr (не показанного в ctypes),
+который наследует от частного класса _CFuncPtr:
+|python-api-ctypes._CFuncPtr|
+
+>
+    >>> import ctypes
+    >>> lib = ctypes.CDLL(None)
+    >>> issubclass(lib._FuncPtr, ctypes._CFuncPtr)
+    True
+    >>> lib._FuncPtr is ctypes._CFuncPtr
+    False
+<
+
+*python-api-ctypes._CFuncPtr*
+Перечень элементов: |python-members-api-ctypes._CFuncPtr|
+
+class ctypes._CFuncPtr
+
+Базовый класс для C-вызываемых иностранных функций.
+
+Случаи иностранных функций также являются C-совместимыми типами данных; они
+представляют собой указатели функций C.
+
+Такое поведение можно настроить, назначив специальные атрибуты объекта
+инородной функции.
+
+*python-api-ctypes._CFuncPtr.restype*
+
+restype
+
+Назначьте тип ctypes, чтобы указать тип результата чужой функции. Используйте
+None для void, функция ничего не возвращает.
+
+Можно назначить вызывающий объект Python, который не является типом ctypes, в
+этом случае предполагается, что функция возвращает C int, и вызывающий будет
+вызываться этим целым числом, что позволяет дальнейшую обработку или проверку
+ошибок.Использование этого амортифицировано, для более гибкой постобработки
+или проверки ошибок используют тип данных ctypes как restype и присваивают
+вызывающий атрибут errcheck.
+|python-api-ctypes._CFuncPtr.errcheck|
+
+*python-api-ctypes._CFuncPtr.argtypes*
+
+argtypes
+
+Назначьте набор типов ctypes, чтобы указать типы аргументов, которые принимает
+функция. TypeError поднимается, если функция вызывается с меньшим количеством
+аргументов, чем длина этого набора. Функции, использующие конвенцию вызова
+stdcall, также поднимают TypeError, если вызывается с большим количеством
+аргументов; функции, использующие конвенцию вызова cdecl, принимают
+дополнительные, неуточненные аргументы.
+|python-api-TypeError|
+
+Когда инородная функция называется, каждый действительный аргумент передается
+в from_param() классный метод элементов в argtypes кортеже, этот метод
+позволяет адаптировать фактический аргумент к объекту, который принимает
+инородная функция. Например, элемент c_char_p в кортеже argtypes будет
+адаптировать байтовый объект, переданный в качестве аргумента, к указателю C
+на его содержимое. Он не принимает объект str.
+|python-api-ctypes._CData.from_param| |python-api-ctypes._CFuncPtr.argtypes|
+|python-api-ctypes.c_char_p| |python-api-str|
+
+Новое: теперь можно поместить элементы в аргатипы, которые не являются типами
+типов, но каждый элемент должен иметь метод from_param(), который возвращает
+значение, используемое в качестве аргумента (целое число, строка, экземпляр
+типов). Это позволяет определять адаптеры, которые могут адаптировать
+пользовательские объекты в качестве параметров функции.
+|python-api-ctypes._CData.from_param|
+
+*python-api-ctypes._CFuncPtr.errcheck*
+
+errcheck
+
+Назначьте функцию Python или другую вызывающуюся на этот атрибут. Призывная
+будет вызываться с тремя или более аргументами:
+
+callable(result, func, arguments)
+
+result — это то, что возвращается посторонняя функция, как указано атрибутом
+restype.
+
+func является объектом функции, который позволяет повторно использовать один и
+тот же объект для проверки или публикации результатов нескольких функций.
+
+arguments — это набор, содержащий параметры, переданные вызову функции,
+включая любые выходные параметры, которые ctypes создал для вызова; это
+позволяет специализировать поведение на используемых аргументах.
+
+Если кабель возвращает полученный им кувшин arguments, без изменений, ctypes
+продолжает свою нормальную обработку результата, которая включает в себя
+возвращаемые выходные параметры (см. Функциональные прототипы). Любой другой
+объект, возвращаемый кабельным, возвращается из вызова внешней функции. Также
+кабельный может проверить значение результата и поднять исключение, если вызов
+внешней функции не удался.
+|python-doc-library-ctypes|
+
+Например, этот вызов вызывает исключение, когда посторонняя функция
+сигнализирует о сбое с отрицательным обратным значением, и в противном случае
+оставляет результат на ctypes:
+
+>
+    def errcheck(result, func, arguments):
+        if result < 0:
+            raise RuntimeError(f"call failed with error {result}")
+        return arguments
+<
+
+Этот результат заменяет результат, превращая C int, используемый в качестве
+булевого, в bool:
+|python-api-bool|
+
+>
+    def errcheck(result, func, arguments):
+        return result != 0
+<
+
+В Windows, когда вызов иностранной функции вызывает системное исключение
+(например, из-за нарушения доступа), он будет захвачен и заменен подходящим
+исключением Python.Далее будет поднято событие аудита ctypes.set_exception с
+аргументом code, позволяющим аудиторскому крюку заменить исключение своим.
+
+Некоторые способы вызова вызовов функций, а также некоторые функции в этом
+модуле могут вызвать событие аудита ctypes.call_function с аргументами
+function pointer и arguments.
+
+*python-doc-library-ctypes--function-prototypes*
+
+Функциональные прототипы
+
+Иностранные функции также могут быть созданы путем инстанцирования прототипов
+функций. Прототипы функций аналогичны прототипам функций в C; они описывают
+функцию (тип возврата, типы аргументов, вызывающие соглашения) без определения
+реализации. Функции фабрики должны называться с желаемым типом результата и
+типы аргументов функции, и могут использоваться в качестве фабрик декораторов
+и как таковые, применяться к функциям через синтаксис @wrapper. См. Функции
+обратной связи для примеров.
+|python-doc-library-ctypes|
+
+*python-api-ctypes.CFUNCTYPE*
+
+ctypes.CFUNCTYPE(restype, *argtypes, use_errno=False, use_last_error=False)
+
+Возвращенный прототип функции создает функции, использующие стандартное
+соглашение вызова C. Функция будет выпускать GIL во время вызова. Если
+use_errno установлен на истинность, то приватная копия переменной системы
+errno обменивается с реальным значением errno до и после вызова;
+use_last_error делает то же самое для кода ошибки Windows.
+|python-api-module-errno|
+
+*python-api-ctypes.WINFUNCTYPE*
+
+ctypes.WINFUNCTYPE(restype, *argtypes, use_errno=False, use_last_error=False)
+
+Возвращенный прототип функции создает функции, которые используют конвенцию
+вызова stdcall. Функция будет выпускать GIL во время вызова. use_errno и
+use_last_error имеют то же значение, что и выше.
+
+Доступность: Windows
+|python-doc-library-intro|
+
+*python-api-ctypes.PYFUNCTYPE*
+
+ctypes.PYFUNCTYPE(restype, *argtypes)
+
+Возвращенный прототип функции создает функции, которые используют конвенцию
+вызова Python. CFUNCTYPE() и WINFUNCTYPE() Ctypes делает not Выпустить GIL
+перед вызовом чужой функции, поэтому функция может безопасно использовать API
+Python C. Обратите внимание, что это не мешает GIL быть выпущенным. during
+Звонок.
+|python-api-ctypes.CFUNCTYPE| |python-api-ctypes.WINFUNCTYPE|
+
+Функциональные прототипы, созданные этими заводскими функциями, могут быть
+реализованы по-разному, в зависимости от типа и количества параметров в
+вызове:
+
+prototype(address)
+
+Возвращает посторонний функционал по указанному адресу, который должен быть
+целым числом.
+
+prototype(callable)
+
+Создайте функцию C callable (функцию обратного вызова) из Python callable.
+
+prototype(func_spec[, paramflags])
+
+func_spec должен быть 2-х строкой (name_or_ordinal, library). Первый элемент -
+это название экспортируемой функции как строки, или порядковая функция
+экспортируемой как небольшое целое число. Второй элемент - это экземпляр
+совместно используемой библиотеки.
+
+prototype(vtbl_index, name[, paramflags[, iid]])
+
+Возвращает чужую функцию, которая будет называться методом COM. vtbl_index —
+это индекс в таблице виртуальных функций, небольшое неотрицательное целое
+число. name — это название метода COM. iid — это дополнительный указатель на
+идентификатор интерфейса, который используется в расширенной отчетности об
+ошибках.
+
+Если iid не указан, то OSError поднимается, если вызов метода COM не удается.
+Если iid указывается, то вместо этого поднимается COMError.
+|python-api-OSError| |python-api-ctypes.COMError|
+
+Методы COM используют специальную конвенцию вызова: они требуют указателя на
+интерфейс COM в качестве первого аргумента, в дополнение к тем параметрам,
+которые указаны в тройке argtypes.
+
+Доступность: Windows
+|python-doc-library-intro|
+
+Дополнительный параметр paramflags создает внешние функциональные обертки с
+гораздо большей функциональностью, чем описанные выше функции.
+
+paramflags должен быть кортежом такой же длины, как и argtypes.
+|python-api-ctypes._CFuncPtr.argtypes|
+
+Каждый элемент в этом кортеже содержит дополнительную информацию о параметре,
+он должен быть кортежем, содержащим один, два или три элемента.
+
+Первый элемент представляет собой целое число, содержащее комбинацию флагов
+направления для параметра:
+
+1
+
+Указывает параметр входа в функцию.
+
+2
+
+Параметр вывода. Иностранная функция заполняет значение.
+
+4
+
+Параметр ввода, который по умолчанию равен целому нулю.
+
+Факультативным вторым элементом является имя параметра как строка.Если это
+указано, то инородная функция может называться с именованными параметрами.
+
+Необязательный третий элемент - значение по умолчанию для этого параметра.
+
+Следующий пример показывает, как обернуть функцию Windows MessageBoxW так,
+чтобы она поддерживала параметры по умолчанию и именованные аргументы.
+Декларация C из файла заголовка Windows такова:
+
+>
+    WINUSERAPI int WINAPI
+    MessageBoxW(
+        HWND hWnd,
+        LPCWSTR lpText,
+        LPCWSTR lpCaption,
+        UINT uType);
+<
+
+Вот пример с ctypes:
+
+>
+    >>> from ctypes import c_int, WINFUNCTYPE, windll
+    >>> from ctypes.wintypes import HWND, LPCWSTR, UINT
+    >>> prototype = WINFUNCTYPE(c_int, HWND, LPCWSTR, LPCWSTR, UINT)
+    >>> paramflags = (1, "hwnd", 0), (1, "text", "Hi"), (1, "caption", "Hello from ctypes"), (1, "flags", 0)
+    >>> MessageBox = prototype(("MessageBoxW", windll.user32), paramflags)
+<
+
+Иностранную функцию MessageBox теперь можно назвать следующим образом:
+
+>
+    >>> MessageBox()
+    >>> MessageBox(text="Spam, spam, spam")
+    >>> MessageBox(flags=2, text="foo bar")
+<
+
+Второй пример демонстрирует выходные параметры. Функция win32 GetWindowRect
+извлекает размеры заданного окна, копируя их в структуру RECT, которую должен
+предоставить абонент. Вот декларация C:
+
+>
+    WINUSERAPI BOOL WINAPI
+    GetWindowRect(
+         HWND hWnd,
+         LPRECT lpRect);
+<
+
+Вот пример с ctypes:
+
+>
+    >>> from ctypes import POINTER, WINFUNCTYPE, windll, WinError
+    >>> from ctypes.wintypes import BOOL, HWND, RECT
+    >>> prototype = WINFUNCTYPE(BOOL, HWND, POINTER(RECT))
+    >>> paramflags = (1, "hwnd"), (2, "lprect")
+    >>> GetWindowRect = prototype(("GetWindowRect", windll.user32), paramflags)
+    >>>
+<
+
+Функции с выходными параметрами автоматически возвращают значение параметра
+вывода, если оно есть, или набор, содержащий значения параметра вывода, когда
+их больше одного, поэтому функция GetWindowRect теперь возвращает экземпляр
+RECT, когда он вызывается.
+
+Параметры вывода могут быть объединены с протоколом errcheck для дальнейшей
+обработки вывода и проверки ошибок. Функция win32 GetWindowRect api возвращает
+BOOL для сигнализации об успехе или сбое, поэтому эта функция может выполнять
+проверку ошибок и вызывает исключение, когда вызов api не удался:
+|python-api-ctypes._CFuncPtr.errcheck|
+
+>
+    >>> def errcheck(result, func, args):
+    ...     if not result:
+    ...         raise WinError()
+    ...     return args
+    ...
+    >>> GetWindowRect.errcheck = errcheck
+    >>>
+<
+
+Если функция errcheck возвращает полученный ею аргументный набор в неизменном
+виде, ctypes продолжает нормальную обработку, которую он выполняет по выходным
+параметрам.Если вы хотите вернуть набор оконных координат вместо экземпляра
+RECT, вы можете извлечь поля в функции и вернуть их вместо этого, нормальная
+обработка больше не будет иметь место:
+|python-api-ctypes._CFuncPtr.errcheck|
+
+>
+    >>> def errcheck(result, func, args):
+    ...     if not result:
+    ...         raise WinError()
+    ...     rc = args[1]
+    ...     return rc.left, rc.top, rc.bottom, rc.right
+    ...
+    >>> GetWindowRect.errcheck = errcheck
+    >>>
+<
+
+*python-doc-library-ctypes--utility-functions*
+
+Полезные функции
+
+*python-api-ctypes.addressof*
+
+ctypes.addressof(obj)
+
+Возвращает адрес буфера памяти в виде целого числа. obj должен быть
+экземпляром типа ctypes.
+
+Поднимает событие аудита ctypes.addressof с аргументом obj.
+|python-doc-library-sys|
+
+*python-api-ctypes.alignment*
+
+ctypes.alignment(obj_or_type)
+
+Возвращает требования к выравниванию типа типа. obj_or_type должен быть типом
+или экземпляром типа.
+
+*python-api-ctypes.byref*
+
+ctypes.byref(obj[, offset])
+
+Возвращает легкий указатель на obj, который должен быть экземпляром типа
+ctypes. offset по умолчанию равен нулю, и должен быть целым числом, которое
+будет добавлено к внутреннему значению указателя.
+
+byref(obj, offset) соответствует этому коду C:
+
+>
+    (((char *)&obj) + offset)
+<
+
+Возвращенный объект может использоваться только как чужая функция вызова
+параметра.Он ведет себя подобно pointer(obj), но конструкция намного быстрее.
+
+*python-api-ctypes.CopyComPointer*
+
+ctypes.CopyComPointer(src, dst)
+
+Копиирует указатель COM от src до dst и возвращает значение HRESULT для
+Windows.
+
+Если src не является NULL, то называется его метод AddRef, увеличивающий число
+отсчета.
+
+В отличие от этого, количество ссылок dst не будет уменьшаться до присвоения
+нового значения. Если dst не является NULL, вызывающий абонент несет
+ответственность за уменьшение количества ссылок, позвонив по своему методу
+Release, когда это необходимо.
+
+Доступность: Windows
+|python-doc-library-intro|
+
+Добавлено в версии 3.14.
+
+*python-api-ctypes.cast*
+
+ctypes.cast(obj, type)
+
+Эта функция аналогична оператору литья в C. Он возвращает новый экземпляр
+type, который указывает на тот же блок памяти, что и obj. type должен быть
+типом указателя, а obj должен быть объектом, который может быть
+интерпретирован как указатель.
+
+*python-api-ctypes.create_string_buffer*
+
+ctypes.create_string_buffer(init, size=None)
+
+ctypes.create_string_buffer(size)
+
+Эта функция создает изменяемый буфер символов. Возвращенный объект
+представляет собой массив типов c_char.
+|python-api-ctypes.c_char|
+
+Если size дано (а не None), то это должен быть int. Он определяет размер
+возвращаемой матрицы.
+|python-api-int|
+
+Если приведен аргумент init, то он должен быть bytes. Он используется для
+инициализации элементов массива. Байты, не инициализированные таким образом,
+устанавливаются на ноль (NUL).
+|python-api-bytes|
+
+Если size не дается (или если это None), буфер делается одним элементом
+больше, чем init, эффективно добавляя терминатор NUL.
+
+Если оба аргумента приведены, то size не должен быть меньше len(init).
+
+Предупреждение
+
+Если size равен len(init), то терминатор NUL не добавляется.Не рассматривайте
+такой буфер как строку C.
+
+Например:
+
+>
+    >>> bytes(create_string_buffer(2))
+    b'\x00\x00'
+    >>> bytes(create_string_buffer(b'ab'))
+    b'ab\x00'
+    >>> bytes(create_string_buffer(b'ab', 2))
+    b'ab'
+    >>> bytes(create_string_buffer(b'ab', 4))
+    b'ab\x00\x00'
+    >>> bytes(create_string_buffer(b'abcdef', 2))
+    Traceback (most recent call last):
+       ...
+    ValueError: byte string too long
+<
+
+Поднимает событие аудита ctypes.create_string_buffer с аргументами init, size.
+|python-doc-library-sys|
+
+*python-api-ctypes.create_unicode_buffer*
+
+ctypes.create_unicode_buffer(init, size=None)
+
+ctypes.create_unicode_buffer(size)
+
+Эта функция создает изменяемый буфер символов уникодов. Возвращенный объект
+представляет собой массив типов c_wchar.
+|python-api-ctypes.c_wchar|
+
+Функция принимает те же аргументы, что и create_string_buffer(), за
+исключением того, что init должен быть строкой, а size имеет значение c_wchar.
+|python-api-ctypes.create_string_buffer| |python-api-ctypes.c_wchar|
+
+Поднимает событие аудита ctypes.create_unicode_buffer с аргументами init,
+size.
+|python-doc-library-sys|
+
+*python-api-ctypes.DllCanUnloadNow*
+
+ctypes.DllCanUnloadNow()
+
+Эта функция представляет собой крючок, который позволяет реализовать в
+процессе COM-серверы с типами. Из функции DllCanUnloadNow называется, что
+расширение _ctypes dll экспортирует.
+
+Доступность: Windows
+|python-doc-library-intro|
+
+*python-api-ctypes.DllGetClassObject*
+
+ctypes.DllGetClassObject()
+
+Эта функция является крюком, который позволяет реализовать в процессе
+COM-серверы с типами. Из функции DllGetClassObject называется, что расширение
+_ctypes dll экспортирует.
+
+Доступность: Windows
+|python-doc-library-intro|
+
+*python-api-ctypes.util.dllist*
+
+ctypes.util.dllist()
+
+Постарайтесь предоставить список путей разделяемых библиотек, загруженных в
+текущий процесс. Эти пути не нормализуются или не обрабатываются каким-либо
+образом. Функция может поднять OSError, если базовые API платформы выходят из
+строя. Точная функциональность зависит от системы.
+|python-api-OSError|
+
+На большинстве платформ первый элемент списка представляет текущий исполняемый
+файл. Это может быть пустая строка.
+
+Доступность: Windows, macOS, iOS, glibc, BSD libc, musl
+|python-doc-library-intro|
+
+Добавлено в версии 3.14.
+
+*python-api-ctypes.FormatError*
+
+ctypes.FormatError([code])
+
+Возвращает текстовое описание кода ошибки code.Если код ошибки не указан,
+последний код ошибки используется, вызывая функцию Windows API GetLastError().
+|python-api-ctypes.GetLastError|
+
+Доступность: Windows
+|python-doc-library-intro|
+
+*python-api-ctypes.GetLastError*
+
+ctypes.GetLastError()
+
+Возвращает последний код ошибки, заданный Windows в потоке вызовов. Эта
+функция вызывает функцию Windows GetLastError() напрямую, она не возвращает
+ctypes-частную копию кода ошибки.
+
+Доступность: Windows
+|python-doc-library-intro|
+
+*python-api-ctypes.get_errno*
+
+ctypes.get_errno()
+
+Возвращает текущее значение ctypes-частной копии системы errno переменная в
+потоке вызовов.
+|python-api-module-errno|
+
+Поднимет событие аудита ctypes.get_errno без аргументов.
+|python-doc-library-sys|
+
+*python-api-ctypes.get_last_error*
+
+ctypes.get_last_error()
+
+Возвращает текущее значение ctypes-частной копии системы LastError переменная
+в потоке вызовов.
+
+Доступность: Windows
+|python-doc-library-intro|
+
+Поднимет событие аудита ctypes.get_last_error без аргументов.
+|python-doc-library-sys|
+
+*python-api-ctypes.memmove*
+
+ctypes.memmove(dst, src, count)
+
+Как и стандартная функция библиотеки C memmove: копии count байтов от src до
+dst. dst и src должны быть целыми числами или экземплярами типов, которые
+могут быть преобразованы в указатели.
+
+*python-api-ctypes.memset*
+
+ctypes.memset(dst, c, count)
+
+Как и стандартная функция библиотеки C-мемсетов: блок памяти по адресу dst
+заполняется байтами count значения c. dst должен быть целым числом,
+указывающим адрес, или экземпляром ctypes.
+
+*python-api-ctypes.POINTER*
+
+ctypes.POINTER(type, /)
+
+Типы указателей кэшируются и повторно используются внутри, поэтому повторное
+вызов этой функции дешево. type должен быть типом типов.
+
+Деталь реализации CPython: Полученный тип указателя кэшируется в атрибуте
+__pointer_type__ type. Можно установить этот атрибут перед первым вызовом
+POINTER, чтобы установить пользовательский тип указателя. Однако делать это не
+рекомендуется: вручную создать подходящий тип указателя сложно, не полагаясь
+на детали реализации, которые могут измениться в будущих версиях Python.
+
+*python-api-ctypes.pointer*
+
+ctypes.pointer(obj, /)
+
+Создайте новый указатель, указывающий на obj. Возвращенный объект относится к
+типу POINTER(type(obj)).
+
+Примечание: Если вы просто хотите передать указатель на объект вызову функции,
+вы должны использовать byref(obj), который намного быстрее.
+
+*python-api-ctypes.resize*
+
+ctypes.resize(obj, size)
+
+Эта функция изменяет размер буфера внутренней памяти obj, который должен быть
+экземпляром типа ctypes. Невозможно сделать буфер меньше, чем нативный размер
+типа объектов, как это указано sizeof(type(obj)), но можно увеличить буфер.
+
+*python-api-ctypes.set_errno*
+
+ctypes.set_errno(value)
+
+Установите текущее значение переменной ctypes-private в потоке вызовов errno
+на value и верните предыдущее значение.
+|python-api-module-errno|
+
+Поднимает событие аудита ctypes.set_errno с аргументом errno.
+|python-doc-library-sys|
+
+*python-api-ctypes.set_last_error*
+
+ctypes.set_last_error(value)
+
+Устанавливает текущее значение переменной ctypes-private в потоке вызовов
+LastError на value и возвращает предыдущее значение.
+
+Доступность: Windows
+|python-doc-library-intro|
+
+Поднимает событие аудита ctypes.set_last_error с аргументом error.
+|python-doc-library-sys|
+
+*python-api-ctypes.sizeof*
+
+ctypes.sizeof(obj_or_type)
+
+Возвращает размер в байтах буфера памяти типа ctypes или экземпляра. Делает то
+же самое, что оператор C sizeof.
+
+*python-api-ctypes.string_at*
+
+ctypes.string_at(ptr, size=-1)
+
+Возврат байтовой строки в void *ptr. Если size указан, то используется в
+качестве размера, в противном случае предполагается, что строка имеет нулевой
+конец.
+
+Поднимает событие аудита ctypes.string_at с аргументами ptr, size.
+|python-doc-library-sys|
+
+*python-api-ctypes.WinError*
+
+ctypes.WinError(code=None, descr=None)
+
+Создает экземпляр OSError. Если code не указан, GetLastError() вызывается для
+определения кода ошибки. Если descr не указан, FormatError() вызывается для
+получения текстового описания ошибки.
+|python-api-OSError| |python-api-ctypes.GetLastError|
+|python-api-ctypes.FormatError|
+
+Доступность: Windows
+|python-doc-library-intro|
+
+Изменено в версии 3.3: Раньше был создан экземпляр WindowsError, который
+теперь является псевдонимом OSError.
+|python-api-WindowsError| |python-api-OSError|
+
+*python-api-ctypes.wstring_at*
+
+ctypes.wstring_at(ptr, size=-1)
+
+Возврат строки с широкими символами в void *ptr. Если size указан, то он
+используется в качестве числа символов строки, в противном случае строка
+считается нулевой.
+
+Поднимает событие аудита ctypes.wstring_at с аргументами ptr, size.
+|python-doc-library-sys|
+
+*python-api-ctypes.memoryview_at*
+
+ctypes.memoryview_at(ptr, size, readonly=False)
+
+Возврат объекта memoryview длины size, который ссылается на память,
+начинающуюся с void *ptr.
+|python-api-memoryview|
+
+Если readonly соответствует действительности, возвращенный объект memoryview
+не может быть использован для изменения основной памяти. (Изменения, сделанные
+другими средствами, все равно будут отражены в возвращенном объекте.)
+
+Эта функция аналогична string_at() с ключевым отличием не делать копию
+указанной памяти. Это семантически эквивалентная (но более эффективная)
+альтернатива memoryview((c_byte * size).from_address(ptr)). (from_address()
+принимает только целые числа, ptr также может быть задан как объект
+ctypes.POINTER или byref()).
+|python-api-ctypes.string_at| |python-api-ctypes._CData.from_address|
+|python-api-ctypes.POINTER| |python-api-ctypes.byref|
+
+Поднимает событие аудита ctypes.memoryview_at с аргументами address, size,
+readonly.
+|python-doc-library-sys|
+
+Добавлено в версии 3.14.
+
+*python-doc-library-ctypes--data-types*
+
+Типы данных
+
+*python-api-ctypes._CData*
+Перечень элементов: |python-members-api-ctypes._CData|
+
+class ctypes._CData
+
+Этот непубличный класс является общим базовым классом всех типов данных. Среди
+прочего, все экземпляры типов содержат блок памяти, который содержит
+совместимые с C данные; адрес блока памяти возвращается функцией помощника
+addressof(). Другая переменная экземпляра выставляется как _objects; это
+содержит другие объекты Python, которые необходимо поддерживать в живых, если
+блок памяти содержит указатели.
+|python-api-ctypes.addressof| |python-api-ctypes._CData._objects|
+
+Общие методы типов данных типов, это все методы классов (точнее, это методы
+metaclass):
+
+*python-api-ctypes._CData.from_buffer*
+
+from_buffer(source[, offset])
+
+Этот метод возвращает экземпляр ctypes, который разделяет буфер объекта
+source. Объект source должен поддерживать записываемый интерфейс буфера.
+Дополнительный параметр offset указывает смещение в буфер источника в байтах;
+по умолчанию равен нулю. Если буфер источника недостаточно велик, поднимается
+ValueError.
+|python-api-ValueError|
+
+Поднимает событие аудита ctypes.cdata/buffer с аргументами pointer, size,
+offset.
+|python-doc-library-sys|
+
+*python-api-ctypes._CData.from_buffer_copy*
+
+from_buffer_copy(source[, offset])
+
+Этот метод создает экземпляр ctypes, копируя буфер из буфера объектов source,
+который должен быть читаемым. Дополнительный параметр offset указывает
+смещение в буфер источника в байтах; по умолчанию равен нулю. Если буфер
+источника недостаточно велик, поднимается ValueError.
+|python-api-ValueError|
+
+Поднимает событие аудита ctypes.cdata/buffer с аргументами pointer, size,
+offset.
+|python-doc-library-sys|
+
+*python-api-ctypes._CData.from_address*
+
+from_address(address)
+
+Этот метод возвращает экземпляр типа ctypes, используя память, указанную
+address, которая должна быть целым числом.
+
+Этот метод и другие, которые косвенно называют этот метод, поднимают событие
+аудита ctypes.cdata с аргументом address.
+|python-doc-library-sys|
+
+*python-api-ctypes._CData.from_param*
+
+from_param(obj)
+
+Этот метод адаптирует obj к типу ctypes. Он вызывается фактическим объектом,
+используемым в вызове чужой функции, когда тип присутствует в кортеже argtypes
+чужой функции; он должен возвращать объект, который может использоваться в
+качестве параметра вызова функции.
+|python-api-ctypes._CFuncPtr.argtypes|
+
+Все типы данных ctypes имеют реализацию этого метода по умолчанию, который
+обычно возвращает obj, если это экземпляр типа.
+
+*python-api-ctypes._CData.in_dll*
+
+in_dll(library, name)
+
+Этот метод возвращает экземпляр типа ctypes, экспортируемый совместно
+используемой библиотекой. name - это имя символа, который экспортирует данные,
+library - загруженная общая библиотека.
+
+Типовые переменные класса типов данных:
+
+*python-api-ctypes._CData.__pointer_type__*
+
+__pointer_type__
+
+Тип указателя, который был создан путём вызова POINTER() для соответствующего
+типа данных ctypes.Если тип указателя ещё не был создан, атрибут отсутствует.
+|python-api-ctypes.POINTER|
+
+Добавлено в версии 3.14.
+
+Типовые переменные типа ctypes data types:
+
+*python-api-ctypes._CData._b_base_*
+
+_b_base_
+
+Иногда экземпляры данных ctypes не владеют блоком памяти, который они
+содержат, вместо этого они разделяют часть блока памяти базового объекта.
+Членом _b_base_ только для чтения является объект корневых типов, который
+владеет блоком памяти.
+|python-api-ctypes._CData._b_base_|
+
+*python-api-ctypes._CData._b_needsfree_*
+
+_b_needsfree_
+
+Эта переменная только для чтения является истинной, когда экземпляр данных
+ctypes выделил сам блок памяти, в противном случае ложный.
+
+*python-api-ctypes._CData._objects*
+
+_objects
+
+Этот элемент является либо None, либо словарем, содержащим объекты Python,
+которые необходимо поддерживать живыми, чтобы содержимое блока памяти
+сохранялось в силе. Этот объект подвергается только отладке; никогда не
+модифицируйте содержимое этого словаря.
+
+*python-doc-library-ctypes--ctypes-fundamental-data-types-2*
+
+Фундаментальные типы данных
+
+*python-api-ctypes._SimpleCData*
+Перечень элементов: |python-members-api-ctypes._SimpleCData|
+
+class ctypes._SimpleCData
+
+Этот непубличный класс является базовым классом всех типов данных
+фундаментальных типов. Он упоминается здесь, потому что содержит общие
+атрибуты типов данных фундаментальных типов. _SimpleCData является подклассом
+_CData, поэтому он наследует их методы и атрибуты. типы данных, которые не
+содержат и не содержат указателей, теперь могут быть маринованы.
+|python-api-ctypes._CData|
+
+Случаи имеют один атрибут:
+
+*python-api-ctypes._SimpleCData.value*
+
+value
+
+Этот атрибут содержит фактическое значение экземпляра.Для целых и указательных
+типов он является целым числом, для типов символов — это один байт символа
+объекта или строки, для типов указателей символов — это объект или строка
+байта Python.
+
+Когда атрибут value извлекается из экземпляра ctypes, обычно каждый раз
+возвращается новый объект. ctypes реализует возвращение исходного объекта not,
+всегда строится новый объект. То же самое верно для всех других экземпляров
+объекта ctypes.
+
+Каждый подкласс имеет атрибут класса:
+
+*python-api-ctypes._SimpleCData._type_*
+
+_type_
+
+Атрибут класса, содержащий внутренний код типа, как строку. См.
+Фундаментальные типы данных для резюме.
+|python-doc-library-ctypes|
+
+Типы, отмеченные * в резюме, могут быть (или всегда являются) псевдонимами
+другого подкласса _SimpleCData и не обязательно будут использовать указанный
+код типа. Например, если типы платформы long, long long и time_t C одинаковы,
+то c_long, c_longlong и c_time_t относятся к одному классу, c_long, код _type_
+которого 'l'. Код 'q' будет неиспользован.
+|python-api-ctypes.c_long| |python-api-ctypes.c_longlong|
+|python-api-ctypes.c_time_t| |python-api-ctypes._SimpleCData._type_|
+
+См. также
+
+Модули array и struct, а также сторонние модули, такие как numpy, используют
+похожие, но немного отличающиеся коды типов.
+|python-api-module-array| |python-doc-library-struct|
+
+Фундаментальные типы данных, возвращаемые в качестве результатов вызова чужой
+функции, или, например, путем извлечения элементов поля структуры или
+элементов массива, прозрачно преобразуются в родные типы Python.Другими
+словами, если чужая функция имеет restype от c_char_p, вы получите объект
+байтов Python или None для указателя NULL, not от экземпляра c_char_p.
+|python-api-ctypes._CFuncPtr.restype| |python-api-ctypes.c_char_p|
+
+Подклассы фундаментальных типов данных not наследуют это поведение. Так, если
+чужеродные функции restype являются подклассом c_void_p, то экземпляр этого
+подкласса вы получите из вызова функции. Конечно, значение указателя можно
+получить, получив доступ к атрибуту value.
+|python-api-ctypes.c_void_p|
+
+Это основные типы данных типов:
+
+*python-api-ctypes.c_byte*
+
+class ctypes.c_byte
+
+Представляет собой тип данных C signed char и интерпретирует значение как
+маленькое целое число. Конструктор принимает необязательный инициализатор
+целого числа; проверка переполнения не производится.
+
+*python-api-ctypes.c_char*
+
+class ctypes.c_char
+
+Представляет собой тип данных C char и интерпретирует значение как один
+символ.Конструктор принимает необязательный инициализатор строки, длина строки
+должна быть ровно одним символом.
+
+*python-api-ctypes.c_char_p*
+
+class ctypes.c_char_p
+
+Представляет собой тип данных C char *, когда он указывает на нулевую строку.
+Для общего указателя символов, который также может указывать на двоичные
+данные, должен использоваться POINTER(c_char). Конструктор принимает
+целочисленный адрес или байтовый объект.
+
+*python-api-ctypes.c_double*
+
+class ctypes.c_double
+
+Представляет собой тип данных C double. Конструктор принимает дополнительный
+поплавковый инициализатор.
+
+*python-api-ctypes.c_longdouble*
+
+class ctypes.c_longdouble
+
+Представляет собой тип данных C long double. Конструктор принимает
+дополнительный инициализатор поплавка. На платформах, где sizeof(long double)
+== sizeof(double) является псевдонимом c_double.
+|python-api-ctypes.c_double|
+
+*python-api-ctypes.c_float*
+
+class ctypes.c_float
+
+Представляет собой тип данных C float. Конструктор принимает дополнительный
+поплавковый инициализатор.
+
+*python-api-ctypes.c_double_complex*
+
+class ctypes.c_double_complex
+
+Представляет собой тип данных C double complex, если таковой имеется.
+Конструктор принимает дополнительный инициализатор complex.
+|python-api-complex|
+
+Добавлено в версии 3.14.
+
+*python-api-ctypes.c_float_complex*
+
+class ctypes.c_float_complex
+
+Представляет собой тип данных C float complex, если таковой имеется.
+Конструктор принимает дополнительный инициализатор complex.
+|python-api-complex|
+
+Добавлено в версии 3.14.
+
+*python-api-ctypes.c_longdouble_complex*
+
+class ctypes.c_longdouble_complex
+
+Представляет собой тип данных C long double complex, если таковой имеется.
+Конструктор принимает дополнительный инициализатор complex.
+|python-api-complex|
+
+Добавлено в версии 3.14.
+
+*python-api-ctypes.c_int*
+
+class ctypes.c_int
+
+Представляет собой тип данных C signed int. Конструктор принимает
+необязательный инициализатор целых чисел; проверка переполнения не
+производится. На платформах, где sizeof(int) == sizeof(long) является
+псевдонимом c_long.
+|python-api-ctypes.c_long|
+
+*python-api-ctypes.c_int8*
+
+class ctypes.c_int8
+
+Представляет собой C 8-битный signed int тип данных. Это псевдоним для c_byte.
+|python-api-ctypes.c_byte|
+
+*python-api-ctypes.c_int16*
+
+class ctypes.c_int16
+
+Представляет собой C 16-битный signed int тип данных. Обычно псевдоним для
+c_short.
+|python-api-ctypes.c_short|
+
+*python-api-ctypes.c_int32*
+
+class ctypes.c_int32
+
+Представляет собой C 32-битный signed int тип данных. Обычно псевдоним для
+c_int.
+|python-api-ctypes.c_int|
+
+*python-api-ctypes.c_int64*
+
+class ctypes.c_int64
+
+Представляет собой C 64-битный signed int тип данных. Обычно псевдоним для
+c_longlong.
+|python-api-ctypes.c_longlong|
+
+*python-api-ctypes.c_long*
+
+class ctypes.c_long
+
+Представляет собой C signed long Конструктор принимает необязательный
+инициализатор целых чисел; проверка переполнения не производится.
+
+*python-api-ctypes.c_longlong*
+
+class ctypes.c_longlong
+
+Представляет собой тип данных C signed long long. Конструктор принимает
+необязательный инициализатор целых чисел; проверка переполнения не
+производится. На платформах, где sizeof(long long) == sizeof(long) является
+псевдонимом c_long.
+|python-api-ctypes.c_long|
+
+*python-api-ctypes.c_short*
+
+class ctypes.c_short
+
+Представляет собой C signed short Конструктор принимает необязательный
+инициализатор целых чисел; проверка переполнения не производится.
+
+*python-api-ctypes.c_size_t*
+
+class ctypes.c_size_t
+
+Представляет собой тип данных C size_t. Обычно псевдоним для другого
+неподписанного целого типа.
+
+*python-api-ctypes.c_ssize_t*
+
+class ctypes.c_ssize_t
+
+Представляет собой тип данных Py_ssize_t. Это подписанная версия size_t; то
+есть тип POSIX ssize_t. Обычно псевдоним для другого целого типа.
+|python-capi-Py_ssize_t|
+
+Добавлено в версии 3.2.
+
+*python-api-ctypes.c_time_t*
+
+class ctypes.c_time_t
+
+Представляет собой тип данных C time_t. Обычно псевдоним для другого целого
+типа.
+
+Добавлено в версии 3.12.
+
+*python-api-ctypes.c_ubyte*
+
+class ctypes.c_ubyte
+
+Представляет собой тип данных C unsigned char, интерпретирует значение как
+маленькое целое число. Конструктор принимает необязательный инициализатор
+целого числа; проверка переполнения не производится.
+
+*python-api-ctypes.c_uint*
+
+class ctypes.c_uint
+
+Представляет собой тип данных C unsigned int. Конструктор принимает
+необязательный инициализатор целых чисел; проверка переполнения не
+производится. На платформах, где sizeof(int) == sizeof(long) является
+псевдонимом для c_ulong.
+|python-api-ctypes.c_ulong|
+
+*python-api-ctypes.c_uint8*
+
+class ctypes.c_uint8
+
+Представляет собой C 8-битный unsigned int тип данных. Это псевдоним для
+c_ubyte.
+|python-api-ctypes.c_ubyte|
+
+*python-api-ctypes.c_uint16*
+
+class ctypes.c_uint16
+
+Представляет собой C 16-битный unsigned int тип данных. Обычно псевдоним для
+c_ushort.
+|python-api-ctypes.c_ushort|
+
+*python-api-ctypes.c_uint32*
+
+class ctypes.c_uint32
+
+Представляет собой C 32-битный unsigned int тип данных. Обычно псевдоним для
+c_uint.
+|python-api-ctypes.c_uint|
+
+*python-api-ctypes.c_uint64*
+
+class ctypes.c_uint64
+
+Представляет собой C 64-битный unsigned int тип данных. Обычно псевдоним для
+c_ulonglong.
+|python-api-ctypes.c_ulonglong|
+
+*python-api-ctypes.c_ulong*
+
+class ctypes.c_ulong
+
+Представляет собой C unsigned long Конструктор принимает необязательный
+инициализатор целых чисел; проверка переполнения не производится.
+
+*python-api-ctypes.c_ulonglong*
+
+class ctypes.c_ulonglong
+
+Представляет собой тип данных C unsigned long long. Конструктор принимает
+необязательный инициализатор целых чисел; проверка переполнения не
+производится. На платформах, где sizeof(long long) == sizeof(long) является
+псевдонимом c_ulong.
+|python-api-ctypes.c_ulong|
+
+*python-api-ctypes.c_ushort*
+
+class ctypes.c_ushort
+
+Представляет собой C unsigned short Конструктор принимает необязательный
+инициализатор целых чисел; проверка переполнения не производится.
+
+*python-api-ctypes.c_void_p*
+
+class ctypes.c_void_p
+
+Представляет собой тип C void *. Значение представлено как целое число.
+Конструктор принимает необязательный инициализатор целого числа.
+
+*python-api-ctypes.c_wchar*
+
+class ctypes.c_wchar
+
+Представляет собой тип данных C wchar_t и интерпретирует значение как
+односимвольную строку уникода.Конструктор принимает необязательный
+инициализатор строки, длина строки должна быть ровно одним символом.
+
+*python-api-ctypes.c_wchar_p*
+
+class ctypes.c_wchar_p
+
+Представляет собой тип данных C wchar_t *, который должен быть указателем на
+нулевую длинную строку символов. Конструктор принимает целочисленный адрес или
+строку.
+
+*python-api-ctypes.c_bool*
+
+class ctypes.c_bool
+
+Представляет собой тип данных C bool (точнее, _Bool от C99). Его значение
+может быть True или False, и конструктор принимает любой объект, который имеет
+значение истинности.
+
+*python-api-ctypes.HRESULT*
+
+class ctypes.HRESULT
+
+Представляет собой значение HRESULT, которое содержит информацию об успехе или
+ошибке для вызова функции или метода.
+
+Доступность: Windows
+|python-doc-library-intro|
+
+*python-api-ctypes.py_object*
+
+class ctypes.py_object
+
+Представляет собой тип данных C PyObject *. Называя это без аргумента,
+создается указатель NULL PyObject *.
+|python-capi-PyObject|
+
+Изменено в версии 3.14: Теперь py_object является общий тип.
+
+*python-api-module-ctypes.wintypes*
+Перечень элементов: |python-members-api-module-ctypes.wintypes|
+
+Типы данных Windows
+
+Источник: Lib/ctypes/wintypes.py
+
+Модуль ctypes.wintypes предоставляет типы для использования с API Windows.
+Большинство из них являются псевдонимами для типов, определенных в ctypes. См.
+документацию Microsoft Типы данных Windows для соответствующих определений C.
+На платформах, не относящихся к Windows, размеры и макеты этих типов могут
+отличаться от их аналогов в Windows.
+
+Изменено в версии 3.14: Добавлены HCONV, HCONVLIST, HCURSOR, HDDEDATA, HDROP,
+HFILE, HRESULT и HSZ.
+|python-api-ctypes.wintypes.HCONV| |python-api-ctypes.wintypes.HCONVLIST|
+|python-api-ctypes.wintypes.HCURSOR| |python-api-ctypes.wintypes.HDDEDATA|
+|python-api-ctypes.wintypes.HDROP| |python-api-ctypes.wintypes.HFILE|
+|python-api-ctypes.wintypes.HRESULT| |python-api-ctypes.wintypes.HSZ|
+
+Например:
+
+>
+    >>> from ctypes import POINTER
+    >>> from ctypes.wintypes import LPRECT, RECT, SHORT
+    >>> SHORT(-1).value
+    -1
+    >>> rect = RECT(0, 0, 100, 50)
+    >>> rect.right, rect.bottom
+    (100, 50)
+    >>> LPRECT is POINTER(RECT)
+    True
+<
+
+*python-doc-library-ctypes--simple-types*
+
+Простые типы
+
+Следующие имена являются псевдонимами для основных типов ctypes:
+
+Типы Windows
+
+Тип ctypes
+
+*python-api-ctypes.wintypes.BYTE*
+
+class ctypes.wintypes.BYTE
+
+*python-api-ctypes.wintypes.BOOLEAN*
+
+class ctypes.wintypes.BOOLEAN
+
+c_ubyte
+|python-api-ctypes.c_ubyte|
+
+*python-api-ctypes.wintypes.CHAR*
+
+class ctypes.wintypes.CHAR
+
+c_char
+|python-api-ctypes.c_char|
+
+*python-api-ctypes.wintypes.WCHAR*
+
+class ctypes.wintypes.WCHAR
+
+c_wchar
+|python-api-ctypes.c_wchar|
+
+*python-api-ctypes.wintypes.WORD*
+
+class ctypes.wintypes.WORD
+
+*python-api-ctypes.wintypes.USHORT*
+
+class ctypes.wintypes.USHORT
+
+*python-api-ctypes.wintypes.ATOM*
+
+class ctypes.wintypes.ATOM
+
+*python-api-ctypes.wintypes.LANGID*
+
+class ctypes.wintypes.LANGID
+
+c_ushort
+|python-api-ctypes.c_ushort|
+
+*python-api-ctypes.wintypes.DWORD*
+
+class ctypes.wintypes.DWORD
+
+*python-api-ctypes.wintypes.ULONG*
+
+class ctypes.wintypes.ULONG
+
+*python-api-ctypes.wintypes.COLORREF*
+
+class ctypes.wintypes.COLORREF
+
+*python-api-ctypes.wintypes.LCID*
+
+class ctypes.wintypes.LCID
+
+*python-api-ctypes.wintypes.LCTYPE*
+
+class ctypes.wintypes.LCTYPE
+
+*python-api-ctypes.wintypes.LGRPID*
+
+class ctypes.wintypes.LGRPID
+
+c_ulong
+|python-api-ctypes.c_ulong|
+
+*python-api-ctypes.wintypes.BOOL*
+
+class ctypes.wintypes.BOOL
+
+*python-api-ctypes.wintypes.LONG*
+
+class ctypes.wintypes.LONG
+
+*python-api-ctypes.wintypes.HRESULT*
+
+class ctypes.wintypes.HRESULT
+
+c_long
+|python-api-ctypes.c_long|
+
+*python-api-ctypes.wintypes.INT*
+
+class ctypes.wintypes.INT
+
+*python-api-ctypes.wintypes.HFILE*
+
+class ctypes.wintypes.HFILE
+
+c_int
+|python-api-ctypes.c_int|
+
+*python-api-ctypes.wintypes.UINT*
+
+class ctypes.wintypes.UINT
+
+c_uint
+|python-api-ctypes.c_uint|
+
+*python-api-ctypes.wintypes.SHORT*
+
+class ctypes.wintypes.SHORT
+
+c_short
+|python-api-ctypes.c_short|
+
+*python-api-ctypes.wintypes.DOUBLE*
+
+class ctypes.wintypes.DOUBLE
+
+c_double
+|python-api-ctypes.c_double|
+
+*python-api-ctypes.wintypes.FLOAT*
+
+class ctypes.wintypes.FLOAT
+
+c_float
+|python-api-ctypes.c_float|
+
+*python-api-ctypes.wintypes.LARGE_INTEGER*
+
+class ctypes.wintypes.LARGE_INTEGER
+
+c_longlong
+|python-api-ctypes.c_longlong|
+
+*python-api-ctypes.wintypes.ULARGE_INTEGER*
+
+class ctypes.wintypes.ULARGE_INTEGER
+
+c_ulonglong
+|python-api-ctypes.c_ulonglong|
+
+*python-api-ctypes.wintypes.LPCSTR*
+
+class ctypes.wintypes.LPCSTR
+
+*python-api-ctypes.wintypes.LPSTR*
+
+class ctypes.wintypes.LPSTR
+
+c_char_p
+|python-api-ctypes.c_char_p|
+
+*python-api-ctypes.wintypes.LPCOLESTR*
+
+class ctypes.wintypes.LPCOLESTR
+
+*python-api-ctypes.wintypes.LPOLESTR*
+
+class ctypes.wintypes.LPOLESTR
+
+*python-api-ctypes.wintypes.OLESTR*
+
+class ctypes.wintypes.OLESTR
+
+*python-api-ctypes.wintypes.LPCWSTR*
+
+class ctypes.wintypes.LPCWSTR
+
+*python-api-ctypes.wintypes.LPWSTR*
+
+class ctypes.wintypes.LPWSTR
+
+c_wchar_p
+|python-api-ctypes.c_wchar_p|
+
+*python-api-ctypes.wintypes.LPCVOID*
+
+class ctypes.wintypes.LPCVOID
+
+*python-api-ctypes.wintypes.LPVOID*
+
+class ctypes.wintypes.LPVOID
+
+c_void_p
+|python-api-ctypes.c_void_p|
+
+LARGE_INTEGER и ULARGE_INTEGER выставляют целый атрибут value без полей
+LowPart, HighPart или QuadPart.
+|python-api-ctypes.wintypes.LARGE_INTEGER|
+|python-api-ctypes.wintypes.ULARGE_INTEGER|
+
+*python-api-ctypes.wintypes.WPARAM*
+
+class ctypes.wintypes.WPARAM
+
+Неподписанный целочисленный тип с тем же размером, что и c_void_p.
+|python-api-ctypes.c_void_p|
+
+*python-api-ctypes.wintypes.LPARAM*
+
+class ctypes.wintypes.LPARAM
+
+Знаковый целочисленный тип с тем же размером, что и c_void_p.
+|python-api-ctypes.c_void_p|
+
+*python-api-ctypes.wintypes.VARIANT_BOOL*
+
+class ctypes.wintypes.VARIANT_BOOL
+
+16-битный булевой тип, чей атрибут value является Python bool. Присвоение
+value хранит -1 для истинного значения и 0 для ложного значения.
+|python-api-bool|
+
+*python-doc-library-ctypes--handle-types*
+
+Типы рукояток
+
+*python-api-ctypes.wintypes.HANDLE*
+
+class ctypes.wintypes.HANDLE
+
+Фамилия для c_void_p, используемая для представления ручек Windows.
+|python-api-ctypes.c_void_p|
+
+*python-api-ctypes.wintypes.HACCEL*
+
+class ctypes.wintypes.HACCEL
+
+*python-api-ctypes.wintypes.HBITMAP*
+
+class ctypes.wintypes.HBITMAP
+
+*python-api-ctypes.wintypes.HBRUSH*
+
+class ctypes.wintypes.HBRUSH
+
+*python-api-ctypes.wintypes.HCOLORSPACE*
+
+class ctypes.wintypes.HCOLORSPACE
+
+*python-api-ctypes.wintypes.HCONV*
+
+class ctypes.wintypes.HCONV
+
+*python-api-ctypes.wintypes.HCONVLIST*
+
+class ctypes.wintypes.HCONVLIST
+
+*python-api-ctypes.wintypes.HCURSOR*
+
+class ctypes.wintypes.HCURSOR
+
+*python-api-ctypes.wintypes.HDC*
+
+class ctypes.wintypes.HDC
+
+*python-api-ctypes.wintypes.HDDEDATA*
+
+class ctypes.wintypes.HDDEDATA
+
+*python-api-ctypes.wintypes.HDESK*
+
+class ctypes.wintypes.HDESK
+
+*python-api-ctypes.wintypes.HDROP*
+
+class ctypes.wintypes.HDROP
+
+*python-api-ctypes.wintypes.HDWP*
+
+class ctypes.wintypes.HDWP
+
+*python-api-ctypes.wintypes.HENHMETAFILE*
+
+class ctypes.wintypes.HENHMETAFILE
+
+*python-api-ctypes.wintypes.HFONT*
+
+class ctypes.wintypes.HFONT
+
+*python-api-ctypes.wintypes.HGDIOBJ*
+
+class ctypes.wintypes.HGDIOBJ
+
+*python-api-ctypes.wintypes.HGLOBAL*
+
+class ctypes.wintypes.HGLOBAL
+
+*python-api-ctypes.wintypes.HHOOK*
+
+class ctypes.wintypes.HHOOK
+
+*python-api-ctypes.wintypes.HICON*
+
+class ctypes.wintypes.HICON
+
+*python-api-ctypes.wintypes.HINSTANCE*
+
+class ctypes.wintypes.HINSTANCE
+
+*python-api-ctypes.wintypes.HKEY*
+
+class ctypes.wintypes.HKEY
+
+*python-api-ctypes.wintypes.HKL*
+
+class ctypes.wintypes.HKL
+
+*python-api-ctypes.wintypes.HLOCAL*
+
+class ctypes.wintypes.HLOCAL
+
+*python-api-ctypes.wintypes.HMENU*
+
+class ctypes.wintypes.HMENU
+
+*python-api-ctypes.wintypes.HMETAFILE*
+
+class ctypes.wintypes.HMETAFILE
+
+*python-api-ctypes.wintypes.HMODULE*
+
+class ctypes.wintypes.HMODULE
+
+*python-api-ctypes.wintypes.HMONITOR*
+
+class ctypes.wintypes.HMONITOR
+
+*python-api-ctypes.wintypes.HPALETTE*
+
+class ctypes.wintypes.HPALETTE
+
+*python-api-ctypes.wintypes.HPEN*
+
+class ctypes.wintypes.HPEN
+
+*python-api-ctypes.wintypes.HRGN*
+
+class ctypes.wintypes.HRGN
+
+*python-api-ctypes.wintypes.HRSRC*
+
+class ctypes.wintypes.HRSRC
+
+*python-api-ctypes.wintypes.HSTR*
+
+class ctypes.wintypes.HSTR
+
+*python-api-ctypes.wintypes.HSZ*
+
+class ctypes.wintypes.HSZ
+
+*python-api-ctypes.wintypes.HTASK*
+
+class ctypes.wintypes.HTASK
+
+*python-api-ctypes.wintypes.HWINSTA*
+
+class ctypes.wintypes.HWINSTA
+
+*python-api-ctypes.wintypes.HWND*
+
+class ctypes.wintypes.HWND
+
+*python-api-ctypes.wintypes.SC_HANDLE*
+
+class ctypes.wintypes.SC_HANDLE
+
+*python-api-ctypes.wintypes.SERVICE_STATUS_HANDLE*
+
+class ctypes.wintypes.SERVICE_STATUS_HANDLE
+
+Aliases для HANDLE для использования с конкретными API Windows. HFILE является
+псевдонимом для INT и перечислен среди простых типов выше.
+|python-api-ctypes.wintypes.HANDLE| |python-api-ctypes.wintypes.HFILE|
+|python-api-ctypes.wintypes.INT|
+
+*python-doc-library-ctypes--structures*
+
+Структуры
+
+Следующие типы являются подклассами ctypes.Structure.
+|python-api-ctypes.Structure|
+
+*python-api-ctypes.wintypes.RECT*
+
+class ctypes.wintypes.RECT
+
+*python-api-ctypes.wintypes.RECTL*
+
+class ctypes.wintypes.RECTL
+
+*python-api-ctypes.wintypes.tagRECT*
+
+class ctypes.wintypes.tagRECT
+
+Прямоугольник с left, top, right и bottom полями, все типа LONG.
+|python-api-ctypes.wintypes.LONG|
+
+*python-api-ctypes.wintypes.SMALL_RECT*
+
+class ctypes.wintypes.SMALL_RECT
+
+Прямоугольник с Left, Top, Right и Bottom полями, все типа SHORT.
+|python-api-ctypes.wintypes.SHORT|
+
+*python-api-ctypes.wintypes.POINT*
+
+class ctypes.wintypes.POINT
+
+*python-api-ctypes.wintypes.POINTL*
+
+class ctypes.wintypes.POINTL
+
+*python-api-ctypes.wintypes.tagPOINT*
+
+class ctypes.wintypes.tagPOINT
+
+Точка с полями x и y, оба типа LONG.
+|python-api-ctypes.wintypes.LONG|
+
+*python-api-ctypes.wintypes.SIZE*
+
+class ctypes.wintypes.SIZE
+
+*python-api-ctypes.wintypes.SIZEL*
+
+class ctypes.wintypes.SIZEL
+
+*python-api-ctypes.wintypes.tagSIZE*
+
+class ctypes.wintypes.tagSIZE
+
+Размеры с полями cx и cy, оба типа LONG.
+|python-api-ctypes.wintypes.LONG|
+
+*python-api-ctypes.wintypes.FILETIME*
+
+class ctypes.wintypes.FILETIME
+
+Время файла с полями dwLowDateTime и dwHighDateTime, оба типа DWORD.
+|python-api-ctypes.wintypes.DWORD|
+
+*python-api-ctypes.wintypes.MSG*
+
+class ctypes.wintypes.MSG
+
+*python-api-ctypes.wintypes.tagMSG*
+
+class ctypes.wintypes.tagMSG
+
+Сообщение Windows со следующими полями:
+
+Поле
+
+Тип
+
+hWnd
+
+HWND
+|python-api-ctypes.wintypes.HWND|
+
+message
+
+UINT
+|python-api-ctypes.wintypes.UINT|
+
+wParam
+
+WPARAM
+|python-api-ctypes.wintypes.WPARAM|
+
+lParam
+
+LPARAM
+|python-api-ctypes.wintypes.LPARAM|
+
+time
+
+DWORD
+|python-api-ctypes.wintypes.DWORD|
+
+pt
+
+POINT
+|python-api-ctypes.wintypes.POINT|
+
+*python-api-ctypes.wintypes.WIN32_FIND_DATAA*
+
+class ctypes.wintypes.WIN32_FIND_DATAA
+
+*python-api-ctypes.wintypes.WIN32_FIND_DATAW*
+
+class ctypes.wintypes.WIN32_FIND_DATAW
+
+Структуры, используемые функциями поиска файлов Windows, со следующими полями.
+WIN32_FIND_DATAA использует CHAR для своих имен файлов, а WIN32_FIND_DATAW
+использует WCHAR.
+|python-api-ctypes.wintypes.CHAR| |python-api-ctypes.wintypes.WCHAR|
+
+Поля
+
+Тип
+
+dwFileAttributes
+
+DWORD
+|python-api-ctypes.wintypes.DWORD|
+
+ftCreationTime, ftLastAccessTime, ftLastWriteTime
+
+FILETIME
+|python-api-ctypes.wintypes.FILETIME|
+
+nFileSizeHigh, nFileSizeLow
+
+DWORD
+|python-api-ctypes.wintypes.DWORD|
+
+dwReserved0, dwReserved1
+
+DWORD
+|python-api-ctypes.wintypes.DWORD|
+
+cFileName
+
+Множество символов MAX_PATH
+|python-api-ctypes.wintypes.MAX_PATH|
+
+cAlternateFileName
+
+Сборник из 14 символов
+
+*python-doc-library-ctypes--pointer-types*
+
+Типы указателей
+
+Следующие имена являются псевдонимами для ctypes.POINTER(T), где T является
+типом во второй колонке:
+
+Типы указателей
+
+Ссылочный тип
+
+*python-api-ctypes.wintypes.LPBOOL*
+
+class ctypes.wintypes.LPBOOL
+
+*python-api-ctypes.wintypes.PBOOL*
+
+class ctypes.wintypes.PBOOL
+
+BOOL
+|python-api-ctypes.wintypes.BOOL|
+
+*python-api-ctypes.wintypes.PBOOLEAN*
+
+class ctypes.wintypes.PBOOLEAN
+
+BOOLEAN
+|python-api-ctypes.wintypes.BOOLEAN|
+
+*python-api-ctypes.wintypes.LPBYTE*
+
+class ctypes.wintypes.LPBYTE
+
+*python-api-ctypes.wintypes.PBYTE*
+
+class ctypes.wintypes.PBYTE
+
+BYTE
+|python-api-ctypes.wintypes.BYTE|
+
+*python-api-ctypes.wintypes.PCHAR*
+
+class ctypes.wintypes.PCHAR
+
+CHAR
+|python-api-ctypes.wintypes.CHAR|
+
+*python-api-ctypes.wintypes.LPCOLORREF*
+
+class ctypes.wintypes.LPCOLORREF
+
+COLORREF
+|python-api-ctypes.wintypes.COLORREF|
+
+*python-api-ctypes.wintypes.LPDWORD*
+
+class ctypes.wintypes.LPDWORD
+
+*python-api-ctypes.wintypes.PDWORD*
+
+class ctypes.wintypes.PDWORD
+
+DWORD
+|python-api-ctypes.wintypes.DWORD|
+
+*python-api-ctypes.wintypes.LPFILETIME*
+
+class ctypes.wintypes.LPFILETIME
+
+*python-api-ctypes.wintypes.PFILETIME*
+
+class ctypes.wintypes.PFILETIME
+
+FILETIME
+|python-api-ctypes.wintypes.FILETIME|
+
+*python-api-ctypes.wintypes.PFLOAT*
+
+class ctypes.wintypes.PFLOAT
+
+FLOAT
+|python-api-ctypes.wintypes.FLOAT|
+
+*python-api-ctypes.wintypes.LPHANDLE*
+
+class ctypes.wintypes.LPHANDLE
+
+*python-api-ctypes.wintypes.PHANDLE*
+
+class ctypes.wintypes.PHANDLE
+
+HANDLE
+|python-api-ctypes.wintypes.HANDLE|
+
+*python-api-ctypes.wintypes.PHKEY*
+
+class ctypes.wintypes.PHKEY
+
+HKEY
+|python-api-ctypes.wintypes.HKEY|
+
+*python-api-ctypes.wintypes.LPHKL*
+
+class ctypes.wintypes.LPHKL
+
+HKL
+|python-api-ctypes.wintypes.HKL|
+
+*python-api-ctypes.wintypes.LPINT*
+
+class ctypes.wintypes.LPINT
+
+*python-api-ctypes.wintypes.PINT*
+
+class ctypes.wintypes.PINT
+
+INT
+|python-api-ctypes.wintypes.INT|
+
+*python-api-ctypes.wintypes.PLARGE_INTEGER*
+
+class ctypes.wintypes.PLARGE_INTEGER
+
+LARGE_INTEGER
+|python-api-ctypes.wintypes.LARGE_INTEGER|
+
+*python-api-ctypes.wintypes.PLCID*
+
+class ctypes.wintypes.PLCID
+
+LCID
+|python-api-ctypes.wintypes.LCID|
+
+*python-api-ctypes.wintypes.LPLONG*
+
+class ctypes.wintypes.LPLONG
+
+*python-api-ctypes.wintypes.PLONG*
+
+class ctypes.wintypes.PLONG
+
+LONG
+|python-api-ctypes.wintypes.LONG|
+
+*python-api-ctypes.wintypes.LPMSG*
+
+class ctypes.wintypes.LPMSG
+
+*python-api-ctypes.wintypes.PMSG*
+
+class ctypes.wintypes.PMSG
+
+MSG
+|python-api-ctypes.wintypes.MSG|
+
+*python-api-ctypes.wintypes.LPPOINT*
+
+class ctypes.wintypes.LPPOINT
+
+*python-api-ctypes.wintypes.PPOINT*
+
+class ctypes.wintypes.PPOINT
+
+POINT
+|python-api-ctypes.wintypes.POINT|
+
+*python-api-ctypes.wintypes.PPOINTL*
+
+class ctypes.wintypes.PPOINTL
+
+POINTL
+|python-api-ctypes.wintypes.POINTL|
+
+*python-api-ctypes.wintypes.LPRECT*
+
+class ctypes.wintypes.LPRECT
+
+*python-api-ctypes.wintypes.PRECT*
+
+class ctypes.wintypes.PRECT
+
+RECT
+|python-api-ctypes.wintypes.RECT|
+
+*python-api-ctypes.wintypes.LPRECTL*
+
+class ctypes.wintypes.LPRECTL
+
+*python-api-ctypes.wintypes.PRECTL*
+
+class ctypes.wintypes.PRECTL
+
+RECTL
+|python-api-ctypes.wintypes.RECTL|
+
+*python-api-ctypes.wintypes.LPSC_HANDLE*
+
+class ctypes.wintypes.LPSC_HANDLE
+
+SC_HANDLE
+|python-api-ctypes.wintypes.SC_HANDLE|
+
+*python-api-ctypes.wintypes.PSHORT*
+
+class ctypes.wintypes.PSHORT
+
+SHORT
+|python-api-ctypes.wintypes.SHORT|
+
+*python-api-ctypes.wintypes.LPSIZE*
+
+class ctypes.wintypes.LPSIZE
+
+*python-api-ctypes.wintypes.PSIZE*
+
+class ctypes.wintypes.PSIZE
+
+SIZE
+|python-api-ctypes.wintypes.SIZE|
+
+*python-api-ctypes.wintypes.LPSIZEL*
+
+class ctypes.wintypes.LPSIZEL
+
+*python-api-ctypes.wintypes.PSIZEL*
+
+class ctypes.wintypes.PSIZEL
+
+SIZEL
+|python-api-ctypes.wintypes.SIZEL|
+
+*python-api-ctypes.wintypes.PSMALL_RECT*
+
+class ctypes.wintypes.PSMALL_RECT
+
+SMALL_RECT
+|python-api-ctypes.wintypes.SMALL_RECT|
+
+*python-api-ctypes.wintypes.LPUINT*
+
+class ctypes.wintypes.LPUINT
+
+*python-api-ctypes.wintypes.PUINT*
+
+class ctypes.wintypes.PUINT
+
+UINT
+|python-api-ctypes.wintypes.UINT|
+
+*python-api-ctypes.wintypes.PULARGE_INTEGER*
+
+class ctypes.wintypes.PULARGE_INTEGER
+
+ULARGE_INTEGER
+|python-api-ctypes.wintypes.ULARGE_INTEGER|
+
+*python-api-ctypes.wintypes.PULONG*
+
+class ctypes.wintypes.PULONG
+
+ULONG
+|python-api-ctypes.wintypes.ULONG|
+
+*python-api-ctypes.wintypes.PUSHORT*
+
+class ctypes.wintypes.PUSHORT
+
+USHORT
+|python-api-ctypes.wintypes.USHORT|
+
+*python-api-ctypes.wintypes.PWCHAR*
+
+class ctypes.wintypes.PWCHAR
+
+WCHAR
+|python-api-ctypes.wintypes.WCHAR|
+
+*python-api-ctypes.wintypes.LPWIN32_FIND_DATAA*
+
+class ctypes.wintypes.LPWIN32_FIND_DATAA
+
+*python-api-ctypes.wintypes.PWIN32_FIND_DATAA*
+
+class ctypes.wintypes.PWIN32_FIND_DATAA
+
+WIN32_FIND_DATAA
+|python-api-ctypes.wintypes.WIN32_FIND_DATAA|
+
+*python-api-ctypes.wintypes.LPWIN32_FIND_DATAW*
+
+class ctypes.wintypes.LPWIN32_FIND_DATAW
+
+*python-api-ctypes.wintypes.PWIN32_FIND_DATAW*
+
+class ctypes.wintypes.PWIN32_FIND_DATAW
+
+WIN32_FIND_DATAW
+|python-api-ctypes.wintypes.WIN32_FIND_DATAW|
+
+*python-api-ctypes.wintypes.LPWORD*
+
+class ctypes.wintypes.LPWORD
+
+*python-api-ctypes.wintypes.PWORD*
+
+class ctypes.wintypes.PWORD
+
+WORD
+|python-api-ctypes.wintypes.WORD|
+
+*python-doc-library-ctypes--constants-and-functions*
+
+Константы и функции
+
+*python-api-ctypes.wintypes.MAX_PATH*
+
+ctypes.wintypes.MAX_PATH
+
+Значение 260, используемое в качестве размера массивов имен файлов в
+WIN32_FIND_DATAA и WIN32_FIND_DATAW.
+|python-api-ctypes.wintypes.WIN32_FIND_DATAA|
+|python-api-ctypes.wintypes.WIN32_FIND_DATAW|
+
+*python-api-ctypes.wintypes.RGB*
+
+ctypes.wintypes.RGB(red, green, blue)
+
+Возвращение COLORREF Ценность как целое число Python. red, green и blue
+Аргументы — это целые числа из 0 то 255, определяя интенсивность каждого
+цветового компонента:
+|python-api-ctypes.wintypes.COLORREF|
+
+>
+    >>> from ctypes.wintypes import RGB
+    >>> hex(RGB(255, 128, 0))
+    '0x80ff'
+<
+
+*python-doc-library-ctypes--structured-data-types*
+
+Структурированные типы данных
+
+*python-api-ctypes.Union*
+
+class ctypes.Union(*args, **kw)
+
+Абстрактный базовый класс для союзов в родном байт-порядке.
+
+Профсоюзы имеют общие атрибуты и поведение со структурами; см. документацию
+Structure для деталей.
+|python-api-ctypes.Structure|
+
+*python-api-ctypes.BigEndianUnion*
+
+class ctypes.BigEndianUnion(*args, **kw)
+
+Абстрактный базовый класс для союзов в большом эндианном байт-порядке.
+
+Добавлено в версии 3.11.
+
+*python-api-ctypes.LittleEndianUnion*
+
+class ctypes.LittleEndianUnion(*args, **kw)
+
+Абстрактный базовый класс для союзов в малом эндианном байт-порядке.
+
+Добавлено в версии 3.11.
+
+*python-api-ctypes.BigEndianStructure*
+
+class ctypes.BigEndianStructure(*args, **kw)
+
+Абстрактный базовый класс для структур в большом эндианном байт-порядке.
+
+*python-api-ctypes.LittleEndianStructure*
+
+class ctypes.LittleEndianStructure(*args, **kw)
+
+Абстрактный базовый класс для структур в малом эндианном байт-порядке.
+
+Структуры и союзы с неродным байтовым порядком не могут содержать поля типа
+указателя или любые другие типы данных, содержащие поля типа указателя.
+
+*python-api-ctypes.Structure*
+Перечень элементов: |python-members-api-ctypes.Structure|
+
+class ctypes.Structure(*args, **kw)
+
+Абстрактный базовый класс для структур в порядке байтов native.
+
+Конкретная структура и типы соединений должны быть созданы путем
+подклассирования одного из этих типов и, по крайней мере, определения типа.
+_fields_ переменная класса. ctypes будет создавать descriptor s, которые
+позволяют читать и писать поля с помощью прямых атрибутов.
+|python-api-ctypes.Structure._fields_|
+
+*python-api-ctypes.Structure._fields_*
+
+_fields_
+
+Последовательность, определяющая поля структуры. Элементы должны быть 2-х или
+3-х звеньев. Первый элемент — название поля, второй элемент указывает тип
+поля; это может быть любой тип данных типа.
+
+Для целых полей типа c_int может быть приведен третий необязательный элемент.
+Это должно быть небольшое положительное целое число, определяющее ширину бита
+поля.
+|python-api-ctypes.c_int|
+
+Названия полей должны быть уникальными в пределах одной структуры или союза.
+Это не проверяется, только одно поле может быть доступно, когда имена
+повторяются.
+
+Можно определить переменную _fields_ класса after в виде классного
+высказывания, определяющего подкласс Структуры, что позволяет создавать типы
+данных, которые прямо или косвенно ссылаются на себя:
+|python-api-ctypes.Structure._fields_|
+
+>
+    class List(Structure):
+        pass
+    List._fields_ = [("pnext", POINTER(List)),
+                     ...
+                    ]
+<
+
+Переменная класса _fields_ может быть установлена только один раз. Более
+поздние назначения будут поднимать AttributeError.
+|python-api-AttributeError|
+
+Кроме того, переменная класса _fields_ должна быть определена до того, как
+структура или тип союза будут впервые использованы, например, когда будет
+создан экземпляр или подкласс. Более поздние назначения _fields_ будут
+поднимать AttributeError. Если _fields_ не был установлен до такого
+использования, структура или союз не будут иметь собственных полей, как если
+бы _fields_ был пуст.
+|python-api-AttributeError|
+
+Подподклассы типов структур наследуют поля базового класса плюс _fields_,
+определенные в подклассе, если таковые имеются.
+|python-api-ctypes.Structure._fields_|
+
+*python-api-ctypes.Structure._pack_*
+
+_pack_
+
+Необязательное маленькое целое число, которое позволяет переопределить
+выравнивание полей структуры в экземпляре.
+
+Это реализовано только для MSVC-совместимой компоновки памяти (см. _layout_).
+|python-api-ctypes.Structure._layout_|
+
+Установка _pack_ на 0 такая же, как и неустановка вообще. В противном случае
+значение должно быть положительной мощностью в два. Эффект эквивалентен
+#pragma pack(N) в C, за исключением того, что ctypes может позволить больший
+n, чем принимает компилятор.
+
+_pack_ уже должен быть определен, когда _fields_ назначен, иначе он не будет
+иметь никакого эффекта.
+|python-api-ctypes.Structure._fields_|
+
+Устарело с версии 3.14, будет удалено в версии 3.19: По историческим причинам,
+если _pack_ не нулевой, макет, совместимый с MSVC, будет использоваться по
+умолчанию. На платформах, не относящихся к Windows, этот по умолчанию
+амортизируется и должен стать ошибкой в Python 3.19. Если он предназначен,
+установите _layout_ на 'ms' явно.
+|python-api-ctypes.Structure._layout_|
+
+*python-api-ctypes.Structure._align_*
+
+_align_
+
+Необязательное маленькое целое число, которое позволяет увеличить выравнивание
+структуры при упаковке или распаковке в / из памяти.
+
+Эффект эквивалентен __attribute__((aligned(N))) на GCC или #pragma align(N) на
+MSVC, за исключением того, что ctypes может допускать значения, которые
+компилятор отклонит.
+
+_align_ может выполнять только требования к выравниванию структуры increase.
+Установка ее на 0 или 1 не имеет эффекта.
+
+Использование ценностей, которые не являются способностями двух, не
+рекомендуется и может привести к удивительному поведению.
+
+_align_ уже должен быть определен, когда _fields_ назначен, иначе он не будет
+иметь никакого эффекта.
+|python-api-ctypes.Structure._fields_|
+
+Добавлено в версии 3.13.
+
+*python-api-ctypes.Structure._layout_*
+
+_layout_
+
+Необязательная строка, обозначающая структуру/союзную компоновку. В настоящее
+время она может быть установлена для:
+
+"ms": макет, используемый компилятором Microsoft (MSVC). На GCC и Clang этот
+макет может быть выбран с помощью __attribute__((ms_struct)).
+
+"gcc-sysv": макет, используемый GCC с моделью данных System V или «SysV-like»,
+как используется в Linux и macOS. С этим макетом _pack_ должен быть отключен
+или равен нулю.
+|python-api-ctypes.Structure._pack_|
+
+Если не установить явно, ctypes будет использовать по умолчанию, который
+соответствует конвенциям платформы. Этот по умолчанию может измениться в
+будущих выпусках Python (например, когда новая платформа получает официальную
+поддержку или когда обнаруживается разница между аналогичными платформами). В
+настоящее время по умолчанию будет:
+
+В Windows: "ms"
+
+Когда _pack_ определен: "ms" (это амортизировано; см. документацию _pack_.)
+|python-api-ctypes.Structure._pack_|
+
+В противном случае: "gcc-sysv"
+
+_layout_ уже должен быть определен, когда _fields_ назначен, иначе он не будет
+иметь никакого эффекта.
+|python-api-ctypes.Structure._fields_|
+
+Добавлено в версии 3.14.
+
+*python-api-ctypes.Structure._anonymous_*
+
+_anonymous_
+
+Необязательная последовательность, в которой перечислены имена неназванных
+(анонимных) полей. _anonymous_ должна быть уже определена при назначении
+_fields_, иначе она не будет иметь эффекта.
+|python-api-ctypes.Structure._anonymous_|
+|python-api-ctypes.Structure._fields_|
+
+Поля, перечисленные в этой переменной, должны быть структурными или союзными
+типами полей. ctypes будет создавать дескрипторы в структурном типе, которые
+позволяют получать доступ к вложенным полям напрямую, без необходимости
+создавать структуру или союзное поле.
+
+Вот пример типа (Windows):
+
+>
+    class TYPEDESC(Structure):
+        pass
+
+    class _U(Union):
+        _fields_ = [("lptdesc", POINTER(TYPEDESC)),
+                    ("lpadesc", POINTER(ARRAYDESC)),
+                    ("hreftype", HREFTYPE)]
+
+    TYPEDESC._anonymous_ = ("u",)
+    TYPEDESC._fields_ = [("u", _U),
+                        ("vt", VARTYPE)]
+<
+
+Структура TYPEDESC описывает тип данных COM, поле vt указывает, какое из полей
+союза является действительным. Поскольку поле u определено как анонимное поле,
+теперь можно получить доступ к членам непосредственно из экземпляра TYPEDESC.
+td.lptdesc и td.u.lptdesc эквивалентны, но первое быстрее, поскольку не нужно
+создавать временный экземпляр союза:
+
+>
+    some_type = TYPEDESC()
+    td = TYPEDESC()
+    td.vt = VT_PTR
+    td.lptdesc = pointer(some_type)
+    td.u.lptdesc = pointer(some_type)
+<
+
+Можно определить подподклассы структур, они наследуют поля базового
+класса.Если определение подкласса имеет отдельную переменную _fields_, то
+указанные в этом поля приложены к полям базового класса.
+|python-api-ctypes.Structure._fields_|
+
+Структурные и союзные конструкторы принимают как позиционные, так и ключевые
+аргументы.Позиционные аргументы используются для инициализации полей членов в
+том же порядке, в каком они отображаются в _fields_. Аргументы ключевых слов в
+конструкторе интерпретируются как атрибутивные назначения, поэтому они будут
+инициализировать _fields_ с тем же названием или создавать новые атрибуты для
+имен, не присутствующих в _fields_.
+|python-api-ctypes.Structure._fields_|
+
+*python-api-ctypes.CField*
+Перечень элементов: |python-members-api-ctypes.CField|
+
+class ctypes.CField(*args, **kw)
+
+Дескриптор для полей Structure и Union. Например:
+|python-api-ctypes.Structure| |python-api-ctypes.Union|
+
+>
+    >>> class Color(Structure):
+    ...     _fields_ = (
+    ...         ('red', c_uint8),
+    ...         ('green', c_uint8),
+    ...         ('blue', c_uint8),
+    ...         ('intense', c_bool, 1),
+    ...         ('blinking', c_bool, 1),
+    ...    )
+    ...
+    >>> Color.red
+    <ctypes.CField 'red' type=c_ubyte, ofs=0, size=1>
+    >>> Color.green.type
+    <class 'ctypes.c_ubyte'>
+    >>> Color.blue.byte_offset
+    2
+    >>> Color.intense
+    <ctypes.CField 'intense' type=c_bool, ofs=3, bit_size=1, bit_offset=0>
+    >>> Color.blinking.bit_offset
+    1
+<
+
+Все атрибуты читаются только.
+
+Объекты CField создаются через _fields_, но не заменяют класс напрямую.
+|python-api-ctypes.Structure._fields_|
+
+Добавлено в версии 3.14: Ранее дескрипторы имели только атрибуты offset и size
+и читаемое представление строк; класс CField не был доступен напрямую.
+
+*python-api-ctypes.CField.name*
+
+name
+
+Название поля, как струна.
+
+*python-api-ctypes.CField.type*
+
+type
+
+Тип поля, как класс типов.
+|python-doc-library-ctypes|
+
+*python-api-ctypes.CField.offset*
+
+offset
+
+*python-api-ctypes.CField.byte_offset*
+
+byte_offset
+
+Смещение поля, в байтах.
+
+Для битполей это смещение базового блока хранения, выровненного по байтам; см.
+bit_offset.
+|python-api-ctypes.CField.bit_offset|
+
+*python-api-ctypes.CField.byte_size*
+
+byte_size
+
+Размер поля, в байтах.
+
+Для битполей это размер базового блока хранения. Как правило, он имеет тот же
+размер, что и тип битполя.
+
+*python-api-ctypes.CField.size*
+
+size
+
+Для небитполей, эквивалентных byte_size.
+|python-api-ctypes.CField.byte_size|
+
+Для битовых полей это содержит обратно совместимое битовое упакованное
+значение, которое объединяет bit_size и bit_offset. Предпочитает использовать
+явные атрибуты вместо этого.
+|python-api-ctypes.CField.bit_size| |python-api-ctypes.CField.bit_offset|
+
+*python-api-ctypes.CField.is_bitfield*
+
+is_bitfield
+
+Правда, если это битфилд.
+
+*python-api-ctypes.CField.bit_offset*
+
+bit_offset
+
+*python-api-ctypes.CField.bit_size*
+
+bit_size
+
+Расположение битового поля в его блоке хранения, то есть в пределах byte_size
+байт памяти, начиная с byte_offset.
+|python-api-ctypes.CField.byte_size| |python-api-ctypes.CField.byte_offset|
+
+Чтобы получить значение поля, прочитайте блок хранения как целое число,
+сдвиньтесь направо на bit_offset и возьмите bit_size наименее значительные
+биты.
+|python-doc-reference-expressions|
+
+Для небитполей bit_offset равен нулю, а bit_size равен byte_size * 8.
+
+*python-api-ctypes.CField.is_anonymous*
+
+is_anonymous
+
+Правда, если это поле анонимно, то есть содержит вложенные подполя, которые
+должны быть слиты в содержащую структуру или союз.
+
+*python-doc-library-ctypes--arrays-and-pointers*
+
+Схемы и указатели
+
+*python-api-ctypes.Array*
+Перечень элементов: |python-members-api-ctypes.Array|
+
+class ctypes.Array(*args)
+
+Абстрактный базовый класс для массивов.
+
+Рекомендуемый способ создания конкретных типов массивов заключается в
+умножении любого типа данных ctypes на неотрицательное целое число.
+Альтернативно, вы можете подклассировать этот тип и определить переменные
+класса _length_ и _type_. Элементы массива можно читать и записывать с помощью
+стандартных подстрочных и срезовых доступов; для срезов считывания полученный
+объект является not сам по себе Array.
+|python-api-ctypes.Array._length_| |python-api-ctypes.Array._type_|
+
+Решетки generic по типу своих элементов.
+|python-doc-library-typing--generics|
+
+*python-api-ctypes.Array._length_*
+
+_length_
+
+Положительное целое число, определяющее количество элементов в массиве. Вне
+диапазона подстрочные выводят IndexError. Будет возвращено len().
+|python-api-IndexError| |python-api-len|
+
+*python-api-ctypes.Array._type_*
+
+_type_
+
+Указывает тип каждого элемента в массиве.
+
+Конструкторы подкласса Array принимают позиционные аргументы, используемые для
+инициализации элементов в порядке.
+
+*python-api-ctypes.ARRAY*
+
+ctypes.ARRAY(type, length)
+
+Создать массив, эквивалентный type * length, где type представляет собой тип
+данных ctypes и length целое число.
+
+Слегка устарело с версии 3.14: В пользу умножения.
+
+*python-api-ctypes._Pointer*
+Перечень элементов: |python-members-api-ctypes._Pointer|
+
+class ctypes._Pointer
+
+Частный, абстрактный базовый класс для указателей.
+
+Конкретные типы указателей создаются путем вызова POINTER() с типом, на
+который будет указано; это делается автоматически pointer().
+|python-api-ctypes.POINTER| |python-api-ctypes.pointer|
+
+Если указатель указывает на массив, его элементы можно читать и писать с
+помощью стандартного подстрочного и срезанного доступа. Объекты указателя не
+имеют размера, поэтому len() будет увеличивать TypeError. Отрицательные
+подстрочные будут считывать из памяти before указатель (как в C), а вне
+диапазона подстрочные сигналы, вероятно, будут падать с нарушением доступа
+(если вам повезет).
+|python-api-len| |python-api-TypeError|
+
+*python-api-ctypes._Pointer._type_*
+
+_type_
+
+Указывает тип, на который указывается.
+
+*python-api-ctypes._Pointer.contents*
+
+contents
+
+Возвращает объект, на который указывает точка. Назначение на этот атрибут
+изменяет указатель на точку на назначенный объект.
+
+*python-doc-library-ctypes--exceptions*
+
+Исключения
+
+*python-api-ctypes.ArgumentError*
+
+exception ctypes.ArgumentError
+
+Это исключение возникает, когда вызов функции не может преобразовать один из
+принятых аргументов.
+
+*python-api-ctypes.COMError*
+Перечень элементов: |python-members-api-ctypes.COMError|
+
+exception ctypes.COMError(hresult, text, details)
+
+Это исключение возникает, когда вызов метода COM не удался.
+
+*python-api-ctypes.COMError.hresult*
+
+hresult
+
+Целое значение, представляющее код ошибки.
+
+*python-api-ctypes.COMError.text*
+
+text
+
+Сообщение об ошибке.
+
+*python-api-ctypes.COMError.details*
+
+details
+
+5-ти тройной (descr, source, helpfile, helpcontext, progid).
+
+descr - текстовое описание. source - язык-зависимый ProgID для класса или
+приложения, которое подняло ошибку. helpfile - путь файла справки. helpcontext
+- идентификатор контекста справки. progid - ProgID интерфейса, который
+определил ошибку.
+
+Доступность: Windows
+|python-doc-library-intro|
+
+Добавлено в версии 3.14.
+
+
+vim:tw=78:ts=8:ft=help:norl:

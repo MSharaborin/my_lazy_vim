@@ -1,0 +1,462 @@
+Rust 1.100.0  |rust-help|  |rust-coverage|
+
+============================================================================
+*rust-api-core::async_iter::from_iter*
+core::async_iter::from_iter
+
+Преобразует итератор в итератор асинхронизации.
+
+>
+    pub fn from_iter<I: IntoIterator>(iter: I) -> FromIter<I::IntoIter>
+<
+
+🔬This is a nightly-only experimental API. (async_iter_from_iter #81798)
+
+Converts an iterator into an async iterator.
+
+============================================================================
+*rust-api-module-core::async_iter*
+core::async_iter
+
+Композитная асинхронная итерация.
+
+Содержимое модуля ~
+
+ ⁇  Это ночной эксперимент API. (асинхронизатор # 79024)
+
+🔬This is a nightly-only experimental API. (async_iterator #79024)
+
+Composable asynchronous iteration.
+
+If you’ve found yourself with an asynchronous collection of some kind, and
+needed to perform an operation on the elements of said collection, you’ll
+quickly run into ‘async iterators’. Async Iterators are heavily used in
+idiomatic asynchronous Rust code, so it’s worth becoming familiar with them.
+
+Before explaining more, let’s talk about how this module is structured:
+
+Organization ~
+
+This module is largely organized by type:
+
+• Traits are the core portion: these traits define what kind of async
+iterators exist and what you can do with them. The methods of these traits
+are worth putting some extra study time into.
+
+• Functions provide some helpful ways to create some basic async iterators.
+
+• Structs are often the return types of the various methods on this module’s
+traits. You’ll usually want to look at the method that creates the struct,
+rather than the struct itself. For more detail about why, see ‘Implementing
+Async Iterator’.
+
+That’s it! Let’s dig into async iterators.
+
+Async Iterators ~
+
+The heart and soul of this module is the AsyncIterator trait. The core of
+AsyncIterator looks like this:
+
+|rust-api-core::async_iter::AsyncIterator|
+
+>
+    trait AsyncIterator {
+        type Item;
+        fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>>;
+    }
+<
+
+Unlike Iterator, AsyncIterator makes a distinction between the poll_next
+method which is used when implementing an AsyncIterator, and a
+(to-be-implemented) next method which is used when consuming an async
+iterator. Consumers of AsyncIterator only need to consider next, which when
+called, returns a future which yields Option<AsyncIterator::Item>.
+
+|rust-api-core::async_iter::AsyncIterator::poll_next|
+
+The future returned by next will yield Some(Item) as long as there are
+elements, and once they’ve all been exhausted, will yield None to indicate
+that iteration is finished. If we’re waiting on something asynchronous to
+resolve, the future will wait until the async iterator is ready to yield
+again.
+
+Individual async iterators may choose to resume iteration, and so calling
+next again may or may not eventually yield Some(Item) again at some point.
+
+AsyncIterator’s full definition includes a number of other methods as well,
+but they are default methods, built on top of poll_next, and so you get them
+for free.
+
+|rust-api-core::async_iter::AsyncIterator|
+|rust-api-core::async_iter::AsyncIterator::poll_next|
+
+Implementing Async Iterator ~
+
+Creating an async iterator of your own involves two steps: creating a struct
+to hold the async iterator’s state, and then implementing AsyncIterator for
+that struct.
+
+|rust-api-core::async_iter::AsyncIterator|
+
+Let’s make an async iterator named Counter which counts from 1 to 5:
+
+>
+    #![feature(async_iterator)]
+    
+    // First, the struct:
+    
+    /// An async iterator which counts from one to five
+    struct Counter {
+        count: usize,
+    }
+    
+    // we want our count to start at one, so let's add a new() method to help.
+    // This isn't strictly necessary, but is convenient. Note that we start
+    // `count` at zero, we'll see why in `poll_next()`'s implementation below.
+    impl Counter {
+        fn new() -> Counter {
+            Counter { count: 0 }
+        }
+    }
+    
+    // Then, we implement `AsyncIterator` for our `Counter`:
+    
+    impl AsyncIterator for Counter {
+        // we will be counting with usize
+        type Item = usize;
+    
+        // poll_next() is the only required method
+        fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+            // Increment our count. This is why we started at zero.
+            self.count += 1;
+    
+            // Check to see if we've finished counting or not.
+            if self.count < 6 {
+                Poll::Ready(Some(self.count))
+            } else {
+                Poll::Ready(None)
+            }
+        }
+    }
+<
+
+Laziness ~
+
+Async iterators are lazy. This means that just creating an async iterator
+doesn’t do a whole lot. Nothing really happens until you call poll_next.
+This is sometimes a source of confusion when creating an async iterator
+solely for its side effects. The compiler will warn us about this kind of
+behavior:
+
+>
+    warning: unused result that must be used: async iterators do nothing unless polled
+<
+
+Структуры ~
+
+|rust-api-core::async_iter::FromIter|
+
+Асинхронный итератор, созданный из итератора.
+
+An async iterator that was created from iterator.
+
+Трейты ~
+
+|rust-api-core::async_iter::AsyncIterator|
+
+Особенность работы с асинхронными итераторами.
+
+A trait for dealing with asynchronous iterators.
+
+|rust-api-core::async_iter::IntoAsyncIterator|
+
+Преобразует что-то в итератор асинхронизации
+
+Converts something into an async iterator
+
+Функции ~
+
+|rust-api-core::async_iter::from_iter|
+
+Преобразует итератор в итератор асинхронизации.
+
+Converts an iterator into an async iterator.
+
+============================================================================
+*rust-api-core::async_iter::FromIter*
+core::async_iter::FromIter
+
+Асинхронный итератор, созданный из итератора.
+
+>
+    pub struct FromIter<I> { /* private fields */ }
+<
+
+🔬This is a nightly-only experimental API. (async_iter_from_iter #81798)
+
+An async iterator that was created from iterator.
+
+This async iterator is created by the from_iter function. See it
+documentation for more.
+
+|rust-api-core::async_iter::from_iter|
+
+Реализации трейтов ~
+
+impl<I: Iterator> AsyncIterator for FromIter<I> ~
+
+*rust-api-core::async_iter::FromIter::Item*
+type Item = <I as Iterator>::Item ~
+
+ ⁇  Это ночной эксперимент API. (асинхронизатор # 79024)
+
+🔬This is a nightly-only experimental API. (async_iterator #79024)
+
+*rust-api-core::async_iter::FromIter::poll_next*
+fn poll_next( self: Pin<&mut Self>, _cx: &mut Context<'_>, ) -> Poll<Option<Self::Item>> ~
+
+ ⁇  Это ночной эксперимент API. (асинхронизатор # 79024)
+
+🔬This is a nightly-only experimental API. (async_iterator #79024)
+
+None
+
+Read more
+
+*rust-api-core::async_iter::FromIter::size_hint*
+fn size_hint(&self) -> (usize, Option<usize>) ~
+
+ ⁇  Это ночной эксперимент API. (асинхронизатор # 79024)
+
+🔬This is a nightly-only experimental API. (async_iterator #79024)
+
+Read more
+
+impl<I: Clone> Clone for FromIter<I> ~
+
+*rust-api-core::async_iter::FromIter::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-core::async_iter::FromIter::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self)where Self:, ~
+
+source
+
+Read more
+
+impl<I: Debug> Debug for FromIter<I> ~
+
+*rust-api-core::async_iter::FromIter::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<I> Unpin for FromIter<I> ~
+
+============================================================================
+*rust-api-core::async_iter::AsyncIterator*
+core::async_iter::AsyncIterator
+
+Особенность работы с асинхронными итераторами.
+
+Связанные элементы ~
+
+|rust-api-core::async_iter::AsyncIterator::Item|
+|rust-api-core::async_iter::AsyncIterator::poll_next|
+|rust-api-core::async_iter::AsyncIterator::size_hint|
+
+>
+    pub trait AsyncIterator {
+        type Item;
+    
+        // Required method
+        fn poll_next(
+            self: Pin<&mut Self>,
+            cx: &mut Context<'_>,
+        ) -> Poll<Option<Self::Item>>;
+    
+        // Provided method
+        fn size_hint(&self) -> (usize, Option<usize>) { ... }
+    }
+<
+
+ ⁇  Это ночной эксперимент API. (асинхронизатор # 79024)
+
+🔬This is a nightly-only experimental API. (async_iterator #79024)
+
+A trait for dealing with asynchronous iterators.
+
+This is the main async iterator trait. For more about the concept of async
+iterators generally, please see the module-level documentation. In
+particular, you may want to know how to implement AsyncIterator.
+
+|rust-api-module-core::async_iter|
+
+Обязательные связанные типы ~
+
+*rust-api-core::async_iter::AsyncIterator::Item*
+type Item ~
+
+ ⁇  Это ночной эксперимент API. (асинхронизатор # 79024)
+
+🔬This is a nightly-only experimental API. (async_iterator #79024)
+
+The type of items yielded by the async iterator.
+
+Обязательные методы ~
+
+*rust-api-core::async_iter::AsyncIterator::poll_next*
+fn poll_next( self: Pin<&mut Self>, cx: &mut Context<'_>, ) -> Poll<Option<Self::Item>> ~
+
+ ⁇  Это ночной эксперимент API. (асинхронизатор # 79024)
+
+🔬This is a nightly-only experimental API. (async_iterator #79024)
+
+Attempts to pull out the next value of this async iterator, registering the
+current task for wakeup if the value is not yet available, and returning
+None if the async iterator is exhausted.
+
+Return value ~
+
+There are several possible return values, each indicating a distinct async
+iterator state:
+
+• Poll::Pending means that this async iterator’s next value is not ready
+yet. Implementations will ensure that the current task will be notified when
+the next value may be ready.
+
+• Poll::Ready(Some(val)) means that the async iterator has successfully
+produced a value, val, and may produce further values on subsequent
+poll_next calls.
+
+• Poll::Ready(None) means that the async iterator has terminated, and
+poll_next should not be invoked again.
+
+Паники ~
+
+Once an async iterator has finished (returned Ready(None) from poll_next),
+calling its poll_next method again may panic, block forever, or cause other
+kinds of problems; the AsyncIterator trait places no requirements on the
+effects of such a call. However, as the poll_next method is not marked
+unsafe, Rust’s usual rules apply: calls must never cause undefined behavior
+(memory corruption, incorrect use of unsafe functions, or the like),
+regardless of the async iterator’s state.
+
+Методы с реализацией по умолчанию ~
+
+*rust-api-core::async_iter::AsyncIterator::size_hint*
+fn size_hint(&self) -> (usize, Option<usize>) ~
+
+ ⁇  Это ночной эксперимент API. (асинхронизатор # 79024)
+
+🔬This is a nightly-only experimental API. (async_iterator #79024)
+
+Returns the bounds on the remaining length of the async iterator.
+
+Specifically, size_hint() returns a tuple where the first element is the
+lower bound, and the second element is the upper bound.
+
+The second half of the tuple that is returned is an Option<usize>. A None
+here means that either there is no known upper bound, or the upper bound is
+larger than usize.
+
+|rust-api-core::option::Option|  |rust-api-core::usize|
+|rust-api-core::option::Option::None|
+
+Implementation notes ~
+
+It is not enforced that an async iterator implementation yields the declared
+number of elements. A buggy async iterator may yield less than the lower
+bound or more than the upper bound of elements.
+
+size_hint() is primarily intended to be used for optimizations such as
+reserving space for the elements of the async iterator, but must not be
+trusted to e.g., omit bounds checks in unsafe code. An incorrect
+implementation of size_hint() should not lead to memory safety violations.
+
+That said, the implementation should provide a correct estimation, because
+otherwise it would be a violation of the trait’s protocol.
+
+The default implementation returns (0, None) which is correct for any async
+iterator.
+
+|rust-api-core::option::Option::None|
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-core::async_iter::IntoAsyncIterator*
+core::async_iter::IntoAsyncIterator
+
+Преобразует что-то в итератор асинхронизации
+
+Связанные элементы ~
+
+|rust-api-core::async_iter::IntoAsyncIterator::IntoAsyncIter|
+|rust-api-core::async_iter::IntoAsyncIterator::Item|
+|rust-api-core::async_iter::IntoAsyncIterator::into_async_iter|
+
+>
+    pub trait IntoAsyncIterator {
+        type Item;
+        type IntoAsyncIter: AsyncIterator<Item = Self::Item>;
+    
+        // Required method
+        fn into_async_iter(self) -> Self::IntoAsyncIter;
+    }
+<
+
+ ⁇  Это ночной эксперимент API. (асинхронизатор # 79024)
+
+🔬This is a nightly-only experimental API. (async_iterator #79024)
+
+Converts something into an async iterator
+
+Обязательные связанные типы ~
+
+*rust-api-core::async_iter::IntoAsyncIterator::Item*
+type Item ~
+
+ ⁇  Это ночной эксперимент API. (асинхронизатор # 79024)
+
+🔬This is a nightly-only experimental API. (async_iterator #79024)
+
+The type of the item yielded by the iterator
+
+*rust-api-core::async_iter::IntoAsyncIterator::IntoAsyncIter*
+type IntoAsyncIter: AsyncIterator<Item = Self::Item> ~
+
+ ⁇  Это ночной эксперимент API. (асинхронизатор # 79024)
+
+🔬This is a nightly-only experimental API. (async_iterator #79024)
+
+The type of the resulting iterator
+
+Обязательные методы ~
+
+*rust-api-core::async_iter::IntoAsyncIterator::into_async_iter*
+fn into_async_iter(self) -> Self::IntoAsyncIter ~
+
+ ⁇  Это ночной эксперимент API. (асинхронизатор # 79024)
+
+🔬This is a nightly-only experimental API. (async_iterator #79024)
+
+Converts self into an async iterator
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+vim:tw=78:ft=help:norl:

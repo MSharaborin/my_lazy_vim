@@ -1,0 +1,305 @@
+ТИПЫ ДАННЫХ                                           *sql-types* *sql-типы*
+
+PostgreSQL проверяет declared type при записи и преобразовании.
+SQLite в обычной таблице хранит значения классов NULL, INTEGER, REAL,
+TEXT и BLOB. Тип колонки задаёт affinity, то есть попытку привести
+значение. Для проверки типов таблицы SQLite используйте STRICT (3.37+).
+
+     Данные       PostgreSQL                   SQLite
+     Счётчик      INTEGER, BIGINT              INTEGER
+     Сумма        NUMERIC(p,s), BIGINT         INTEGER в минимальных единицах
+     Дробь        DOUBLE PRECISION             REAL
+     Текст        TEXT, VARCHAR(n)             TEXT
+     Логика       BOOLEAN                      INTEGER 0/1 и CHECK
+     Дата         DATE                         TEXT ISO 8601 или договорённый формат
+     Время        TIMESTAMP, TIMESTAMPTZ        TEXT ISO 8601 или число эпохи
+     Байты        BYTEA                        BLOB
+     JSON         JSON, JSONB                  TEXT или собственный BLOB JSONB
+
+NUMERIC в PostgreSQL поддерживает точные десятичные значения.
+Объявление NUMERIC в SQLite не превращает движок в десятичный
+калькулятор. TIMESTAMPTZ представляет момент, вывод зависит от
+TimeZone сессии. SQLite не проверяет тип DATE как PostgreSQL.
+PostgreSQL INTEGER обычно 32-битный, SQLite INTEGER — до 64 бит.
+
+Оба. CAST приводится по правилам двигателя. Здесь результат 42:
+>
+    SELECT CAST('42' AS INTEGER) AS answer;
+<
+При неверном вводе PostgreSQL выдаёт ошибку преобразования, SQLite
+в некоторых случаях даёт 0 или читает числовое начало. Проверяйте
+данные на входе и не используйте CAST как общий валидатор.
+
+В SQLite STRICT допускает INT, INTEGER, REAL, TEXT, BLOB и ANY.
+INTEGER PRIMARY KEY в обычной rowid-таблице является псевдонимом
+rowid при соблюдении правил объявления. В PostgreSQL автоматически
+выдаваемый ключ удобно объявлять GENERATED ... AS IDENTITY.
+См. |sql-schema| и |sql-json|.
+
+СХЕМА И ОГРАНИЧЕНИЯ                              *sql-schema* *sql-схема*
+                                                     *sql-api-create-table*
+
+PRIMARY KEY задаёт идентичность строки. UNIQUE ограничивает дубликаты.
+NOT NULL запрещает отсутствие значения. CHECK проверяет условие,
+которое не должно быть ложным. Для запрета NULL комбинируйте CHECK
+с NOT NULL. FOREIGN KEY ссылается на допустимый ключ другой таблицы.
+Ограничения проверяются самой базой.
+
+Оба. Отдельный пример для пустой базы. Последний SELECT вернёт green.
+>
+    CREATE TABLE label (
+        id INTEGER PRIMARY KEY,
+        slug TEXT NOT NULL UNIQUE,
+        priority INTEGER NOT NULL DEFAULT 0 CHECK (priority >= 0)
+    );
+
+    INSERT INTO label (id, slug) VALUES (1, 'green');
+    SELECT slug FROM label WHERE priority = 0;
+<
+Повторный slug нарушит UNIQUE. NOT NULL и уникальность NULL —
+разные правила. PostgreSQL 15+ поддерживает UNIQUE NULLS NOT DISTINCT,
+если два NULL следует считать одинаковыми. В SQLite PRAGMA
+foreign_keys = ON включайте для каждого соединения до BEGIN.
+Для старого и нового объёма данных учитывайте ограничения
+ALTER TABLE. Проверяйте миграцию и действия отката в тестовой БД.
+
+SQLite поддерживает часть ALTER TABLE. Для сложной перестройки
+может понадобиться новая таблица, перенос данных, проверка и замена
+имени. В PostgreSQL доступно больше вариантов ALTER TABLE. DDL
+может брать сильные блокировки. В тестах проверяйте не только
+создание схемы, но и перенос существующих строк.
+
+INSERT, UPDATE, DELETE                            *sql-dml* *sql-записи*
+
+База, оба. Указывайте колонки INSERT, чтобы SQL переживал добавление
+колонок со значениями по умолчанию. WHERE ограничивает UPDATE
+и DELETE. RETURNING возвращает изменённые строки. SQLite поддерживает
+RETURNING с 3.35. Порядок нескольких возвращённых строк не задаётся.
+>
+    BEGIN;
+
+    INSERT INTO orders (id, customer_id, amount_cents, status, created_on)
+    VALUES (105, 3, 900, 'open', '2026-11-04');
+
+    UPDATE orders SET status = 'paid' WHERE id = 105
+    RETURNING id, status;
+
+    DELETE FROM orders WHERE id = 105 RETURNING id;
+
+    ROLLBACK;
+<
+Ожидаются (105, paid) и (105). ROLLBACK оставит исходную базу.
+Перед рабочим UPDATE или DELETE проверьте условие эквивалентным
+SELECT. У DELETE действуют внешние ключи и связанные ON DELETE.
+В PostgreSQL TRUNCATE очищает таблицу, требует свои права и блокировки.
+Для SQLite используется DELETE FROM table без условия, с учётом
+ограничений и триггеров. См. |sql-transactions|.
+
+UPSERT И MERGE                                      *sql-upsert* *sql-api-merge*
+
+INSERT ... ON CONFLICT нужен, когда конфликт по уникальному ключу
+должен изменить выбранную строку или пропустить запись. В записи
+EXCLUDED.status лежит предложенное значение вставки.
+
+База, оба. В результате ожидается (103, paid), после отката заказ
+103 остаётся open.
+>
+    BEGIN;
+
+    INSERT INTO orders (id, customer_id, amount_cents, status, created_on)
+    VALUES (103, 2, 1500, 'paid', '2026-11-02')
+    ON CONFLICT (id) DO UPDATE SET status = excluded.status
+    RETURNING id, status;
+
+    ROLLBACK;
+<
+DO NOTHING позволяет проигнорировать выбранный конфликт. В SQLite
+INSERT OR REPLACE может удалить прежнюю строку перед вставкой. Если
+важно сохранить строку и связанные данные, используйте DO UPDATE.
+
+MERGE сопоставляет источник и цель по ON. В PostgreSQL оператор
+доступен с 15. В SQLite отдельного MERGE нет. Следующий вариант
+сопоставляет не более одной строки источника с каждой целью.
+Сначала запустите Базу. Результат — (103, paid).
+>
+    BEGIN;
+
+    MERGE INTO orders AS o
+    USING (VALUES (103, 'paid')) AS s(id, status)
+        ON o.id = s.id
+    WHEN MATCHED THEN UPDATE SET status = s.status;
+
+    SELECT id, status FROM orders WHERE id = 103;
+
+    ROLLBACK;
+<
+Случай отсутствия совпадения обычно обрабатывается WHEN NOT MATCHED
+THEN INSERT. Набор дополнительных ветвей и RETURNING зависит от
+версии PostgreSQL. Проверьте уникальность ключа в источнике.
+Для конкурентного UPSERT по одному уникальному ограничению
+смотрите свойства INSERT ... ON CONFLICT. См. |sql-transactions|.
+
+ТРАНЗАКЦИИ И БЛОКИРОВКИ                  *sql-transactions* *sql-транзакции*
+
+BEGIN объединяет несколько действий, COMMIT подтверждает, ROLLBACK
+отменяет. SAVEPOINT отмечает точку частичного отката. Для кода
+приложения ошибка обычно приводит к откату всего шага или к точке
+восстановления, если сценарий её предусматривает.
+
+База, оба. Два SELECT выводят (101, 1300) и (101, 1200).
+>
+    BEGIN;
+
+    SAVEPOINT before_change;
+    UPDATE orders SET amount_cents = 1300 WHERE id = 101;
+    SELECT id, amount_cents FROM orders WHERE id = 101;
+
+    ROLLBACK TO SAVEPOINT before_change;
+    RELEASE SAVEPOINT before_change;
+    SELECT id, amount_cents FROM orders WHERE id = 101;
+
+    COMMIT;
+<
+PostgreSQL READ COMMITTED берёт снимок для каждого оператора.
+REPEATABLE READ использует согласованный снимок транзакции, и
+конкурентные изменения могут потребовать повтора. SERIALIZABLE
+отклоняет комбинации, которые нельзя представить последовательным
+исполнением. При SQLSTATE 40001 обычно повторяют всю транзакцию.
+40P01 обозначает взаимную блокировку. Выстраивайте единый порядок
+захвата строк и учитывайте повтор внешних действий.
+
+В PostgreSQL SELECT ... FOR UPDATE блокирует выбранные строки до
+конца транзакции. У NOWAIT операция сообщает о конфликте сразу.
+SKIP LOCKED подходит для некоторых очередей с явной обработкой
+пропусков. SQLite допускает одну транзакцию записи за раз. BEGIN
+IMMEDIATE пытается получить право записи сразу. WAL позволяет чтению
+и записи работать одновременно в обычных сценариях, но ограничение
+одновременных писателей сохраняется. Учитывайте SQLITE_BUSY и
+длительность транзакций. См. |sql-clients|.
+
+ИНДЕКСЫ И ПЛАНЫ                                 *sql-plans* *sql-индексы*
+
+База, оба. B-tree ускоряет подходящий поиск и выдачу по порядку.
+Для этого запроса подходит составной индекс по клиенту и дате:
+>
+    CREATE INDEX orders_customer_date_idx
+    ON orders (customer_id, created_on);
+
+    SELECT id FROM orders
+    WHERE customer_id = 2 AND created_on >= '2026-11-02'
+    ORDER BY created_on, id;
+<
+Ожидаются 103 и 104. Индекс обслуживается при записи и занимает
+место. Для составного индекса важны реальные условия по ведущим
+колонкам. PostgreSQL может выбрать последовательное чтение при
+маленьком наборе или низкой избирательности. Для PostgreSQL:
+>
+    EXPLAIN (COSTS OFF)
+    SELECT id FROM orders WHERE customer_id = 2;
+<
+Для SQLite:
+>
+    EXPLAIN QUERY PLAN
+    SELECT id FROM orders WHERE customer_id = 2;
+<
+План зависит от статистики и данных. PostgreSQL EXPLAIN ANALYZE
+действительно исполняет оператор. Для записи в тесте используйте
+откатываемую транзакцию и учитывайте внешние побочные эффекты.
+В PostgreSQL сравнивайте оценку rows с фактическими строками, циклы,
+сортировки и буферы. В SQLite смотрите SCAN, SEARCH, USING INDEX и
+временные B-tree. SQL ANALYZE собирает статистику, а EXPLAIN
+ANALYZE в PostgreSQL измеряет конкретное исполнение.
+
+VIEW, ФУНКЦИИ И ТРИГГЕРЫ                        *sql-objects* *sql-объекты*
+
+База, оба. Обычное VIEW сохраняет текст запроса, поэтому результаты
+обычно вычисляются при чтении. Объявите явные поля. При сортировке
+укажите ORDER BY в SELECT, который читает view.
+>
+    CREATE VIEW paid_orders (id, amount_cents) AS
+    SELECT id, amount_cents FROM orders WHERE status = 'paid';
+
+    SELECT id FROM paid_orders ORDER BY id;
+<
+Ожидаются 101, 102, 104. PostgreSQL materialized view хранит
+вычисленные строки и требует REFRESH. Для принудительной
+актуализации учитывайте блокировки и условия CONCURRENTLY.
+
+PostgreSQL. SQL-функция может вынести вычисление в отдельный объект:
+>
+    CREATE FUNCTION demo_twice(n INTEGER) RETURNS INTEGER
+    LANGUAGE SQL IMMUTABLE STRICT
+    AS $$SELECT n * 2$$;
+
+    SELECT demo_twice(21);
+<
+Результат 42. IMMUTABLE означает, что результат зависит только от
+аргументов. STRICT возвращает NULL при NULL без выполнения тела.
+У PostgreSQL триггер вызывает функцию RETURNS trigger. У SQLite
+тело триггера пишется непосредственно в CREATE TRIGGER.
+
+SQLite, База. Триггер записывает новый статус. SELECT вернёт
+(103, paid). Записи из примера откатываются.
+>
+    BEGIN;
+    CREATE TABLE status_log (order_id INTEGER, new_status TEXT);
+
+    CREATE TRIGGER track_status AFTER UPDATE OF status ON orders
+    BEGIN
+        INSERT INTO status_log (order_id, new_status)
+        VALUES (NEW.id, NEW.status);
+    END;
+
+    UPDATE orders SET status = 'paid' WHERE id = 103;
+    SELECT order_id, new_status FROM status_log;
+    ROLLBACK;
+<
+В триггерах проверяйте многострочные операции, рекурсию и границы
+атомарности. См. |sql-api-create-trigger| и |sql-transactions|.
+
+JSON И ДАТЫ                                            *sql-json* *sql-даты*
+
+PostgreSQL jsonb хранит разобранное представление. -> возвращает JSON,
+->> возвращает текст. Отсутствующий ключ даёт SQL NULL. В SQLite
+json_extract при одном пути может вернуть SQL-скаляр. Сохранённый
+JSONB PostgreSQL и SQLite имеет разный формат.
+>
+    SELECT ('{"status":"paid","amount":42}'::jsonb ->> 'amount')::INTEGER;
+<
+PostgreSQL, результат 42.
+>
+    SELECT json_extract('{"status":"paid","amount":42}', '$.amount');
+<
+SQLite, результат 42. json_each раскрывает элементы или поля.
+В PostgreSQL GIN по jsonb может ускорить подходящие операции,
+например проверку вхождения @>. Поля, важные для связей и типов,
+часто удобнее хранить в отдельных колонках.
+
+SQL:2023 описывает JSON_TABLE для превращения JSON в строки.
+В PostgreSQL эта возможность доступна с 17:
+>
+    SELECT item.amount
+    FROM JSON_TABLE(
+        '[{"amount":42}]'::jsonb,
+        '$[*]' COLUMNS (amount INTEGER PATH '$.amount')
+    ) AS item;
+<
+Ожидается 42. В SQLite можно получить ту же строку через json_each:
+>
+    SELECT json_extract(value, '$.amount')
+    FROM json_each('[{"amount":42}]');
+<
+Для даты с прибавлением суток:
+>
+    SELECT DATE '2026-11-26' + 1;
+<
+PostgreSQL, результат 2026-11-27.
+>
+    SELECT date('2026-11-26', '+1 day');
+<
+SQLite, результат 2026-11-27. Для интервалов по столбцу даты
+подходят границы >= начало и < конец следующего отрезка.
+Не полагайтесь на локаль для сериализации. Проверяйте UTC,
+TimeZone сервера и ожидаемую интерпретацию времени. См. |sql-types|.
+
+vim:tw=78:ft=help:norl:

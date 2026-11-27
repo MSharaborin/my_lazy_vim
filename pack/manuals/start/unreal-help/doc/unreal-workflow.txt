@@ -1,0 +1,291 @@
+*unreal-workflow.txt*            Unreal Engine 5 — сборка и отладка
+Оглавление |unreal-help|. Первый проект |unreal-start|.
+
+==============================================================================
+УСТРОЙСТВО ПРОЕКТА                                 *unreal-layout* *unreal-проект*
+
+  UeHelpDemo.uproject          описание проекта, модулей и плагинов
+  Source/UeHelpDemo.Target.cs  правила сборки игровой цели
+  Source/UeHelpDemoEditor.Target.cs правила цели Editor
+  Source/UeHelpDemo/UeHelpDemo.Build.cs зависимости модуля
+  Source/UeHelpDemo/Public/    заголовки для других модулей
+  Source/UeHelpDemo/Private/   реализация и внутренние заголовки
+  Config/                     настройки Default*.ini
+  Content/                    карты .umap и активы .uasset
+  Plugins/                    плагины с .uplugin, кодом и/или активами
+  Binaries/, Intermediate/    результаты инструментов сборки
+  DerivedDataCache/            восстанавливаемый кэш активов и шейдеров
+  Saved/                      логи, локальные сохранения, временные файлы
+
+Правьте зависимости в UeHelpDemo.Build.cs. Внутри конструктора модуля
+созданного редактором проекта добавьте по потребности:
+>cs
+    PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
+    PrivateDependencyModuleNames.AddRange(new[] {
+        "EnhancedInput", "UMG", "Json", "HTTP", "Sockets"
+    });
+<
+Редактор может уже добавить часть этих зависимостей. Оставьте каждое
+имя один раз. Public нужен, если публичный заголовок модуля включает
+тип зависимости. Private подходит для внутренних файлов и .cpp.
+Если UHelpCharacter является частью внешнего API и публично включает
+заголовок EnhancedInput, перенесите EnhancedInput в Public. В .Target.cs
+Editor и Game задают разные цели сборки. Редакторские инструменты и
+зависимость UnrealEd разместите в отдельном Editor-модуле: он исключён
+из игровой поставки. WITH_EDITOR ограничивает код при компиляции, а
+WITH_EDITORONLY_DATA — объявление данных, предназначенных для редактора.
+
+Под контроль версий добавляйте Source, Config, Content, описание проекта
+и код плагинов. Активы с большим размером удобно хранить через Git LFS
+с командным правилами блокировок. Для запуска Blueprint проекта
+команда должна синхронизировать и файлы .uasset, и .umap.
+См. |unreal-build|, |unreal-package|.
+
+==============================================================================
+СБОРКА НА macOS                                      *unreal-build* *unreal-сборка*
+
+UnrealBuildTool (UBT) выбирает проект, цель, платформу, конфигурацию и
+зависимости. C++ компилятор вызывается через UBT. Unreal Header Tool
+(UHT) генерирует код рефлексии по заголовкам. Unreal Automation Tool
+(UAT) запускает сборку, cook и упаковку. .Build.cs и .Target.cs
+компилируются системой сборки как правила C#.
+
+Для Unreal Engine 5.8 Epic указывает macOS начиная с 14.5, минимальный
+Xcode 26.0 и рекомендуемый Xcode 26.1.1. В документации отдельно отмечена
+несовместимость Xcode 26.4. Проверьте используемый Xcode и SDK командой
+xcodebuild -version и xcrun --sdk macosx --show-sdk-version. Для проектов
+в примерах достаточно обычного C++20. Перед сборкой закройте редактор.
+
+Поменяйте пути на путь к установленному движку и путь к .uproject.
+Скопируйте обе команды в терминал, чтобы переменные были доступны дальше:
+>sh
+    export UE_ROOT="/Users/Shared/Epic Games/UE_5.8"
+    export UE_PROJECT="$HOME/Unreal Projects/UeHelpDemo/UeHelpDemo.uproject"
+    export UE_EDITOR="$UE_ROOT/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
+
+    "$UE_ROOT/Engine/Build/BatchFiles/Mac/Build.sh" UeHelpDemoEditor Mac Development \
+      -Project="$UE_PROJECT" -WaitMutex
+    "$UE_EDITOR" "$UE_PROJECT" -log -HelpCount=7
+<
+После успешной сборки откроется редактор проекта. Команда -HelpCount=7
+используется примером |unreal-files|. Для лога без окна используйте
+Saved/Logs/UeHelpDemo.log по пути проекта. В Windows соответствующая
+точка входа UBT — Engine/Build/BatchFiles/Build.bat с платформой Win64,
+а в Linux — Engine/Build/BatchFiles/Linux/Build.sh с платформой Linux.
+Используйте имя цели из Source/<Target>.Target.cs.
+
+Development Editor — обычная сборка для работы. DebugGame Editor
+удобен для отладки игрового модуля с меньшей оптимизацией. Shipping
+предназначена для поставки. После изменения Build.cs, UPROPERTY,
+UFUNCTION, полей или сигнатур класса используйте полную пересборку
+при закрытом редакторе. Если на платформе в редакторе доступен Live
+Coding, используйте его для быстрых изменений тел функций. После
+переустройства класса сохраните активы и проверьте их в новом сеансе.
+
+Если UHT сообщает ошибку, проверьте первое сообщение, порядок include,
+GENERATED_BODY и поддерживаемые типы. Если ошибка линковщика сообщает
+об отсутствующем символе, проверьте определения, зависимость модуля
+и его экспортный макрос. Для macOS отладка описана в |unreal-debug|.
+
+==============================================================================
+ЛОГИ, LLDB, BLUEPRINT                              *unreal-debug* *unreal-отладка*
+
+Window → Output Log показывает редакторский лог. В терминале:
+>sh
+    tail -f "$(dirname "$UE_PROJECT")/Saved/Logs/UeHelpDemo.log"
+<
+В PIE убедитесь, что смотрите на правильный экземпляр. У реплицируемого
+Actor выведите HasAuthority() и GetNetMode(). Для фильтрации используйте
+свою категорию логов и уровни Display, Warning, Error. Выражения
+check/ensure могут быть отключены конфигурацией. Вызовы с побочным
+эффектом выполняйте до проверки.
+
+Соберите DebugGame Editor: в команде из |unreal-build| подставьте
+DebugGame вместо Development. Из терминала macOS с закрытым редактором:
+>sh
+    lldb -- "$UE_EDITOR" "$UE_PROJECT" -log
+<
+В LLDB:
+>
+    (lldb) breakpoint set --name 'AHelpSpinner::BeginPlay'
+    (lldb) run
+    (lldb) frame variable
+    (lldb) frame variable this->DegreesPerSecond
+    (lldb) thread backtrace
+    (lldb) next
+    (lldb) continue
+<
+Когда редактор откроет проект, запустите PIE. LLDB остановится на
+BeginPlay, если на уровне есть экземпляр из |unreal-start|. Pending
+breakpoint разрешается после загрузки модуля. При оптимизации часть
+переменных может отсутствовать. Проверьте загруженные модули через
+image list и наличие отладочных символов модуля. Чтобы подключиться
+к уже запущенному редактору, используйте lldb -p <PID>. Возможность
+attach зависит от прав и подписи процесса в macOS.
+
+Blueprint: поставьте F9 на Print String, затем Play и выберите нужный
+объект в Debug Filter. Step Over выполнит текущий узел, Watches покажет
+значение выбранного пина. В сетевом PIE фильтр объекта зависит от окна.
+
+Производительность: stat unit показывает время Game/Draw/GPU. Для
+подробной картины запишите трассу через Unreal Insights. Сравнивайте
+снимки на одинаковой карте, наборе действий и настройках. При
+просадках проверьте количество активных Tick и выделений памяти
+на кадр. См. |unreal-api-UE_LOG|, |unreal-tests|, |unreal-async|.
+
+==============================================================================
+AUTOMATION TESTS                                    *unreal-tests* *unreal-тесты*
+
+В Source/UeHelpDemo/Private/Tests/HelpSmoke.cpp:
+>cpp
+    #include "CoreMinimal.h"
+    #include "Misc/AutomationTest.h"
+
+    #if WITH_DEV_AUTOMATION_TESTS
+    IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+        FHelpSmokeTest,
+        "UeHelpDemo.Smoke.Clamp",
+        EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+    bool FHelpSmokeTest::RunTest(const FString& Parameters)
+    {
+        (void)Parameters;
+        TestEqual(TEXT("upper bound"), FMath::Clamp(120, 0, 100), 100);
+        TestEqual(TEXT("lower bound"), FMath::Clamp(-1, 0, 100), 0);
+        return true;
+    }
+    #endif
+<
+Соберите Editor Development, затем в Tools → Test Automation найдите
+UeHelpDemo.Smoke.Clamp, отметьте тест и запустите. Предусмотрено два
+успешных сравнения. Измените ожидаемое значение 100 на 101 и убедитесь,
+что в отчёте видна ошибка. Верните 100. На macOS с переменными из
+|unreal-build| CLI запуск выглядит так:
+>sh
+    "$UE_EDITOR" "$UE_PROJECT" -unattended -nop4 -NullRHI \
+      '-ExecCmds=Automation RunTest UeHelpDemo.Smoke;Quit' \
+      "-ReportExportPath=$(dirname "$UE_PROJECT")/Saved/AutomationHelp"
+<
+-NullRHI подходит для этого теста вычислений. Для кадра, ассетов и
+режима PIE используйте Functional Testing, реальные ресурсы и обычный
+RHI. Проверьте результат в отчёте и в логе. Изолируйте внешние
+файлы и данные тестов от рабочих сохранений. Для самостоятельной
+проверки C++ без SDK движка используйте |unreal-practice|.
+
+==============================================================================
+COOK, УПАКОВКА И ПРОВЕРКА                             *unreal-package* *unreal-пакет*
+
+Build выдаёт исполняемый код, cook преобразует карты и активы в формат
+целевой платформы, stage собирает файлы в промежуточное дерево, package
+создаёт продукт для запуска, archive копирует его в каталог выдачи.
+До упаковки назначьте Game Default Map. В проекте с произвольной
+динамической загрузкой активов настройте правила cook через Asset
+Manager, Primary Asset Labels или явно включаемые карты и каталоги.
+
+Для пробной упаковки выберите Platforms → Mac → Package Project с
+Development, затем проверьте запущенную из каталога выдачи игру.
+Эквивалентная подготовка из терминала с переменными |unreal-build|:
+>sh
+    UE_OUTPUT="$(dirname "$UE_PROJECT")/Saved/HelpBuild"
+    "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun \
+      -project="$UE_PROJECT" -noP4 -platform=Mac -clientconfig=Development \
+      -build -cook -stage -pak -package -archive -archivedirectory="$UE_OUTPUT"
+<
+После успеха найдите .app внутри UE_OUTPUT. Запустите без редактора,
+проверьте карту, ввод и чтение сохранения. Для Shipping проверьте
+состав упаковки, способ доставки, подпись и notarization для macOS.
+Если актив виден в PIE и отсутствует в сборке, проверьте ссылки пакетов,
+Asset Manager и фактические параметры cook. При работе на Windows или
+Linux используйте соответствующий RunUAT и доступную цель сборки.
+
+==============================================================================
+УПРАЖНЕНИЯ C++20 БЕЗ ДВИЖКА                     *unreal-practice* *unreal-практика*
+
+Используйте стандартный C++ для проверки чистой игровой логики.
+Сохраните каждый блок в отдельный .cpp. Команда для каждого:
+>sh
+    clang++ -std=c++20 -Wall -Wextra -Werror -pedantic main.cpp -o demo
+    ./demo
+<
+Упражнение 1. Границы изменения счёта. Аналог FMath::Clamp.
+>cpp
+    #include <algorithm>
+    #include <iostream>
+
+    int add_score(int current, int change)
+    {
+        return std::clamp(static_cast<long long>(current) + change, 0LL, 100LL);
+    }
+
+    int main()
+    {
+        const int score = add_score(80, 35);
+        std::cout << score << '\n';
+        return score == 100 && add_score(3, -5) == 0 ? 0 : 1;
+    }
+<
+Ожидается 100. Код выхода 0 подтверждает оба случая. См. |unreal-tests|.
+
+Упражнение 2. Нормализация ввода. Диагональная команда сохраняет
+длину не больше единицы. Для float сравнивайте с допуском.
+>cpp
+    #include <cmath>
+    #include <iostream>
+
+    struct Axes
+    {
+        double x;
+        double y;
+    };
+
+    Axes clamp_axes(Axes input)
+    {
+        const double length = std::hypot(input.x, input.y);
+        if (length > 1)
+        {
+            input.x /= length;
+            input.y /= length;
+        }
+        return input;
+    }
+
+    int main()
+    {
+        const Axes axes = clamp_axes({1, 1});
+        const double length = std::hypot(axes.x, axes.y);
+        std::cout << std::round(length * 100) << "%\n";
+        return std::abs(length - 1) < 1e-9 ? 0 : 1;
+    }
+<
+Ожидается 100%. Применение в Pawn см. |unreal-input|.
+
+Упражнение 3. Чтение файла с аргументом терминала.
+>cpp
+    #include <fstream>
+    #include <iostream>
+    #include <string>
+
+    int main(int argc, char** argv)
+    {
+        if (argc != 2)
+        {
+            std::cerr << "usage: demo FILE\n";
+            return 2;
+        }
+
+        std::ifstream file(argv[1]);
+        std::string line;
+        if (!std::getline(file, line))
+        {
+            std::cerr << "cannot read first line\n";
+            return 1;
+        }
+        std::cout << line << '\n';
+        return 0;
+    }
+<
+Сохраните в новом файле note.txt строку count=7 и запустите
+./demo note.txt. Ожидается count=7 и код 0. Без аргумента — код 2,
+при отсутствующем файле — код 1. Аналог для проекта |unreal-files|.
+
+vim:tw=78:ft=help:norl:

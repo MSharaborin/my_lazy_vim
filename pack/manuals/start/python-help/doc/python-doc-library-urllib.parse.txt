@@ -1,0 +1,955 @@
+*python-doc-library-urllib.parse*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-urllib.parse*
+Перечень элементов: |python-members-api-module-urllib.parse|
+
+urllib.parse - анализ URL-адресов на компоненты
+
+Источник: Lib/urllib/parse.py
+
+Этот модуль определяет стандартный интерфейс для разбиения строк Uniform
+Resource Locator (URL) в компонентах (схема адресации, местоположение сети,
+путь и т. Д.), Объединение компонентов обратно в строку URL и преобразование
+«относительного URL» в абсолютный URL, заданный «базовый URL».
+
+Модуль разработан для соответствия RFC на относительном унифицированном
+ресурсе локаторов. Он поддерживает следующие схемы URL: file, ftp, gopher,
+hdl, http, https, imap, itms-services, mailto, mms, news, nntp, prospero,
+rsync, rtsp, rtsps, rtspu, sftp, shttp, sip, sips, snews, svn, svn+ssh,
+telnet, wais, ws, wss.
+
+Деталь реализации CPython: Включение схемы URL itms-services может помешать
+приложению пройти процесс обзора App Store от Apple для macOS и iOS App
+Stores. Обработка схемы itms-services всегда удаляется на iOS; на macOS may
+удаляется, если CPython был построен с опцией --with-app-store-compliance.
+|python-doc-using-configure|
+
+Модуль urllib.parse определяет функции, которые делятся на две широкие
+категории: анализ URL и цитирование URL.
+
+Функции этого модуля используют устаревший термин netloc (или net_loc),
+который был введен в RFC 1808. Однако этот термин устарел RFC 3986, который
+ввел термин authority в качестве его замены. Использование netloc продолжается
+для обратной совместимости.
+
+*python-doc-library-urllib.parse--url-parsing*
+
+URL Парсинг
+
+Функции анализа URL-адресов фокусируются на разделении строки URL на ее
+компоненты или на объединении компонентов URL-адреса в строку URL.
+
+*python-api-urllib.parse.urlsplit*
+
+urllib.parse.urlsplit(urlstring, scheme=None, allow_fragments=True, *,
+missing_as_none=False)
+
+Пропарируйте URL на пять компонентов, возвращая 5-элемент названный тротуар
+SplitResult или SplitResultBytes. Это соответствует общей структуре URL:
+scheme://netloc/path?query#fragment. Каждый элемент кортежа является строкой,
+возможно, пустой, или None, если missing_as_none соответствует
+действительности. Неопределённый компонент представлен пустой строкой (по
+умолчанию) или None, если missing_as_none соответствует действительности.
+Делимитеры, как показано выше, не являются частью результата, за исключением
+ведущего слэша в компоненте path, который сохраняется при наличии.
+|python-api-urllib.parse.SplitResult|
+|python-api-urllib.parse.SplitResultBytes|
+
+Кроме того, свойство netloc разбивается на эти дополнительные атрибуты,
+добавленные к возвращенному объекту: имя пользователя, пароль, имя хоста и
+порт.
+
+Процентные последовательности не декодируются.
+
+Например:
+
+>
+    >>> from urllib.parse import urlsplit
+    >>> urlsplit("scheme://netloc/path?query#fragment")
+    SplitResult(scheme='scheme', netloc='netloc', path='/path',
+                query='query', fragment='fragment')
+    >>> o = urlsplit("http://localhost/3/library/urllib.parse.html"
+    ...              "highlight=params#url-parsing")
+    >>> o
+    SplitResult(scheme='http', netloc='docs.python.org:80',
+                path='/3/library/urllib.parse.html',
+                query='highlight=params', fragment='url-parsing')
+    >>> o.scheme
+    'http'
+    >>> o.netloc
+    'docs.python.org:80'
+    >>> o.hostname
+    'docs.python.org'
+    >>> o.port
+    80
+    >>> o._replace(fragment="").geturl()
+    'http://localhost/3/library/urllib.parse.html?highlight=params'
+    >>> urlsplit("http://localhost")
+    SplitResult(scheme='http', netloc='docs.python.org', path='',
+                query='', fragment='')
+    >>> urlsplit("http://localhost", missing_as_none=True)
+    SplitResult(scheme='http', netloc='docs.python.org', path='',
+                query='', fragment=None)
+<
+
+Следуя спецификациям синтаксиса в RFC 1808, urlsplit() распознает нетлок
+только в том случае, если он правильно введен посредством «//». В противном
+случае вход считается относительным URL и, таким образом, начинается с
+компонента пути.
+
+>
+    >>> from urllib.parse import urlsplit
+    >>> urlsplit('//www.cwi.nl:80/%7Eguido/Python.html')
+    SplitResult(scheme='', netloc='www.cwi.nl:80', path='/%7Eguido/Python.html',
+                query='', fragment='')
+    >>> urlsplit('www.cwi.nl/%7Eguido/Python.html')
+    SplitResult(scheme='', netloc='', path='www.cwi.nl/%7Eguido/Python.html',
+                query='', fragment='')
+    >>> urlsplit('help/Python.html')
+    SplitResult(scheme='', netloc='', path='help/Python.html',
+                query='', fragment='')
+    >>> urlsplit('help/Python.html', missing_as_none=True)
+    SplitResult(scheme=None, netloc=None, path='help/Python.html',
+                query=None, fragment=None)
+<
+
+Аргумент scheme дает схему адресации по умолчанию, которая используется только
+в том случае, если URL не указывает один. Он должен быть того же типа (текст
+или байты), что и urlstring или None, за исключением того, что '' всегда
+разрешен и автоматически преобразуется в b'', если это необходимо.
+
+Если аргумент allow_fragments ложный, идентификаторы фрагментов не
+распознаются.Вместо этого они разбираются как часть пути или компонента
+запроса, а fragment устанавливается на None или пустую строку (в зависимости
+от значения missing_as_none) в обратном значении.
+
+Возвратное значение - названный тротуар, что означает, что к его элементам
+можно получить доступ по индексу или в качестве именованных атрибутов,
+которые:
+
+атрибут
+
+Индекс
+
+ценность
+
+Ценность, если она не присутствует
+
+scheme
+
+0
+
+Спецификатор схемы URL
+
+Параметр scheme или пустая строка [1]
+|python-doc-library-urllib.parse|
+
+netloc
+
+1
+
+Сетевая локация
+
+None или пустая строка [1]
+|python-doc-library-urllib.parse|
+
+path
+
+2
+
+Иерархический путь
+
+пустая строка
+
+query
+
+3
+
+Компонент запроса
+
+None или пустая строка [1]
+|python-doc-library-urllib.parse|
+
+fragment
+
+4
+
+Идентификатор фрагмента
+
+None или пустая строка [1]
+|python-doc-library-urllib.parse|
+
+username
+
+Имя пользователя
+
+None
+
+password
+
+Пароль
+
+None
+
+hostname
+
+Имя хоста (нижний корпус)
+
+None
+
+port
+
+Номер порта как целое число, если присутствует
+
+None
+
+[
+1
+]
+(
+1
+,
+2
+,
+3
+,
+4
+)
+
+В зависимости от значения аргумента missing_as_none.
+
+Чтение атрибута port вызовет ValueError, если в URL указан недействительный
+порт.См. раздел Структурированные результаты парс для получения дополнительной
+информации об объекте результата.
+|python-api-ValueError| |python-doc-library-urllib.parse|
+
+Непревзойденные квадратные скобки в атрибуте netloc поднимут ValueError.
+|python-api-ValueError|
+
+Персонажи в атрибуте netloc, которые разлагаются при NFKC-нормализации (как
+используется кодирование IDNA) в любой из /,?, #, @ или:, будут поднимать
+ValueError. Если URL разлагается перед разбором, ошибка не будет поднята.
+|python-api-ValueError|
+
+После некоторых из Спецификация WHATWG, которые обновляют RFC 3986, ведущие
+C0-символы управления и пространства удаляются из URL. \n, \r и символы
+вкладки \t удаляются из URL в любой позиции.
+
+Как и в случае со всеми названными кортежами, подкласс имеет несколько
+дополнительных методов и атрибутов, которые особенно полезны.Один из таких
+методов — _replace(). Метод _replace() вернет новый объект SplitResult,
+заменив заданные поля новыми значениями.
+|python-api-urllib.parse.SplitResult|
+
+>
+    >>> from urllib.parse import urlsplit
+    >>> u = urlsplit('//www.cwi.nl:80/%7Eguido/Python.html')
+    >>> u
+    SplitResult(scheme='', netloc='www.cwi.nl:80', path='/%7Eguido/Python.html',
+                query='', fragment='')
+    >>> u._replace(scheme='http')
+    SplitResult(scheme='http', netloc='www.cwi.nl:80', path='/%7Eguido/Python.html',
+                query='', fragment='')
+<
+
+Предупреждение
+
+urlsplit() не выполняет проверку. См. URL-адрес парсинга безопасности для
+деталей.
+|python-doc-library-urllib.parse--url-parsing-security|
+
+Изменено в версии 3.2: Добавлены возможности анализа URL IPv6.
+
+Изменено в версии 3.3: Фрагмент теперь разбирается по всем URL-схемам (если
+только allow_fragments не является ложным), в соответствии с RFC 3986. Ранее
+существовал список схем, поддерживающих фрагменты.
+
+Изменено в версии 3.6: Номера портов дальнего действия теперь повышают
+ValueError, вместо возвращаемого None.
+|python-api-ValueError|
+
+Изменено в версии 3.8: Персонажи, которые влияют на разбор нетлока в рамках
+нормализации NFKC, теперь будут поднимать ValueError.
+|python-api-ValueError|
+
+Изменено в версии 3.10: Новые символы ASCII и вкладки удаляются из URL.
+
+Изменено в версии 3.12: Ведущие символы WHATWG C0 и пространственные символы
+удаляются из URL.
+
+Изменено в версии 3.15: Добавлен параметр missing_as_none.
+
+*python-api-urllib.parse.parse_qs*
+
+urllib.parse.parse_qs(qs, keep_blank_values=False, strict_parsing=False,
+encoding='utf-8', errors='replace', max_num_fields=None, separator='&')
+
+Проанализируйте строку запроса, приведенную в качестве аргумента строки
+(данные типа приложения / x-www-form-urlencoded). Данные возвращаются в виде
+словаря. Ключи словаря - это уникальные имена переменных запроса, а значения -
+списки значений для каждого имени.
+
+Необязательный аргумент keep_blank_values — это флаг, указывающий, следует ли
+рассматривать пустые значения в закодированных процентами запросах как пустые
+строки. Истинное значение указывает на то, что пустые строки следует сохранять
+как пустые строки. Ложное значение по умолчанию указывает на то, что пустые
+значения следует игнорировать и рассматривать так, как если бы они не были
+включены.
+
+Факультативный аргумент strict_parsing — это флаг, указывающий, что делать с
+ошибками разбора. Если ложные (по умолчанию), ошибки молча игнорируются. Если
+верные, ошибки поднимают исключение ValueError.
+|python-api-ValueError|
+
+Дополнительные параметры encoding и errors определяют, как декодировать
+последовательности, закодированные процентами, в символы Unicode, как принято
+методом bytes.decode().
+|python-api-bytes.decode|
+
+Факультативный аргумент max_num_fields — максимальное количество полей для
+чтения. Если задан, то бросает ValueError, если полей больше, чем
+max_num_fields прочитано.
+|python-api-ValueError|
+
+Необязательный аргумент separator является символом, используемым для
+разделения аргументов запроса. Он по умолчанию &.
+
+Используйте функцию urllib.parse.urlencode() (с параметром doseq,
+установленным на True), чтобы преобразовать такие словари в строки запросов.
+|python-api-urllib.parse.urlencode|
+
+Изменено в версии 3.2: Добавьте параметры encoding и errors.
+
+Изменено в версии 3.8: Добавлен параметр max_num_fields.
+
+Изменено в версии 3.10: Добавлен параметр separator со значением по умолчанию
+&. Версии Python ранее Python 3.10 позволяли использовать как;, так и & в
+качестве разделителя параметров запросов. Это было изменено, чтобы разрешить
+только один ключ разделителя, причем & в качестве разделителя по умолчанию.
+
+Устарело, начиная с версии 3.14: Принятие объектов с ложными значениями
+(например, 0 и []), за исключением пустых строк и байт-подобных объектов и
+None, теперь обесценивается.
+
+*python-api-urllib.parse.parse_qsl*
+
+urllib.parse.parse_qsl(qs, keep_blank_values=False, strict_parsing=False,
+encoding='utf-8', errors='replace', max_num_fields=None, separator='&')
+
+Проанализируйте строку запроса, приведенную в качестве аргумента строки
+(данные типа приложения/x-www-form-urlencoded). Данные возвращаются в виде
+списка имен, пар значений.
+
+Необязательный аргумент keep_blank_values — это флаг, указывающий, следует ли
+рассматривать пустые значения в закодированных процентами запросах как пустые
+строки. Истинное значение указывает на то, что пустые строки следует сохранять
+как пустые строки. Ложное значение по умолчанию указывает на то, что пустые
+значения следует игнорировать и рассматривать так, как если бы они не были
+включены.
+
+Факультативный аргумент strict_parsing — это флаг, указывающий, что делать с
+ошибками разбора. Если ложные (по умолчанию), ошибки молча игнорируются. Если
+верные, ошибки поднимают исключение ValueError.
+|python-api-ValueError|
+
+Дополнительные параметры encoding и errors определяют, как декодировать
+последовательности, закодированные процентами, в символы Unicode, как принято
+методом bytes.decode().
+|python-api-bytes.decode|
+
+Факультативный аргумент max_num_fields — максимальное количество полей для
+чтения. Если задан, то бросает ValueError, если полей больше, чем
+max_num_fields прочитано.
+|python-api-ValueError|
+
+Необязательный аргумент separator является символом, используемым для
+разделения аргументов запроса. Он по умолчанию &.
+
+Используйте функцию urllib.parse.urlencode() для преобразования таких списков
+пар в строки запросов.
+|python-api-urllib.parse.urlencode|
+
+Изменено в версии 3.2: Добавьте параметры encoding и errors.
+
+Изменено в версии 3.8: Добавлен параметр max_num_fields.
+
+Изменено в версии 3.10: Добавлен параметр separator со значением по умолчанию
+&. Версии Python ранее Python 3.10 позволяли использовать как;, так и & в
+качестве разделителя параметров запросов. Это было изменено, чтобы разрешить
+только один ключ разделителя, причем & в качестве разделителя по умолчанию.
+
+*python-api-urllib.parse.urlunsplit*
+
+urllib.parse.urlunsplit(parts)
+
+urllib.parse.urlunsplit(parts, *, keep_empty)
+
+Постройте URL из кортежа, как возвращено urlsplit(). Аргумент parts может быть
+любым пятипунктным итерируемым.
+|python-api-urllib.parse.urlsplit|
+
+Это может привести к немного другому, но эквивалентному URL, если URL, который
+был проанализирован изначально, имел ненужные разграничители (например,? с
+пустым запросом; RFC утверждает, что они эквивалентны).
+
+Если keep_empty соответствует действительности, в результате сохраняются
+пустые строки (например,? для пустого запроса), опускаются только компоненты
+None. Это позволяет восстановить URL, который был проигран с помощью опции
+missing_as_none=True. По умолчанию keep_empty соответствует действительности,
+если parts является результатом вызова urlsplit() с missing_as_none=True.
+|python-api-urllib.parse.urlsplit|
+
+Изменено в версии 3.15: Добавлен параметр keep_empty.
+
+*python-api-urllib.parse.urlparse*
+
+urllib.parse.urlparse(urlstring, scheme=None, allow_fragments=True, *,
+missing_as_none=False)
+
+Это похоже на urlsplit(), но дополнительно разделяет компонент path на path и
+params. Эта функция возвращает 6-элемент названный тротуар ParseResult или
+ParseResultBytes. Его элементы такие же, как и для результата urlsplit(), за
+исключением того, что params вставлен в индекс 3, между path и query.
+|python-api-urllib.parse.urlsplit| |python-api-urllib.parse.ParseResult|
+|python-api-urllib.parse.ParseResultBytes|
+
+Эта функция основана на устаревших RFC 1738 и RFC 1808, которые перечислили
+params в качестве основного компонента URL. Более поздний синтаксис URL
+позволяет применять параметры к каждому сегменту path части URL (см. RFC
+3986). urlsplit() обычно следует использовать вместо urlparse(). Для
+разделения сегментов пути и параметров необходима отдельная функция.
+|python-api-urllib.parse.urlsplit|
+
+*python-api-urllib.parse.urlunparse*
+
+urllib.parse.urlunparse(parts)
+
+urllib.parse.urlunparse(parts, *, keep_empty)
+
+Объедините элементы кортежа, возвращенного urlparse(), в полный URL-адрес в
+виде строки. Аргумент parts может быть любым шестипунктным итерируемым.
+|python-api-urllib.parse.urlparse|
+
+Это может привести к немного другому, но эквивалентному URL, если URL, который
+был проанализирован изначально, имел ненужные разграничители (например,? с
+пустым запросом; RFC утверждает, что они эквивалентны).
+
+Если keep_empty соответствует действительности, в результате сохраняются
+пустые строки (например,? для пустого запроса), опускаются только компоненты
+None. Это позволяет восстановить URL, который был проигран с помощью опции
+missing_as_none=True. По умолчанию keep_empty соответствует действительности,
+если parts является результатом вызова urlparse() с missing_as_none=True.
+|python-api-urllib.parse.urlparse|
+
+Изменено в версии 3.15: Добавлен параметр keep_empty.
+
+*python-api-urllib.parse.urljoin*
+
+urllib.parse.urljoin(base, url, allow_fragments=True)
+Пример из документации, проверенный на CPython 3.15.2.
+
+>
+    from urllib.parse import urljoin
+    print(repr(urljoin('http://localhost/%7Eguido/Python.html', 'FAQ.html')))  # 'http://localhost/%7Eguido/FAQ.html'
+<
+
+Построить полный («абсолютный») URL, объединив «базовый URL» (base) с другим
+URL (url).Неофициально это использует компоненты базового URL, в частности
+схему адресации, местоположение сети и (часть) пути, чтобы обеспечить
+недостающие компоненты в относительном URL.
+
+>
+    >>> from urllib.parse import urljoin
+    >>> urljoin('http://localhost/%7Eguido/Python.html', 'FAQ.html')
+    'http://localhost/%7Eguido/FAQ.html'
+<
+
+Аргумент allow_fragments имеет то же значение и по умолчанию, что и для
+urlsplit().
+|python-api-urllib.parse.urlsplit|
+
+Примечание
+
+Если url является абсолютным URL (то есть начинается с // или scheme://), в
+результате будет присутствовать имя хоста url и/или схема.
+
+>
+    >>> urljoin('http://localhost/%7Eguido/Python.html',
+    ...         '//www.python.org/%7Eguido')
+    'http://localhost/%7Eguido'
+<
+
+Если вы не хотите такого поведения, предварительно обработайте url с помощью
+urlsplit() и urlunsplit(), удалив возможные части scheme и netloc.
+|python-api-urllib.parse.urlsplit| |python-api-urllib.parse.urlunsplit|
+
+Предупреждение
+
+Поскольку абсолютный URL может быть пропущен в качестве параметра url, обычно
+небезопасно использовать urljoin с контролируемым злоумышленником url.
+Например, в urljoin("https://localhost/users/", username), если username может
+содержать абсолютный URL, результатом urljoin будет абсолютный URL.
+
+Изменено в версии 3.5: Поведение, обновленное в соответствии с семантикой,
+определенной в RFC 3986.
+
+*python-api-urllib.parse.urldefrag*
+
+urllib.parse.urldefrag(url, *, missing_as_none=False)
+
+Если url содержит идентификатор фрагмента, верните модифицированную версию url
+без идентификатора фрагмента, а идентификатор фрагмента в качестве отдельной
+строки.Если в url нет идентификатора фрагмента, верните url немодифицированным
+и пустой строкой (по умолчанию) или None, если missing_as_none соответствует
+действительности.
+
+Возвратное значение - названный тротуар, к его элементам можно получить доступ
+по индексу или в качестве именованных атрибутов:
+
+атрибут
+
+Индекс
+
+ценность
+
+Ценность, если она не присутствует
+
+url
+
+0
+
+URL без фрагментов
+
+пустая строка
+
+fragment
+
+1
+
+Идентификатор фрагмента
+
+None или пустая строка [3]
+|python-doc-library-urllib.parse|
+
+[
+3
+]
+
+В зависимости от значения аргумента missing_as_none.
+
+См. раздел Структурированные результаты парс для получения дополнительной
+информации об объекте результата.
+|python-doc-library-urllib.parse|
+
+Изменено в версии 3.2: Результатом является структурированный объект, а не
+простой 2-х тройной.
+
+Изменено в версии 3.15: Добавлен параметр missing_as_none.
+
+*python-api-urllib.parse.unwrap*
+
+urllib.parse.unwrap(url)
+
+Извлеките URL из обернутого URL (то есть строки, отформатированные как
+<URL:scheme://host/path>, <scheme://host/path>, URL:scheme://host/path или
+scheme://host/path).Если url не является обернутым URL, он возвращается без
+изменений.
+
+*python-doc-library-urllib.parse--url-parsing-security*
+
+URL-адрес парсинга безопасности
+
+API urlsplit() и urlparse() не выполняют validation входов. Они не могут
+вызывать ошибок на входах, которые другие приложения считают
+недействительными. Они также могут преуспевать на некоторых входах, которые
+могут не рассматриваться как URL-адреса в другом месте. Их цель - практическая
+функциональность, а не чистота.
+|python-api-urllib.parse.urlsplit| |python-api-urllib.parse.urlparse|
+
+Вместо того, чтобы поднимать исключение на необычных входных данных, они могут
+вместо этого возвращать некоторые составные части в виде пустых строк или None
+(в зависимости от значения аргумента missing_as_none).
+
+Мы рекомендуем пользователям этих API, где значения могут использоваться в
+любом месте с защитным кодом, выполнять некоторую проверку в вашем коде,
+прежде чем доверять возвращенной компонентной части. Имеет ли смысл scheme?
+Это разумный path? Есть ли что-то странное в этом hostname? и т. д.
+
+То, что составляет URL, не является универсально четко определенным. Различные
+приложения имеют разные потребности и желаемые ограничения. Например, живой
+Спецификация WHATWG описывает то, что требуется пользователям, сталкивающимся
+с веб-клиентами, такими как веб-браузер. В то время как RFC 3986 является
+более общим. Эти функции включают некоторые аспекты обоих, но не могут быть
+заявлены совместимыми ни с одним из них. API и существующий пользовательский
+код с ожиданиями по конкретным поведениям предшествовали обоим стандартам, что
+приводит нас к очень осторожному внесению изменений в поведение API.
+
+*python-doc-library-urllib.parse--parsing-ascii-encoded-bytes*
+
+Парсинг ASCII закодированных байтов
+
+Функции анализа URL изначально были разработаны для работы только на строках
+символов. На практике полезно иметь возможность манипулировать правильно
+процитированными и закодированными URL-адресами в виде последовательностей
+байтов ASCII. Соответственно, функции анализа URL-адресов в этом модуле
+работают на объектах bytes и bytearray в дополнение к объектам str.
+|python-api-bytes| |python-api-bytearray| |python-api-str|
+
+Если данные str передаются, результат также будет содержать только данные str.
+Если данные bytes или bytearray передаются, результат будет содержать только
+данные bytes.
+|python-api-str| |python-api-bytes| |python-api-bytearray|
+
+Попытка смешать данные str с bytes или bytearray в одном вызове функции
+приведет к повышению TypeError, в то время как попытка передать значения
+байтов, не относящиеся к ASCII, вызовет UnicodeDecodeError.
+|python-api-str| |python-api-bytes| |python-api-bytearray|
+|python-api-TypeError| |python-api-UnicodeDecodeError|
+
+Для поддержки более легкого преобразования объектов результата между str и
+bytes все значения возврата из функций парсинга URL обеспечивают либо метод
+encode() (когда результат содержит данные str), либо метод decode() (когда
+результат содержит данные bytes).Сигнатуры этих методов соответствуют подписям
+соответствующих методов str и bytes (за исключением того, что кодирование по
+умолчанию является 'ascii', а не 'utf-8'). Каждый производит значение
+соответствующего типа, которое содержит либо данные bytes (для методов
+encode()), либо данные str (для методов decode()).
+|python-api-str| |python-api-bytes|
+
+Приложения, которым необходимо работать с потенциально неправильно цитируемыми
+URL-адресами, которые могут содержать данные, не относящиеся к ASCII, должны
+будут выполнять собственное декодирование от байтов до символов, прежде чем
+использовать методы анализа URL-адресов.
+
+Поведение, описанное в этом разделе, относится только к функциям парсинга URL.
+Функции цитирования URL используют свои собственные правила при создании или
+потреблении последовательности байтов, как подробно описано в документации
+отдельных функций цитирования URL.
+
+Изменено в версии 3.2: Функции анализа URL теперь принимают кодированные
+последовательности байтов ASCII
+
+*python-doc-library-urllib.parse--structured-parse-results*
+
+Структурированные результаты парс
+
+Объекты результата из функций urlsplit(), urlparse() и urldefrag() являются
+подклассами типа tuple. Эти подклассы добавляют атрибуты, перечисленные в
+документации для этих функций, поддержку кодирования и декодирования,
+описанную в предыдущем разделе, а также дополнительный способ:
+|python-api-urllib.parse.urlsplit| |python-api-urllib.parse.urlparse|
+|python-api-urllib.parse.urldefrag| |python-api-tuple|
+
+*python-api-urllib.parse.urllib.parse.SplitResult.geturl*
+
+urllib.parse.SplitResult.geturl()
+
+Возвратить повторно скомбинированную версию исходного URL в виде строки. Это
+может отличаться от исходного URL тем, что схема может быть нормализована до
+нижнего регистра и могут быть удалены пустые параметры, запросы и
+идентификаторы фрагментов будут удалены, если URL не был проиндексирован с
+missing_as_none=True.
+
+Для результатов urldefrag() будут удалены только пустые идентификаторы
+фрагментов. Для результатов urlsplit() и urlparse() все отмеченные изменения
+будут внесены в URL, возвращенный этим методом.
+|python-api-urllib.parse.urldefrag| |python-api-urllib.parse.urlsplit|
+|python-api-urllib.parse.urlparse|
+
+Результат этого метода остается неизменным, если он передается обратно через
+исходную функцию разбора:
+
+>
+    >>> from urllib.parse import urlsplit
+    >>> url = 'http://localhost/doc/'
+    >>> r1 = urlsplit(url)
+    >>> r1.geturl()
+    'http://localhost/doc/'
+    >>> r2 = urlsplit(r1.geturl())
+    >>> r2.geturl()
+    'http://localhost/doc/'
+    >>> r3 = urlsplit(url, missing_as_none=True)
+    >>> r3.geturl()
+    'http://localhost/doc/'
+<
+
+Следующие классы обеспечивают реализацию результатов структурированного
+анализа при работе с объектами str:
+|python-api-str|
+
+*python-api-urllib.parse.DefragResult*
+
+class urllib.parse.DefragResult(url, fragment)
+
+Бетонный класс для результатов urldefrag(), содержащий данные str. Метод
+encode() возвращает экземпляр DefragResultBytes.
+|python-api-urllib.parse.urldefrag| |python-api-str|
+|python-api-urllib.parse.DefragResultBytes|
+
+Добавлено в версии 3.2.
+
+*python-api-urllib.parse.ParseResult*
+
+class urllib.parse.ParseResult(scheme, netloc, path, params, query, fragment)
+
+Бетонный класс для результатов urlparse(), содержащий данные str. Метод
+encode() возвращает экземпляр ParseResultBytes.
+|python-api-urllib.parse.urlparse| |python-api-str|
+|python-api-urllib.parse.ParseResultBytes|
+
+*python-api-urllib.parse.SplitResult*
+
+class urllib.parse.SplitResult(scheme, netloc, path, query, fragment)
+
+Бетонный класс для результатов urlsplit(), содержащий данные str. Метод
+encode() возвращает экземпляр SplitResultBytes.
+|python-api-urllib.parse.urlsplit| |python-api-str|
+|python-api-urllib.parse.SplitResultBytes|
+
+Следующие классы обеспечивают реализацию результатов анализа при работе на
+объектах bytes или bytearray:
+|python-api-bytes| |python-api-bytearray|
+
+*python-api-urllib.parse.DefragResultBytes*
+
+class urllib.parse.DefragResultBytes(url, fragment)
+
+Бетонный класс для результатов urldefrag(), содержащий данные bytes. Метод
+decode() возвращает экземпляр DefragResult.
+|python-api-urllib.parse.urldefrag| |python-api-bytes|
+|python-api-urllib.parse.DefragResult|
+
+Добавлено в версии 3.2.
+
+*python-api-urllib.parse.ParseResultBytes*
+
+class urllib.parse.ParseResultBytes(scheme, netloc, path, params, query,
+fragment)
+
+Бетонный класс для результатов urlparse(), содержащий данные bytes. Метод
+decode() возвращает экземпляр ParseResult.
+|python-api-urllib.parse.urlparse| |python-api-bytes|
+|python-api-urllib.parse.ParseResult|
+
+Добавлено в версии 3.2.
+
+*python-api-urllib.parse.SplitResultBytes*
+
+class urllib.parse.SplitResultBytes(scheme, netloc, path, query, fragment)
+
+Бетонный класс для результатов urlsplit(), содержащий данные bytes. Метод
+decode() возвращает экземпляр SplitResult.
+|python-api-urllib.parse.urlsplit| |python-api-bytes|
+|python-api-urllib.parse.SplitResult|
+
+Добавлено в версии 3.2.
+
+*python-doc-library-urllib.parse--url-quoting*
+
+URL цитаты
+
+Функции цитирования URL-адресов сосредоточены на том, чтобы принимать данные
+программы и делать их безопасными для использования в качестве компонентов
+URL-адресов, цитируя специальные символы и соответствующим образом кодируя
+текст, не относящийся к ASCII. Они также поддерживают реверсирование этих
+операций для воссоздания исходных данных из содержимого компонента URL-адреса,
+если эта задача еще не покрыта функциями анализа URL-адресов выше.
+
+*python-api-urllib.parse.quote*
+
+urllib.parse.quote(string, safe='/', encoding=None, errors=None)
+
+Заменить специальные символы в string с помощью %xx escape. Буквы, цифры и
+символы '_.-~' никогда не цитируются. По умолчанию эта функция предназначена
+для цитирования раздела пути URL. Дополнительный параметр safe указывает
+дополнительные символы ASCII, которые не следует цитировать — его значение по
+умолчанию '/'.
+
+string может быть либо объектом str, либо объектом bytes.
+|python-api-str| |python-api-bytes|
+
+Изменено в версии 3.7: Перенесён с RFC 2396 на RFC 3986 для цитирования строк
+URL. «~» теперь входит в набор незарезервированных символов.
+
+Необязательные параметры encoding и errors определяют, как обращаться с
+символами, не являющимися ASCII, как принято методом str.encode(). Хотя эти
+параметры по умолчанию относятся к None в подписи функции, при обработке
+входов str encoding эффективно по умолчанию относится к 'utf-8' и errors к
+'strict', что означает, что неподдерживаемые символы поднимают
+UnicodeEncodeError. encoding и errors не должны поставляться, если string
+является bytes или TypeError поднят.
+|python-api-str.encode| |python-api-str| |python-api-UnicodeEncodeError|
+|python-api-bytes| |python-api-TypeError|
+
+Обратите внимание, что quote(string, safe, encoding, errors) эквивалентен
+quote_from_bytes(string.encode(encoding, errors), safe).
+
+Пример: quote('/El Niño/') дает '/El%20Ni%C3%B1o/'.
+
+*python-api-urllib.parse.quote_plus*
+
+urllib.parse.quote_plus(string, safe='', encoding=None, errors=None)
+
+Как и quote(), но также заменяйте пробелы плюс знаками, как это требуется для
+цитирования значений формы HTML при создании строки запроса для перехода в
+URL. Плюс знаки в исходной строке ускользают, если они не включены в safe. Он
+также не имеет safe по умолчанию до '/'.
+|python-api-urllib.parse.quote|
+
+Пример: quote_plus('/El Niño/') дает '%2FEl+Ni%C3%B1o%2F'.
+
+*python-api-urllib.parse.quote_from_bytes*
+
+urllib.parse.quote_from_bytes(bytes, safe='/')
+
+Как и quote(), но принимает объект bytes, а не str, и не выполняет кодирование
+строки в байты.
+|python-api-urllib.parse.quote| |python-api-bytes| |python-api-str|
+
+Пример: quote_from_bytes(b'a&\xef') дает 'a%26%EF'.
+
+*python-api-urllib.parse.unquote*
+
+urllib.parse.unquote(string, encoding='utf-8', errors='replace')
+
+Заменить %xx-выходы их односимвольным эквивалентом.Необязательные параметры
+encoding и errors определяют, как декодировать закодированные процентом
+последовательности в символы Unicode, как принято методом bytes.decode().
+|python-api-bytes.decode|
+
+string может быть либо объектом str, либо объектом bytes.
+|python-api-str| |python-api-bytes|
+
+encoding по умолчанию до 'utf-8'. errors по умолчанию до 'replace', что
+означает, что недействительные последовательности заменяются символом
+заполнителя.
+
+Пример: unquote('/El%20Ni%C3%B1o/') дает '/El Niño/'.
+
+Изменено в версии 3.9: Параметр string поддерживает байты и стр объекты (ранее
+только стр).
+
+*python-api-urllib.parse.unquote_plus*
+
+urllib.parse.unquote_plus(string, encoding='utf-8', errors='replace')
+
+Как и unquote(), но также заменяйте знаки плюс пробелами, как это требуется
+для нецитирования значений формы HTML.
+|python-api-urllib.parse.unquote|
+
+string должен быть str.
+|python-api-str|
+
+Пример: unquote_plus('/El+Ni%C3%B1o/') дает '/El Niño/'.
+
+*python-api-urllib.parse.unquote_to_bytes*
+
+urllib.parse.unquote_to_bytes(string)
+
+Замените %xx-выходы их однооктетным эквивалентом и верните объект bytes.
+|python-api-bytes|
+
+string может быть либо объектом str, либо объектом bytes.
+|python-api-str| |python-api-bytes|
+
+Если это str, то неиспользуемые неASCII символы в string закодированы в UTF-8
+байтах.
+|python-api-str|
+
+Пример: unquote_to_bytes('a%26%EF') дает b'a&\xef'.
+
+*python-api-urllib.parse.urlencode*
+
+urllib.parse.urlencode(query, doseq=False, safe='', encoding=None,
+errors=None, quote_via=quote_plus)
+
+Преобразовать картографический объект или последовательность двухэлементных
+кортежей, которые могут содержать объекты str или bytes, в текстовую строку с
+процентным кодированием ASCII. Если результирующая строка должна
+использоваться в качестве data для операции POST с функцией urlopen(), то она
+должна быть кодирована в байты, иначе это приведет к TypeError.
+|python-api-str| |python-api-bytes| |python-api-urllib.request.urlopen|
+|python-api-TypeError|
+
+Полученная строка представляет собой серию пар key=value, разделенных
+символами '&', где оба key и value цитируются с помощью функции quote_via. По
+умолчанию quote_plus() используется для цитирования значений, что означает,
+что пространства цитируются как символ '+', а символы «/» кодируются как %2F,
+что следует стандарту для запросов GET (application/x-www-form-urlencoded).
+Альтернативная функция, которая может быть передана как quote_via, является
+quote(), которая будет кодировать пространства как %20, а не кодировать
+символы «/». Для максимального контроля того, что цитируется, используйте
+quote и укажите значение для safe.
+|python-api-urllib.parse.quote_plus| |python-api-urllib.parse.quote|
+
+Когда в качестве аргумента query используется последовательность
+двухэлементных связок, первый элемент каждого связочного звена является
+ключом, а второй — значением. Значительный элемент сам по себе может быть
+последовательностью и в этом случае, если необязательный параметр doseq
+оценивает до True, для каждого элемента ценностной последовательности для
+ключа генерируются отдельные пары key=value, разделенные '&'. Порядок
+параметров в закодированной строке будет соответствовать порядку связок
+параметров в последовательности.
+
+Параметры safe, encoding и errors передаются в quote_via (параметры encoding и
+errors передаются только тогда, когда элемент запроса является str).
+|python-api-str|
+
+Для обратного процесса кодирования в этом модуле представлены parse_qs() и
+parse_qsl() для разбора строк запросов в структурах данных Python.
+|python-api-urllib.parse.parse_qs| |python-api-urllib.parse.parse_qsl|
+
+Обратитесь к Примеры Урллиба, чтобы узнать, как метод urllib.parse.urlencode()
+может быть использован для генерации строки запроса URL или данных для запроса
+POST.
+|python-doc-library-urllib.request|
+
+Изменено в версии 3.2: query поддерживает байты и струнные объекты.
+
+Изменено в версии 3.5: Добавлен параметр quote_via.
+
+Устарело, начиная с версии 3.14: Принятие объектов с ложными значениями
+(например, 0 и []), за исключением пустых строк и байт-подобных объектов и
+None, теперь обесценивается.
+
+См. также
+
+WHATWG - URL Living standard
+
+Рабочая группа по стандарту URL, который определяет URL, домены, IP-адреса,
+формат приложения / x-www-form-urlen и их API.
+
+RFC 3986 - Uniform Resource Identifiers
+
+Это текущий стандарт (STD66). Любые изменения в модуле urllib.parse должны
+соответствовать этому. Можно наблюдать определенные отклонения, которые в
+основном предназначены для обратной совместимости и для определенных
+требований де-факто анализа, как обычно наблюдается в основных браузерах.
+
+RFC 2732 - Format for Literal IPv6 Addresses in URL’s.
+
+Это определяет требования к разбору URL-адресов IPv6.
+
+RFC 2396 - Uniform Resource Identifiers (URI): Generic Syntax
+
+Документ, описывающий общие синтаксические требования как к однородным именам
+ресурсов (URN), так и к однородным локаторам ресурсов (URL).
+
+RFC 2368 - The mailto URL scheme.
+
+Требования к парсингу для схем URL-адресов mailto.
+
+RFC 1808 - Relative Uniform Resource Locators
+
+Этот запрос комментариев включает в себя правила для присоединения к
+абсолютному и относительному URL-адресу, включая достаточное количество
+«ненормальных примеров», которые регулируют обработку пограничных случаев.
+
+RFC 1738 - Uniform Resource Locators (URL)
+
+Это определяет формальный синтаксис и семантику абсолютных URL-адресов.
+
+
+vim:tw=78:ts=8:ft=help:norl:

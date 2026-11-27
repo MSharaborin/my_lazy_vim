@@ -1,0 +1,396 @@
+*wasm-host.txt*             WebAssembly — JavaScript, браузер и WASI
+Оглавление |wasm-help|. Память |wasm-memory|.
+
+==============================================================================
+JAVASCRIPT API                                             *wasm-js* *wasm-хост*
+
+Core определяет модуль и инструкции. Объект WebAssembly в JavaScript
+задаёт загрузку, связывание, доступ к экспортам и преобразования типов.
+i32 и float передаются как Number, i64 — BigInt. Текст кодируется в
+байты linear memory или передаётся хосту согласованным импортом.
+Для передачи результата SIMD в JavaScript экспортируйте скаляр
+или используйте память. externref сохраняет
+ссылку на значение хоста.
+
+  |wasm-api-WebAssembly.validate| |wasm-api-WebAssembly.compile|
+  |wasm-api-WebAssembly.instantiate| |wasm-api-WebAssembly.Module|
+  |wasm-api-WebAssembly.Instance| |wasm-api-WebAssembly.Memory|
+  |wasm-api-WebAssembly.Table| |wasm-api-WebAssembly.Global|
+  |wasm-api-WebAssembly.Tag| |wasm-api-WebAssembly.Exception|
+  |wasm-api-WebAssembly.JSTag|
+  |wasm-api-WebAssembly.compileStreaming|
+  |wasm-api-WebAssembly.instantiateStreaming|
+
+validate и compile                  *wasm-api-WebAssembly.validate*
+                                                     *wasm-api-WebAssembly.compile*
+
+    WebAssembly.validate(bytes, options = {}) → boolean
+    WebAssembly.compile(bytes, options = {}) → Promise<Module>
+
+bytes — BufferSource, например Uint8Array. validate проверяет формат и
+типизацию с возможностями движка, false означает недопустимый модуль.
+compile асинхронно создаёт Module. Недопустимый модуль приводит к
+отклонению с CompileError. Неверный тип bytes вызывает TypeError
+(отклонение Promise для compile). В options встречаются builtins
+(по умолчанию []) и importedStringConstants (по умолчанию null).
+Поддержка опций варьируется, обычным модулям они не нужны.
+
+Пример в JS: const empty = Uint8Array.of(0,97,115,109,1,0,0,0).
+WebAssembly.validate(empty) даёт true, await WebAssembly.compile(empty)
+даёт Module пустого модуля. С Uint8Array.of(0) получите false и
+CompileError. Этот тест не требует файлов.
+
+instantiate                                   *wasm-api-WebAssembly.instantiate*
+
+    WebAssembly.instantiate(bytes, importObject = {}, options = {})
+        → Promise<{module, instance}>
+    WebAssembly.instantiate(module, importObject = {}) → Promise<Instance>
+
+bytes содержит .wasm, module — готовый Module. importObject содержит
+свойство для каждого имени модуля и внутренние поля импортов.
+Как проверить: соберите add.wasm из |wasm-start|. Первый вызов
+возвращает instance и module. Передайте module во второй вызов,
+возвращается новый instance. В обоих экземплярах exports.add(20,22)
+возвращает 42. Несовместимые импорты дают LinkError или TypeError,
+ошибка разбора даёт CompileError, trap в start — RuntimeError.
+
+Module                                             *wasm-api-WebAssembly.Module*
+Module.imports                             *wasm-api-WebAssembly.Module.imports*
+Module.exports                             *wasm-api-WebAssembly.Module.exports*
+Module.customSections               *wasm-api-WebAssembly.Module.customSections*
+
+    new WebAssembly.Module(bytes, options = {})
+    WebAssembly.Module.imports(module) → [{module, name, kind}, …]
+    WebAssembly.Module.exports(module) → [{name, kind}, …]
+    WebAssembly.Module.customSections(module, name) → ArrayBuffer[]
+
+Конструктор синхронный. Для большого файла используйте compile.
+Статические методы принимают Module. imports и exports дают описания
+объявлений, kind включает function, memory, table, global и tag.
+customSections возвращает копии секций с указанным строковым именем,
+либо пустой массив. Неверные байты у конструктора дают CompileError,
+неверный аргумент статического метода — TypeError.
+В add.wasm из |wasm-start| imports(module) даёт [], а exports(module)
+содержит { name: 'add', kind: 'function' }. Для имени которого
+в модуле нет customSections(module, 'absent') даёт [].
+
+Instance                                           *wasm-api-WebAssembly.Instance*
+Instance.exports                           *wasm-api-WebAssembly.Instance.exports*
+
+    new WebAssembly.Instance(module, importObject = {})
+    instance.exports → object
+
+Связывает уже скомпилированный Module, создаёт состояние и вызывает
+start. Ошибки типов, связей и запуска такие же, как при instantiate.
+Из add.wasm получите Module через compile, затем
+new WebAssembly.Instance(module).exports.add(20,22) возвращает 42.
+
+Memory                                             *wasm-api-WebAssembly.Memory*
+Memory.buffer                               *wasm-api-WebAssembly.Memory.buffer*
+Memory.grow                                   *wasm-api-WebAssembly.Memory.grow*
+Memory.toFixedLengthBuffer     *wasm-api-WebAssembly.Memory.toFixedLengthBuffer*
+Memory.toResizableBuffer         *wasm-api-WebAssembly.Memory.toResizableBuffer*
+
+    new WebAssembly.Memory({initial, maximum?, address?})
+    memory.buffer → ArrayBuffer (в обычной памяти)
+    memory.grow(delta) → прежнее число страниц
+    memory.toFixedLengthBuffer() → ArrayBuffer фиксированной длины
+    memory.toResizableBuffer() → изменяемый по размеру ArrayBuffer
+
+Все размеры конструктора и delta выражены в страницах. Для memory32
+это Number. При поддержке address: 'i64' размеры используют BigInt.
+Лимит превышен или отсутствует ресурс — RangeError. Некорректный
+тип дескриптора — TypeError. Устаревший view над обычным буфером
+обновите после grow. Новые методы буфера проверяйте по typeof.
+Для их использования учитывайте maximum у изменяемого буфера.
+
+>javascript
+    const memory = new WebAssembly.Memory({ initial: 1, maximum: 2 });
+    new Uint8Array(memory.buffer)[0] = 42;
+    console.log(memory.grow(1), new Uint8Array(memory.buffer)[0]);
+<
+Ожидается 1 42. Ещё один grow(1) вызывает RangeError. Для экспорта
+памяти из WAT см. |wasm-memory|.
+
+Table                                               *wasm-api-WebAssembly.Table*
+Table.length                                 *wasm-api-WebAssembly.Table.length*
+Table.get                                       *wasm-api-WebAssembly.Table.get*
+Table.set                                       *wasm-api-WebAssembly.Table.set*
+Table.grow                                     *wasm-api-WebAssembly.Table.grow*
+
+    new WebAssembly.Table({element, initial, maximum?, address?}, value?)
+    table.length → число элементов
+    table.get(index) → ссылка или null
+    table.set(index, value?) → undefined
+    table.grow(delta, value?) → прежний размер
+
+Для JavaScript descriptor element используйте 'externref' либо
+традиционное 'anyfunc' для таблицы функций. Значение по умолчанию
+для ссылок на функции — null, для externref — undefined.
+Неверный индекс или размер роста приводит к RangeError,
+несовместимое значение — к TypeError. Если Table поддерживает
+64-битную адресацию, index и размер требуют BigInt.
+
+>javascript
+    const t = new WebAssembly.Table({element:'externref', initial:1, maximum:2});
+    t.set(0, 'key');
+    console.log(t.grow(1, 'new'), t.length, t.get(0), t.get(1));
+<
+Ожидается 1 2 key new. get(2) приводит к RangeError.
+
+Global                                             *wasm-api-WebAssembly.Global*
+Global.value                                 *wasm-api-WebAssembly.Global.value*
+Global.valueOf                             *wasm-api-WebAssembly.Global.valueOf*
+
+    new WebAssembly.Global({value, mutable = false}, initialValue?)
+    global.value → значение текущего типа
+    global.valueOf() → значение текущего типа
+
+value — имя типа, например 'i32' или 'i64'. Значение записывается
+через свойство value только для mutable. Неверный тип или запись
+в неизменяемый global вызывает TypeError.
+const g = new WebAssembly.Global({value:'i64',mutable:true}, 41n).
+После g.value = 42n вызов g.valueOf() возвращает 42n.
+
+Tag, Exception и JSTag                               *wasm-api-WebAssembly.Tag*
+                                               *wasm-api-WebAssembly.Exception*
+                                              *wasm-api-WebAssembly.Exception.is*
+                                          *wasm-api-WebAssembly.Exception.getArg*
+                                                   *wasm-api-WebAssembly.JSTag*
+
+    new WebAssembly.Tag({parameters})
+    new WebAssembly.Exception(tag, payload, options = {})
+    error.is(tag) → boolean
+    error.getArg(tag, index) → значение
+    WebAssembly.JSTag → Tag
+
+parameters — массив имён типов, payload — значения соответствующих
+типов. options.traceStack по умолчанию false. is сравнивает один и
+тот же объект тега. getArg при другом теге выдаёт TypeError, для
+недопустимого индекса RangeError. У WAT модуль сам может объявить
+tag или импортировать его от JS. JSTag представляет специальный
+тег исключения JavaScript в поддерживающих его движках.
+Напрямую создавать Exception с этим тегом нельзя.
+
+>javascript
+    const tag = new WebAssembly.Tag({ parameters: ['i32'] });
+    const error = new WebAssembly.Exception(tag, [7]);
+    console.log(error.is(tag), error.getArg(tag, 0));
+<
+Ожидается true 7. Для другого Tag с теми же типами is возвращает false.
+См. |wasm-advanced|.
+
+CompileError, LinkError, RuntimeError            *wasm-api-WebAssembly.CompileError*
+                                                    *wasm-api-WebAssembly.LinkError*
+                                                 *wasm-api-WebAssembly.RuntimeError*
+
+Конструкторы ошибок принимают необязательное сообщение. CompileError
+обычно означает некорректные байты, типы или неподдерживаемую инструкцию.
+LinkError обозначает несовместимый импорт. RuntimeError — trap в
+выполняющемся ядре. TypeError встречается на границе JS при неверных
+аргументах. Ошибка JavaScript в импортированной функции также может
+выйти к вызвавшему хосту. Пример RuntimeError см. |wasm-numeric|,
+CompileError см. |wasm-debug|, LinkError см. |wasm-module|.
+
+==============================================================================
+БРАУЗЕР И СЕТЬ                                       *wasm-web* *wasm-браузер*
+
+compileStreaming                         *wasm-api-WebAssembly.compileStreaming*
+instantiateStreaming                 *wasm-api-WebAssembly.instantiateStreaming*
+
+    WebAssembly.compileStreaming(source, options = {}) → Promise<Module>
+    WebAssembly.instantiateStreaming(source, importObject = {}, options = {})
+        → Promise<{module, instance}>
+
+source — Response или Promise<Response>. Ответ должен быть доступным
+для страницы, успешным и иметь MIME application/wasm. Отсутствующий
+доступ, неправильный тип или ошибка fetch приводят к отклонению.
+Для нативной поддержки CSP могут потребоваться настройки политики
+документа для Wasm. Ошибки компиляции и привязки аналогичны варианту
+с буфером (|wasm-api-WebAssembly.instantiate|). Для разового
+запуска используйте instantiateStreaming, для переиспользования
+байтов — compileStreaming и несколько Instance.
+
+Создайте index.html рядом с add.wasm из |wasm-start|.
+>html
+    <!doctype html>
+    <meta charset="utf-8">
+    <title>Wasm sum</title>
+    <output id="answer">Loading</output>
+    <script type="module">
+      const target = document.querySelector('#answer');
+      try {
+        const response = await fetch('./add.wasm');
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const type = response.headers.get('Content-Type')?.split(';', 1)[0].trim();
+        const { instance } = type === 'application/wasm'
+          ? await WebAssembly.instantiateStreaming(response)
+          : await WebAssembly.instantiate(await response.arrayBuffer());
+        target.textContent = String(instance.exports.add(20, 22));
+      } catch (error) {
+        target.textContent = error.message;
+      }
+    </script>
+<
+Запустите python3 -m http.server 8080 --bind 127.0.0.1 в этом каталоге
+и откройте локальную страницу на порту 8080. В output будет 42.
+HTTP-сервер нужен только для браузерного примера. Команда
+:LangHelp wasm открывается офлайн. JS хост владеет DOM и fetch.
+
+Ядро Wasm не содержит инструкций для сокетов или HTTP. В браузере
+используйте fetch/WebSocket на стороне JS. Вызов обычного импорта
+из Wasm синхронный. Для асинхронного запроса простой вариант —
+сначала получить ответ в JS, затем вызвать Wasm с указателем и
+длиной копии. Пример передаёт ASCII "abc": запишите байты
+new TextEncoder().encode("abc") в свободный диапазон памяти из
+|wasm-memory| и вызовите sum3. Результат 294. Для JSON хост может
+использовать JSON.parse и проверять типы полей. Для PostgreSQL,
+MongoDB и Elasticsearch используйте сервис хоста и передавайте ядру
+данные, нужные для вычисления.
+
+==============================================================================
+WASI PREVIEW 1                                      *wasm-wasi* *wasm-терминал*
+
+WASI определяет интерфейс к возможностям хоста. Preview 1 использует
+импорт wasi_snapshot_preview1 и соглашения с указателями в memory32.
+Preview 2 добавляет Component Model и интерфейсы WIT. Они требуют
+своих инструментов и хоста. Node.js node:wasi запускает Preview 1.
+
+Запись в stdout: fd_write(fd, iovs, iovs_len, nwritten) принимает
+четыре i32 и возвращает errno. iovs указывает на массив пар
+указатель/длина, в этом примере одна пара памяти (32,16).
+nwritten — адрес для записи фактического числа байтов.
+Создайте hello-wasi.wat со следующим содержимым.
+>wat
+    (module
+      (import "wasi_snapshot_preview1" "fd_write"
+        (func $write (param i32 i32 i32 i32) (result i32)))
+      (import "wasi_snapshot_preview1" "proc_exit" (func $exit (param i32)))
+      (memory (export "memory") 1)
+      (data (i32.const 32) "hello from WASI\n")
+      (func (export "_start")
+        i32.const 0 i32.const 32 i32.store
+        i32.const 4 i32.const 16 i32.store
+        i32.const 1 i32.const 0 i32.const 1 i32.const 8 call $write
+        i32.const 8 i32.load i32.const 16 i32.ne
+        i32.or
+        if
+          i32.const 1 call $exit
+        end))
+<
+Соберите wasm-tools parse hello-wasi.wat -o hello-wasi.wasm. В
+run-wasi.mjs сохраните следующий хостовый код.
+>javascript
+    import { readFile } from 'node:fs/promises';
+    import { WASI } from 'node:wasi';
+
+    const wasi = new WASI({
+      version: 'preview1',
+      args: ['hello-wasi', ...process.argv.slice(2)],
+      env: {},
+      preopens: {},
+      returnOnExit: true,
+    });
+    const bytes = await readFile(new URL('./hello-wasi.wasm', import.meta.url));
+    const { instance } = await WebAssembly.instantiate(bytes, wasi.getImportObject());
+    process.exitCode = wasi.start(instance);
+<
+node run-wasi.mjs выводит hello from WASI и код 0. Node.js может
+напечатать предупреждение об экспериментальном статусе node:wasi.
+Ошибка fd_write или неполная запись дают код 1.
+
+Для аргументов гостя используйте args_sizes_get и args_get.
+Для файлов укажите preopens: { '/data': абсолютный_каталог_хоста }.
+Гость открывает путь относительно предвыданного дескриптора через
+path_open и читает через fd_read, затем закрывает через fd_close.
+Сверяйте errno, размер фактического чтения и допустимые права.
+Node.js не позиционирует node:wasi как защищённую песочницу для
+недоверенного кода. Для гостевых сокетов поддержка зависит от API
+и хоста. Preview 2 определяет отдельный интерфейс wasi:sockets.
+
+ЧТЕНИЕ ФАЙЛА ЧЕРЕЗ WASI                                *wasm-wasi-file* *wasm-файлы*
+
+Этот модуль читает первый байт input.txt из одного выданного каталога
+и пишет его в stdout. Для Node.js с одним preopen каталогу выдаётся
+дескриптор 3. Для произвольного набора каталогов узнайте их через
+fd_prestat_get и fd_prestat_dir_name. Сохраните модуль как read-wasi.wat.
+>wat
+    (module
+      (import "wasi_snapshot_preview1" "path_open"
+        (func $open (param i32 i32 i32 i32 i32 i64 i64 i32 i32) (result i32)))
+      (import "wasi_snapshot_preview1" "fd_read"
+        (func $read (param i32 i32 i32 i32) (result i32)))
+      (import "wasi_snapshot_preview1" "fd_write"
+        (func $write (param i32 i32 i32 i32) (result i32)))
+      (import "wasi_snapshot_preview1" "fd_close"
+        (func $close (param i32) (result i32)))
+      (import "wasi_snapshot_preview1" "proc_exit" (func $exit (param i32)))
+      (memory (export "memory") 1)
+      (data (i32.const 32) "input.txt")
+      (func $fail_if (param $failed i32)
+        local.get $failed
+        if
+          i32.const 1 call $exit
+        end)
+      (func (export "_start") (local $fd i32) (local $errno i32)
+        ;; Каталог 3, путь [32,41), право FD_READ=2, результат по адресу 12.
+        i32.const 3 i32.const 0 i32.const 32 i32.const 9 i32.const 0
+        i64.const 2 i64.const 0 i32.const 0 i32.const 12
+        call $open call $fail_if
+        i32.const 12 i32.load local.set $fd
+
+        ;; Один iovec по адресу 0: буфер 64, длина 1, число байт по адресу 8.
+        i32.const 0 i32.const 64 i32.store
+        i32.const 4 i32.const 1 i32.store
+        local.get $fd i32.const 0 i32.const 1 i32.const 8
+        call $read local.set $errno
+        local.get $fd call $close
+        local.get $errno i32.or call $fail_if
+        i32.const 8 i32.load i32.const 1 i32.ne call $fail_if
+
+        i32.const 1 i32.const 0 i32.const 1 i32.const 8
+        call $write call $fail_if
+        i32.const 8 i32.load i32.const 1 i32.ne call $fail_if))
+<
+Соберите wasm-tools parse read-wasi.wat -o read-wasi.wasm. Скопируйте
+run-wasi.mjs из |wasm-wasi| в read-wasi.mjs. Замените './hello-wasi.wasm'
+на './read-wasi.wasm' и задайте preopens: { '/data': process.cwd() + '/data' }.
+В отдельном каталоге примера создайте data/input.txt со строкой ABC.
+node read-wasi.mjs выводит A без перевода строки и код 0. Пустой или
+недоступный файл приводит к коду 1. Здесь path_open открывает только
+существующий файл для чтения. Значения i64 обозначают маски прав.
+
+==============================================================================
+ТЕСТЫ И ДИАГНОСТИКА                                 *wasm-debug* *wasm-отладка*
+
+Для проекта храните module.wat или исходный C/Rust, хостовый файл и
+тесты отдельно. Сгенерированный .wasm проверяйте командой
+wasm-tools validate. wasm-tools print выдаёт WAT, wasm-tools dump
+показывает секции, смещения и байты. Первые восемь байтов обычного
+Core-модуля — 00 61 73 6d 01 00 00 00. Поле в заголовке описывает
+двоичный формат, оно остаётся 1 для Wasm 3.0.
+
+Соберите add.wasm из |wasm-start| и создайте test.mjs.
+>javascript
+    import assert from 'node:assert/strict';
+    import { readFile } from 'node:fs/promises';
+
+    const bytes = await readFile(new URL('./add.wasm', import.meta.url));
+    assert.equal(WebAssembly.validate(bytes), true);
+    const { module, instance } = await WebAssembly.instantiate(bytes);
+    assert.deepEqual(WebAssembly.Module.exports(module), [{ name: 'add', kind: 'function' }]);
+    assert.equal(instance.exports.add(20,22), 42);
+    assert.equal(instance.exports.add(-5,5), 0);
+    assert.equal(instance.exports.add(0x7fffffff,1), -2147483648);
+    await assert.rejects(() => WebAssembly.instantiate(Uint8Array.of(0)),
+                         WebAssembly.CompileError);
+    console.log('ok');
+<
+node test.mjs выводит ok. Тест ловит переполнение по правилам i32
+и повреждённый файл. Для WAST spec-тестов используйте инструмент
+поддерживающий команды assert_return и assert_trap. .wast —
+скрипт тестирования, .wat — текст одного модуля. При отладке в
+браузере используйте Sources/Debugger, имена функций и, когда
+доступно, DWARF из компилятора C/Rust.
+
+vim:tw=78:ft=help:norl:

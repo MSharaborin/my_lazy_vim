@@ -1,0 +1,290 @@
+ПЕРВЫЙ ЭКРАН                                      *flutter-start* *flutter-старт*
+
+В терминале проверьте версии, состояние инструментария и цели запуска.
+>
+    flutter --version
+    flutter doctor -v
+    flutter devices
+    flutter create --empty flutter_demo
+    cd flutter_demo
+<
+Выберите работу с доступной целью. Для Android нужен Android SDK,
+для iOS и macOS — Xcode, для chrome — установленный Chrome.
+Замените lib/main.dart следующим файлом. Здесь достаточно Flutter SDK.
+>
+    import 'package:flutter/widgets.dart';
+
+    void main() {
+      runApp(const Directionality(
+        textDirection: TextDirection.ltr,
+        child: ColoredBox(
+          color: Color(0xFFFFFFFF),
+          child: Center(child: Text('Привет, Flutter!')),
+        ),
+      ));
+    }
+<
+В Flutter-проекте выполните flutter run -d DEVICE_ID. Вместо DEVICE_ID
+укажите идентификатор из flutter devices. Экран показывает приветствие.
+Виджет — неизменяемое описание. Element хранит положение в дереве и
+связывает описание с состоянием. RenderObject помогает вычислять размеры
+и рисовать. BuildContext указывает на положение элемента. Родительский
+context используется для поиска ближайших областей темы и навигации.
+
+Оформление интерфейсов. Material и Cupertino из package:flutter
+формально устарели с Flutter 3.50. Они доступны для существующих
+приложений и примеров совместимости в этой справке. Для нового интерфейса
+выполните flutter pub add material_ui или flutter pub add cupertino_ui
+и используйте package:material_ui/material_ui.dart либо
+package:cupertino_ui/cupertino_ui.dart. У этих пакетов свой цикл версий.
+Для постепенной миграции есть MaterialUiCompatibilityBridge и
+CupertinoUiCompatibilityBridge. Учитывайте конфликты импортов делегатов
+локализации с flutter_localizations. См. |flutter-a11y|.
+
+См. |flutter-api-runApp|, |flutter-api-BuildContext| и |flutter-build|.
+
+МАКЕТ И ОГРАНИЧЕНИЯ                              *flutter-layout* *flutter-макет*
+
+Границы размеров идут от родителя к ребёнку. Ребёнок выбирает размер
+в этих границах. Родитель задаёт положение. Row и Column принимают
+несколько детей. Expanded распределяет свободное место вдоль главной
+оси, Flexible даёт ребёнку возможность занять меньше. Padding добавляет
+внутренний отступ, SizedBox задаёт размеры в пределах ограничений,
+Align и Center управляют положением. Stack подходит для наложения.
+
+Сохраните как lib/main.dart. При ширине от 600 логических пикселей
+надписи стоят рядом, при меньшей ширине идут друг под другом.
+>
+    import 'package:flutter/widgets.dart';
+
+    void main() => runApp(const Directionality(
+      textDirection: TextDirection.ltr,
+      child: ColoredBox(color: Color(0xFFFFFFFF), child: Adaptive()),
+    ));
+
+    class Adaptive extends StatelessWidget {
+      const Adaptive({super.key});
+
+      @override
+      Widget build(BuildContext context) {
+        const header = Text('Меню');
+        const content = Text('Содержимое');
+        return LayoutBuilder(builder: (context, limits) {
+          return Padding(
+            padding: const EdgeInsets.all(16),
+            child: limits.maxWidth >= 600
+                ? const Row(children: [header, Expanded(child: content)])
+                : const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [header, content],
+                  ),
+          );
+        });
+      }
+    }
+<
+LayoutBuilder выдаёт ограничения родителя. MediaQuery описывает окно,
+масштаб текста и safe areas. SafeArea позволяет учесть системные поля.
+Если Row переполняется текстом, дайте тексту ограничение по ширине через
+Expanded или подходящую обёртку. В вертикальном скролле ограничение
+высоты может быть бесконечным. В таком Column обычный Expanded часто
+неподходящ: задайте конечную высоту либо используйте slivers.
+
+См. |flutter-api-LayoutBuilder|, |flutter-api-Row| и |flutter-lists|.
+
+СПИСКИ И КЛЮЧИ                                  *flutter-lists* *flutter-списки*
+
+ListView.builder вызывает itemBuilder по мере надобности. itemCount
+определяет верхнюю границу индексов. ValueKey по идентификатору помогает
+сохранить связь с данными при изменении порядка. Для перестановки детей
+builder-списка добавьте findChildIndexCallback. GlobalKey нужен для
+отдельных ситуаций, например для FormState. Его создают один раз.
+>
+    import 'package:flutter/widgets.dart';
+
+    void main() => runApp(Directionality(
+      textDirection: TextDirection.ltr,
+      child: ColoredBox(
+        color: const Color(0xFFFFFFFF),
+        child: ListView.builder(
+          itemCount: 100,
+          itemBuilder: (context, index) => Padding(
+            key: ValueKey(index),
+            padding: const EdgeInsets.all(8),
+            child: Text('Строка $index'),
+          ),
+        ),
+      ),
+    ));
+<
+На экране появляется прокручиваемый список из 100 строк.
+Для составных экранов CustomScrollView со SliverList и SliverAppBar
+помещает несколько участков в один скролл. В Column поместите
+ListView в Expanded или задайте ему высоту. Контроллеры, созданные
+в State, освобождайте в dispose.
+
+См. |flutter-api-ListView.builder| и |flutter-state|.
+
+СОСТОЯНИЕ И ЖИЗНЕННЫЙ ЦИКЛ                       *flutter-state* *flutter-состояние*
+
+StatelessWidget строится из аргументов и контекста. StatefulWidget
+создаёт State для изменяемых данных, сохраняемых между сборками
+пока тип и ключ соответствуют. initState выполняет начальную настройку.
+didChangeDependencies подходит для зависимостей от inherited-виджетов.
+didUpdateWidget сверяет старые аргументы с новыми. dispose освобождает
+ресурсы. didUpdateWidget вызывается при сохранении State с новой
+конфигурацией виджета. super вызывайте в положенном месте.
+
+Сохраните как lib/main.dart. Нажатие увеличивает число на 1.
+>
+    import 'package:flutter/material.dart';
+
+    void main() => runApp(const MaterialApp(home: CounterPage()));
+
+    class CounterPage extends StatefulWidget {
+      const CounterPage({super.key});
+
+      @override
+      State<CounterPage> createState() => _CounterPageState();
+    }
+
+    class _CounterPageState extends State<CounterPage> {
+      var count = 0;
+
+      @override
+      Widget build(BuildContext context) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('Счётчик')),
+          body: Center(child: Text('$count')),
+          floatingActionButton: FloatingActionButton(
+            onPressed: () => setState(() => count++),
+            tooltip: 'Добавить',
+            child: const Icon(Icons.add),
+          ),
+        );
+      }
+    }
+<
+setState выполняет синхронный callback и планирует rebuild. Делайте
+ожидание вне callback. После await перед обращением к State проверьте
+mounted, перед использованием BuildContext — context.mounted. После
+dispose предпочтительно отменить источник обратных вызовов. Поднимайте
+общее состояние к ближайшему владельцу. Для узких обновлений подходят
+ValueNotifier и ValueListenableBuilder. Для распространения зависимостей
+есть InheritedWidget и InheritedNotifier. Отделяйте ввод-вывод от UI.
+
+См. |flutter-api-StatefulWidget|, |flutter-api-State.setState| и
+|flutter-tests|.
+
+ФОРМЫ И ВВОД                                        *flutter-forms* *flutter-формы*
+
+Form объединяет поля. validator возвращает сообщение проблемы или null.
+TextEditingController позволяет прочитать текст и хранится в State.
+FocusNode при необходимости создаётся и освобождается так же.
+Сохраните как lib/main.dart. Пустой ввод показывает ошибку, непустой —
+SnackBar с введённым именем.
+>
+    import 'package:flutter/material.dart';
+
+    void main() => runApp(const MaterialApp(home: FormPage()));
+
+    class FormPage extends StatefulWidget {
+      const FormPage({super.key});
+
+      @override
+      State<FormPage> createState() => _FormPageState();
+    }
+
+    class _FormPageState extends State<FormPage> {
+      final form = GlobalKey<FormState>();
+      final name = TextEditingController();
+
+      @override
+      void dispose() {
+        name.dispose();
+        super.dispose();
+      }
+
+      @override
+      Widget build(BuildContext context) {
+        return Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Form(
+              key: form,
+              child: Column(children: [
+                TextFormField(
+                  controller: name,
+                  decoration: const InputDecoration(labelText: 'Имя'),
+                  validator: (text) =>
+                      (text ?? '').trim().isEmpty ? 'Укажите имя' : null,
+                ),
+                FilledButton(
+                  onPressed: () {
+                    if (form.currentState?.validate() != true) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(name.text.trim())),
+                    );
+                  },
+                  child: const Text('Сохранить'),
+                ),
+              ]),
+            ),
+          ),
+        );
+      }
+    }
+<
+См. |flutter-api-FormState.validate|, |flutter-api-TextEditingController|
+и |flutter-navigation|.
+
+МАРШРУТЫ                                       *flutter-navigation* *flutter-маршруты*
+
+Navigator.push<T> добавляет маршрут и возвращает Future<T?>.
+Navigator.pop<T>(context, value) завершает Future значением value.
+Система может закрыть маршрут с null. BuildContext должен быть
+ниже Navigator. Для сложных deep links, браузерной истории и вложенной
+навигации используйте Router или подходящий пакет, например go_router.
+>
+    import 'package:flutter/material.dart';
+
+    void main() => runApp(const MaterialApp(home: Home()));
+
+    class Home extends StatelessWidget {
+      const Home({super.key});
+
+      @override
+      Widget build(BuildContext context) => Scaffold(
+        body: Center(
+          child: FilledButton(
+            child: const Text('Открыть'),
+            onPressed: () async {
+              final answer = await Navigator.push<String>(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => Scaffold(
+                    body: Center(
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(context, 'готово'),
+                        child: const Text('Вернуться'),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+              if (!context.mounted || answer == null) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(answer)),
+              );
+            },
+          ),
+        ),
+      );
+    }
+<
+После «Открыть» → «Вернуться» первый экран показывает «готово».
+Navigator.of(context) ищет ближайший Navigator. Для root navigator есть
+rootNavigator: true. Кнопка «назад» и PopScope зависят от стека маршрутов.
+См. |flutter-api-Navigator.push| и |flutter-api-Navigator.pop|.
+
+vim:tw=78:ft=help:norl:

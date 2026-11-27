@@ -1,0 +1,2398 @@
+Rust 1.100.0  |rust-help|  |rust-coverage|
+
+============================================================================
+*rust-api-module-std::sync::nonpoison*
+std::sync::nonpoison
+
+Синхронные замки без отравления.
+
+Содержимое модуля ~
+
+Это ночной эксперимент API. (sync_nonpoison # 134645)
+
+🔬This is a nightly-only experimental API. (sync_nonpoison #134645)
+
+Non-poisoning synchronous locks.
+
+The difference from the locks in the poison module is that the locks in this
+module will not become poisoned when a thread panics while holding a guard.
+
+|rust-api-module-std::sync::poison|
+
+Структуры ~
+
+|rust-api-std::sync::nonpoison::Condvar|
+
+Условие переменное
+
+A Condition Variable
+
+|rust-api-std::sync::nonpoison::MappedMutexGuard|
+
+An RAII mutex guard returned by MutexGuard::map, which can point to a
+subfield of the protected data. When this structure is dropped (falls out of
+scope), the lock will be unlocked.
+
+|rust-api-std::sync::nonpoison::MappedRwLockReadGuard|
+
+Структура RAII используется для освобождения общего доступа к считыванию
+блокировки при падении, что может указывать на подполе защищенных данных.
+
+RAII structure used to release the shared read access of a lock when
+dropped, which can point to a subfield of the protected data.
+
+|rust-api-std::sync::nonpoison::MappedRwLockWriteGuard|
+
+Структура RAII используется для освобождения эксклюзивного доступа к записи
+замка при падении, который может указывать на подполе защищенных данных.
+
+RAII structure used to release the exclusive write access of a lock when
+dropped, which can point to a subfield of the protected data.
+
+|rust-api-std::sync::nonpoison::Mutex|
+
+Взаимное исключение примитивно полезно для защиты общих данных, которые не
+отслеживают отравление блокировкой.
+
+A mutual exclusion primitive useful for protecting shared data that does not
+keep track of lock poisoning.
+
+|rust-api-std::sync::nonpoison::MutexGuard|
+
+Реализация RAII «замка-шпион» мутекса. Когда эта структура будет сброшена
+(выпадает из области действия), замок будет разблокирован.
+
+An RAII implementation of a “scoped lock” of a mutex. When this structure is
+dropped (falls out of scope), the lock will be unlocked.
+
+|rust-api-std::sync::nonpoison::RwLock|
+
+Замок для чтения-писателя, который не отслеживает отравление замком.
+
+A reader-writer lock that does not keep track of lock poisoning.
+
+|rust-api-std::sync::nonpoison::RwLockReadGuard|
+
+Структура RAII используется для освобождения общего доступа к считыванию
+замка при его падении.
+
+RAII structure used to release the shared read access of a lock when
+dropped.
+
+|rust-api-std::sync::nonpoison::RwLockWriteGuard|
+
+Структура RAII используется для освобождения эксклюзивного доступа к записи
+замка при падении.
+
+RAII structure used to release the exclusive write access of a lock when
+dropped.
+
+|rust-api-std::sync::nonpoison::WouldBlock|
+
+В это время замок не мог быть приобретен, потому что в противном случае
+операция была бы заблокирована.
+
+A lock could not be acquired at this time because the operation would
+otherwise block.
+
+Псевдонимы типов ~
+
+|rust-api-std::sync::nonpoison::TryLockResult|
+
+Тип псевдонима для результата метода неблокирующей блокировки.
+
+A type alias for the result of a nonblocking locking method.
+
+============================================================================
+*rust-api-std::sync::nonpoison::Condvar*
+std::sync::nonpoison::Condvar
+
+Условие переменное
+
+Связанные элементы ~
+
+|rust-api-std::sync::nonpoison::Condvar::new|
+|rust-api-std::sync::nonpoison::Condvar::notify_all|
+|rust-api-std::sync::nonpoison::Condvar::notify_one|
+|rust-api-std::sync::nonpoison::Condvar::wait|
+|rust-api-std::sync::nonpoison::Condvar::wait_timeout|
+|rust-api-std::sync::nonpoison::Condvar::wait_timeout_while|
+|rust-api-std::sync::nonpoison::Condvar::wait_while|
+
+>
+    pub struct Condvar { /* private fields */ }
+<
+
+ ⁇  Это ночной эксперимент API. (nonpoison_condvar # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_condvar #134645)
+
+A Condition Variable
+
+For more information about condition variables, check out the documentation
+for the poisoning variant of this type at poison::Condvar.
+
+|rust-api-std::sync::Condvar|
+
+Примеры ~
+
+Note that this Condvar does not propagate information about threads that
+panic while holding a lock. If you need this functionality, see
+poison::Mutex and poison::Condvar.
+
+|rust-api-std::sync::Mutex|  |rust-api-std::sync::Condvar|
+
+>
+    #![feature(nonpoison_mutex)]
+    #![feature(nonpoison_condvar)]
+    
+    use std::sync::nonpoison::{Mutex, Condvar};
+    use std::sync::Arc;
+    use std::thread;
+    
+    let pair = Arc::new((Mutex::new(false), Condvar::new()));
+    let pair2 = Arc::clone(&pair);
+    
+    // Inside of our lock, spawn a new thread, and then wait for it to start.
+    thread::spawn(move || {
+        let (lock, cvar) = &*pair2;
+        let mut started = lock.lock();
+        *started = true;
+        // We notify the condvar that the value has changed.
+        cvar.notify_one();
+    });
+    
+    // Wait for the thread to start up.
+    let (lock, cvar) = &*pair;
+    let mut started = lock.lock();
+    while !*started {
+        cvar.wait(&mut started);
+    }
+<
+
+Реализации ~
+
+impl Condvar ~
+
+*rust-api-std::sync::nonpoison::Condvar::new*
+pub const fn new() -> Condvar ~
+
+ ⁇  Это ночной эксперимент API. (nonpoison_condvar # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_condvar #134645)
+
+Создает новую переменную состояния, которая готова к ожиданию и уведомлению.
+
+Creates a new condition variable which is ready to be waited on and
+notified.
+
+Примеры ~
+
+>
+    use std::sync::Condvar;
+    
+    let condvar = Condvar::new();
+<
+
+*rust-api-std::sync::nonpoison::Condvar::wait*
+pub fn wait<T>(&self, guard: &mut MutexGuard<'_, T>) ~
+
+ ⁇  Это ночной эксперимент API. (nonpoison_condvar # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_condvar #134645)
+
+Блокирует текущий поток до тех пор, пока эта переменная состояния не получит
+уведомление.
+
+Blocks the current thread until this condition variable receives a
+notification.
+
+This function will atomically unlock the mutex specified (represented by
+guard) and block the current thread. This means that any calls to notify_one
+or notify_all which happen logically after the mutex is unlocked are
+candidates to wake this thread up. When this function call returns, the lock
+specified will have been re-acquired.
+
+Note that this function is susceptible to spurious wakeups. Condition
+variables normally have a boolean predicate associated with them, and the
+predicate must always be checked each time this function returns to protect
+against spurious wakeups.
+
+Паники ~
+
+This function may panic! if it is used with more than one mutex over time.
+
+|rust-api-std::panic|
+
+Примеры ~
+
+>
+    #![feature(nonpoison_mutex)]
+    #![feature(nonpoison_condvar)]
+    
+    use std::sync::nonpoison::{Mutex, Condvar};
+    use std::sync::Arc;
+    use std::thread;
+    
+    let pair = Arc::new((Mutex::new(false), Condvar::new()));
+    let pair2 = Arc::clone(&pair);
+    
+    thread::spawn(move || {
+        let (lock, cvar) = &*pair2;
+        let mut started = lock.lock();
+        *started = true;
+        // We notify the condvar that the value has changed.
+        cvar.notify_one();
+    });
+    
+    // Wait for the thread to start up.
+    let (lock, cvar) = &*pair;
+    let mut started = lock.lock();
+    // As long as the value inside the `Mutex<bool>` is `false`, we wait.
+    while !*started {
+        cvar.wait(&mut started);
+    }
+<
+
+*rust-api-std::sync::nonpoison::Condvar::wait_while*
+pub fn wait_while<T, F>(&self, guard: &mut MutexGuard<'_, T>, condition: F)where F: FnMut(&mut T) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (nonpoison_condvar # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_condvar #134645)
+
+Блокирует текущую нить до тех пор, пока не будет выполнено условие false.
+
+Blocks the current thread until the provided condition becomes false.
+
+condition is checked immediately; if not met (returns true), this will wait
+for the next notification then check again. This repeats until condition
+returns false, in which case this function returns.
+
+This function will atomically unlock the mutex specified (represented by
+guard) and block the current thread. This means that any calls to notify_one
+or notify_all which happen logically after the mutex is unlocked are
+candidates to wake this thread up. When this function call returns, the lock
+specified will have been re-acquired.
+
+Примеры ~
+
+>
+    #![feature(nonpoison_mutex)]
+    #![feature(nonpoison_condvar)]
+    
+    use std::sync::nonpoison::{Mutex, Condvar};
+    use std::sync::Arc;
+    use std::thread;
+    
+    let pair = Arc::new((Mutex::new(true), Condvar::new()));
+    let pair2 = Arc::clone(&pair);
+    
+    thread::spawn(move || {
+        let (lock, cvar) = &*pair2;
+        let mut pending = lock.lock();
+        *pending = false;
+        // We notify the condvar that the value has changed.
+        cvar.notify_one();
+    });
+    
+    // Wait for the thread to start up.
+    let (lock, cvar) = &*pair;
+    // As long as the value inside the `Mutex<bool>` is `true`, we wait.
+    let mut guard = lock.lock();
+    cvar.wait_while(&mut guard, |pending| { *pending });
+<
+
+*rust-api-std::sync::nonpoison::Condvar::wait_timeout*
+pub fn wait_timeout<T>( &self, guard: &mut MutexGuard<'_, T>, dur: Duration, ) -> WaitTimeoutResult ~
+
+ ⁇  Это ночной эксперимент API. (nonpoison_condvar # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_condvar #134645)
+
+Ожидает на этом условии переменную для уведомления, сроки выключения после
+заданной продолжительности.
+
+Waits on this condition variable for a notification, timing out after a
+specified duration.
+
+The semantics of this function are equivalent to wait except that the thread
+will be blocked for roughly no longer than dur. This method should not be
+used for precise timing due to anomalies such as preemption or platform
+differences that might not cause the maximum amount of time waited to be
+precisely dur.
+
+Note that the best effort is made to ensure that the time waited is measured
+with a monotonic clock, and not affected by the changes made to the system
+time. This function is susceptible to spurious wakeups. Condition variables
+normally have a boolean predicate associated with them, and the predicate
+must always be checked each time this function returns to protect against
+spurious wakeups. Furthermore, since the timeout is given relative to the
+moment this function is called, it needs to be adjusted when this function
+is called in a loop. The wait_timeout_while method lets you wait with a
+timeout while a predicate is true, taking care of all these concerns.
+
+The returned WaitTimeoutResult value indicates if the timeout is known to
+have elapsed.
+
+|rust-api-std::sync::WaitTimeoutResult|
+
+Like wait, the lock specified will have been re-acquired when this function
+returns, regardless of whether the timeout elapsed or not.
+
+Примеры ~
+
+>
+    #![feature(nonpoison_mutex)]
+    #![feature(nonpoison_condvar)]
+    
+    use std::sync::nonpoison::{Mutex, Condvar};
+    use std::sync::Arc;
+    use std::thread;
+    use std::time::Duration;
+    
+    let pair = Arc::new((Mutex::new(false), Condvar::new()));
+    let pair2 = Arc::clone(&pair);
+    
+    thread::spawn(move || {
+        let (lock, cvar) = &*pair2;
+        let mut started = lock.lock();
+        *started = true;
+        // We notify the condvar that the value has changed.
+        cvar.notify_one();
+    });
+    
+    // wait for the thread to start up
+    let (lock, cvar) = &*pair;
+    let mut started = lock.lock();
+    // as long as the value inside the `Mutex<bool>` is `false`, we wait
+    loop {
+        let result = cvar.wait_timeout(&mut started, Duration::from_millis(10));
+        // 10 milliseconds have passed, or maybe the value changed!
+        if *started == true {
+            // We received the notification and the value has been updated, we can leave.
+            break
+        }
+    }
+<
+
+*rust-api-std::sync::nonpoison::Condvar::wait_timeout_while*
+pub fn wait_timeout_while<T, F>( &self, guard: &mut MutexGuard<'_, T>, dur: Duration, condition: F, ) -> WaitTimeoutResultwhere F: FnMut(&mut T) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (nonpoison_condvar # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_condvar #134645)
+
+Ожидает на этом условии переменную для уведомления, сроки выключения после
+заданной продолжительности.
+
+Waits on this condition variable for a notification, timing out after a
+specified duration.
+
+The semantics of this function are equivalent to wait_while except that the
+thread will be blocked for roughly no longer than dur. This method should
+not be used for precise timing due to anomalies such as preemption or
+platform differences that might not cause the maximum amount of time waited
+to be precisely dur.
+
+Note that the best effort is made to ensure that the time waited is measured
+with a monotonic clock, and not affected by the changes made to the system
+time.
+
+The returned WaitTimeoutResult value indicates if the timeout is known to
+have elapsed without the condition being met.
+
+|rust-api-std::sync::WaitTimeoutResult|
+
+Like wait_while, the lock specified will have been re-acquired when this
+function returns, regardless of whether the timeout elapsed or not.
+
+Примеры ~
+
+>
+    #![feature(nonpoison_mutex)]
+    #![feature(nonpoison_condvar)]
+    
+    use std::sync::nonpoison::{Mutex, Condvar};
+    use std::sync::Arc;
+    use std::thread;
+    use std::time::Duration;
+    
+    let pair = Arc::new((Mutex::new(true), Condvar::new()));
+    let pair2 = Arc::clone(&pair);
+    
+    thread::spawn(move || {
+        let (lock, cvar) = &*pair2;
+        let mut pending = lock.lock();
+        *pending = false;
+        // We notify the condvar that the value has changed.
+        cvar.notify_one();
+    });
+    
+    // wait for the thread to start up
+    let (lock, cvar) = &*pair;
+    let mut guard = lock.lock();
+    let result = cvar.wait_timeout_while(
+        &mut guard,
+        Duration::from_millis(100),
+        |&mut pending| pending,
+    );
+    if result.timed_out() {
+        // timed-out without the condition ever evaluating to false.
+    }
+    // access the locked mutex via guard
+<
+
+*rust-api-std::sync::nonpoison::Condvar::notify_one*
+pub fn notify_one(&self) ~
+
+ ⁇  Это ночной эксперимент API. (nonpoison_condvar # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_condvar #134645)
+
+Просыпается одна заблокированная нить на этом кондваре.
+
+Wakes up one blocked thread on this condvar.
+
+If there is a blocked thread on this condition variable, then it will be
+woken up from its call to wait or wait_timeout. Calls to notify_one are not
+buffered in any way.
+
+To wake up all threads, see notify_all.
+
+Примеры ~
+
+>
+    #![feature(nonpoison_mutex)]
+    #![feature(nonpoison_condvar)]
+    
+    use std::sync::nonpoison::{Mutex, Condvar};
+    use std::sync::Arc;
+    use std::thread;
+    
+    let pair = Arc::new((Mutex::new(false), Condvar::new()));
+    let pair2 = Arc::clone(&pair);
+    
+    thread::spawn(move || {
+        let (lock, cvar) = &*pair2;
+        let mut started = lock.lock();
+        *started = true;
+        // We notify the condvar that the value has changed.
+        cvar.notify_one();
+    });
+    
+    // Wait for the thread to start up.
+    let (lock, cvar) = &*pair;
+    let mut started = lock.lock();
+    // As long as the value inside the `Mutex<bool>` is `false`, we wait.
+    while !*started {
+        cvar.wait(&mut started);
+    }
+<
+
+*rust-api-std::sync::nonpoison::Condvar::notify_all*
+pub fn notify_all(&self) ~
+
+ ⁇  Это ночной эксперимент API. (nonpoison_condvar # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_condvar #134645)
+
+Просыпается все заблокированные нити на этом кондваре.
+
+Wakes up all blocked threads on this condvar.
+
+This method will ensure that any current waiters on the condition variable
+are awoken. Calls to notify_all() are not buffered in any way.
+
+To wake up only one thread, see notify_one.
+
+Примеры ~
+
+>
+    #![feature(nonpoison_mutex)]
+    #![feature(nonpoison_condvar)]
+    
+    use std::sync::nonpoison::{Mutex, Condvar};
+    use std::sync::Arc;
+    use std::thread;
+    
+    let pair = Arc::new((Mutex::new(false), Condvar::new()));
+    let pair2 = Arc::clone(&pair);
+    
+    thread::spawn(move || {
+        let (lock, cvar) = &*pair2;
+        let mut started = lock.lock();
+        *started = true;
+        // We notify the condvar that the value has changed.
+        cvar.notify_all();
+    });
+    
+    // Wait for the thread to start up.
+    let (lock, cvar) = &*pair;
+    let mut started = lock.lock();
+    // As long as the value inside the `Mutex<bool>` is `false`, we wait.
+    while !*started {
+        cvar.wait(&mut started);
+    }
+<
+
+Реализации трейтов ~
+
+impl Debug for Condvar ~
+
+*rust-api-std::sync::nonpoison::Condvar::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl Default for Condvar ~
+
+*rust-api-std::sync::nonpoison::Condvar::default*
+fn default() -> Condvar ~
+
+Создает Condvar, который готов ждать и уведомлять.
+
+Creates a Condvar which is ready to be waited on and notified.
+
+============================================================================
+*rust-api-std::sync::nonpoison::MappedMutexGuard*
+std::sync::nonpoison::MappedMutexGuard
+
+RAII mutex guard, возвращаемый `MutexGuard::map`, который может указывать на
+подполе защищенных данных.Когда эта структура будет сброшена (выпадает из
+области действия), замок будет разблокирован.
+
+Связанные элементы ~
+
+|rust-api-std::sync::nonpoison::MappedMutexGuard::map|
+|rust-api-std::sync::nonpoison::MappedMutexGuard::filter_map|
+
+>
+    pub struct MappedMutexGuard<'a, T: ?Sized + 'a> { /* private fields */ }
+<
+
+Это ночной эксперимент API. (mapped_lock_guards # 117108)
+
+🔬This is a nightly-only experimental API. (mapped_lock_guards #117108)
+
+An RAII mutex guard returned by MutexGuard::map, which can point to a
+subfield of the protected data. When this structure is dropped (falls out of
+scope), the lock will be unlocked.
+
+The main difference between MappedMutexGuard and MutexGuard is that the
+former cannot be used with Condvar, since that could introduce soundness
+issues if the locked object is modified by another thread while the Mutex is
+unlocked.
+
+|rust-api-std::sync::nonpoison::MutexGuard|
+|rust-api-std::sync::nonpoison::Condvar|
+
+The data protected by the mutex can be accessed through this guard via its
+Deref and DerefMut implementations.
+
+|rust-api-std::ops::Deref|  |rust-api-std::ops::DerefMut|
+
+This structure is created by the map and filter_map methods on MutexGuard.
+
+|rust-api-std::sync::nonpoison::MutexGuard::map|
+|rust-api-std::sync::nonpoison::MutexGuard::filter_map|
+|rust-api-std::sync::nonpoison::MutexGuard|
+
+Реализации ~
+
+impl<'a, T: ?Sized> MappedMutexGuard<'a, T> ~
+
+*rust-api-std::sync::nonpoison::MappedMutexGuard::map*
+pub fn map<U, F>(orig: Self, f: F) -> MappedMutexGuard<'a, U>where F: FnOnce(&mut T) -> &mut U, U: ?Sized, ~
+
+Это ночной эксперимент API. (mapped_lock_guards # 117108)
+
+🔬This is a nightly-only experimental API. (mapped_lock_guards #117108)
+
+Makes a MappedMutexGuard for a component of the borrowed data, e.g. an enum
+variant.
+
+The Mutex is already locked, so this cannot fail.
+
+This is an associated function that needs to be used as
+MappedMutexGuard::map(...). A method would interfere with methods of the
+same name on the contents of the MutexGuard used through Deref.
+
+*rust-api-std::sync::nonpoison::MappedMutexGuard::filter_map*
+pub fn filter_map<U, F>( orig: Self, f: F, ) -> Result<MappedMutexGuard<'a, U>, Self>where F: FnOnce(&mut T) -> Option<&mut U>, U: ?Sized, ~
+
+Это ночной эксперимент API. (mapped_lock_guards # 117108)
+
+🔬This is a nightly-only experimental API. (mapped_lock_guards #117108)
+
+Makes a MappedMutexGuard for a component of the borrowed data. The original
+guard is returned as an Err(...) if the closure returns None.
+
+The Mutex is already locked, so this cannot fail.
+
+This is an associated function that needs to be used as
+MappedMutexGuard::filter_map(...). A method would interfere with methods of
+the same name on the contents of the MutexGuard used through Deref.
+
+Реализации трейтов ~
+
+impl<T: ?Sized> !Send for MappedMutexGuard<'_, T> ~
+
+impl<T: ?Sized + Debug> Debug for MappedMutexGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::MappedMutexGuard::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<T: ?Sized> Deref for MappedMutexGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::MappedMutexGuard::Target*
+type Target = T ~
+
+*rust-api-std::sync::nonpoison::MappedMutexGuard::deref*
+fn deref(&self) -> &T ~
+
+impl<T: ?Sized> DerefMut for MappedMutexGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::MappedMutexGuard::deref_mut*
+fn deref_mut(&mut self) -> &mut T ~
+
+impl<T: ?Sized + Display> Display for MappedMutexGuard<'_, T> ~
+
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<T: ?Sized> Drop for MappedMutexGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::MappedMutexGuard::drop*
+fn drop(&mut self) ~
+
+Read more
+
+*rust-api-std::sync::nonpoison::MappedMutexGuard::pin_drop*
+fn pin_drop(self: Pin<&mut Self>) ~
+
+Это ночной эксперимент API. (pin_ergonomics # 130494)
+
+🔬This is a nightly-only experimental API. (pin_ergonomics #130494)
+
+Drop::drop
+
+self
+
+Read more
+
+impl<T: ?Sized + Sync> Sync for MappedMutexGuard<'_, T> ~
+
+============================================================================
+*rust-api-std::sync::nonpoison::MappedRwLockReadGuard*
+std::sync::nonpoison::MappedRwLockReadGuard
+
+Структура RAII используется для освобождения общего доступа к считыванию
+блокировки при падении, что может указывать на подполе защищенных данных.
+
+Связанные элементы ~
+
+|rust-api-std::sync::nonpoison::MappedRwLockReadGuard::map|
+|rust-api-std::sync::nonpoison::MappedRwLockReadGuard::filter_map|
+
+>
+    pub struct MappedRwLockReadGuard<'rwlock, T: ?Sized + 'rwlock> { /* private fields */ }
+<
+
+Это ночной эксперимент API. (mapped_lock_guards # 117108)
+
+🔬This is a nightly-only experimental API. (mapped_lock_guards #117108)
+
+RAII structure used to release the shared read access of a lock when
+dropped, which can point to a subfield of the protected data.
+
+This structure is created by the map and filter_map methods on
+RwLockReadGuard.
+
+|rust-api-std::sync::nonpoison::RwLockReadGuard::map|
+|rust-api-std::sync::nonpoison::RwLockReadGuard::filter_map|
+|rust-api-std::sync::nonpoison::RwLockReadGuard|
+
+Реализации ~
+
+impl<'rwlock, T: ?Sized> MappedRwLockReadGuard<'rwlock, T> ~
+
+*rust-api-std::sync::nonpoison::MappedRwLockReadGuard::map*
+pub fn map<U, F>(orig: Self, f: F) -> MappedRwLockReadGuard<'rwlock, U>where F: FnOnce(&T) -> &U, U: ?Sized, ~
+
+Это ночной эксперимент API. (mapped_lock_guards # 117108)
+
+🔬This is a nightly-only experimental API. (mapped_lock_guards #117108)
+
+Makes a MappedRwLockReadGuard for a component of the borrowed data, e.g. an
+enum variant.
+
+The RwLock is already locked for reading, so this cannot fail.
+
+This is an associated function that needs to be used as
+MappedRwLockReadGuard::map(...). A method would interfere with methods of
+the same name on the contents of the MappedRwLockReadGuard used through
+Deref.
+
+Паники ~
+
+If the closure panics, the guard will be dropped (unlocked).
+
+*rust-api-std::sync::nonpoison::MappedRwLockReadGuard::filter_map*
+pub fn filter_map<U, F>( orig: Self, f: F, ) -> Result<MappedRwLockReadGuard<'rwlock, U>, Self>where F: FnOnce(&T) -> Option<&U>, U: ?Sized, ~
+
+Это ночной эксперимент API. (mapped_lock_guards # 117108)
+
+🔬This is a nightly-only experimental API. (mapped_lock_guards #117108)
+
+Makes a MappedRwLockReadGuard for a component of the borrowed data. The
+original guard is returned as an Err(...) if the closure returns None.
+
+The RwLock is already locked for reading, so this cannot fail.
+
+This is an associated function that needs to be used as
+MappedRwLockReadGuard::filter_map(...). A method would interfere with
+methods of the same name on the contents of the MappedRwLockReadGuard used
+through Deref.
+
+Паники ~
+
+If the closure panics, the guard will be dropped (unlocked).
+
+Реализации трейтов ~
+
+impl<T: ?Sized> !Send for MappedRwLockReadGuard<'_, T> ~
+
+impl<T: ?Sized + Debug> Debug for MappedRwLockReadGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::MappedRwLockReadGuard::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<T: ?Sized> Deref for MappedRwLockReadGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::MappedRwLockReadGuard::Target*
+type Target = T ~
+
+*rust-api-std::sync::nonpoison::MappedRwLockReadGuard::deref*
+fn deref(&self) -> &T ~
+
+impl<T: ?Sized + Display> Display for MappedRwLockReadGuard<'_, T> ~
+
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<T: ?Sized> Drop for MappedRwLockReadGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::MappedRwLockReadGuard::drop*
+fn drop(&mut self) ~
+
+Read more
+
+*rust-api-std::sync::nonpoison::MappedRwLockReadGuard::pin_drop*
+fn pin_drop(self: Pin<&mut Self>) ~
+
+Это ночной эксперимент API. (pin_ergonomics # 130494)
+
+🔬This is a nightly-only experimental API. (pin_ergonomics #130494)
+
+Drop::drop
+
+self
+
+Read more
+
+impl<T: ?Sized + Sync> Sync for MappedRwLockReadGuard<'_, T> ~
+
+============================================================================
+*rust-api-std::sync::nonpoison::MappedRwLockWriteGuard*
+std::sync::nonpoison::MappedRwLockWriteGuard
+
+Структура RAII используется для освобождения эксклюзивного доступа к записи
+замка при падении, который может указывать на подполе защищенных данных.
+
+Связанные элементы ~
+
+|rust-api-std::sync::nonpoison::MappedRwLockWriteGuard::map|
+|rust-api-std::sync::nonpoison::MappedRwLockWriteGuard::filter_map|
+
+>
+    pub struct MappedRwLockWriteGuard<'rwlock, T: ?Sized + 'rwlock> { /* private fields */ }
+<
+
+Это ночной эксперимент API. (mapped_lock_guards # 117108)
+
+🔬This is a nightly-only experimental API. (mapped_lock_guards #117108)
+
+RAII structure used to release the exclusive write access of a lock when
+dropped, which can point to a subfield of the protected data.
+
+This structure is created by the map and filter_map methods on
+RwLockWriteGuard.
+
+|rust-api-std::sync::nonpoison::RwLockWriteGuard::map|
+|rust-api-std::sync::nonpoison::RwLockWriteGuard::filter_map|
+|rust-api-std::sync::nonpoison::RwLockWriteGuard|
+
+Реализации ~
+
+impl<'rwlock, T: ?Sized> MappedRwLockWriteGuard<'rwlock, T> ~
+
+*rust-api-std::sync::nonpoison::MappedRwLockWriteGuard::map*
+pub fn map<U, F>(orig: Self, f: F) -> MappedRwLockWriteGuard<'rwlock, U>where F: FnOnce(&mut T) -> &mut U, U: ?Sized, ~
+
+Это ночной эксперимент API. (mapped_lock_guards # 117108)
+
+🔬This is a nightly-only experimental API. (mapped_lock_guards #117108)
+
+Makes a MappedRwLockWriteGuard for a component of the borrowed data, e.g. an
+enum variant.
+
+The RwLock is already locked for writing, so this cannot fail.
+
+This is an associated function that needs to be used as
+MappedRwLockWriteGuard::map(...). A method would interfere with methods of
+the same name on the contents of the MappedRwLockWriteGuard used through
+Deref.
+
+Паники ~
+
+If the closure panics, the guard will be dropped (unlocked).
+
+*rust-api-std::sync::nonpoison::MappedRwLockWriteGuard::filter_map*
+pub fn filter_map<U, F>( orig: Self, f: F, ) -> Result<MappedRwLockWriteGuard<'rwlock, U>, Self>where F: FnOnce(&mut T) -> Option<&mut U>, U: ?Sized, ~
+
+Это ночной эксперимент API. (mapped_lock_guards # 117108)
+
+🔬This is a nightly-only experimental API. (mapped_lock_guards #117108)
+
+Makes a MappedRwLockWriteGuard for a component of the borrowed data. The
+original guard is returned as an Err(...) if the closure returns None.
+
+The RwLock is already locked for writing, so this cannot fail.
+
+This is an associated function that needs to be used as
+MappedRwLockWriteGuard::filter_map(...). A method would interfere with
+methods of the same name on the contents of the MappedRwLockWriteGuard used
+through Deref.
+
+Паники ~
+
+If the closure panics, the guard will be dropped (unlocked).
+
+Реализации трейтов ~
+
+impl<T: ?Sized> !Send for MappedRwLockWriteGuard<'_, T> ~
+
+impl<T: ?Sized + Debug> Debug for MappedRwLockWriteGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::MappedRwLockWriteGuard::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<T: ?Sized> Deref for MappedRwLockWriteGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::MappedRwLockWriteGuard::Target*
+type Target = T ~
+
+*rust-api-std::sync::nonpoison::MappedRwLockWriteGuard::deref*
+fn deref(&self) -> &T ~
+
+impl<T: ?Sized> DerefMut for MappedRwLockWriteGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::MappedRwLockWriteGuard::deref_mut*
+fn deref_mut(&mut self) -> &mut T ~
+
+impl<T: ?Sized + Display> Display for MappedRwLockWriteGuard<'_, T> ~
+
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<T: ?Sized> Drop for MappedRwLockWriteGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::MappedRwLockWriteGuard::drop*
+fn drop(&mut self) ~
+
+Read more
+
+*rust-api-std::sync::nonpoison::MappedRwLockWriteGuard::pin_drop*
+fn pin_drop(self: Pin<&mut Self>) ~
+
+Это ночной эксперимент API. (pin_ergonomics # 130494)
+
+🔬This is a nightly-only experimental API. (pin_ergonomics #130494)
+
+Drop::drop
+
+self
+
+Read more
+
+impl<T: ?Sized + Sync> Sync for MappedRwLockWriteGuard<'_, T> ~
+
+============================================================================
+*rust-api-std::sync::nonpoison::Mutex*
+std::sync::nonpoison::Mutex
+
+Взаимное исключение примитивно полезно для защиты общих данных, которые не
+отслеживают отравление блокировкой.
+
+Связанные элементы ~
+
+|rust-api-std::sync::nonpoison::Mutex::new|
+|rust-api-std::sync::nonpoison::Mutex::data_ptr|
+|rust-api-std::sync::nonpoison::Mutex::get_cloned|
+|rust-api-std::sync::nonpoison::Mutex::get_mut|
+|rust-api-std::sync::nonpoison::Mutex::into_inner|
+|rust-api-std::sync::nonpoison::Mutex::lock|
+|rust-api-std::sync::nonpoison::Mutex::replace|
+|rust-api-std::sync::nonpoison::Mutex::set|
+|rust-api-std::sync::nonpoison::Mutex::try_lock|
+|rust-api-std::sync::nonpoison::Mutex::with_mut|
+
+>
+    pub struct Mutex<T: ?Sized> { /* private fields */ }
+<
+
+ ⁇  Это ночной эксперимент API. (nonpoison_mutex # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_mutex #134645)
+
+A mutual exclusion primitive useful for protecting shared data that does not
+keep track of lock poisoning.
+
+For more information about mutexes, check out the documentation for the
+poisoning variant of this lock at poison::Mutex.
+
+|rust-api-std::sync::Mutex|
+
+Примеры ~
+
+Note that this Mutex does not propagate threads that panic while holding the
+lock via poisoning. If you need this functionality, see poison::Mutex.
+
+|rust-api-std::sync::Mutex|
+
+>
+    #![feature(nonpoison_mutex)]
+    
+    use std::thread;
+    use std::sync::{Arc, nonpoison::Mutex};
+    
+    let mutex = Arc::new(Mutex::new(0u32));
+    let mut handles = Vec::new();
+    
+    for n in 0..10 {
+        let m = Arc::clone(&mutex);
+        let handle = thread::spawn(move || {
+            let mut guard = m.lock();
+            *guard += 1;
+            panic!("panic from thread {n} {guard}")
+        });
+        handles.push(handle);
+    }
+    
+    for h in handles {
+        let _ = h.join();
+    }
+    
+    println!("Finished, locked {} times", mutex.lock());
+<
+
+Реализации ~
+
+impl<T> Mutex<T> ~
+
+*rust-api-std::sync::nonpoison::Mutex::new*
+pub const fn new(t: T) -> Mutex<T> ~
+
+ ⁇  Это ночной эксперимент API. (nonpoison_mutex # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_mutex #134645)
+
+Создает новый мутекс в разблокированном состоянии, готовый к использованию.
+
+Creates a new mutex in an unlocked state ready for use.
+
+Примеры ~
+
+>
+    #![feature(nonpoison_mutex)]
+    
+    use std::sync::nonpoison::Mutex;
+    
+    let mutex = Mutex::new(0);
+<
+
+*rust-api-std::sync::nonpoison::Mutex::get_cloned*
+pub fn get_cloned(&self) -> Twhere T: Clone, ~
+
+ ⁇  Это ночной эксперимент API. (lock_value_accessors # 133407)
+
+🔬This is a nightly-only experimental API. (lock_value_accessors #133407)
+
+Returns the contained value by cloning it.
+
+Примеры ~
+
+>
+    #![feature(nonpoison_mutex)]
+    #![feature(lock_value_accessors)]
+    
+    use std::sync::nonpoison::Mutex;
+    
+    let mut mutex = Mutex::new(7);
+    
+    assert_eq!(mutex.get_cloned(), 7);
+<
+
+*rust-api-std::sync::nonpoison::Mutex::set*
+pub fn set(&self, value: T) ~
+
+ ⁇  Это ночной эксперимент API. (lock_value_accessors # 133407)
+
+🔬This is a nightly-only experimental API. (lock_value_accessors #133407)
+
+Устанавливает содержащуюся ценность.
+
+Sets the contained value.
+
+Примеры ~
+
+>
+    #![feature(nonpoison_mutex)]
+    #![feature(lock_value_accessors)]
+    
+    use std::sync::nonpoison::Mutex;
+    
+    let mut mutex = Mutex::new(7);
+    
+    assert_eq!(mutex.get_cloned(), 7);
+    mutex.set(11);
+    assert_eq!(mutex.get_cloned(), 11);
+<
+
+*rust-api-std::sync::nonpoison::Mutex::replace*
+pub fn replace(&self, value: T) -> T ~
+
+ ⁇  Это ночной эксперимент API. (lock_value_accessors # 133407)
+
+🔬This is a nightly-only experimental API. (lock_value_accessors #133407)
+
+Replaces the contained value with value, and returns the old contained
+value.
+
+Примеры ~
+
+>
+    #![feature(nonpoison_mutex)]
+    #![feature(lock_value_accessors)]
+    
+    use std::sync::nonpoison::Mutex;
+    
+    let mut mutex = Mutex::new(7);
+    
+    assert_eq!(mutex.replace(11), 7);
+    assert_eq!(mutex.get_cloned(), 11);
+<
+
+impl<T: ?Sized> Mutex<T> ~
+
+*rust-api-std::sync::nonpoison::Mutex::lock*
+pub fn lock(&self) -> MutexGuard<'_, T> ~
+
+ ⁇  Это ночной эксперимент API. (nonpoison_mutex # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_mutex #134645)
+
+Приобретает mutex, блокируя текущую нить, пока не сможет это сделать.
+
+Acquires a mutex, blocking the current thread until it is able to do so.
+
+This function will block the local thread until it is available to acquire
+the mutex. Upon returning, the thread is the only thread with the lock held.
+An RAII guard is returned to allow scoped unlock of the lock. When the guard
+goes out of scope, the mutex will be unlocked.
+
+The exact behavior on locking a mutex in the thread which already holds the
+lock is left unspecified. However, this function will not return on the
+second call (it might panic or deadlock, for example).
+
+Паники ~
+
+This function might panic when called if the lock is already held by the
+current thread.
+
+Примеры ~
+
+>
+    #![feature(nonpoison_mutex)]
+    
+    use std::sync::{Arc, nonpoison::Mutex};
+    use std::thread;
+    
+    let mutex = Arc::new(Mutex::new(0));
+    let c_mutex = Arc::clone(&mutex);
+    
+    thread::spawn(move || {
+        *c_mutex.lock() = 10;
+    }).join().expect("`thread::spawn` should not fail");
+    assert_eq!(*mutex.lock(), 10);
+<
+
+*rust-api-std::sync::nonpoison::Mutex::try_lock*
+pub fn try_lock(&self) -> TryLockResult<MutexGuard<'_, T>> ~
+
+ ⁇  Это ночной эксперимент API. (nonpoison_mutex # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_mutex #134645)
+
+Попытки приобрести этот замок.
+
+Attempts to acquire this lock.
+
+This function does not block. If the lock could not be acquired at this
+time, then WouldBlock is returned. Otherwise, an RAII guard is returned.
+
+|rust-api-std::sync::nonpoison::WouldBlock|
+
+The lock will be unlocked when the guard is dropped.
+
+Ошибки ~
+
+If the mutex could not be acquired because it is already locked, then this
+call will return the WouldBlock error.
+
+|rust-api-std::sync::nonpoison::WouldBlock|
+
+Примеры ~
+
+>
+    use std::sync::{Arc, Mutex};
+    use std::thread;
+    
+    let mutex = Arc::new(Mutex::new(0));
+    let c_mutex = Arc::clone(&mutex);
+    
+    thread::spawn(move || {
+        let mut lock = c_mutex.try_lock();
+        if let Ok(ref mut mutex) = lock {
+            **mutex = 10;
+        } else {
+            println!("try_lock failed");
+        }
+    }).join().expect("`thread::spawn` should not fail");
+    assert_eq!(*mutex.lock().unwrap(), 10);
+<
+
+*rust-api-std::sync::nonpoison::Mutex::into_inner*
+pub fn into_inner(self) -> Twhere T: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (nonpoison_mutex # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_mutex #134645)
+
+Потребляет этот мутекс, возвращая основные данные.
+
+Consumes this mutex, returning the underlying data.
+
+Примеры ~
+
+>
+    #![feature(nonpoison_mutex)]
+    
+    use std::sync::nonpoison::Mutex;
+    
+    let mutex = Mutex::new(0);
+    assert_eq!(mutex.into_inner(), 0);
+<
+
+*rust-api-std::sync::nonpoison::Mutex::get_mut*
+pub fn get_mut(&mut self) -> &mut T ~
+
+ ⁇  Это ночной эксперимент API. (nonpoison_mutex # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_mutex #134645)
+
+Возвращает изменчивую ссылку на основные данные.
+
+Returns a mutable reference to the underlying data.
+
+Since this call borrows the Mutex mutably, no actual locking needs to take
+place – the mutable borrow statically guarantees no locks exist.
+
+Примеры ~
+
+>
+    #![feature(nonpoison_mutex)]
+    
+    use std::sync::nonpoison::Mutex;
+    
+    let mut mutex = Mutex::new(0);
+    *mutex.get_mut() = 10;
+    assert_eq!(*mutex.lock(), 10);
+<
+
+*rust-api-std::sync::nonpoison::Mutex::data_ptr*
+pub const fn data_ptr(&self) -> *mut T ~
+
+Это ночной эксперимент API. (mutex_data_ptr # 140368)
+
+🔬This is a nightly-only experimental API. (mutex_data_ptr #140368)
+
+Returns a raw pointer to the underlying data.
+
+The returned pointer is always non-null and properly aligned, but it is the
+user’s responsibility to ensure that any reads and writes through it are
+properly synchronized to avoid data races, and that it is not read or
+written through after the mutex is dropped.
+
+*rust-api-std::sync::nonpoison::Mutex::with_mut*
+pub fn with_mut<F, R>(&self, f: F) -> Rwhere F: FnOnce(&mut T) -> R, ~
+
+ ⁇  Это ночной эксперимент API. (lock_value_accessors # 133407)
+
+🔬This is a nightly-only experimental API. (lock_value_accessors #133407)
+
+Acquires the mutex and provides mutable access to the underlying data by
+passing a mutable reference to the given closure.
+
+This method acquires the lock, calls the provided closure with a mutable
+reference to the data, and returns the result of the closure. The lock is
+released after the closure completes, even if it panics.
+
+Примеры ~
+
+>
+    #![feature(lock_value_accessors, nonpoison_mutex)]
+    
+    use std::sync::nonpoison::Mutex;
+    
+    let mutex = Mutex::new(2);
+    
+    let result = mutex.with_mut(|data| {
+        *data += 3;
+    
+        *data + 5
+    });
+    
+    assert_eq!(*mutex.lock(), 5);
+    assert_eq!(result, 10);
+<
+
+Реализации трейтов ~
+
+impl<T: ?Sized + Debug> Debug for Mutex<T> ~
+
+*rust-api-std::sync::nonpoison::Mutex::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<T: Default> Default for Mutex<T> ~
+
+*rust-api-std::sync::nonpoison::Mutex::default*
+fn default() -> Mutex<T> ~
+
+Создает Mutex<T>, с значением по умолчанию для T.
+
+Creates a Mutex<T>, with the Default value for T.
+
+impl<T> From<T> for Mutex<T> ~
+
+*rust-api-std::sync::nonpoison::Mutex::from*
+fn from(t: T) -> Self ~
+
+Создает новый мутекс в разблокированном состоянии, готовом к использованию.
+Это эквивалентно Mutex::new.
+
+Creates a new mutex in an unlocked state ready for use. This is equivalent
+to Mutex::new.
+
+impl<T: ?Sized + Send> Send for Mutex<T> ~
+
+T must be Send for a Mutex to be Send because it is possible to acquire the
+owned T from the Mutex via into_inner.
+
+impl<T: ?Sized + Send> Sync for Mutex<T> ~
+
+T must be Send for Mutex to be Sync. This ensures that the protected data
+can be accessed safely from multiple threads without causing data races or
+other unsafe behavior.
+
+Mutex<T> provides mutable access to T to one thread at a time. However, it’s
+essential for T to be Send because it’s not safe for non-Send structures to
+be accessed in this manner. For instance, consider Rc, a non-atomic
+reference counted smart pointer, which is not Send. With Rc, we can have
+multiple copies pointing to the same heap allocation with a non-atomic
+reference count. If we were to use Mutex<Rc<_>>, it would only protect one
+instance of Rc from shared access, leaving other copies vulnerable to
+potential data races.
+
+|rust-api-std::rc::Rc|
+
+Also note that it is not necessary for T to be Sync as &T is only made
+available to one thread at a time if T is not Sync.
+
+============================================================================
+*rust-api-std::sync::nonpoison::MutexGuard*
+std::sync::nonpoison::MutexGuard
+
+Реализация RAII «замка-шпион» мутекса. Когда эта структура будет сброшена
+(выпадает из области действия), замок будет разблокирован.
+
+Связанные элементы ~
+
+|rust-api-std::sync::nonpoison::MutexGuard::map|
+|rust-api-std::sync::nonpoison::MutexGuard::filter_map|
+
+>
+    pub struct MutexGuard<'a, T: ?Sized + 'a> { /* private fields */ }
+<
+
+ ⁇  Это ночной эксперимент API. (nonpoison_mutex # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_mutex #134645)
+
+An RAII implementation of a “scoped lock” of a mutex. When this structure is
+dropped (falls out of scope), the lock will be unlocked.
+
+The data protected by the mutex can be accessed through this guard via its
+Deref and DerefMut implementations.
+
+|rust-api-std::ops::Deref|  |rust-api-std::ops::DerefMut|
+
+This structure is created by the lock and try_lock methods on Mutex.
+
+|rust-api-std::sync::nonpoison::Mutex::lock|
+|rust-api-std::sync::nonpoison::Mutex::try_lock|
+|rust-api-std::sync::nonpoison::Mutex|
+
+Реализации ~
+
+impl<'a, T: ?Sized> MutexGuard<'a, T> ~
+
+*rust-api-std::sync::nonpoison::MutexGuard::map*
+pub fn map<U, F>(orig: Self, f: F) -> MappedMutexGuard<'a, U>where F: FnOnce(&mut T) -> &mut U, U: ?Sized, ~
+
+Это ночной эксперимент API. (mapped_lock_guards # 117108)
+
+🔬This is a nightly-only experimental API. (mapped_lock_guards #117108)
+
+Makes a MappedMutexGuard for a component of the borrowed data, e.g. an enum
+variant.
+
+|rust-api-std::sync::nonpoison::MappedMutexGuard|
+
+The Mutex is already locked, so this cannot fail.
+
+This is an associated function that needs to be used as
+MutexGuard::map(...). A method would interfere with methods of the same name
+on the contents of the MutexGuard used through Deref.
+
+*rust-api-std::sync::nonpoison::MutexGuard::filter_map*
+pub fn filter_map<U, F>( orig: Self, f: F, ) -> Result<MappedMutexGuard<'a, U>, Self>where F: FnOnce(&mut T) -> Option<&mut U>, U: ?Sized, ~
+
+Это ночной эксперимент API. (mapped_lock_guards # 117108)
+
+🔬This is a nightly-only experimental API. (mapped_lock_guards #117108)
+
+Makes a MappedMutexGuard for a component of the borrowed data. The original
+guard is returned as an Err(...) if the closure returns None.
+
+|rust-api-std::sync::nonpoison::MappedMutexGuard|
+
+The Mutex is already locked, so this cannot fail.
+
+This is an associated function that needs to be used as
+MutexGuard::filter_map(...). A method would interfere with methods of the
+same name on the contents of the MutexGuard used through Deref.
+
+Реализации трейтов ~
+
+impl<T: ?Sized> !Send for MutexGuard<'_, T> ~
+
+A MutexGuard is not Send to maximize platform portability.
+
+On platforms that use POSIX threads (commonly referred to as pthreads) there
+is a requirement to release mutex locks on the same thread they were
+acquired. For this reason, MutexGuard must not implement Send to prevent it
+being dropped from another thread.
+
+impl<T: ?Sized + Debug> Debug for MutexGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::MutexGuard::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<T: ?Sized> Deref for MutexGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::MutexGuard::Target*
+type Target = T ~
+
+*rust-api-std::sync::nonpoison::MutexGuard::deref*
+fn deref(&self) -> &T ~
+
+impl<T: ?Sized> DerefMut for MutexGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::MutexGuard::deref_mut*
+fn deref_mut(&mut self) -> &mut T ~
+
+impl<T: ?Sized + Display> Display for MutexGuard<'_, T> ~
+
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<T: ?Sized> Drop for MutexGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::MutexGuard::drop*
+fn drop(&mut self) ~
+
+Read more
+
+*rust-api-std::sync::nonpoison::MutexGuard::pin_drop*
+fn pin_drop(self: Pin<&mut Self>) ~
+
+Это ночной эксперимент API. (pin_ergonomics # 130494)
+
+🔬This is a nightly-only experimental API. (pin_ergonomics #130494)
+
+Drop::drop
+
+self
+
+Read more
+
+impl<T: ?Sized + Sync> Sync for MutexGuard<'_, T> ~
+
+T must be Sync for a MutexGuard<T> to be Sync because it is possible to get
+a &T from &MutexGuard (via Deref).
+
+============================================================================
+*rust-api-std::sync::nonpoison::RwLock*
+std::sync::nonpoison::RwLock
+
+Замок для чтения-писателя, который не отслеживает отравление замком.
+
+Связанные элементы ~
+
+|rust-api-std::sync::nonpoison::RwLock::new|
+|rust-api-std::sync::nonpoison::RwLock::data_ptr|
+|rust-api-std::sync::nonpoison::RwLock::get_cloned|
+|rust-api-std::sync::nonpoison::RwLock::get_mut|
+|rust-api-std::sync::nonpoison::RwLock::into_inner|
+|rust-api-std::sync::nonpoison::RwLock::read|
+|rust-api-std::sync::nonpoison::RwLock::replace|
+|rust-api-std::sync::nonpoison::RwLock::set|
+|rust-api-std::sync::nonpoison::RwLock::try_read|
+|rust-api-std::sync::nonpoison::RwLock::try_write|
+|rust-api-std::sync::nonpoison::RwLock::with|
+|rust-api-std::sync::nonpoison::RwLock::with_mut|
+|rust-api-std::sync::nonpoison::RwLock::write|
+
+>
+    pub struct RwLock<T: ?Sized> { /* private fields */ }
+<
+
+ ⁇  Это ночной эксперимент API. (nonpoison_rwlock # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_rwlock #134645)
+
+A reader-writer lock that does not keep track of lock poisoning.
+
+For more information about reader-writer locks, check out the documentation
+for the poisoning variant of this lock (which can be found at
+poison::RwLock).
+
+|rust-api-std::sync::RwLock|
+
+Примеры ~
+
+>
+    #![feature(nonpoison_rwlock)]
+    
+    use std::sync::nonpoison::RwLock;
+    
+    let lock = RwLock::new(5);
+    
+    // many reader locks can be held at once
+    {
+        let r1 = lock.read();
+        let r2 = lock.read();
+        assert_eq!(*r1, 5);
+        assert_eq!(*r2, 5);
+    } // read locks are dropped at this point
+    
+    // only one write lock may be held, however
+    {
+        let mut w = lock.write();
+        *w += 1;
+        assert_eq!(*w, 6);
+    } // write lock is dropped here
+<
+
+Реализации ~
+
+impl<T> RwLock<T> ~
+
+*rust-api-std::sync::nonpoison::RwLock::new*
+pub const fn new(t: T) -> RwLock<T> ~
+
+ ⁇  Это ночной эксперимент API. (nonpoison_rwlock # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_rwlock #134645)
+
+Создает новый экземпляр RwLock <T>, который разблокирован.
+
+Creates a new instance of an RwLock<T> which is unlocked.
+
+Примеры ~
+
+>
+    #![feature(nonpoison_rwlock)]
+    
+    use std::sync::nonpoison::RwLock;
+    
+    let lock = RwLock::new(5);
+<
+
+*rust-api-std::sync::nonpoison::RwLock::get_cloned*
+pub fn get_cloned(&self) -> Twhere T: Clone, ~
+
+ ⁇  Это ночной эксперимент API. (lock_value_accessors # 133407)
+
+🔬This is a nightly-only experimental API. (lock_value_accessors #133407)
+
+Returns the contained value by cloning it.
+
+Примеры ~
+
+>
+    #![feature(nonpoison_rwlock)]
+    #![feature(lock_value_accessors)]
+    
+    use std::sync::nonpoison::RwLock;
+    
+    let mut lock = RwLock::new(7);
+    
+    assert_eq!(lock.get_cloned(), 7);
+<
+
+*rust-api-std::sync::nonpoison::RwLock::set*
+pub fn set(&self, value: T) ~
+
+ ⁇  Это ночной эксперимент API. (lock_value_accessors # 133407)
+
+🔬This is a nightly-only experimental API. (lock_value_accessors #133407)
+
+Устанавливает содержащуюся ценность.
+
+Sets the contained value.
+
+Примеры ~
+
+>
+    #![feature(nonpoison_rwlock)]
+    #![feature(lock_value_accessors)]
+    
+    use std::sync::nonpoison::RwLock;
+    
+    let mut lock = RwLock::new(7);
+    
+    assert_eq!(lock.get_cloned(), 7);
+    lock.set(11);
+    assert_eq!(lock.get_cloned(), 11);
+<
+
+*rust-api-std::sync::nonpoison::RwLock::replace*
+pub fn replace(&self, value: T) -> T ~
+
+ ⁇  Это ночной эксперимент API. (lock_value_accessors # 133407)
+
+🔬This is a nightly-only experimental API. (lock_value_accessors #133407)
+
+Replaces the contained value with value, and returns the old contained
+value.
+
+Примеры ~
+
+>
+    #![feature(nonpoison_rwlock)]
+    #![feature(lock_value_accessors)]
+    
+    use std::sync::nonpoison::RwLock;
+    
+    let mut lock = RwLock::new(7);
+    
+    assert_eq!(lock.replace(11), 7);
+    assert_eq!(lock.get_cloned(), 11);
+<
+
+impl<T: ?Sized> RwLock<T> ~
+
+*rust-api-std::sync::nonpoison::RwLock::read*
+pub fn read(&self) -> RwLockReadGuard<'_, T> ~
+
+ ⁇  Это ночной эксперимент API. (nonpoison_rwlock # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_rwlock #134645)
+
+Заблокирует этот RwLock с общим доступом к считыванию, блокируя текущий
+поток, пока он не будет приобретен.
+
+Locks this RwLock with shared read access, blocking the current thread until
+it can be acquired.
+
+The calling thread will be blocked until there are no more writers which
+hold the lock. There may be other readers currently inside the lock when
+this method returns. This method does not provide any guarantees with
+respect to the ordering of whether contentious readers or writers will
+acquire the lock first.
+
+Returns an RAII guard which will release this thread’s shared access once it
+is dropped.
+
+Паники ~
+
+This function might panic when called if the lock is already held by the
+current thread.
+
+Примеры ~
+
+>
+    #![feature(nonpoison_rwlock)]
+    
+    use std::sync::Arc;
+    use std::sync::nonpoison::RwLock;
+    use std::thread;
+    
+    let lock = Arc::new(RwLock::new(1));
+    let c_lock = Arc::clone(&lock);
+    
+    let n = lock.read();
+    assert_eq!(*n, 1);
+    
+    thread::spawn(move || {
+        let r = c_lock.read();
+    }).join().unwrap();
+<
+
+*rust-api-std::sync::nonpoison::RwLock::try_read*
+pub fn try_read(&self) -> TryLockResult<RwLockReadGuard<'_, T>> ~
+
+ ⁇  Это ночной эксперимент API. (nonpoison_rwlock # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_rwlock #134645)
+
+Попытки приобрести этот RwLock с общим доступом к чтению.
+
+Attempts to acquire this RwLock with shared read access.
+
+If the access could not be granted at this time, then Err is returned.
+Otherwise, an RAII guard is returned which will release the shared access
+when it is dropped.
+
+This function does not block.
+
+This function does not provide any guarantees with respect to the ordering
+of whether contentious readers or writers will acquire the lock first.
+
+Ошибки ~
+
+This function will return the WouldBlock error if the RwLock could not be
+acquired because it was already locked exclusively.
+
+|rust-api-std::sync::nonpoison::WouldBlock|
+
+Примеры ~
+
+>
+    #![feature(nonpoison_rwlock)]
+    
+    use std::sync::nonpoison::RwLock;
+    
+    let lock = RwLock::new(1);
+    
+    match lock.try_read() {
+        Ok(n) => assert_eq!(*n, 1),
+        Err(_) => unreachable!(),
+    };
+<
+
+*rust-api-std::sync::nonpoison::RwLock::write*
+pub fn write(&self) -> RwLockWriteGuard<'_, T> ~
+
+ ⁇  Это ночной эксперимент API. (nonpoison_rwlock # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_rwlock #134645)
+
+Закрывает этот RwLock с эксклюзивным доступом к записи, блокируя текущий
+поток, пока он не будет приобретен.
+
+Locks this RwLock with exclusive write access, blocking the current thread
+until it can be acquired.
+
+This function will not return while other writers or other readers currently
+have access to the lock.
+
+Returns an RAII guard which will drop the write access of this RwLock when
+dropped.
+
+Паники ~
+
+This function might panic when called if the lock is already held by the
+current thread.
+
+Примеры ~
+
+>
+    #![feature(nonpoison_rwlock)]
+    
+    use std::sync::nonpoison::RwLock;
+    
+    let lock = RwLock::new(1);
+    
+    let mut n = lock.write();
+    *n = 2;
+    
+    assert!(lock.try_read().is_err());
+<
+
+*rust-api-std::sync::nonpoison::RwLock::try_write*
+pub fn try_write(&self) -> TryLockResult<RwLockWriteGuard<'_, T>> ~
+
+ ⁇  Это ночной эксперимент API. (nonpoison_rwlock # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_rwlock #134645)
+
+Попытки заблокировать этот RwLock с эксклюзивным доступом к записи.
+
+Attempts to lock this RwLock with exclusive write access.
+
+If the lock could not be acquired at this time, then Err is returned.
+Otherwise, an RAII guard is returned which will release the lock when it is
+dropped.
+
+This function does not block.
+
+This function does not provide any guarantees with respect to the ordering
+of whether contentious readers or writers will acquire the lock first.
+
+Ошибки ~
+
+This function will return the WouldBlock error if the RwLock could not be
+acquired because it was already locked.
+
+|rust-api-std::sync::nonpoison::WouldBlock|
+
+Примеры ~
+
+>
+    #![feature(nonpoison_rwlock)]
+    
+    use std::sync::nonpoison::RwLock;
+    
+    let lock = RwLock::new(1);
+    
+    let n = lock.read();
+    assert_eq!(*n, 1);
+    
+    assert!(lock.try_write().is_err());
+<
+
+*rust-api-std::sync::nonpoison::RwLock::into_inner*
+pub fn into_inner(self) -> Twhere T: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (nonpoison_rwlock # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_rwlock #134645)
+
+Потребляет этот RwLock, возвращая основные данные.
+
+Consumes this RwLock, returning the underlying data.
+
+Примеры ~
+
+>
+    #![feature(nonpoison_rwlock)]
+    
+    use std::sync::nonpoison::RwLock;
+    
+    let lock = RwLock::new(String::new());
+    {
+        let mut s = lock.write();
+        *s = "modified".to_owned();
+    }
+    assert_eq!(lock.into_inner(), "modified");
+<
+
+*rust-api-std::sync::nonpoison::RwLock::get_mut*
+pub fn get_mut(&mut self) -> &mut T ~
+
+ ⁇  Это ночной эксперимент API. (nonpoison_rwlock # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_rwlock #134645)
+
+Возвращает изменчивую ссылку на основные данные.
+
+Returns a mutable reference to the underlying data.
+
+Since this call borrows the RwLock mutably, no actual locking needs to take
+place – the mutable borrow statically guarantees no new locks can be
+acquired while this reference exists. Note that this method does not clear
+any previously abandoned locks (e.g., via forget() on a RwLockReadGuard or
+RwLockWriteGuard).
+
+|rust-api-std::mem::forget|
+|rust-api-std::sync::nonpoison::RwLockReadGuard|
+|rust-api-std::sync::nonpoison::RwLockWriteGuard|
+
+Примеры ~
+
+>
+    #![feature(nonpoison_rwlock)]
+    
+    use std::sync::nonpoison::RwLock;
+    
+    let mut lock = RwLock::new(0);
+    *lock.get_mut() = 10;
+    assert_eq!(*lock.read(), 10);
+<
+
+*rust-api-std::sync::nonpoison::RwLock::data_ptr*
+pub const fn data_ptr(&self) -> *mut T ~
+
+ ⁇  Это ночной эксперимент API. (rwlock_data_ptr # 140368)
+
+🔬This is a nightly-only experimental API. (rwlock_data_ptr #140368)
+
+Returns a raw pointer to the underlying data.
+
+The returned pointer is always non-null and properly aligned, but it is the
+user’s responsibility to ensure that any reads and writes through it are
+properly synchronized to avoid data races, and that it is not read or
+written through after the lock is dropped.
+
+*rust-api-std::sync::nonpoison::RwLock::with*
+pub fn with<F, R>(&self, f: F) -> Rwhere F: FnOnce(&T) -> R, ~
+
+ ⁇  Это ночной эксперимент API. (lock_value_accessors # 133407)
+
+🔬This is a nightly-only experimental API. (lock_value_accessors #133407)
+
+Locks this RwLock with shared read access to the underlying data by passing
+a reference to the given closure.
+
+This method acquires the lock, calls the provided closure with a reference
+to the data, and returns the result of the closure. The lock is released
+after the closure completes, even if it panics.
+
+Примеры ~
+
+>
+    #![feature(lock_value_accessors, nonpoison_rwlock)]
+    
+    use std::sync::nonpoison::RwLock;
+    
+    let rwlock = RwLock::new(2);
+    let result = rwlock.with(|data| *data + 3);
+    
+    assert_eq!(result, 5);
+<
+
+*rust-api-std::sync::nonpoison::RwLock::with_mut*
+pub fn with_mut<F, R>(&self, f: F) -> Rwhere F: FnOnce(&mut T) -> R, ~
+
+ ⁇  Это ночной эксперимент API. (lock_value_accessors # 133407)
+
+🔬This is a nightly-only experimental API. (lock_value_accessors #133407)
+
+Locks this RwLock with exclusive write access to the underlying data by
+passing a mutable reference to the given closure.
+
+This method acquires the lock, calls the provided closure with a mutable
+reference to the data, and returns the result of the closure. The lock is
+released after the closure completes, even if it panics.
+
+Примеры ~
+
+>
+    #![feature(lock_value_accessors, nonpoison_rwlock)]
+    
+    use std::sync::nonpoison::RwLock;
+    
+    let rwlock = RwLock::new(2);
+    
+    let result = rwlock.with_mut(|data| {
+        *data += 3;
+    
+        *data + 5
+    });
+    
+    assert_eq!(*rwlock.read(), 5);
+    assert_eq!(result, 10);
+<
+
+Реализации трейтов ~
+
+impl<T: ?Sized + Debug> Debug for RwLock<T> ~
+
+*rust-api-std::sync::nonpoison::RwLock::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<T: Default> Default for RwLock<T> ~
+
+*rust-api-std::sync::nonpoison::RwLock::default*
+fn default() -> RwLock<T> ~
+
+Создает новый RwLock <T>, с значением по умолчанию для T.
+
+Creates a new RwLock<T>, with the Default value for T.
+
+impl<T> From<T> for RwLock<T> ~
+
+*rust-api-std::sync::nonpoison::RwLock::from*
+fn from(t: T) -> Self ~
+
+Создает новый экземпляр RwLock <T>, который разблокирован. Это эквивалентно
+RwLock::new.
+
+Creates a new instance of an RwLock<T> which is unlocked. This is equivalent
+to RwLock::new.
+
+impl<T: ?Sized + Send> Send for RwLock<T> ~
+
+impl<T: ?Sized + Send + Sync> Sync for RwLock<T> ~
+
+============================================================================
+*rust-api-std::sync::nonpoison::RwLockReadGuard*
+std::sync::nonpoison::RwLockReadGuard
+
+Структура RAII используется для освобождения общего доступа к считыванию
+замка при его падении.
+
+Связанные элементы ~
+
+|rust-api-std::sync::nonpoison::RwLockReadGuard::map|
+|rust-api-std::sync::nonpoison::RwLockReadGuard::filter_map|
+
+>
+    pub struct RwLockReadGuard<'rwlock, T: ?Sized + 'rwlock> { /* private fields */ }
+<
+
+ ⁇  Это ночной эксперимент API. (nonpoison_rwlock # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_rwlock #134645)
+
+RAII structure used to release the shared read access of a lock when
+dropped.
+
+This structure is created by the read and try_read methods on RwLock.
+
+|rust-api-std::sync::nonpoison::RwLock::read|
+|rust-api-std::sync::nonpoison::RwLock::try_read|
+|rust-api-std::sync::nonpoison::RwLock|
+
+Реализации ~
+
+impl<'rwlock, T: ?Sized> RwLockReadGuard<'rwlock, T> ~
+
+*rust-api-std::sync::nonpoison::RwLockReadGuard::map*
+pub fn map<U, F>(orig: Self, f: F) -> MappedRwLockReadGuard<'rwlock, U>where F: FnOnce(&T) -> &U, U: ?Sized, ~
+
+Это ночной эксперимент API. (mapped_lock_guards # 117108)
+
+🔬This is a nightly-only experimental API. (mapped_lock_guards #117108)
+
+Makes a MappedRwLockReadGuard for a component of the borrowed data, e.g. an
+enum variant.
+
+|rust-api-std::sync::nonpoison::MappedRwLockReadGuard|
+
+The RwLock is already locked for reading, so this cannot fail.
+
+This is an associated function that needs to be used as
+RwLockReadGuard::map(...). A method would interfere with methods of the same
+name on the contents of the RwLockReadGuard used through Deref.
+
+Паники ~
+
+If the closure panics, the guard will be dropped (unlocked).
+
+*rust-api-std::sync::nonpoison::RwLockReadGuard::filter_map*
+pub fn filter_map<U, F>( orig: Self, f: F, ) -> Result<MappedRwLockReadGuard<'rwlock, U>, Self>where F: FnOnce(&T) -> Option<&U>, U: ?Sized, ~
+
+Это ночной эксперимент API. (mapped_lock_guards # 117108)
+
+🔬This is a nightly-only experimental API. (mapped_lock_guards #117108)
+
+Makes a MappedRwLockReadGuard for a component of the borrowed data. The
+original guard is returned as an Err(...) if the closure returns None.
+
+|rust-api-std::sync::nonpoison::MappedRwLockReadGuard|
+
+The RwLock is already locked for reading, so this cannot fail.
+
+This is an associated function that needs to be used as
+RwLockReadGuard::filter_map(...). A method would interfere with methods of
+the same name on the contents of the RwLockReadGuard used through Deref.
+
+Паники ~
+
+If the closure panics, the guard will be dropped (unlocked).
+
+Реализации трейтов ~
+
+impl<T: ?Sized> !Send for RwLockReadGuard<'_, T> ~
+
+impl<T: ?Sized + Debug> Debug for RwLockReadGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::RwLockReadGuard::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<T: ?Sized> Deref for RwLockReadGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::RwLockReadGuard::Target*
+type Target = T ~
+
+*rust-api-std::sync::nonpoison::RwLockReadGuard::deref*
+fn deref(&self) -> &T ~
+
+impl<T: ?Sized + Display> Display for RwLockReadGuard<'_, T> ~
+
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<T: ?Sized> Drop for RwLockReadGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::RwLockReadGuard::drop*
+fn drop(&mut self) ~
+
+Read more
+
+*rust-api-std::sync::nonpoison::RwLockReadGuard::pin_drop*
+fn pin_drop(self: Pin<&mut Self>) ~
+
+Это ночной эксперимент API. (pin_ergonomics # 130494)
+
+🔬This is a nightly-only experimental API. (pin_ergonomics #130494)
+
+Drop::drop
+
+self
+
+Read more
+
+impl<T: ?Sized + Sync> Sync for RwLockReadGuard<'_, T> ~
+
+============================================================================
+*rust-api-std::sync::nonpoison::RwLockWriteGuard*
+std::sync::nonpoison::RwLockWriteGuard
+
+Структура RAII используется для освобождения эксклюзивного доступа к записи
+замка при падении.
+
+Связанные элементы ~
+
+|rust-api-std::sync::nonpoison::RwLockWriteGuard::downgrade|
+|rust-api-std::sync::nonpoison::RwLockWriteGuard::map|
+|rust-api-std::sync::nonpoison::RwLockWriteGuard::filter_map|
+
+>
+    pub struct RwLockWriteGuard<'rwlock, T: ?Sized + 'rwlock> { /* private fields */ }
+<
+
+ ⁇  Это ночной эксперимент API. (nonpoison_rwlock # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_rwlock #134645)
+
+RAII structure used to release the exclusive write access of a lock when
+dropped.
+
+This structure is created by the write and try_write methods on RwLock.
+
+|rust-api-std::sync::nonpoison::RwLock::write|
+|rust-api-std::sync::nonpoison::RwLock::try_write|
+|rust-api-std::sync::nonpoison::RwLock|
+
+Реализации ~
+
+impl<'rwlock, T: ?Sized> RwLockWriteGuard<'rwlock, T> ~
+
+*rust-api-std::sync::nonpoison::RwLockWriteGuard::downgrade*
+pub fn downgrade(s: Self) -> RwLockReadGuard<'rwlock, T> ~
+
+ ⁇  Это ночной эксперимент API. (nonpoison_rwlock # 134645)
+
+🔬This is a nightly-only experimental API. (nonpoison_rwlock #134645)
+
+Понижает RwLockWriteGuard, заблокированный на запись, до RwLockReadGuard,
+заблокированного на чтение.
+
+Downgrades a write-locked RwLockWriteGuard into a read-locked
+RwLockReadGuard.
+
+|rust-api-std::sync::nonpoison::RwLockReadGuard|
+
+Since we have the RwLockWriteGuard, the RwLock must already be locked for
+writing, so this method cannot fail.
+
+|rust-api-std::sync::nonpoison::RwLock|
+
+After downgrading, other readers will be allowed to read the protected data.
+
+Примеры ~
+
+downgrade takes ownership of the RwLockWriteGuard and returns a
+RwLockReadGuard.
+
+|rust-api-std::sync::nonpoison::RwLockReadGuard|
+
+>
+    #![feature(nonpoison_rwlock)]
+    
+    use std::sync::nonpoison::{RwLock, RwLockWriteGuard};
+    
+    let rw = RwLock::new(0);
+    
+    let mut write_guard = rw.write();
+    *write_guard = 42;
+    
+    let read_guard = RwLockWriteGuard::downgrade(write_guard);
+    assert_eq!(42, *read_guard);
+<
+
+downgrade will atomically change the state of the RwLock from exclusive mode
+into shared mode. This means that it is impossible for another writing
+thread to get in between a thread calling downgrade and any reads it
+performs after downgrading.
+
+|rust-api-std::sync::nonpoison::RwLock|
+
+>
+    #![feature(nonpoison_rwlock)]
+    
+    use std::sync::Arc;
+    use std::sync::nonpoison::{RwLock, RwLockWriteGuard};
+    
+    let rw = Arc::new(RwLock::new(1));
+    
+    // Put the lock in write mode.
+    let mut main_write_guard = rw.write();
+    
+    let rw_clone = rw.clone();
+    let evil_handle = std::thread::spawn(move || {
+        // This will not return until the main thread drops the `main_read_guard`.
+        let mut evil_guard = rw_clone.write();
+    
+        assert_eq!(*evil_guard, 2);
+        *evil_guard = 3;
+    });
+    
+    *main_write_guard = 2;
+    
+    // Atomically downgrade the write guard into a read guard.
+    let main_read_guard = RwLockWriteGuard::downgrade(main_write_guard);
+    
+    // Since `downgrade` is atomic, the writer thread cannot have changed the protected data.
+    assert_eq!(*main_read_guard, 2, "`downgrade` was not atomic");
+<
+
+*rust-api-std::sync::nonpoison::RwLockWriteGuard::map*
+pub fn map<U, F>(orig: Self, f: F) -> MappedRwLockWriteGuard<'rwlock, U>where F: FnOnce(&mut T) -> &mut U, U: ?Sized, ~
+
+Это ночной эксперимент API. (mapped_lock_guards # 117108)
+
+🔬This is a nightly-only experimental API. (mapped_lock_guards #117108)
+
+Makes a MappedRwLockWriteGuard for a component of the borrowed data, e.g. an
+enum variant.
+
+|rust-api-std::sync::nonpoison::MappedRwLockWriteGuard|
+
+The RwLock is already locked for writing, so this cannot fail.
+
+This is an associated function that needs to be used as
+RwLockWriteGuard::map(...). A method would interfere with methods of the
+same name on the contents of the RwLockWriteGuard used through Deref.
+
+Паники ~
+
+If the closure panics, the guard will be dropped (unlocked).
+
+*rust-api-std::sync::nonpoison::RwLockWriteGuard::filter_map*
+pub fn filter_map<U, F>( orig: Self, f: F, ) -> Result<MappedRwLockWriteGuard<'rwlock, U>, Self>where F: FnOnce(&mut T) -> Option<&mut U>, U: ?Sized, ~
+
+Это ночной эксперимент API. (mapped_lock_guards # 117108)
+
+🔬This is a nightly-only experimental API. (mapped_lock_guards #117108)
+
+Makes a MappedRwLockWriteGuard for a component of the borrowed data. The
+original guard is returned as an Err(...) if the closure returns None.
+
+|rust-api-std::sync::nonpoison::MappedRwLockWriteGuard|
+
+The RwLock is already locked for writing, so this cannot fail.
+
+This is an associated function that needs to be used as
+RwLockWriteGuard::filter_map(...). A method would interfere with methods of
+the same name on the contents of the RwLockWriteGuard used through Deref.
+
+Паники ~
+
+If the closure panics, the guard will be dropped (unlocked).
+
+Реализации трейтов ~
+
+impl<T: ?Sized> !Send for RwLockWriteGuard<'_, T> ~
+
+impl<T: ?Sized + Debug> Debug for RwLockWriteGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::RwLockWriteGuard::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<T: ?Sized> Deref for RwLockWriteGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::RwLockWriteGuard::Target*
+type Target = T ~
+
+*rust-api-std::sync::nonpoison::RwLockWriteGuard::deref*
+fn deref(&self) -> &T ~
+
+impl<T: ?Sized> DerefMut for RwLockWriteGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::RwLockWriteGuard::deref_mut*
+fn deref_mut(&mut self) -> &mut T ~
+
+impl<T: ?Sized + Display> Display for RwLockWriteGuard<'_, T> ~
+
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<T: ?Sized> Drop for RwLockWriteGuard<'_, T> ~
+
+*rust-api-std::sync::nonpoison::RwLockWriteGuard::drop*
+fn drop(&mut self) ~
+
+Read more
+
+*rust-api-std::sync::nonpoison::RwLockWriteGuard::pin_drop*
+fn pin_drop(self: Pin<&mut Self>) ~
+
+Это ночной эксперимент API. (pin_ergonomics # 130494)
+
+🔬This is a nightly-only experimental API. (pin_ergonomics #130494)
+
+Drop::drop
+
+self
+
+Read more
+
+impl<T: ?Sized + Sync> Sync for RwLockWriteGuard<'_, T> ~
+
+============================================================================
+*rust-api-std::sync::nonpoison::WouldBlock*
+std::sync::nonpoison::WouldBlock
+
+В это время замок не мог быть приобретен, потому что в противном случае
+операция была бы заблокирована.
+
+>
+    pub struct WouldBlock;
+<
+
+Это ночной эксперимент API. (sync_nonpoison # 134645)
+
+🔬This is a nightly-only experimental API. (sync_nonpoison #134645)
+
+A lock could not be acquired at this time because the operation would
+otherwise block.
+
+Реализации трейтов ~
+
+impl Debug for WouldBlock ~
+
+*rust-api-std::sync::nonpoison::WouldBlock::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl Display for WouldBlock ~
+
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+============================================================================
+*rust-api-std::sync::nonpoison::TryLockResult*
+std::sync::nonpoison::TryLockResult
+
+Тип псевдонима для результата метода неблокирующей блокировки.
+
+Связанные элементы ~
+
+|rust-api-std::sync::nonpoison::TryLockResult::Err|
+|rust-api-std::sync::nonpoison::TryLockResult::Ok|
+
+>
+    pub type TryLockResult<Guard> = Result<Guard, WouldBlock>;
+<
+
+Это ночной эксперимент API. (sync_nonpoison # 134645)
+
+🔬This is a nightly-only experimental API. (sync_nonpoison #134645)
+
+A type alias for the result of a nonblocking locking method.
+
+Aliased Type ~
+
+>
+    pub enum TryLockResult<Guard> {
+        Ok(Guard),
+        Err(WouldBlock),
+    }
+<
+
+Варианты ~
+
+*rust-api-std::sync::nonpoison::TryLockResult::Ok*
+Ok(Guard) ~
+
+Это ночной эксперимент API. (sync_nonpoison # 134645)
+
+🔬This is a nightly-only experimental API. (sync_nonpoison #134645)
+
+Содержит ценность успеха
+
+Contains the success value
+
+*rust-api-std::sync::nonpoison::TryLockResult::Err*
+Err(WouldBlock) ~
+
+Это ночной эксперимент API. (sync_nonpoison # 134645)
+
+🔬This is a nightly-only experimental API. (sync_nonpoison #134645)
+
+Содержит значение ошибки
+
+Contains the error value
+
+vim:tw=78:ft=help:norl:

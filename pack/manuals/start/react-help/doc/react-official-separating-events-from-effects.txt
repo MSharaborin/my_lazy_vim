@@ -1,0 +1,2250 @@
+*react-learn-separating-events-from-effects*
+Separating Events from Effects
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+Обработчики событий могут перезапускаться только тогда, когда вы выполняете
+одно и то же взаимодействие снова. В отличие от обработчиков событий,
+эффекты пересинхронизируются, если какое-то значение, которое они читают,
+например, реквизит или переменная состояния, отличается от того, что было во
+время последнего рендеринга. Иногда вам также нужно сочетание обоих
+поведений: эффект, который перезапускается в ответ на некоторые значения, но
+не другие. Эта страница научит вас, как это сделать.
+
+Event handlers only re-run when you perform the same interaction again.
+Unlike event handlers, Effects re-synchronize if some value they read, like
+a prop or a state variable, is different from what it was during the last
+render. Sometimes, you also want a mix of both behaviors: an Effect that
+re-runs in response to some values but not others. This page will teach you
+how to do that.
+
+Как выбрать между обработчиком событий и эффектом - почему эффекты
+реактивны, а обработчики событий - нет - Что делать, когда вы хотите, чтобы
+часть кода вашего эффекта не была реактивной - Какие события эффекта
+являются и как извлечь их из ваших эффектов - Как читать последние реквизиты
+и состояние из эффектов с помощью событий эффекта
+
+- How to choose between an event handler and an Effect - Why Effects are
+reactive, and event handlers are not - What to do when you want a part of
+your Effect's code to not be reactive - What Effect Events are, and how to
+extract them from your Effects - How to read the latest props and state from
+Effects using Effect Events
+
+Choosing between event handlers and Effects ~
+
+Во-первых, давайте вспомним разницу между обработчиками событий и эффектами.
+
+First, let's recap the difference between event handlers and Effects.
+
+Представьте, что вы используете компонент чата. Ваши требования выглядят
+так:
+
+Imagine you're implementing a chat room component. Your requirements look
+like this:
+
+1.Ваш компонент должен автоматически подключаться к выбранному чату. 1. При
+нажатии кнопки «Отправить» он должен отправить сообщение в чат.
+
+1. Your component should automatically connect to the selected chat room. 1.
+When you click the "Send" button, it should send a message to the chat.
+
+Допустим, вы уже реализовали код для них, но не уверены, где его поставить.
+Стоит ли использовать обработчики событий или Эффекты? Каждый раз, когда вам
+нужно ответить на этот вопрос, подумайте, зачем код должен работать.
+
+Let's say you've already implemented the code for them, but you're not sure
+where to put it. Should you use event handlers or Effects? Every time you
+need to answer this question, consider why the code needs to run.
+
+|react-learn-synchronizing-with-effects|
+
+Event handlers run in response to specific interactions ~
+
+С точки зрения пользователя, отправка сообщения должна происходить потому,
+что была нажата конкретная кнопка «Отправить». Пользователь будет довольно
+расстроен, если вы отправите его сообщение в любое другое время или по любой
+другой причине. Вот почему отправка сообщения должна быть обработчиком
+событий. Обработчики событий позволяют вам обрабатывать конкретные
+взаимодействия:
+
+From the user's perspective, sending a message should happen because the
+particular "Send" button was clicked. The user will get rather upset if you
+send their message at any other time or for any other reason. This is why
+sending a message should be an event handler. Event handlers let you handle
+specific interactions:
+
+>
+    function ChatRoom({ roomId }) {
+      const [message, setMessage] = useState('');
+      // ...
+      function handleSendClick() {
+        sendMessage(message);
+      }
+      // ...
+      return (
+        <>
+          <input value={message} onChange={e => setMessage(e.target.value)} />
+          <button onClick={handleSendClick}>Send</button>
+        </>
+      );
+    }
+<
+
+С помощью обработчика событий вы можете быть уверены, что
+`sendMessage(message)` будет работать только в том случае, если пользователь
+нажмет кнопку.
+
+With an event handler, you can be sure that `sendMessage(message)` will only
+run if the user presses the button.
+
+Effects run whenever synchronization is needed ~
+
+Напомним, что также нужно держать компонент подключенным к чату. Куда идет
+этот код?
+
+Recall that you also need to keep the component connected to the chat room.
+Where does that code go?
+
+Причина запуска этого кода не в каком-то конкретном взаимодействии. Не имеет
+значения, почему или как пользователь перемещался на экран чата. Теперь,
+когда они смотрят на него и могут взаимодействовать с ним, компонент должен
+оставаться подключенным к выбранному серверу чата. Даже если компонент чата
+был начальным экраном вашего приложения, и пользователь вообще не выполнял
+никаких взаимодействий, вам все равно нужно подключиться. Вот почему это
+эффект:
+
+The reason to run this code is not some particular interaction. It doesn't
+matter why or how the user navigated to the chat room screen. Now that
+they're looking at it and could interact with it, the component needs to
+stay connected to the selected chat server. Even if the chat room component
+was the initial screen of your app, and the user has not performed any
+interactions at all, you would still need to connect. This is why it's an
+Effect:
+
+>
+    function ChatRoom({ roomId }) {
+      // ...
+      useEffect(() => {
+        const connection = createConnection(serverUrl, roomId);
+        connection.connect();
+        return () => {
+          connection.disconnect();
+        };
+      }, [roomId]);
+      // ...
+    }
+<
+
+С помощью этого кода вы можете быть уверены, что к выбранному в настоящее
+время серверу чата всегда есть активное соединение, независимо от конкретных
+взаимодействий, выполняемых пользователем.Вне зависимости от того, открыл ли
+пользователь ваше приложение, выбрал другую комнату или перешел на другой
+экран и обратно, ваш эффект гарантирует, что компонент будет * оставаться
+синхронизированным * с выбранной в настоящее время комнатой и будет повторно
+подключаться всякий раз, когда это необходимо.
+
+With this code, you can be sure that there is always an active connection to
+the currently selected chat server, regardless of the specific interactions
+performed by the user. Whether the user has only opened your app, selected a
+different room, or navigated to another screen and back, your Effect ensures
+that the component will *remain synchronized* with the currently selected
+room, and will re-connect whenever it's necessary.
+
+|react-learn-lifecycle-of-reactive-effects|
+
+>
+    import { useState, useEffect } from 'react';
+    import { createConnection, sendMessage } from './chat.js';
+    
+    const serverUrl = 'http://localhost';
+    
+    function ChatRoom({ roomId }) {
+      const [message, setMessage] = useState('');
+    
+      useEffect(() => {
+        const connection = createConnection(serverUrl, roomId);
+        connection.connect();
+        return () => connection.disconnect();
+      }, [roomId]);
+    
+      function handleSendClick() {
+        sendMessage(message);
+      }
+    
+      return (
+        <>
+          <h1>Welcome to the {roomId} room!</h1>
+          <input value={message} onChange={e => setMessage(e.target.value)} />
+          <button onClick={handleSendClick}>Send</button>
+        </>
+      );
+    }
+    
+    export default function App() {
+      const [roomId, setRoomId] = useState('general');
+      const [show, setShow] = useState(false);
+      return (
+        <>
+          <label>
+            Choose the chat room:{' '}
+            <select
+              value={roomId}
+              onChange={e => setRoomId(e.target.value)}
+            >
+              <option value="general">general</option>
+              <option value="travel">travel</option>
+              <option value="music">music</option>
+            </select>
+          </label>
+          <button onClick={() => setShow(!show)}>
+            {show ? 'Close chat' : 'Open chat'}
+          </button>
+          {show && <hr />}
+          {show && <ChatRoom roomId={roomId} />}
+        </>
+      );
+    }
+<
+
+>
+    export function sendMessage(message) {
+      console.log('🔵 You sent: ' + message);
+    }
+    
+    export function createConnection(serverUrl, roomId) {
+      // A real implementation would actually connect to the server
+      return {
+        connect() {
+          console.log('✅ Connecting to "' + roomId + '" room at ' + serverUrl + '...');
+        },
+        disconnect() {
+          console.log('❌ Disconnected from "' + roomId + '" room at ' + serverUrl);
+        }
+      };
+    }
+<
+
+>
+    input, select { margin-right: 20px; }
+<
+
+Reactive values and reactive logic ~
+
+Интуитивно можно сказать, что обработчики событий всегда запускаются
+«ручно», например, нажав кнопку.Эффекты, с другой стороны, «автоматичны»:
+они запускаются и перезапускаются так часто, как это необходимо для
+синхронизации.
+
+Intuitively, you could say that event handlers are always triggered
+"manually", for example by clicking a button. Effects, on the other hand,
+are "automatic": they run and re-run as often as it's needed to stay
+synchronized.
+
+Есть более точный способ думать об этом.
+
+There is a more precise way to think about this.
+
+Пропсы, состояние и переменные, объявленные внутри тела вашего компонента,
+называются <CodeStep step={2}>реактивные значения </CodeStep>. В этом
+примере `serverUrl` не является реактивным значением, но `roomId` и
+`message` являются. Они участвуют в потоке данных рендеринга:
+
+Props, state, and variables declared inside your component's body are called
+<CodeStep step={2}>reactive values</CodeStep>. In this example, `serverUrl`
+is not a reactive value, but `roomId` and `message` are. They participate in
+the rendering data flow:
+
+>
+    const serverUrl = 'http://localhost';
+    
+    function ChatRoom({ roomId }) {
+      const [message, setMessage] = useState('');
+    
+      // ...
+    }
+<
+
+Реактивные значения, подобные этим, могут изменяться из-за повторного
+рендеринга. Например, пользователь может редактировать `message` или
+выбирать другой `roomId` в выпадающем списке. Обработчики событий и эффекты
+реагируют на изменения по-разному:
+
+Reactive values like these can change due to a re-render. For example, the
+user may edit the `message` or choose a different `roomId` in a dropdown.
+Event handlers and Effects respond to changes differently:
+
+**Логические внутренние обработчики событий * не являются реактивными. * *
+Не будут работать снова, если пользователь не выполнит то же самое
+взаимодействие (например, щелчок) снова. Обработчики событий могут читать
+реактивные значения без «реагирования» на их изменения. * *Логические
+внутренние эффекты являются реактивными. * * Если ваш эффект читает
+реактивное значение, вы должны указать его как зависимость. Затем, если
+повторное воспроизведение вызывает изменение этого значения, React повторно
+запустит логику вашего эффекта с новым значением.
+
+- **Logic inside event handlers is *not reactive.*** It will not run again
+unless the user performs the same interaction (e.g. a click) again. Event
+handlers can read reactive values without "reacting" to their changes. -
+**Logic inside Effects is *reactive.*** If your Effect reads a reactive
+value, you have to specify it as a dependency. Then, if a re-render causes
+that value to change, React will re-run your Effect's logic with the new
+value.
+
+|react-learn-lifecycle-of-reactive-effects|
+
+Давайте вернемся к предыдущему примеру, чтобы проиллюстрировать эту разницу.
+
+Let's revisit the previous example to illustrate this difference.
+
+Logic inside event handlers is not reactive ~
+
+Взгляните на эту строку кода. Должна ли эта логика быть реактивной или нет?
+
+Take a look at this line of code. Should this logic be reactive or not?
+
+>
+    // ...
+    sendMessage(message);
+    // ...
+<
+
+С точки зрения пользователя, ** изменение на `message` означает, что они
+хотят отправить сообщение. ** Это означает только то, что пользователь
+вводит. Другими словами, логика, которая отправляет сообщение, не должна
+быть реактивной. Она не должна запускать снова только потому, что < CodeStep
+шаг ={2}>реактивное значение </ CodeStep> изменилось. Вот почему она
+принадлежит в обработчике событий:
+
+From the user's perspective, **a change to the `message` does _not_ mean
+that they want to send a message.** It only means that the user is typing.
+In other words, the logic that sends a message should not be reactive. It
+should not run again only because the <CodeStep step={2}>reactive
+value</CodeStep> has changed. That's why it belongs in the event handler:
+
+>
+    function handleSendClick() {
+      sendMessage(message);
+    }
+<
+
+Обработчики событий не реагируют, поэтому `sendMessage(message)` запускается
+только тогда, когда пользователь нажимает кнопку Отправить.
+
+Event handlers aren't reactive, so `sendMessage(message)` will only run when
+the user clicks the Send button.
+
+Logic inside Effects is reactive ~
+
+Теперь вернемся к этим строкам:
+
+Now let's return to these lines:
+
+>
+    // ...
+    const connection = createConnection(serverUrl, roomId);
+    connection.connect();
+    // ...
+<
+
+С точки зрения пользователя, ** изменение в `roomId` означает, что они хотят
+подключиться к другой комнате. ** Другими словами, логика для подключения к
+комнате должна быть реактивной. Вы хотите, чтобы эти строки кода
+«сохранялись» с шагом < CodeStep ={2}> реактивное значение </ CodeStep > и
+запускались снова, если это значение отличается. Вот почему оно принадлежит
+эффекту:
+
+From the user's perspective, **a change to the `roomId` does mean that they
+want to connect to a different room.** In other words, the logic for
+connecting to the room should be reactive. You want these lines of code to
+"keep up" with the <CodeStep step={2}>reactive value</CodeStep>, and to run
+again if that value is different. That's why it belongs in an Effect:
+
+>
+    useEffect(() => {
+      const connection = createConnection(serverUrl, roomId);
+      connection.connect();
+      return () => {
+        connection.disconnect()
+      };
+    }, [roomId]);
+<
+
+Эффекты являются реактивными, поэтому `createConnection(serverUrl, roomId)`
+и `connection.connect()` будут работать для каждого отдельного значения
+`roomId`.
+
+Effects are reactive, so `createConnection(serverUrl, roomId)` and
+`connection.connect()` will run for every distinct value of `roomId`. Your
+Effect keeps the chat connection synchronized to the currently selected
+room.
+
+Extracting non-reactive logic out of Effects ~
+
+Все становится сложнее, когда вы хотите смешать реактивную логику с
+нереактивной логикой.
+
+Things get more tricky when you want to mix reactive logic with non-reactive
+logic.
+
+Например, представьте, что вы хотите показать уведомление, когда
+пользователь подключается к чату. Вы читаете текущую тему (темную или
+светлую) из реквизита, чтобы вы могли показать уведомление в правильном
+цвете:
+
+For example, imagine that you want to show a notification when the user
+connects to the chat. You read the current theme (dark or light) from the
+props so that you can show the notification in the correct color:
+
+>
+    function ChatRoom({ roomId, theme }) {
+      useEffect(() => {
+        const connection = createConnection(serverUrl, roomId);
+        connection.on('connected', () => {
+          showNotification('Connected!', theme);
+        });
+        connection.connect();
+        // ...
+<
+
+Однако `theme` является реактивным значением (он может изменяться в
+результате повторного рендеринга), и каждое реактивное значение, прочитанное
+Эффектом, должно быть объявлено его зависимостью.
+
+However, `theme` is a reactive value (it can change as a result of
+re-rendering), and every reactive value read by an Effect must be declared
+as its dependency. Now you have to specify `theme` as a dependency of your
+Effect:
+
+|react-learn-lifecycle-of-reactive-effects|
+
+>
+    function ChatRoom({ roomId, theme }) {
+      useEffect(() => {
+        const connection = createConnection(serverUrl, roomId);
+        connection.on('connected', () => {
+          showNotification('Connected!', theme);
+        });
+        connection.connect();
+        return () => {
+          connection.disconnect()
+        };
+      }, [roomId, theme]); // ✅ All dependencies declared
+      // ...
+<
+
+Пройдитесь по этому примеру и посмотрите, сможете ли вы определить проблему
+с этим пользовательским интерфейсом:
+
+Play with this example and see if you can spot the problem with this user
+experience:
+
+>
+    {
+      "dependencies": {
+        "react": "latest",
+        "react-dom": "latest",
+        "react-scripts": "latest",
+        "toastify-js": "1.12.0"
+      },
+      "scripts": {
+        "start": "react-scripts start",
+        "build": "react-scripts build",
+        "test": "react-scripts test --env=jsdom",
+        "eject": "react-scripts eject"
+      }
+    }
+<
+
+>
+    import { useState, useEffect } from 'react';
+    import { createConnection, sendMessage } from './chat.js';
+    import { showNotification } from './notifications.js';
+    
+    const serverUrl = 'http://localhost';
+    
+    function ChatRoom({ roomId, theme }) {
+      useEffect(() => {
+        const connection = createConnection(serverUrl, roomId);
+        connection.on('connected', () => {
+          showNotification('Connected!', theme);
+        });
+        connection.connect();
+        return () => connection.disconnect();
+      }, [roomId, theme]);
+    
+      return <h1>Welcome to the {roomId} room!</h1>
+    }
+    
+    export default function App() {
+      const [roomId, setRoomId] = useState('general');
+      const [isDark, setIsDark] = useState(false);
+      return (
+        <>
+          <label>
+            Choose the chat room:{' '}
+            <select
+              value={roomId}
+              onChange={e => setRoomId(e.target.value)}
+            >
+              <option value="general">general</option>
+              <option value="travel">travel</option>
+              <option value="music">music</option>
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={isDark}
+              onChange={e => setIsDark(e.target.checked)}
+            />
+            Use dark theme
+          </label>
+          <hr />
+          <ChatRoom
+            roomId={roomId}
+            theme={isDark ? 'dark' : 'light'}
+          />
+        </>
+      );
+    }
+<
+
+>
+    export function createConnection(serverUrl, roomId) {
+      // A real implementation would actually connect to the server
+      let connectedCallback;
+      let timeout;
+      return {
+        connect() {
+          timeout = setTimeout(() => {
+            if (connectedCallback) {
+              connectedCallback();
+            }
+          }, 100);
+        },
+        on(event, callback) {
+          if (connectedCallback) {
+            throw Error('Cannot add the handler twice.');
+          }
+          if (event !== 'connected') {
+            throw Error('Only "connected" event is supported.');
+          }
+          connectedCallback = callback;
+        },
+        disconnect() {
+          clearTimeout(timeout);
+        }
+      };
+    }
+<
+
+>
+    import Toastify from 'toastify-js';
+    import 'toastify-js/src/toastify.css';
+    
+    export function showNotification(message, theme) {
+      Toastify({
+        text: message,
+        duration: 2000,
+        gravity: 'top',
+        position: 'right',
+        style: {
+          background: theme === 'dark' ? 'black' : 'white',
+          color: theme === 'dark' ? 'white' : 'black',
+        },
+      }).showToast();
+    }
+<
+
+>
+    label { display: block; margin-top: 10px; }
+<
+
+Когда `roomId` меняется, чат снова подключается, как и следовало ожидать. Но
+поскольку `theme` также является зависимостью, чат также повторно
+подключается каждый раз, когда вы переключаетесь между темной и светлой
+темой. Это не здорово!
+
+When the `roomId` changes, the chat re-connects as you would expect. But
+since `theme` is also a dependency, the chat also re-connects every time you
+switch between the dark and the light theme. That's not great!
+
+Другими словами, вы не хотите, чтобы эта линия была реактивной, даже если
+она находится внутри Эффекта (который является реактивным):
+
+In other words, you don't want this line to be reactive, even though it is
+inside an Effect (which is reactive):
+
+>
+    // ...
+    showNotification('Connected!', theme);
+    // ...
+<
+
+Вам нужен способ отделить эту нереактивную логику от реактивного эффекта
+вокруг нее.
+
+You need a way to separate this non-reactive logic from the reactive Effect
+around it.
+
+Declaring an Effect Event ~
+
+Используйте специальный крюк под названием `useEffectEvent`, чтобы извлечь
+эту нереактивную логику из вашего эффекта:
+
+Use a special Hook called `useEffectEvent` to extract this non-reactive
+logic out of your Effect:
+
+|react-api-useEffectEvent|
+
+>
+    import { useEffect, useEffectEvent } from 'react';
+    
+    function ChatRoom({ roomId, theme }) {
+      const onConnected = useEffectEvent(() => {
+        showNotification('Connected!', theme);
+      });
+      // ...
+<
+
+Здесь `onConnected` называется *Событием эффекта. * Это часть вашей логики
+эффекта, но она ведет себя гораздо больше как обработчик событий. Логика
+внутри нее не реагирует, и она всегда «видит» последние значения вашего
+реквизита и состояния.
+
+Here, `onConnected` is called an *Effect Event.* It's a part of your Effect
+logic, but it behaves a lot more like an event handler. The logic inside it
+is not reactive, and it always "sees" the latest values of your props and
+state.
+
+Теперь вы можете позвонить на мероприятие `onConnected` Effect из своего
+Эффекта:
+
+Now you can call the `onConnected` Effect Event from inside your Effect:
+
+>
+    function ChatRoom({ roomId, theme }) {
+      const onConnected = useEffectEvent(() => {
+        showNotification('Connected!', theme);
+      });
+    
+      useEffect(() => {
+        const connection = createConnection(serverUrl, roomId);
+        connection.on('connected', () => {
+          onConnected();
+        });
+        connection.connect();
+        return () => connection.disconnect();
+      }, [roomId]); // ✅ All dependencies declared
+      // ...
+<
+
+Обратите внимание, что вам пришлось удалить `theme` из списка зависимостей
+вашего Эффекта, потому что он больше не используется в Эффекте. Вам также не
+нужно добавлять к нему `onConnected`, потому что ** События Эффекта не
+являются реактивными и должны быть исключены из зависимостей. **
+
+This solves the problem. Note that you had to remove `theme` from the list
+of your Effect's dependencies, because it's no longer used in the Effect.
+You also don't need to add `onConnected` to it, because **Effect Events are
+not reactive and must be omitted from dependencies.**
+
+Убедитесь, что новое поведение работает так, как вы ожидаете:
+
+Verify that the new behavior works as you would expect:
+
+>
+    {
+      "dependencies": {
+        "react": "latest",
+        "react-dom": "latest",
+        "react-scripts": "latest",
+        "toastify-js": "1.12.0"
+      },
+      "scripts": {
+        "start": "react-scripts start",
+        "build": "react-scripts build",
+        "test": "react-scripts test --env=jsdom",
+        "eject": "react-scripts eject"
+      }
+    }
+<
+
+>
+    import { useState, useEffect } from 'react';
+    import { useEffectEvent } from 'react';
+    import { createConnection, sendMessage } from './chat.js';
+    import { showNotification } from './notifications.js';
+    
+    const serverUrl = 'http://localhost';
+    
+    function ChatRoom({ roomId, theme }) {
+      const onConnected = useEffectEvent(() => {
+        showNotification('Connected!', theme);
+      });
+    
+      useEffect(() => {
+        const connection = createConnection(serverUrl, roomId);
+        connection.on('connected', () => {
+          onConnected();
+        });
+        connection.connect();
+        return () => connection.disconnect();
+      }, [roomId]);
+    
+      return <h1>Welcome to the {roomId} room!</h1>
+    }
+    
+    export default function App() {
+      const [roomId, setRoomId] = useState('general');
+      const [isDark, setIsDark] = useState(false);
+      return (
+        <>
+          <label>
+            Choose the chat room:{' '}
+            <select
+              value={roomId}
+              onChange={e => setRoomId(e.target.value)}
+            >
+              <option value="general">general</option>
+              <option value="travel">travel</option>
+              <option value="music">music</option>
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={isDark}
+              onChange={e => setIsDark(e.target.checked)}
+            />
+            Use dark theme
+          </label>
+          <hr />
+          <ChatRoom
+            roomId={roomId}
+            theme={isDark ? 'dark' : 'light'}
+          />
+        </>
+      );
+    }
+<
+
+>
+    export function createConnection(serverUrl, roomId) {
+      // A real implementation would actually connect to the server
+      let connectedCallback;
+      let timeout;
+      return {
+        connect() {
+          timeout = setTimeout(() => {
+            if (connectedCallback) {
+              connectedCallback();
+            }
+          }, 100);
+        },
+        on(event, callback) {
+          if (connectedCallback) {
+            throw Error('Cannot add the handler twice.');
+          }
+          if (event !== 'connected') {
+            throw Error('Only "connected" event is supported.');
+          }
+          connectedCallback = callback;
+        },
+        disconnect() {
+          clearTimeout(timeout);
+        }
+      };
+    }
+<
+
+>
+    import Toastify from 'toastify-js';
+    import 'toastify-js/src/toastify.css';
+    
+    export function showNotification(message, theme) {
+      Toastify({
+        text: message,
+        duration: 2000,
+        gravity: 'top',
+        position: 'right',
+        style: {
+          background: theme === 'dark' ? 'black' : 'white',
+          color: theme === 'dark' ? 'white' : 'black',
+        },
+      }).showToast();
+    }
+<
+
+>
+    label { display: block; margin-top: 10px; }
+<
+
+Вы можете думать о событиях эффекта как о очень похожих на обработчиков
+событий. Основное различие заключается в том, что обработчики событий
+работают в ответ на взаимодействие пользователей, тогда как события эффекта
+запускаются вами из эффектов. События эффекта позволяют вам «разорвать
+цепочку» между реактивностью эффектов и кодом, который не должен быть
+реактивным.
+
+You can think of Effect Events as being very similar to event handlers. The
+main difference is that event handlers run in response to user interactions,
+whereas Effect Events are triggered by you from Effects. Effect Events let
+you "break the chain" between the reactivity of Effects and code that should
+not be reactive.
+
+Reading latest props and state with Effect Events ~
+
+События эффекта позволяют вам исправить многие шаблоны, где у вас может
+возникнуть соблазн подавить иждивенческую лень.
+
+Effect Events let you fix many patterns where you might be tempted to
+suppress the dependency linter.
+
+Например, скажем, у вас есть эффект для входа в систему посещений страницы:
+
+For example, say you have an Effect to log the page visits:
+
+>
+    function Page() {
+      useEffect(() => {
+        logVisit();
+      }, []);
+      // ...
+    }
+<
+
+Позже вы добавляете несколько маршрутов на свой сайт. Теперь ваш компонент
+`Page` получает реквизит `url` с текущим маршрутом. Вы хотите пройти `url`
+как часть вашего вызова `logVisit`, но Linter зависимости жалуется:
+
+Later, you add multiple routes to your site. Now your `Page` component
+receives a `url` prop with the current path. You want to pass the `url` as a
+part of your `logVisit` call, but the dependency linter complains:
+
+>
+    function Page({ url }) {
+      useEffect(() => {
+        logVisit(url);
+      }, []); // 🔴 React Hook useEffect has a missing dependency: 'url'
+      // ...
+    }
+<
+
+Подумайте, что вы хотите, чтобы код делал. Вы хотите записать отдельное
+посещение для разных URL-адресов, поскольку каждый URL представляет собой
+другую страницу. Другими словами, этот вызов `logVisit` должен быть
+реактивным по отношению к `url`. Вот почему в этом случае имеет смысл
+следовать Linter зависимости и добавить `url` в качестве зависимости:
+
+Think about what you want the code to do. You want to log a separate visit
+for different URLs since each URL represents a different page. In other
+words, this `logVisit` call should be reactive with respect to the `url`.
+This is why, in this case, it makes sense to follow the dependency linter,
+and add `url` as a dependency:
+
+>
+    function Page({ url }) {
+      useEffect(() => {
+        logVisit(url);
+      }, [url]); // ✅ All dependencies declared
+      // ...
+    }
+<
+
+Теперь предположим, что вы хотите включить количество предметов в корзину
+покупок вместе с каждым посещением страницы:
+
+Now let's say you want to include the number of items in the shopping cart
+together with every page visit:
+
+>
+    function Page({ url }) {
+      const { items } = useContext(ShoppingCartContext);
+      const numberOfItems = items.length;
+    
+      useEffect(() => {
+        logVisit(url, numberOfItems);
+      }, [url]); // 🔴 React Hook useEffect has a missing dependency: 'numberOfItems'
+      // ...
+    }
+<
+
+Вы использовали `numberOfItems` внутри Эффекта, поэтому linter просит вас
+добавить его в качестве зависимости. Однако вы не хотите, чтобы звонок
+`logVisit` был реактивным по отношению к `numberOfItems`. Если пользователь
+что-то помещает в корзину покупок, и `numberOfItems` изменяется, это * не
+означает *, что пользователь снова посетил страницу. Другими словами,
+*посещение страницы * является, в некотором смысле, «событием». Это
+происходит в определенный момент времени.
+
+You used `numberOfItems` inside the Effect, so the linter asks you to add it
+as a dependency. However, you don't want the `logVisit` call to be reactive
+with respect to `numberOfItems`. If the user puts something into the
+shopping cart, and the `numberOfItems` changes, this *does not mean* that
+the user visited the page again. In other words, *visiting the page* is, in
+some sense, an "event". It happens at a precise moment in time.
+
+Разделите код на две части:
+
+Split the code in two parts:
+
+>
+    function Page({ url }) {
+      const { items } = useContext(ShoppingCartContext);
+      const numberOfItems = items.length;
+    
+      const onVisit = useEffectEvent(visitedUrl => {
+        logVisit(visitedUrl, numberOfItems);
+      });
+    
+      useEffect(() => {
+        onVisit(url);
+      }, [url]); // ✅ All dependencies declared
+      // ...
+    }
+<
+
+Здесь `onVisit` — это событие эффекта. Код внутри него не реагирует. Вот
+почему вы можете использовать `numberOfItems` (или любое другое реактивное
+значение!), не беспокоясь о том, что это заставит окружающий код повторно
+выполнять изменения.
+
+Here, `onVisit` is an Effect Event. The code inside it isn't reactive. This
+is why you can use `numberOfItems` (or any other reactive value!) without
+worrying that it will cause the surrounding code to re-execute on changes.
+
+С другой стороны, сам эффект остается реактивным. Код внутри эффекта
+использует реквизит `url`, поэтому эффект будет повторно запускаться после
+каждого повторного рендера с другим `url`. Это, в свою очередь, будет
+называться событием эффекта `onVisit`.
+
+On the other hand, the Effect itself remains reactive. Code inside the
+Effect uses the `url` prop, so the Effect will re-run after every re-render
+with a different `url`. This, in turn, will call the `onVisit` Effect Event.
+
+В результате вы будете звонить `logVisit` для каждого изменения в `url` и
+всегда читать последний `numberOfItems`. Однако, если `numberOfItems`
+изменится самостоятельно, это не приведет к повторному запуску любого кода.
+
+As a result, you will call `logVisit` for every change to the `url`, and
+always read the latest `numberOfItems`. However, if `numberOfItems` changes
+on its own, this will not cause any of the code to re-run.
+
+Вы можете спросить, можете ли вы позвонить в `onVisit()` без каких-либо
+аргументов и прочитать `url` внутри него:
+
+You might be wondering if you could call `onVisit()` with no arguments, and
+read the `url` inside it:
+
+>
+    const onVisit = useEffectEvent(() => {
+      logVisit(url, numberOfItems);
+    });
+    
+    useEffect(() => {
+      onVisit();
+    }, [url]);
+<
+
+Это сработает, но лучше передать `url` в явном виде. ** Передав `url` в
+качестве аргумента в пользу вашего события, вы говорите, что посещение
+страницы с другим `url` представляет собой отдельное «событие» с точки
+зрения пользователя. ** `visitedUrl` является частью «события», которое
+произошло:
+
+This would work, but it's better to pass this `url` to the Effect Event
+explicitly. **By passing `url` as an argument to your Effect Event, you are
+saying that visiting a page with a different `url` constitutes a separate
+"event" from the user's perspective.** The `visitedUrl` is a part of the
+"event" that happened:
+
+>
+    const onVisit = useEffectEvent(visitedUrl => {
+      logVisit(visitedUrl, numberOfItems);
+    });
+    
+    useEffect(() => {
+      onVisit(url);
+    }, [url]);
+<
+
+Поскольку ваше событие эффектов явно «просит» `visitedUrl`, теперь вы не
+можете случайно удалить `url` из зависимостей эффекта. Если вы удалите
+зависимость `url` (вызывая отдельные посещения страниц, которые будут
+считаться одним), литератор предупредит вас об этом. Вы хотите, чтобы
+`onVisit` был реактивным в отношении `url`, поэтому вместо чтения `url`
+внутри (где он не будет реактивным), вы передаете его из своего эффекта.
+
+Since your Effect Event explicitly "asks" for the `visitedUrl`, now you
+can't accidentally remove `url` from the Effect's dependencies. If you
+remove the `url` dependency (causing distinct page visits to be counted as
+one), the linter will warn you about it. You want `onVisit` to be reactive
+with regards to the `url`, so instead of reading the `url` inside (where it
+wouldn't be reactive), you pass it from your Effect.
+
+Это особенно важно, если в Эффекте есть некоторая асинхронная логика:
+
+This becomes especially important if there is some asynchronous logic inside
+the Effect:
+
+>
+    const onVisit = useEffectEvent(visitedUrl => {
+      logVisit(visitedUrl, numberOfItems);
+    });
+    
+    useEffect(() => {
+      setTimeout(() => {
+        onVisit(url);
+      }, 5000); // Delay logging visits
+    }, [url]);
+<
+
+Здесь `url` внутри `onVisit` соответствует последнему `url` (который мог уже
+измениться), но `visitedUrl` соответствует `url`, который первоначально
+вызвал этот эффект (и этот вызов `onVisit`) для запуска.
+
+Here, `url` inside `onVisit` corresponds to the latest `url` (which could
+have already changed), but `visitedUrl` corresponds to the `url` that
+originally caused this Effect (and this `onVisit` call) to run.
+
+Is it okay to suppress the dependency linter instead? ~
+
+В существующих кодовых базах вы можете иногда видеть правило lint,
+подавленное следующим образом:
+
+In the existing codebases, you may sometimes see the lint rule suppressed
+like this:
+
+>
+    function Page({ url }) {
+      const { items } = useContext(ShoppingCartContext);
+      const numberOfItems = items.length;
+    
+      useEffect(() => {
+        logVisit(url, numberOfItems);
+        // 🔴 Avoid suppressing the linter like this:
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [url]);
+      // ...
+    }
+<
+
+Мы рекомендуем никогда не подавлять линьку.
+
+We recommend **never suppressing the linter**.
+
+Первый недостаток подавления правила заключается в том, что React больше не
+будет предупреждать вас, когда вашему Эффекту нужно «реагировать» на новую
+реактивную зависимость, которую вы ввели в свой код. В предыдущем примере вы
+добавили `url` к зависимостям, потому что React напомнил вам об этом. Вы
+больше не получите таких напоминаний для любых будущих правок к этому
+Эффекту, если вы отключите linter. Это приводит к ошибкам.
+
+The first downside of suppressing the rule is that React will no longer warn
+you when your Effect needs to "react" to a new reactive dependency you've
+introduced to your code. In the earlier example, you added `url` to the
+dependencies because React reminded you to do it. You will no longer get
+such reminders for any future edits to that Effect if you disable the
+linter. This leads to bugs.
+
+Вот пример запутанной ошибки, вызванной подавлением литератора. В этом
+примере функция `handleMove` должна считывать текущее значение переменной
+состояния `canMove`, чтобы решить, должна ли точка следовать курсору. Однако
+`canMove` всегда `true` внутри `handleMove`.
+
+Here is an example of a confusing bug caused by suppressing the linter. In
+this example, the `handleMove` function is supposed to read the current
+`canMove` state variable value in order to decide whether the dot should
+follow the cursor. However, `canMove` is always `true` inside `handleMove`.
+
+Вы видите, почему?
+
+Can you see why?
+
+>
+    import { useState, useEffect } from 'react';
+    
+    export default function App() {
+      const [position, setPosition] = useState({ x: 0, y: 0 });
+      const [canMove, setCanMove] = useState(true);
+    
+      function handleMove(e) {
+        if (canMove) {
+          setPosition({ x: e.clientX, y: e.clientY });
+        }
+      }
+    
+      useEffect(() => {
+        window.addEventListener('pointermove', handleMove);
+        return () => window.removeEventListener('pointermove', handleMove);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, []);
+    
+      return (
+        <>
+          <label>
+            <input type="checkbox"
+              checked={canMove}
+              onChange={e => setCanMove(e.target.checked)}
+            />
+            The dot is allowed to move
+          </label>
+          <hr />
+          <div style={{
+            position: 'absolute',
+            backgroundColor: 'pink',
+            borderRadius: '50%',
+            opacity: 0.6,
+            transform: `translate(${position.x}px, ${position.y}px)`,
+            pointerEvents: 'none',
+            left: -20,
+            top: -20,
+            width: 40,
+            height: 40,
+          }} />
+        </>
+      );
+    }
+<
+
+>
+    body {
+      height: 200px;
+    }
+<
+
+Проблема с этим кодом заключается в подавлении иждивенчества linter. Если вы
+удалите подавление, вы увидите, что этот эффект должен зависеть от функции
+`handleMove`. Это имеет смысл: `handleMove` объявляется внутри корпуса
+компонента, что делает его реактивным значением. Каждое реактивное значение
+должно быть указано как зависимость, или оно может потенциально стать
+несвежим с течением времени!
+
+The problem with this code is in suppressing the dependency linter. If you
+remove the suppression, you'll see that this Effect should depend on the
+`handleMove` function. This makes sense: `handleMove` is declared inside the
+component body, which makes it a reactive value. Every reactive value must
+be specified as a dependency, or it can potentially get stale over time!
+
+The author of the original code has "lied" to React by saying that the
+Effect does not depend (`[]`) on any reactive values. This is why React did
+not re-synchronize the Effect after `canMove` has changed (and `handleMove`
+with it). Because React did not re-synchronize the Effect, the `handleMove`
+attached as a listener is the `handleMove` function created during the
+initial render. During the initial render, `canMove` was `true`, which is
+why `handleMove` from the initial render will forever see that value.
+
+** Если вы никогда не подавляете личинку, вы никогда не увидите проблем с
+устаревшими ценностями.**
+
+**If you never suppress the linter, you will never see problems with stale
+values.**
+
+С `useEffectEvent` нет необходимости «ложь» в литератор, и код работает так,
+как вы ожидаете:
+
+With `useEffectEvent`, there is no need to "lie" to the linter, and the code
+works as you would expect:
+
+>
+    import { useState, useEffect } from 'react';
+    import { useEffectEvent } from 'react';
+    
+    export default function App() {
+      const [position, setPosition] = useState({ x: 0, y: 0 });
+      const [canMove, setCanMove] = useState(true);
+    
+      const onMove = useEffectEvent(e => {
+        if (canMove) {
+          setPosition({ x: e.clientX, y: e.clientY });
+        }
+      });
+    
+      useEffect(() => {
+        window.addEventListener('pointermove', onMove);
+        return () => window.removeEventListener('pointermove', onMove);
+      }, []);
+    
+      return (
+        <>
+          <label>
+            <input type="checkbox"
+              checked={canMove}
+              onChange={e => setCanMove(e.target.checked)}
+            />
+            The dot is allowed to move
+          </label>
+          <hr />
+          <div style={{
+            position: 'absolute',
+            backgroundColor: 'pink',
+            borderRadius: '50%',
+            opacity: 0.6,
+            transform: `translate(${position.x}px, ${position.y}px)`,
+            pointerEvents: 'none',
+            left: -20,
+            top: -20,
+            width: 40,
+            height: 40,
+          }} />
+        </>
+      );
+    }
+<
+
+>
+    body {
+      height: 200px;
+    }
+<
+
+Это не значит, что `useEffectEvent` всегда является правильным решением. Вы
+должны применять его только к строкам кода, которые вы не хотите быть
+реактивными. В вышеупомянутой песочнице вы не хотели, чтобы код Эффекта был
+реактивным в отношении `canMove`. Вот почему было разумно извлечь Событие
+Эффекта.
+
+This doesn't mean that `useEffectEvent` is always the correct solution. You
+should only apply it to the lines of code that you don't want to be
+reactive. In the above sandbox, you didn't want the Effect's code to be
+reactive with regards to `canMove`. That's why it made sense to extract an
+Effect Event.
+
+Удаление зависимостей эффекта для других правильных альтернатив подавлению
+литра.
+
+Read Removing Effect Dependencies for other correct alternatives to
+suppressing the linter.
+
+|react-learn-removing-effect-dependencies|
+
+Limitations of Effect Events ~
+
+Эффектные события очень ограничены в том, как вы можете их использовать:
+
+Effect Events are very limited in how you can use them:
+
+* **Only call them from inside Effects.** * **Never pass them to other
+components or Hooks.**
+
+Например, не объявляйте и не пропустите событие, подобное этому:
+
+For example, don't declare and pass an Effect Event like this:
+
+>
+    function Timer() {
+      const [count, setCount] = useState(0);
+    
+      const onTick = useEffectEvent(() => {
+        setCount(count + 1);
+      });
+    
+      useTimer(onTick, 1000); // 🔴 Avoid: Passing Effect Events
+    
+      return <h1>{count}</h1>
+    }
+    
+    function useTimer(callback, delay) {
+      useEffect(() => {
+        const id = setInterval(() => {
+          callback();
+        }, delay);
+        return () => {
+          clearInterval(id);
+        };
+      }, [delay, callback]); // Need to specify "callback" in dependencies
+    }
+<
+
+Вместо этого всегда объявляйте события непосредственно рядом с эффектами,
+которые их используют:
+
+Instead, always declare Effect Events directly next to the Effects that use
+them:
+
+>
+    function Timer() {
+      const [count, setCount] = useState(0);
+      useTimer(() => {
+        setCount(count + 1);
+      }, 1000);
+      return <h1>{count}</h1>
+    }
+    
+    function useTimer(callback, delay) {
+      const onTick = useEffectEvent(() => {
+        callback();
+      });
+    
+      useEffect(() => {
+        const id = setInterval(() => {
+          onTick(); // ✅ Good: Only called locally inside an Effect
+        }, delay);
+        return () => {
+          clearInterval(id);
+        };
+      }, [delay]); // No need to specify "onTick" (an Effect Event) as a dependency
+    }
+<
+
+События эффекта - это нереактивные "кусочки" вашего кода эффекта. Они должны
+быть рядом с эффектом, используя их.
+
+Effect Events are non-reactive "pieces" of your Effect code. They should be
+next to the Effect using them.
+
+- Обработчики событий работают в ответ на конкретные взаимодействия. -
+Эффекты работают, когда требуется синхронизация. - Логика внутри
+обработчиков событий не является реактивной. - Логика внутри эффектов
+является реактивной. - Вы можете перемещать нереактивную логику из эффектов
+в события эффектов. - Только вызовите события эффектов из внутренних
+эффектов. - Не передавайте события эффектов другим компонентам или крючкам.
+
+- Event handlers run in response to specific interactions. - Effects run
+whenever synchronization is needed. - Logic inside event handlers is not
+reactive. - Logic inside Effects is reactive. - You can move non-reactive
+logic from Effects into Effect Events. - Only call Effect Events from inside
+Effects. - Don't pass Effect Events to other components or Hooks.
+
+Fix a variable that doesn't update ~
+
+Этот компонент `Timer` сохраняет переменную состояния `count`, которая
+увеличивается каждую секунду. Значение, с помощью которого она
+увеличивается, хранится в переменной состояния `increment`. Вы можете
+управлять переменной `increment` с помощью кнопок плюс и минус.
+
+This `Timer` component keeps a `count` state variable which increases every
+second. The value by which it's increasing is stored in the `increment`
+state variable. You can control the `increment` variable with the plus and
+minus buttons.
+
+Однако, сколько бы раз вы ни нажимали кнопку плюс, счетчик все равно
+увеличивается на одну каждую секунду. Что не так с этим кодом? Почему
+`increment` всегда равен `1` внутри кода Эффекта? Найдите ошибку и исправьте
+ее.
+
+However, no matter how many times you click the plus button, the counter is
+still incremented by one every second. What's wrong with this code? Why is
+`increment` always equal to `1` inside the Effect's code? Find the mistake
+and fix it.
+
+<Hint>
+
+Чтобы исправить этот код, достаточно следовать правилам.
+
+To fix this code, it's enough to follow the rules.
+
+</Hint>
+
+>
+    import { useState, useEffect } from 'react';
+    
+    export default function Timer() {
+      const [count, setCount] = useState(0);
+      const [increment, setIncrement] = useState(1);
+    
+      useEffect(() => {
+        const id = setInterval(() => {
+          setCount(c => c + increment);
+        }, 1000);
+        return () => {
+          clearInterval(id);
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, []);
+    
+      return (
+        <>
+          <h1>
+            Counter: {count}
+            <button onClick={() => setCount(0)}>Reset</button>
+          </h1>
+          <hr />
+          <p>
+            Every second, increment by:
+            <button disabled={increment === 0} onClick={() => {
+              setIncrement(i => i - 1);
+            }}>–</button>
+            <b>{increment}</b>
+            <button onClick={() => {
+              setIncrement(i => i + 1);
+            }}>+</button>
+          </p>
+        </>
+      );
+    }
+<
+
+>
+    button { margin: 10px; }
+<
+
+Как обычно, когда вы ищете ошибки в эффектах, начните с поиска подавления
+литеры.
+
+As usual, when you're looking for bugs in Effects, start by searching for
+linter suppressions.
+
+Если вы удалите комментарий подавления, React скажет вам, что код этого
+эффекта зависит от `increment`, но вы «лжили» React, утверждая, что этот
+эффект не зависит от каких-либо реактивных значений (`[]`).
+
+If you remove the suppression comment, React will tell you that this
+Effect's code depends on `increment`, but you "lied" to React by claiming
+that this Effect does not depend on any reactive values (`[]`). Add
+`increment` to the dependency array:
+
+>
+    import { useState, useEffect } from 'react';
+    
+    export default function Timer() {
+      const [count, setCount] = useState(0);
+      const [increment, setIncrement] = useState(1);
+    
+      useEffect(() => {
+        const id = setInterval(() => {
+          setCount(c => c + increment);
+        }, 1000);
+        return () => {
+          clearInterval(id);
+        };
+      }, [increment]);
+    
+      return (
+        <>
+          <h1>
+            Counter: {count}
+            <button onClick={() => setCount(0)}>Reset</button>
+          </h1>
+          <hr />
+          <p>
+            Every second, increment by:
+            <button disabled={increment === 0} onClick={() => {
+              setIncrement(i => i - 1);
+            }}>–</button>
+            <b>{increment}</b>
+            <button onClick={() => {
+              setIncrement(i => i + 1);
+            }}>+</button>
+          </p>
+        </>
+      );
+    }
+<
+
+>
+    button { margin: 10px; }
+<
+
+Теперь, когда `increment` изменится, React пересинхронизирует ваш Эффект,
+который перезапустит интервал.
+
+Now, when `increment` changes, React will re-synchronize your Effect, which
+will restart the interval.
+
+Fix a freezing counter ~
+
+Этот компонент `Timer` сохраняет переменную состояния `count`, которая
+увеличивается каждую секунду. Значение, на которое она увеличивается,
+хранится в переменной состояния `increment`, которую вы можете
+контролировать с помощью кнопок плюс и минус. Например, попробуйте нажать
+кнопку плюс девять раз и обратите внимание, что `count` теперь увеличивается
+каждую секунду на десять, а не на одну.
+
+This `Timer` component keeps a `count` state variable which increases every
+second. The value by which it's increasing is stored in the `increment`
+state variable, which you can control it with the plus and minus buttons.
+For example, try pressing the plus button nine times, and notice that the
+`count` now increases each second by ten rather than by one.
+
+Есть небольшая проблема с этим пользовательским интерфейсом. Вы можете
+заметить, что если вы продолжаете нажимать кнопки плюс или минус быстрее,
+чем один раз в секунду, таймер сам, кажется, приостанавливается. Он
+возобновляется только после секундного прохода с момента последнего нажатия
+любой кнопки. Найдите, почему это происходит, и исправьте проблему так,
+чтобы таймер тикал каждую секунду без перерывов.
+
+There is a small issue with this user interface. You might notice that if
+you keep pressing the plus or minus buttons faster than once per second, the
+timer itself seems to pause. It only resumes after a second passes since the
+last time you've pressed either button. Find why this is happening, and fix
+the issue so that the timer ticks on every second without interruptions.
+
+<Hint>
+
+Похоже, что эффект, который устанавливает таймер, «реагирует» на значение
+`increment`. Действительно ли линия, которая использует текущее значение
+`increment` для вызова `setCount`, должна быть реактивной?
+
+It seems like the Effect which sets up the timer "reacts" to the `increment`
+value. Does the line that uses the current `increment` value in order to
+call `setCount` really need to be reactive?
+
+</Hint>
+
+>
+    import { useState, useEffect } from 'react';
+    import { useEffectEvent } from 'react';
+    
+    export default function Timer() {
+      const [count, setCount] = useState(0);
+      const [increment, setIncrement] = useState(1);
+    
+      useEffect(() => {
+        const id = setInterval(() => {
+          setCount(c => c + increment);
+        }, 1000);
+        return () => {
+          clearInterval(id);
+        };
+      }, [increment]);
+    
+      return (
+        <>
+          <h1>
+            Counter: {count}
+            <button onClick={() => setCount(0)}>Reset</button>
+          </h1>
+          <hr />
+          <p>
+            Every second, increment by:
+            <button disabled={increment === 0} onClick={() => {
+              setIncrement(i => i - 1);
+            }}>–</button>
+            <b>{increment}</b>
+            <button onClick={() => {
+              setIncrement(i => i + 1);
+            }}>+</button>
+          </p>
+        </>
+      );
+    }
+<
+
+>
+    button { margin: 10px; }
+<
+
+Проблема в том, что код внутри Эффекта использует переменную состояния
+`increment`. Поскольку это зависимость от вашего Эффекта, каждое изменение в
+`increment` заставляет Эффект пересинхронизироваться, что заставляет
+интервал очищаться. Если вы продолжаете очищать интервал каждый раз, прежде
+чем у него будет шанс выстрелить, это будет выглядеть так, как будто таймер
+застопорился.
+
+The issue is that the code inside the Effect uses the `increment` state
+variable. Since it's a dependency of your Effect, every change to
+`increment` causes the Effect to re-synchronize, which causes the interval
+to clear. If you keep clearing the interval every time before it has a
+chance to fire, it will appear as if the timer has stalled.
+
+Чтобы решить проблему, извлеките событие эффекта `onTick` из эффекта:
+
+To solve the issue, extract an `onTick` Effect Event from the Effect:
+
+>
+    import { useState, useEffect } from 'react';
+    import { useEffectEvent } from 'react';
+    
+    export default function Timer() {
+      const [count, setCount] = useState(0);
+      const [increment, setIncrement] = useState(1);
+    
+      const onTick = useEffectEvent(() => {
+        setCount(c => c + increment);
+      });
+    
+      useEffect(() => {
+        const id = setInterval(() => {
+          onTick();
+        }, 1000);
+        return () => {
+          clearInterval(id);
+        };
+      }, []);
+    
+      return (
+        <>
+          <h1>
+            Counter: {count}
+            <button onClick={() => setCount(0)}>Reset</button>
+          </h1>
+          <hr />
+          <p>
+            Every second, increment by:
+            <button disabled={increment === 0} onClick={() => {
+              setIncrement(i => i - 1);
+            }}>–</button>
+            <b>{increment}</b>
+            <button onClick={() => {
+              setIncrement(i => i + 1);
+            }}>+</button>
+          </p>
+        </>
+      );
+    }
+<
+
+>
+    button { margin: 10px; }
+<
+
+Поскольку `onTick` является событием эффекта, код внутри него не реагирует.
+Изменение на `increment` не вызывает никаких эффектов.
+
+Since `onTick` is an Effect Event, the code inside it isn't reactive. The
+change to `increment` does not trigger any Effects.
+
+Fix a non-adjustable delay ~
+
+В этом примере можно настроить интервал задержки. Он хранится в переменной
+состояния `delay`, которая обновляется двумя кнопками. Однако, даже если
+нажать кнопку «плюс 100 ms» до тех пор, пока `delay` не станет 1000
+миллисекунд (то есть секундой), вы заметите, что таймер все еще очень быстро
+увеличивается (каждые 100 ms). Как будто ваши изменения в `delay`
+игнорируются. Найдите и исправьте ошибку.
+
+In this example, you can customize the interval delay. It's stored in a
+`delay` state variable which is updated by two buttons. However, even if you
+press the "plus 100 ms" button until the `delay` is 1000 milliseconds (that
+is, a second), you'll notice that the timer still increments very fast
+(every 100 ms). It's as if your changes to the `delay` are ignored. Find and
+fix the bug.
+
+<Hint>
+
+Код внутри События Эффекта не является реактивным. Есть ли случаи, когда вы
+хотели бы, чтобы `setInterval` звонил для повторного запуска?
+
+Code inside Effect Events is not reactive. Are there cases in which you
+would _want_ the `setInterval` call to re-run?
+
+</Hint>
+
+>
+    import { useState, useEffect } from 'react';
+    import { useEffectEvent } from 'react';
+    
+    export default function Timer() {
+      const [count, setCount] = useState(0);
+      const [increment, setIncrement] = useState(1);
+      const [delay, setDelay] = useState(100);
+    
+      const onTick = useEffectEvent(() => {
+        setCount(c => c + increment);
+      });
+    
+      const onMount = useEffectEvent(() => {
+        return setInterval(() => {
+          onTick();
+        }, delay);
+      });
+    
+      useEffect(() => {
+        const id = onMount();
+        return () => {
+          clearInterval(id);
+        }
+      }, []);
+    
+      return (
+        <>
+          <h1>
+            Counter: {count}
+            <button onClick={() => setCount(0)}>Reset</button>
+          </h1>
+          <hr />
+          <p>
+            Increment by:
+            <button disabled={increment === 0} onClick={() => {
+              setIncrement(i => i - 1);
+            }}>–</button>
+            <b>{increment}</b>
+            <button onClick={() => {
+              setIncrement(i => i + 1);
+            }}>+</button>
+          </p>
+          <p>
+            Increment delay:
+            <button disabled={delay === 100} onClick={() => {
+              setDelay(d => d - 100);
+            }}>–100 ms</button>
+            <b>{delay} ms</b>
+            <button onClick={() => {
+              setDelay(d => d + 100);
+            }}>+100 ms</button>
+          </p>
+        </>
+      );
+    }
+<
+
+>
+    button { margin: 10px; }
+<
+
+The problem with the above example is that it extracted an Effect Event
+called `onMount` without considering what the code should actually be doing.
+You should only extract Effect Events for a specific reason: when you want
+to make a part of your code non-reactive. However, the `setInterval` call
+should be reactive with respect to the `delay` state variable. If the
+`delay` changes, you want to set up the interval from scratch! To fix this
+code, pull all the reactive code back inside the Effect:
+
+>
+    import { useState, useEffect } from 'react';
+    import { useEffectEvent } from 'react';
+    
+    export default function Timer() {
+      const [count, setCount] = useState(0);
+      const [increment, setIncrement] = useState(1);
+      const [delay, setDelay] = useState(100);
+    
+      const onTick = useEffectEvent(() => {
+        setCount(c => c + increment);
+      });
+    
+      useEffect(() => {
+        const id = setInterval(() => {
+          onTick();
+        }, delay);
+        return () => {
+          clearInterval(id);
+        }
+      }, [delay]);
+    
+      return (
+        <>
+          <h1>
+            Counter: {count}
+            <button onClick={() => setCount(0)}>Reset</button>
+          </h1>
+          <hr />
+          <p>
+            Increment by:
+            <button disabled={increment === 0} onClick={() => {
+              setIncrement(i => i - 1);
+            }}>–</button>
+            <b>{increment}</b>
+            <button onClick={() => {
+              setIncrement(i => i + 1);
+            }}>+</button>
+          </p>
+          <p>
+            Increment delay:
+            <button disabled={delay === 100} onClick={() => {
+              setDelay(d => d - 100);
+            }}>–100 ms</button>
+            <b>{delay} ms</b>
+            <button onClick={() => {
+              setDelay(d => d + 100);
+            }}>+100 ms</button>
+          </p>
+        </>
+      );
+    }
+<
+
+>
+    button { margin: 10px; }
+<
+
+In general, you should be suspicious of functions like `onMount` that focus
+on the timing rather than the purpose of a piece of code. It may feel "more
+descriptive" at first but it obscures your intent. As a rule of thumb,
+Effect Events should correspond to something that happens from the user's
+perspective. For example, `onMessage`, `onTick`, `onVisit`, or `onConnected`
+are good Effect Event names. Code inside them would likely not need to be
+reactive. On the other hand, `onMount`, `onUpdate`, `onUnmount`, or
+`onAfterRender` are so generic that it's easy to accidentally put code that
+should be reactive into them. This is why you should name your Effect Events
+after *what the user thinks has happened,* not when some code happened to
+run.
+
+Fix a delayed notification ~
+
+Когда вы присоединяетесь к чату, этот компонент показывает уведомление.
+Однако он не показывает уведомление сразу. Вместо этого уведомление
+искусственно задерживается на две секунды, чтобы у пользователя была
+возможность осмотреть UI.
+
+When you join a chat room, this component shows a notification. However, it
+doesn't show the notification immediately. Instead, the notification is
+artificially delayed by two seconds so that the user has a chance to look
+around the UI.
+
+Это почти работает, но есть ошибка. Попробуйте изменить выпадающий список с
+"общего" на "путешествия", а затем на "музыку" очень быстро. Если вы
+сделаете это достаточно быстро, вы увидите два уведомления (как и
+ожидалось!), но они оба скажут "Добро пожаловать в музыку".
+
+This almost works, but there is a bug. Try changing the dropdown from
+"general" to "travel" and then to "music" very quickly. If you do it fast
+enough, you will see two notifications (as expected!) but they will both say
+"Welcome to music".
+
+Исправьте это так, что при переходе от «общего» к «путешествию», а затем к
+«музыке» очень быстро вы увидите два уведомления, первое из которых «Добро
+пожаловать в путешествие», а второе «Добро пожаловать в музыку».
+
+Fix it so that when you switch from "general" to "travel" and then to
+"music" very quickly, you see two notifications, the first one being
+"Welcome to travel" and the second one being "Welcome to music". (For an
+additional challenge, assuming you've already made the notifications show
+the correct rooms, change the code so that only the latter notification is
+displayed.)
+
+<Hint>
+
+Ваш Эффект знает, в какую комнату он подключен. Есть ли какая-либо
+информация, которую вы могли бы передать на свое Событие Эффекта?
+
+Your Effect knows which room it connected to. Is there any information that
+you might want to pass to your Effect Event?
+
+</Hint>
+
+>
+    {
+      "dependencies": {
+        "react": "latest",
+        "react-dom": "latest",
+        "react-scripts": "latest",
+        "toastify-js": "1.12.0"
+      },
+      "scripts": {
+        "start": "react-scripts start",
+        "build": "react-scripts build",
+        "test": "react-scripts test --env=jsdom",
+        "eject": "react-scripts eject"
+      }
+    }
+<
+
+>
+    import { useState, useEffect } from 'react';
+    import { useEffectEvent } from 'react';
+    import { createConnection, sendMessage } from './chat.js';
+    import { showNotification } from './notifications.js';
+    
+    const serverUrl = 'http://localhost';
+    
+    function ChatRoom({ roomId, theme }) {
+      const onConnected = useEffectEvent(() => {
+        showNotification('Welcome to ' + roomId, theme);
+      });
+    
+      useEffect(() => {
+        const connection = createConnection(serverUrl, roomId);
+        connection.on('connected', () => {
+          setTimeout(() => {
+            onConnected();
+          }, 2000);
+        });
+        connection.connect();
+        return () => connection.disconnect();
+      }, [roomId]);
+    
+      return <h1>Welcome to the {roomId} room!</h1>
+    }
+    
+    export default function App() {
+      const [roomId, setRoomId] = useState('general');
+      const [isDark, setIsDark] = useState(false);
+      return (
+        <>
+          <label>
+            Choose the chat room:{' '}
+            <select
+              value={roomId}
+              onChange={e => setRoomId(e.target.value)}
+            >
+              <option value="general">general</option>
+              <option value="travel">travel</option>
+              <option value="music">music</option>
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={isDark}
+              onChange={e => setIsDark(e.target.checked)}
+            />
+            Use dark theme
+          </label>
+          <hr />
+          <ChatRoom
+            roomId={roomId}
+            theme={isDark ? 'dark' : 'light'}
+          />
+        </>
+      );
+    }
+<
+
+>
+    export function createConnection(serverUrl, roomId) {
+      // A real implementation would actually connect to the server
+      let connectedCallback;
+      let timeout;
+      return {
+        connect() {
+          timeout = setTimeout(() => {
+            if (connectedCallback) {
+              connectedCallback();
+            }
+          }, 100);
+        },
+        on(event, callback) {
+          if (connectedCallback) {
+            throw Error('Cannot add the handler twice.');
+          }
+          if (event !== 'connected') {
+            throw Error('Only "connected" event is supported.');
+          }
+          connectedCallback = callback;
+        },
+        disconnect() {
+          clearTimeout(timeout);
+        }
+      };
+    }
+<
+
+>
+    import Toastify from 'toastify-js';
+    import 'toastify-js/src/toastify.css';
+    
+    export function showNotification(message, theme) {
+      Toastify({
+        text: message,
+        duration: 2000,
+        gravity: 'top',
+        position: 'right',
+        style: {
+          background: theme === 'dark' ? 'black' : 'white',
+          color: theme === 'dark' ? 'white' : 'black',
+        },
+      }).showToast();
+    }
+<
+
+>
+    label { display: block; margin-top: 10px; }
+<
+
+Внутри вашего события эффекта `roomId` - это значение *в то время, когда
+событие эффекта было названо. *
+
+Inside your Effect Event, `roomId` is the value *at the time Effect Event
+was called.*
+
+Ваше событие называется с двухсекундной задержкой. Если вы быстро
+переключаетесь с поездки в музыкальную комнату, к тому времени, когда
+уведомление о номере показывает, `roomId` уже `"music"`. Вот почему в обоих
+уведомлениях говорится "Добро пожаловать на музыку".
+
+Your Effect Event is called with a two second delay. If you're quickly
+switching from the travel to the music room, by the time the travel room's
+notification shows, `roomId` is already `"music"`. This is why both
+notifications say "Welcome to music".
+
+To fix the issue, instead of reading the latest `roomId` inside the Effect
+Event, make it a parameter of your Effect Event, like `connectedRoomId`
+below. Then pass `roomId` from your Effect by calling `onConnected(roomId)`:
+
+>
+    {
+      "dependencies": {
+        "react": "latest",
+        "react-dom": "latest",
+        "react-scripts": "latest",
+        "toastify-js": "1.12.0"
+      },
+      "scripts": {
+        "start": "react-scripts start",
+        "build": "react-scripts build",
+        "test": "react-scripts test --env=jsdom",
+        "eject": "react-scripts eject"
+      }
+    }
+<
+
+>
+    import { useState, useEffect } from 'react';
+    import { useEffectEvent } from 'react';
+    import { createConnection, sendMessage } from './chat.js';
+    import { showNotification } from './notifications.js';
+    
+    const serverUrl = 'http://localhost';
+    
+    function ChatRoom({ roomId, theme }) {
+      const onConnected = useEffectEvent(connectedRoomId => {
+        showNotification('Welcome to ' + connectedRoomId, theme);
+      });
+    
+      useEffect(() => {
+        const connection = createConnection(serverUrl, roomId);
+        connection.on('connected', () => {
+          setTimeout(() => {
+            onConnected(roomId);
+          }, 2000);
+        });
+        connection.connect();
+        return () => connection.disconnect();
+      }, [roomId]);
+    
+      return <h1>Welcome to the {roomId} room!</h1>
+    }
+    
+    export default function App() {
+      const [roomId, setRoomId] = useState('general');
+      const [isDark, setIsDark] = useState(false);
+      return (
+        <>
+          <label>
+            Choose the chat room:{' '}
+            <select
+              value={roomId}
+              onChange={e => setRoomId(e.target.value)}
+            >
+              <option value="general">general</option>
+              <option value="travel">travel</option>
+              <option value="music">music</option>
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={isDark}
+              onChange={e => setIsDark(e.target.checked)}
+            />
+            Use dark theme
+          </label>
+          <hr />
+          <ChatRoom
+            roomId={roomId}
+            theme={isDark ? 'dark' : 'light'}
+          />
+        </>
+      );
+    }
+<
+
+>
+    export function createConnection(serverUrl, roomId) {
+      // A real implementation would actually connect to the server
+      let connectedCallback;
+      let timeout;
+      return {
+        connect() {
+          timeout = setTimeout(() => {
+            if (connectedCallback) {
+              connectedCallback();
+            }
+          }, 100);
+        },
+        on(event, callback) {
+          if (connectedCallback) {
+            throw Error('Cannot add the handler twice.');
+          }
+          if (event !== 'connected') {
+            throw Error('Only "connected" event is supported.');
+          }
+          connectedCallback = callback;
+        },
+        disconnect() {
+          clearTimeout(timeout);
+        }
+      };
+    }
+<
+
+>
+    import Toastify from 'toastify-js';
+    import 'toastify-js/src/toastify.css';
+    
+    export function showNotification(message, theme) {
+      Toastify({
+        text: message,
+        duration: 2000,
+        gravity: 'top',
+        position: 'right',
+        style: {
+          background: theme === 'dark' ? 'black' : 'white',
+          color: theme === 'dark' ? 'white' : 'black',
+        },
+      }).showToast();
+    }
+<
+
+>
+    label { display: block; margin-top: 10px; }
+<
+
+Эффект, который был установлен `roomId` в `"travel"` (так что он подключен к
+комнате `"travel"`), покажет уведомление для `"travel"`. Эффект, который был
+`roomId` установлен в `"music"` (так что он подключен к комнате `"music"`),
+покажет уведомление для `"music"`. Другими словами, `connectedRoomId`
+исходит от вашего Эффекта (который является реактивным), в то время как
+`theme` всегда использует последнее значение.
+
+The Effect that had `roomId` set to `"travel"` (so it connected to the
+`"travel"` room) will show the notification for `"travel"`. The Effect that
+had `roomId` set to `"music"` (so it connected to the `"music"` room) will
+show the notification for `"music"`. In other words, `connectedRoomId` comes
+from your Effect (which is reactive), while `theme` always uses the latest
+value.
+
+Чтобы решить дополнительную задачу, сохраните тайм-аут уведомления ID и
+очистите его в функции очистки вашего Эффекта:
+
+To solve the additional challenge, save the notification timeout ID and
+clear it in the cleanup function of your Effect:
+
+>
+    {
+      "dependencies": {
+        "react": "latest",
+        "react-dom": "latest",
+        "react-scripts": "latest",
+        "toastify-js": "1.12.0"
+      },
+      "scripts": {
+        "start": "react-scripts start",
+        "build": "react-scripts build",
+        "test": "react-scripts test --env=jsdom",
+        "eject": "react-scripts eject"
+      }
+    }
+<
+
+>
+    import { useState, useEffect } from 'react';
+    import { useEffectEvent } from 'react';
+    import { createConnection, sendMessage } from './chat.js';
+    import { showNotification } from './notifications.js';
+    
+    const serverUrl = 'http://localhost';
+    
+    function ChatRoom({ roomId, theme }) {
+      const onConnected = useEffectEvent(connectedRoomId => {
+        showNotification('Welcome to ' + connectedRoomId, theme);
+      });
+    
+      useEffect(() => {
+        const connection = createConnection(serverUrl, roomId);
+        let notificationTimeoutId;
+        connection.on('connected', () => {
+          notificationTimeoutId = setTimeout(() => {
+            onConnected(roomId);
+          }, 2000);
+        });
+        connection.connect();
+        return () => {
+          connection.disconnect();
+          if (notificationTimeoutId !== undefined) {
+            clearTimeout(notificationTimeoutId);
+          }
+        };
+      }, [roomId]);
+    
+      return <h1>Welcome to the {roomId} room!</h1>
+    }
+    
+    export default function App() {
+      const [roomId, setRoomId] = useState('general');
+      const [isDark, setIsDark] = useState(false);
+      return (
+        <>
+          <label>
+            Choose the chat room:{' '}
+            <select
+              value={roomId}
+              onChange={e => setRoomId(e.target.value)}
+            >
+              <option value="general">general</option>
+              <option value="travel">travel</option>
+              <option value="music">music</option>
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={isDark}
+              onChange={e => setIsDark(e.target.checked)}
+            />
+            Use dark theme
+          </label>
+          <hr />
+          <ChatRoom
+            roomId={roomId}
+            theme={isDark ? 'dark' : 'light'}
+          />
+        </>
+      );
+    }
+<
+
+>
+    export function createConnection(serverUrl, roomId) {
+      // A real implementation would actually connect to the server
+      let connectedCallback;
+      let timeout;
+      return {
+        connect() {
+          timeout = setTimeout(() => {
+            if (connectedCallback) {
+              connectedCallback();
+            }
+          }, 100);
+        },
+        on(event, callback) {
+          if (connectedCallback) {
+            throw Error('Cannot add the handler twice.');
+          }
+          if (event !== 'connected') {
+            throw Error('Only "connected" event is supported.');
+          }
+          connectedCallback = callback;
+        },
+        disconnect() {
+          clearTimeout(timeout);
+        }
+      };
+    }
+<
+
+>
+    import Toastify from 'toastify-js';
+    import 'toastify-js/src/toastify.css';
+    
+    export function showNotification(message, theme) {
+      Toastify({
+        text: message,
+        duration: 2000,
+        gravity: 'top',
+        position: 'right',
+        style: {
+          background: theme === 'dark' ? 'black' : 'white',
+          color: theme === 'dark' ? 'white' : 'black',
+        },
+      }).showToast();
+    }
+<
+
+>
+    label { display: block; margin-top: 10px; }
+<
+
+Это гарантирует, что уже запланированные (но еще не отображаемые)
+уведомления будут отменены при смене номера.
+
+This ensures that already scheduled (but not yet displayed) notifications
+get cancelled when you change rooms.
+
+vim:tw=78:ft=help:norl:

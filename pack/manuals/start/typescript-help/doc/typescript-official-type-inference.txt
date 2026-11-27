@@ -1,0 +1,259 @@
+*typescript-doc-type-inference*
+Type Inference
+
+TypeScript Handbook. © Microsoft и авторы документации.
+Адаптация в формате Neovim help. См. |typescript-coverage|.
+
+|typescript-help|  |typescript-doc-index|
+
+В TypeScript существует несколько мест, где вывод типа используется для
+предоставления информации о типе, когда нет явной аннотации типа.
+
+In TypeScript, there are several places where type inference is used to
+provide type information when there is no explicit type annotation. For
+example, in this code
+
+>
+    let x = 3;
+    //  ^?
+<
+
+Тип переменной `x` определяется как `number`. Этот вид вывода имеет место
+при инициализации переменных и членов, установлении значений по умолчанию
+параметров и определении типов возврата функций.
+
+The type of the `x` variable is inferred to be `number`. This kind of
+inference takes place when initializing variables and members, setting
+parameter default values, and determining function return types.
+
+В большинстве случаев вывод типа прост. В следующих разделах мы рассмотрим
+некоторые нюансы в том, как выводятся типы.
+
+In most cases, type inference is straightforward. In the following sections,
+we'll explore some of the nuances in how types are inferred.
+
+Best common type ~
+
+Когда вывод типа сделан из нескольких выражений, типы этих выражений
+используются для вычисления «наилучшего общего типа».
+
+When a type inference is made from several expressions, the types of those
+expressions are used to calculate a "best common type". For example,
+
+>
+    let x = [0, 1, null];
+    //  ^?
+<
+
+Чтобы сделать вывод о типе `x` в приведенном выше примере, мы должны
+рассмотреть тип каждого элемента массива. Здесь нам даются два варианта для
+типа массива: `number` и `null`. Лучший общий алгоритм типов рассматривает
+каждый тип кандидата и выбирает тип, который совместим со всеми другими
+кандидатами.
+
+To infer the type of `x` in the example above, we must consider the type of
+each array element. Here we are given two choices for the type of the array:
+`number` and `null`. The best common type algorithm considers each candidate
+type, and picks the type that is compatible with all the other candidates.
+
+Поскольку наиболее распространенный тип должен быть выбран из представленных
+типов кандидатов, есть некоторые случаи, когда типы имеют общую структуру,
+но ни один тип не является супертипом всех типов кандидатов.
+
+Because the best common type has to be chosen from the provided candidate
+types, there are some cases where types share a common structure, but no one
+type is the super type of all candidate types. For example:
+
+>
+    // @strict: false
+    class Animal {}
+    class Rhino extends Animal {
+      hasHorn: true;
+    }
+    class Elephant extends Animal {
+      hasTrunk: true;
+    }
+    class Snake extends Animal {
+      hasLegs: false;
+    }
+    // ---cut---
+    let zoo = [new Rhino(), new Elephant(), new Snake()];
+    //    ^?
+<
+
+В идеале мы можем захотеть, чтобы `zoo` был выведен как `Animal[]`, но
+поскольку в массиве нет объекта, строго относящегося к типу `Animal`, мы не
+делаем никаких выводов о типе элемента массива. Чтобы исправить это, явно
+предоставим тип, когда ни один тип не является супертипом всех других
+кандидатов:
+
+Ideally, we may want `zoo` to be inferred as an `Animal[]`, but because
+there is no object that is strictly of type `Animal` in the array, we make
+no inference about the array element type. To correct this, explicitly
+provide the type when no one type is a super type of all other candidates:
+
+>
+    // @strict: false
+    class Animal {}
+    class Rhino extends Animal {
+      hasHorn: true;
+    }
+    class Elephant extends Animal {
+      hasTrunk: true;
+    }
+    class Snake extends Animal {
+      hasLegs: false;
+    }
+    // ---cut---
+    let zoo: Animal[] = [new Rhino(), new Elephant(), new Snake()];
+    //    ^?
+<
+
+Когда не найден лучший общий тип, полученный вывод - это тип матрицы союза,
+`(Rhino | Elephant | Snake)[]`.
+
+When no best common type is found, the resulting inference is the union
+array type, `(Rhino | Elephant | Snake)[]`.
+
+Contextual Typing ~
+
+Вывод типа также работает в «другом направлении» в некоторых случаях в
+TypeScript. Это известно как «контекстная типизация». Контекстная типизация
+происходит, когда тип выражения подразумевается его местоположением.
+Например:
+
+Type inference also works in "the other direction" in some cases in
+TypeScript. This is known as "contextual typing". Contextual typing occurs
+when the type of an expression is implied by its location. For example:
+
+>
+    // @errors: 2339
+    window.onmousedown = function (mouseEvent) {
+      console.log(mouseEvent.button);
+      console.log(mouseEvent.kangaroo);
+    };
+<
+
+Здесь, проверяя тип TypeScript, использовали тип функции
+`Window.onmousedown`, чтобы вывести тип выражения функции на правой стороне
+назначения. Когда это было сделано, он смог вывести тип параметра
+`mouseEvent`, который содержит свойство `button`, но не свойство `kangaroo`.
+
+Here, the TypeScript type checker used the type of the `Window.onmousedown`
+function to infer the type of the function expression on the right hand side
+of the assignment. When it did so, it was able to infer the type of the
+`mouseEvent` parameter, which does contain a `button` property, but not a
+`kangaroo` property.
+
+Это работает, потому что окно уже имеет `onmousedown` объявленный в своем
+типе:
+
+This works because window already has `onmousedown` declared in its type:
+
+>
+    // Declares there is a global variable called 'window'
+    declare var window: Window & typeof globalThis;
+    
+    // Which is declared as (simplified):
+    interface Window extends GlobalEventHandlers {
+      // ...
+    }
+    
+    // Which defines a lot of known handler events
+    interface GlobalEventHandlers {
+      onmousedown: ((this: GlobalEventHandlers, ev: MouseEvent) => any) | null;
+      // ...
+    }
+<
+
+TypeScript достаточно умен, чтобы выводить типы в других контекстах:
+
+TypeScript is smart enough to infer types in other contexts as well:
+
+>
+    // @errors: 2339
+    window.onscroll = function (uiEvent) {
+      console.log(uiEvent.button);
+    };
+<
+
+Исходя из того, что вышеупомянутая функция назначается `Window.onscroll`,
+TypeScript знает, что `uiEvent` является UIEvent, а не MouseEvent, как в
+предыдущем примере. Объекты `UIEvent` не содержат свойств `button`, и
+поэтому TypeScript будет выбрасывать ошибку.
+
+Based on the fact that the above function is being assigned to
+`Window.onscroll`, TypeScript knows that `uiEvent` is a UIEvent, and not a
+MouseEvent like the previous example. `UIEvent` objects contain no `button`
+property, and so TypeScript will throw an error.
+
+Если бы эта функция не была в позиции контекстно типизированной, аргумент
+функции неявно имел бы тип `any`, и не было бы выдано никакой ошибки (если
+вы не используете опцию `noImplicitAny`):
+
+If this function were not in a contextually typed position, the function's
+argument would implicitly have type `any`, and no error would be issued
+(unless you are using the `noImplicitAny` option):
+
+>
+    // @noImplicitAny: false
+    const handler = function (uiEvent) {
+      console.log(uiEvent.button); // <- OK
+    };
+<
+
+Мы также можем явно дать тип информации аргумент функции, чтобы
+переопределить любой контекстный тип:
+
+We can also explicitly give type information to the function's argument to
+override any contextual type:
+
+>
+    window.onscroll = function (uiEvent: any) {
+      console.log(uiEvent.button); // <- Now, no error is given
+    };
+<
+
+Однако этот код будет регистрировать `undefined`, поскольку `uiEvent` не
+имеет свойств, называемых `button`.
+
+However, this code will log `undefined`, since `uiEvent` has no property
+called `button`.
+
+Контекстная типизация применяется во многих случаях. Общие случаи включают
+аргументы для вызовов функций, правые стороны заданий, утверждения типа,
+члены буквалов объекта и массива и заявления о возврате. Контекстный тип
+также действует как тип кандидата в лучшем общем типе. Например:
+
+Contextual typing applies in many cases. Common cases include arguments to
+function calls, right hand sides of assignments, type assertions, members of
+object and array literals, and return statements. The contextual type also
+acts as a candidate type in best common type. For example:
+
+>
+    // @strict: false
+    class Animal {}
+    class Rhino extends Animal {
+      hasHorn: true;
+    }
+    class Elephant extends Animal {
+      hasTrunk: true;
+    }
+    class Snake extends Animal {
+      hasLegs: false;
+    }
+    // ---cut---
+    function createZoo(): Animal[] {
+      return [new Rhino(), new Elephant(), new Snake()];
+    }
+<
+
+В этом примере наилучший общий тип имеет набор из четырех кандидатов:
+`Animal`, `Rhino`, `Elephant` и `Snake`. Из них `Animal` может быть выбран
+лучшим алгоритмом общего типа.
+
+In this example, best common type has a set of four candidates: `Animal`,
+`Rhino`, `Elephant`, and `Snake`. Of these, `Animal` can be chosen by the
+best common type algorithm.
+
+vim:tw=78:ft=help:norl:

@@ -1,0 +1,5191 @@
+Rust 1.100.0  |rust-help|  |rust-coverage|
+
+============================================================================
+*rust-api-std::ptr::addr_eq*
+std::ptr::addr_eq
+
+Сравнивает адреса двух указателей на равенство, игнорируя любые метаданные в
+указателях жира.
+
+>
+    pub fn addr_eq<T, U>(p: *const T, q: *const U) -> boolwhere
+        T: ?Sized,
+        U: ?Sized,
+<
+
+Compares the addresses of the two pointers for equality, ignoring any
+metadata in fat pointers.
+
+If the arguments are thin pointers of the same type, then this is the same
+as eq.
+
+|rust-api-std::ptr::eq|
+
+Примеры ~
+
+>
+    use std::ptr;
+    
+    let whole: &[i32; 3] = &[1, 2, 3];
+    let first: &i32 = &whole[0];
+    
+    assert!(ptr::addr_eq(whole, first));
+    assert!(!ptr::eq::<dyn std::fmt::Debug>(whole, first));
+<
+
+============================================================================
+*rust-api-std::ptr::copy*
+std::ptr::copy
+
+Копии байтов `count * size_of::<T>()` от `src` до `dst`. Источник и пункт
+назначения могут перекрываться.
+
+>
+    pub const unsafe fn copy<T>(src: *const T, dst: *mut T, count: usize)
+<
+
+Copies count * size_of::<T>() bytes from src to dst. The source and
+destination may overlap.
+
+If the source and destination will never overlap, copy_nonoverlapping can be
+used instead.
+
+|rust-api-std::ptr::copy_nonoverlapping|
+
+copy is semantically equivalent to C’s memmove, but with the source and
+destination arguments swapped, and count counting the number of Ts instead
+of bytes. Copying takes place as if the bytes were copied from src to a
+temporary array and then copied from the array to dst.
+
+The copy is “untyped” in the sense that data may be uninitialized or
+otherwise violate the requirements of T. The initialization state is
+preserved exactly.
+
+Условия безопасности ~
+
+Behavior is undefined if any of the following conditions are violated:
+
+• src must be valid for reads of count * size_of::<T>() bytes or that number
+must be 0.
+
+|rust-api-module-std::ptr|
+
+• dst must be valid for writes of count * size_of::<T>() bytes or that
+number must be 0, and dst must remain valid even when src is read for count
+* size_of::<T>() bytes. (This means if the memory ranges overlap, the dst
+pointer must not be invalidated by src reads.)
+
+|rust-api-module-std::ptr|
+
+• Both src and dst must be properly aligned.
+
+Like read, copy creates a bitwise copy of T, regardless of whether T is
+Copy. If T is not Copy, using both the values in the region beginning at
+*src and the region beginning at *dst can violate memory safety.
+
+|rust-api-std::ptr::read|  |rust-api-std::marker::Copy.trait|
+
+Note that even if the effectively copied size (count * size_of::<T>()) is 0,
+the pointers must be properly aligned.
+
+Примеры ~
+
+Efficiently create a Rust vector from an unsafe buffer:
+
+>
+    use std::ptr;
+    
+    /// # Safety
+    ///
+    /// * `ptr` must be correctly aligned for its type and non-zero.
+    /// * `ptr` must be valid for reads of `elts` contiguous elements of type `T`.
+    /// * Those elements must not be used after calling this function unless `T: Copy`.
+    unsafe fn from_buf_raw<T>(ptr: *const T, elts: usize) -> Vec<T> {
+        let mut dst = Vec::with_capacity(elts);
+    
+        // SAFETY: Our precondition ensures the source is aligned and valid,
+        // and `Vec::with_capacity` ensures that we have usable space to write them.
+        unsafe { ptr::copy(ptr, dst.as_mut_ptr(), elts); }
+    
+        // SAFETY: We created it with this much capacity earlier,
+        // and the previous `copy` has initialized these elements.
+        unsafe { dst.set_len(elts); }
+        dst
+    }
+<
+
+============================================================================
+*rust-api-std::ptr::copy_nonoverlapping*
+std::ptr::copy_nonoverlapping
+
+Копии байтов `count * size_of::<T>()` от `src` до `dst`. Источник и место
+назначения не должны перекрываться.
+
+>
+    pub const unsafe fn copy_nonoverlapping<T>(
+        src: *const T,
+        dst: *mut T,
+        count: usize,
+    )
+<
+
+Copies count * size_of::<T>() bytes from src to dst. The source and
+destination must not overlap.
+
+For regions of memory which might overlap, use copy instead.
+
+|rust-api-std::ptr::copy|
+
+copy_nonoverlapping is semantically equivalent to C’s memcpy, but with the
+source and destination arguments swapped, and count counting the number of
+Ts instead of bytes.
+
+The copy is “untyped” in the sense that data may be uninitialized or
+otherwise violate the requirements of T. The initialization state is
+preserved exactly.
+
+Условия безопасности ~
+
+Behavior is undefined if any of the following conditions are violated:
+
+• src must be valid for reads of count * size_of::<T>() bytes or that number
+must be 0.
+
+|rust-api-module-std::ptr|
+
+• dst must be valid for writes of count * size_of::<T>() bytes or that
+number must be 0.
+
+|rust-api-module-std::ptr|
+
+• Both src and dst must be properly aligned.
+
+• The region of memory beginning at src with a size of count *
+size_of::<T>() bytes must not overlap with the region of memory beginning at
+dst with the same size.
+
+Like read, copy_nonoverlapping creates a bitwise copy of T, regardless of
+whether T is Copy. If T is not Copy, using both the values in the region
+beginning at *src and the region beginning at *dst can violate memory
+safety.
+
+|rust-api-std::ptr::read|  |rust-api-std::marker::Copy.trait|
+
+Note that even if the effectively copied size (count * size_of::<T>()) is 0,
+the pointers must be properly aligned.
+
+Примеры ~
+
+Manually implement Vec::append:
+
+|rust-api-std::vec::Vec::append|
+
+>
+    use std::ptr;
+    
+    /// Moves all the elements of `src` into `dst`, leaving `src` empty.
+    fn append<T>(dst: &mut Vec<T>, src: &mut Vec<T>) {
+        let src_len = src.len();
+        let dst_len = dst.len();
+    
+        // Ensure that `dst` has enough capacity to hold all of `src`.
+        dst.reserve(src_len);
+    
+        unsafe {
+            // The call to add is always safe because `Vec` will never
+            // allocate more than `isize::MAX` bytes.
+            let dst_ptr = dst.as_mut_ptr().add(dst_len);
+            let src_ptr = src.as_ptr();
+    
+            // Truncate `src` without dropping its contents. We do this first,
+            // to avoid problems in case something further down panics.
+            src.set_len(0);
+    
+            // The two regions cannot overlap because mutable references do
+            // not alias, and two different vectors cannot own the same
+            // memory.
+            ptr::copy_nonoverlapping(src_ptr, dst_ptr, src_len);
+    
+            // Notify `dst` that it now holds the contents of `src`.
+            dst.set_len(dst_len + src_len);
+        }
+    }
+    
+    let mut a = vec!['r'];
+    let mut b = vec!['u', 's', 't'];
+    
+    append(&mut a, &mut b);
+    
+    assert_eq!(a, &['r', 'u', 's', 't']);
+    assert!(b.is_empty());
+<
+
+============================================================================
+*rust-api-std::ptr::dangling*
+std::ptr::dangling
+
+Создает новый указатель, который является болтающимся, но ненулевым и хорошо
+выровненным.
+
+>
+    pub const fn dangling<T>() -> *const T
+<
+
+Creates a new pointer that is dangling, but non-null and well-aligned.
+
+This is useful for initializing types which lazily allocate, like Vec::new
+does.
+
+Note that the address of the returned pointer may potentially be that of a
+valid pointer, which means this must not be used as a “not yet initialized”
+sentinel value. Types that lazily allocate must track initialization by some
+other means.
+
+============================================================================
+*rust-api-std::ptr::dangling_mut*
+std::ptr::dangling_mut
+
+Создает новый указатель, который является болтающимся, но ненулевым и хорошо
+выровненным.
+
+>
+    pub const fn dangling_mut<T>() -> *mut T
+<
+
+Creates a new pointer that is dangling, but non-null and well-aligned.
+
+This is useful for initializing types which lazily allocate, like Vec::new
+does.
+
+Note that the address of the returned pointer may potentially be that of a
+valid pointer, which means this must not be used as a “not yet initialized”
+sentinel value. Types that lazily allocate must track initialization by some
+other means.
+
+============================================================================
+*rust-api-std::ptr::drop_in_place*
+std::ptr::drop_in_place
+
+Выполняет деструктор (если таковой имеется) заостренного значения.
+
+>
+    pub unsafe fn drop_in_place<T>(to_drop: *mut T)where
+        T: ?Sized,
+<
+
+Executes the destructor (if any) of the pointed-to value.
+
+This is almost the same as calling ptr::read and discarding the result, but
+has the following advantages:
+
+|rust-api-std::ptr::read|
+
+• It is required to use drop_in_place to drop unsized types like trait
+objects, because they can’t be read out onto the stack and dropped normally.
+
+• It is friendlier to the optimizer to do this over ptr::read when dropping
+manually allocated memory (e.g., in the implementations of Box/Rc/Vec), as
+the compiler doesn’t need to prove that it’s sound to elide the copy.
+
+|rust-api-std::ptr::read|
+
+• It can be used to drop pinned data when T is not repr(packed) (pinned data
+must not be moved before it is dropped).
+
+|rust-api-module-std::pin|
+
+Unaligned values cannot be dropped in place, they must be copied to an
+aligned location first using ptr::read_unaligned. For packed structs, this
+move is done automatically by the compiler. This means the fields of packed
+structs are not dropped in-place.
+
+|rust-api-std::ptr::read_unaligned|
+
+Условия безопасности ~
+
+Behavior is undefined if any of the following conditions are violated:
+
+• to_drop must be valid for both reads and writes.
+
+|rust-api-module-std::ptr|
+
+• to_drop must be properly aligned, even if T has size 0.
+
+• to_drop must be nonnull, even if T has size 0.
+
+• The value to_drop points to must be valid for dropping, which may mean it
+must uphold additional invariants. These invariants depend on the type of
+the value being dropped. For instance, when dropping a Box, the box’s
+pointer to the heap must be valid.
+
+• While drop_in_place is executing, the only way to access parts of to_drop
+is through the &mut self references supplied to the Drop::drop methods that
+drop_in_place invokes.
+
+Additionally, if T is not Copy, using the pointed-to value after calling
+drop_in_place can cause undefined behavior. Note that *to_drop = foo counts
+as a use because it will cause the value to be dropped again. write() can be
+used to overwrite data without causing it to be dropped.
+
+|rust-api-std::marker::Copy.trait|  |rust-api-std::ptr::write|
+
+Примеры ~
+
+Manually remove the last item from a vector:
+
+>
+    use std::ptr;
+    use std::rc::Rc;
+    
+    let last = Rc::new(1);
+    let weak = Rc::downgrade(&last);
+    
+    let mut v = vec![Rc::new(0), last];
+    
+    unsafe {
+        // Get a raw pointer to the last element in `v`.
+        let ptr = &mut v[1] as *mut _;
+        // Shorten `v` to prevent the last item from being dropped. We do that first,
+        // to prevent issues if the `drop_in_place` below panics.
+        v.set_len(1);
+        // Without a call `drop_in_place`, the last item would never be dropped,
+        // and the memory it manages would be leaked.
+        ptr::drop_in_place(ptr);
+    }
+    
+    assert_eq!(v, &[0.into()]);
+    
+    // Ensure that the last item was dropped.
+    assert!(weak.upgrade().is_none());
+<
+
+============================================================================
+*rust-api-std::ptr::eq*
+std::ptr::eq
+
+Сравнение необработанных указателей на равенство.
+
+>
+    pub fn eq<T>(a: *const T, b: *const T) -> boolwhere
+        T: ?Sized,
+<
+
+Compares raw pointers for equality.
+
+This is the same as using the == operator, but less generic: the arguments
+have to be *const T raw pointers, not anything that implements PartialEq.
+
+This can be used to compare &T references (which coerce to *const T
+implicitly) by their address rather than comparing the values they point to
+(which is what the PartialEq for &T implementation does).
+
+When comparing wide pointers, both the address and the metadata are tested
+for equality. However, note that comparing trait object pointers (*const dyn
+Trait) is unreliable: pointers to values of the same underlying type can
+compare inequal (because vtables are duplicated in multiple codegen units),
+and pointers to values of different underlying type can compare equal (since
+identical vtables can be deduplicated within a codegen unit).
+
+Примеры ~
+
+>
+    use std::ptr;
+    
+    let five = 5;
+    let other_five = 5;
+    let five_ref = &five;
+    let same_five_ref = &five;
+    let other_five_ref = &other_five;
+    
+    assert!(five_ref == same_five_ref);
+    assert!(ptr::eq(five_ref, same_five_ref));
+    
+    assert!(five_ref == other_five_ref);
+    assert!(!ptr::eq(five_ref, other_five_ref));
+<
+
+Slices are also compared by their length (fat pointers):
+
+>
+    let a = [1, 2, 3];
+    assert!(std::ptr::eq(&a[..3], &a[..3]));
+    assert!(!std::ptr::eq(&a[..2], &a[..3]));
+    assert!(!std::ptr::eq(&a[0..2], &a[1..3]));
+<
+
+============================================================================
+*rust-api-std::ptr::fn_addr_eq*
+std::ptr::fn_addr_eq
+
+Сравнение адресов двух указателей функций для равенства.
+
+>
+    pub fn fn_addr_eq<T, U>(f: T, g: U) -> boolwhere
+        T: FnPtr,
+        U: FnPtr,
+<
+
+Compares the addresses of the two function pointers for equality.
+
+This is the same as f == g, but using this function makes clear that the
+potentially surprising semantics of function pointer comparison are
+involved.
+
+There are very few guarantees about how functions are compiled and they have
+no intrinsic “identity”; in particular, this comparison:
+
+• May return true unexpectedly, in cases where functions are equivalent. For
+example, the following program is likely (but not guaranteed) to print
+(true, true) when compiled with optimization: let f: fn(i32) -> i32 = |x| x;
+let g: fn(i32) -> i32 = |x| x + 0; // different closure, different body let
+h: fn(u32) -> u32 = |x| x + 0; // different signature too
+dbg!(std::ptr::fn_addr_eq(f, g), std::ptr::fn_addr_eq(f, h)); // not
+guaranteed to be equal
+
+>
+    let f: fn(i32) -> i32 = |x| x;
+    let g: fn(i32) -> i32 = |x| x + 0;  // different closure, different body
+    let h: fn(u32) -> u32 = |x| x + 0;  // different signature too
+    dbg!(std::ptr::fn_addr_eq(f, g), std::ptr::fn_addr_eq(f, h)); // not guaranteed to be equal
+<
+
+• May return false in any case. This is particularly likely with generic
+functions but may happen with any function. (From an implementation
+perspective, this is possible because functions may sometimes be processed
+more than once by the compiler, resulting in duplicate machine code.)
+
+Despite these false positives and false negatives, this comparison can still
+be useful. Specifically, if
+
+• T is the same type as U, T is a subtype of U, or U is a subtype of T, and
+
+|rust-doc-reference-subtyping|
+
+• ptr::fn_addr_eq(f, g) returns true,
+
+then calling f and calling g will be equivalent.
+
+Примеры ~
+
+>
+    use std::ptr;
+    
+    fn a() { println!("a"); }
+    fn b() { println!("b"); }
+    assert!(!ptr::fn_addr_eq(a as fn(), b as fn()));
+<
+
+============================================================================
+*rust-api-std::ptr::from_mut*
+std::ptr::from_mut
+
+Преобразует изменяемую ссылку на необработанный указатель.
+
+>
+    pub const fn from_mut<T>(r: &mut T) -> *mut Twhere
+        T: ?Sized,
+<
+
+Converts a mutable reference to a raw pointer.
+
+For r: &mut T, from_mut(r) is equivalent to r as *mut T (except for the
+caveat noted below), but is a bit safer since it will never silently change
+type or mutability, in particular if the code is refactored.
+
+The caller must ensure that the pointee outlives the pointer this function
+returns, or else it will end up dangling.
+
+Interaction with lifetime extension ~
+
+Note that this has subtle interactions with the rules for lifetime extension
+of temporaries in tail expressions. This code is valid, albeit in a
+non-obvious way:
+
+>
+    // The temporary holding the return value of `foo` has its lifetime extended,
+    // because the surrounding expression involves no function call.
+    let p = &mut foo() as *mut T;
+    unsafe { p.write(T::default()) };
+<
+
+Naively replacing the cast with from_mut is not valid:
+
+>
+    // The temporary holding the return value of `foo` does *not* have its lifetime extended,
+    // because the surrounding expression involves a function call.
+    let p = ptr::from_mut(&mut foo());
+    unsafe { p.write(T::default()) }; // UB! Writing to a dangling pointer ⚠️
+<
+
+The recommended way to write this code is to avoid relying on lifetime
+extension when raw pointers are involved:
+
+>
+    let mut x = foo();
+    let p = ptr::from_mut(&mut x);
+    unsafe { p.write(T::default()) };
+<
+
+============================================================================
+*rust-api-std::ptr::from_raw_parts*
+std::ptr::from_raw_parts
+
+Формирует (возможно, в целом) необработанный указатель из указателя данных и
+метаданных.
+
+>
+    pub const fn from_raw_parts<T>(
+        data_pointer: *const impl Thin,
+        metadata: <T as Pointee>::Metadata,
+    ) -> *const Twhere
+        T: ?Sized,
+<
+
+Это ночной эксперимент API. (ptr_metadata # 81513)
+
+🔬This is a nightly-only experimental API. (ptr_metadata #81513)
+
+Forms a (possibly-wide) raw pointer from a data pointer and metadata.
+
+This function is safe but the returned pointer is not necessarily safe to
+dereference. For slices, see the documentation of slice::from_raw_parts for
+safety requirements. For trait objects, the metadata must come from a
+pointer to the same underlying erased type.
+
+|rust-api-std::slice::from_raw_parts|
+
+If you are attempting to deconstruct a DST in a generic context to be
+reconstructed later, a thin pointer can always be obtained by casting *const
+T to *const ().
+
+============================================================================
+*rust-api-std::ptr::from_raw_parts_mut*
+std::ptr::from_raw_parts_mut
+
+Выполняет ту же функциональность, что и `from_raw_parts`, за исключением
+того, что возвращается необработанный указатель `*mut`, в отличие от
+необработанного указателя `*const`.
+
+>
+    pub const fn from_raw_parts_mut<T>(
+        data_pointer: *mut impl Thin,
+        metadata: <T as Pointee>::Metadata,
+    ) -> *mut Twhere
+        T: ?Sized,
+<
+
+Это ночной эксперимент API. (ptr_metadata # 81513)
+
+🔬This is a nightly-only experimental API. (ptr_metadata #81513)
+
+Performs the same functionality as from_raw_parts, except that a raw *mut
+pointer is returned, as opposed to a raw *const pointer.
+
+|rust-api-std::ptr::from_raw_parts|
+
+See the documentation of from_raw_parts for more details.
+
+|rust-api-std::ptr::from_raw_parts|
+
+============================================================================
+*rust-api-std::ptr::from_ref*
+std::ptr::from_ref
+
+Преобразует ссылку на необработанный указатель.
+
+>
+    pub const fn from_ref<T>(r: &T) -> *const Twhere
+        T: ?Sized,
+<
+
+Converts a reference to a raw pointer.
+
+For r: &T, from_ref(r) is equivalent to r as *const T (except for the caveat
+noted below), but is a bit safer since it will never silently change type or
+mutability, in particular if the code is refactored.
+
+The caller must ensure that the pointee outlives the pointer this function
+returns, or else it will end up dangling.
+
+The caller must also ensure that the memory the pointer (non-transitively)
+points to is never written to (except inside an UnsafeCell) using this
+pointer or any pointer derived from it. If you need to mutate the pointee,
+use from_mut. Specifically, to turn a mutable reference m: &mut T into
+*const T, prefer from_mut(m).cast_const() to obtain a pointer that can later
+be used for mutation.
+
+|rust-api-std::ptr::from_mut|
+
+Interaction with lifetime extension ~
+
+Note that this has subtle interactions with the rules for lifetime extension
+of temporaries in tail expressions. This code is valid, albeit in a
+non-obvious way:
+
+>
+    // The temporary holding the return value of `foo` has its lifetime extended,
+    // because the surrounding expression involves no function call.
+    let p = &foo() as *const T;
+    unsafe { p.read() };
+<
+
+Naively replacing the cast with from_ref is not valid:
+
+>
+    // The temporary holding the return value of `foo` does *not* have its lifetime extended,
+    // because the surrounding expression involves a function call.
+    let p = ptr::from_ref(&foo());
+    unsafe { p.read() }; // UB! Reading from a dangling pointer ⚠️
+<
+
+The recommended way to write this code is to avoid relying on lifetime
+extension when raw pointers are involved:
+
+>
+    let x = foo();
+    let p = ptr::from_ref(&x);
+    unsafe { p.read() };
+<
+
+============================================================================
+*rust-api-std::ptr::hash*
+std::ptr::hash
+
+Хешать необработанный указатель.
+
+>
+    pub fn hash<T, S>(hashee: *const T, into: &mut S)where
+        S: Hasher,
+        T: ?Sized,
+<
+
+Hash a raw pointer.
+
+This can be used to hash a &T reference (which coerces to *const T
+implicitly) by its address rather than the value it points to (which is what
+the Hash for &T implementation does).
+
+Примеры ~
+
+>
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    use std::ptr;
+    
+    let five = 5;
+    let five_ref = &five;
+    
+    let mut hasher = DefaultHasher::new();
+    ptr::hash(five_ref, &mut hasher);
+    let actual = hasher.finish();
+    
+    let mut hasher = DefaultHasher::new();
+    (five_ref as *const i32).hash(&mut hasher);
+    let expected = hasher.finish();
+    
+    assert_eq!(actual, expected);
+<
+
+============================================================================
+*rust-api-std::ptr::metadata*
+std::ptr::metadata
+
+Извлекает компонент метаданных указателя.
+
+>
+    pub const fn metadata<T>(ptr: *const T) -> <T as Pointee>::Metadatawhere
+        T: ?Sized,
+<
+
+Это ночной эксперимент API. (ptr_metadata # 81513)
+
+🔬This is a nightly-only experimental API. (ptr_metadata #81513)
+
+Extracts the metadata component of a pointer.
+
+Values of type *mut T, &T, or &mut T can be passed directly to this function
+as they implicitly coerce to *const T.
+
+Example ~
+
+>
+    #![feature(ptr_metadata)]
+    
+    assert_eq!(std::ptr::metadata("foo"), 3_usize);
+<
+
+============================================================================
+*rust-api-std::ptr::null*
+std::ptr::null
+
+Создает нулевой необработанный указатель.
+
+>
+    pub const fn null<T>() -> *const Twhere
+        T: Thin + ?Sized,
+<
+
+Creates a null raw pointer.
+
+This function is equivalent to zero-initializing the pointer:
+MaybeUninit::<*const T>::zeroed().assume_init(). The resulting pointer has
+the address 0.
+
+Примеры ~
+
+>
+    use std::ptr;
+    
+    let p: *const i32 = ptr::null();
+    assert!(p.is_null());
+    assert_eq!(p as usize, 0); // this pointer has the address 0
+<
+
+============================================================================
+*rust-api-std::ptr::null_mut*
+std::ptr::null_mut
+
+Создает нулевой неизменяемый необработанный указатель.
+
+>
+    pub const fn null_mut<T>() -> *mut Twhere
+        T: Thin + ?Sized,
+<
+
+Creates a null mutable raw pointer.
+
+This function is equivalent to zero-initializing the pointer:
+MaybeUninit::<*mut T>::zeroed().assume_init(). The resulting pointer has the
+address 0.
+
+Примеры ~
+
+>
+    use std::ptr;
+    
+    let p: *mut i32 = ptr::null_mut();
+    assert!(p.is_null());
+    assert_eq!(p as usize, 0); // this pointer has the address 0
+<
+
+============================================================================
+*rust-api-std::ptr::read*
+std::ptr::read
+
+Значение от `src` считывает без его перемещения. Это оставляет память в
+`src` без изменений.
+
+>
+    pub const unsafe fn read<T>(src: *const T) -> T
+<
+
+Reads the value from src without moving it. This leaves the memory in src
+unchanged.
+
+Условия безопасности ~
+
+Behavior is undefined if any of the following conditions are violated:
+
+• src must be valid for reads or T must be a ZST.
+
+|rust-api-module-std::ptr|
+
+• src must be properly aligned. Use read_unaligned if this is not the case.
+
+|rust-api-std::ptr::read_unaligned|
+
+• src must point to a properly initialized value of type T.
+
+Note that even if T has size 0, the pointer must be properly aligned.
+
+Care must be taken around ownership of the returned value.
+
+Примеры ~
+
+Basic usage:
+
+>
+    let x = 12;
+    let y = &x as *const i32;
+    
+    unsafe {
+        assert_eq!(std::ptr::read(y), 12);
+    }
+<
+
+Manually implement mem::swap:
+
+|rust-api-std::mem::swap|
+
+>
+    use std::ptr;
+    
+    fn swap<T>(a: &mut T, b: &mut T) {
+        unsafe {
+            // Create a bitwise copy of the value at `a` in `tmp`.
+            let tmp = ptr::read(a);
+    
+            // Exiting at this point (either by explicitly returning or by
+            // calling a function which panics) would cause the value in `tmp` to
+            // be dropped while the same value is still referenced by `a`. This
+            // could trigger undefined behavior if `T` is not `Copy`.
+    
+            // Create a bitwise copy of the value at `b` in `a`.
+            // This is safe because mutable references cannot alias.
+            ptr::copy_nonoverlapping(b, a, 1);
+    
+            // As above, exiting here could trigger undefined behavior because
+            // the same value is referenced by `a` and `b`.
+    
+            // Move `tmp` into `b`.
+            ptr::write(b, tmp);
+    
+            // `tmp` has been moved (`write` takes ownership of its second argument),
+            // so nothing is dropped implicitly here.
+        }
+    }
+    
+    let mut foo = "foo".to_owned();
+    let mut bar = "bar".to_owned();
+    
+    swap(&mut foo, &mut bar);
+    
+    assert_eq!(foo, "bar");
+    assert_eq!(bar, "foo");
+<
+
+Ownership of the Returned Value ~
+
+read creates a bitwise copy of T, regardless of whether T is Copy. If T is
+not Copy, using both the returned value and the value at *src can violate
+memory safety. Note that assigning to *src counts as a use because it will
+attempt to drop the value at *src.
+
+|rust-api-std::marker::Copy.trait|
+
+write() can be used to overwrite data without causing it to be dropped.
+
+|rust-api-std::ptr::write|
+
+>
+    use std::ptr;
+    
+    let mut s = String::from("foo");
+    unsafe {
+        // `s2` now points to the same underlying memory as `s`.
+        let mut s2: String = ptr::read(&s);
+    
+        assert_eq!(s2, "foo");
+    
+        // Assigning to `s2` causes its original value to be dropped. Beyond
+        // this point, `s` must no longer be used, as the underlying memory has
+        // been freed.
+        s2 = String::default();
+        assert_eq!(s2, "");
+    
+        // Assigning to `s` would cause the old value to be dropped again,
+        // resulting in undefined behavior.
+        // s = String::from("bar"); // ERROR
+    
+        // `ptr::write` can be used to overwrite a value without dropping it.
+        ptr::write(&mut s, String::from("bar"));
+    }
+    
+    assert_eq!(s, "bar");
+<
+
+============================================================================
+*rust-api-std::ptr::read_unaligned*
+std::ptr::read_unaligned
+
+Значение от `src` считывает без его перемещения. Это оставляет память в
+`src` без изменений.
+
+>
+    pub const unsafe fn read_unaligned<T>(src: *const T) -> T
+<
+
+Reads the value from src without moving it. This leaves the memory in src
+unchanged.
+
+Unlike read, read_unaligned works with unaligned pointers.
+
+|rust-api-std::ptr::read|
+
+Условия безопасности ~
+
+Behavior is undefined if any of the following conditions are violated:
+
+• src must be valid for reads.
+
+|rust-api-module-std::ptr|
+
+• src must point to a properly initialized value of type T.
+
+Like read, read_unaligned creates a bitwise copy of T, regardless of whether
+T is Copy. If T is not Copy, using both the returned value and the value at
+*src can violate memory safety.
+
+|rust-api-std::ptr::read|  |rust-api-std::marker::Copy.trait|
+
+On packed structs ~
+
+Attempting to create a raw pointer to an unaligned struct field with an
+expression such as &packed.unaligned as *const FieldType creates an
+intermediate unaligned reference before converting that to a raw pointer.
+That this reference is temporary and immediately cast is inconsequential as
+the compiler always expects references to be properly aligned. As a result,
+using &packed.unaligned as *const FieldType causes immediate undefined
+behavior in your program.
+
+Instead you must use the &raw const syntax to create the pointer. You may
+use that constructed pointer together with this function.
+
+An example of what not to do and how this relates to read_unaligned is:
+
+>
+    #[repr(packed, C)]
+    struct Packed {
+        _padding: u8,
+        unaligned: u32,
+    }
+    
+    let packed = Packed {
+        _padding: 0x00,
+        unaligned: 0x01020304,
+    };
+    
+    // Take the address of a 32-bit integer which is not aligned.
+    // In contrast to `&packed.unaligned as *const _`, this has no undefined behavior.
+    let unaligned = &raw const packed.unaligned;
+    
+    let v = unsafe { std::ptr::read_unaligned(unaligned) };
+    assert_eq!(v, 0x01020304);
+<
+
+Accessing unaligned fields directly with e.g. packed.unaligned is safe
+however.
+
+Примеры ~
+
+Read a usize value from a byte buffer:
+
+>
+    fn read_usize(x: &[u8]) -> usize {
+        assert!(x.len() >= size_of::<usize>());
+    
+        let ptr = x.as_ptr() as *const usize;
+    
+        unsafe { ptr.read_unaligned() }
+    }
+<
+
+============================================================================
+*rust-api-std::ptr::read_volatile*
+std::ptr::read_volatile
+
+Выполняет волатильное считывание значения от `src` без его перемещения.
+
+>
+    pub unsafe fn read_volatile<T>(src: *const T) -> T
+<
+
+Performs a volatile read of the value from src without moving it.
+
+Volatile operations are intended to act on I/O memory. As such, they are
+considered externally observable events (just like syscalls, but less
+opaque), and are guaranteed to not be elided or reordered by the compiler
+across other externally observable events. With this in mind, there are two
+cases of usage that need to be distinguished:
+
+• When a volatile operation is used for memory inside an allocation, it
+behaves exactly like read, except for the additional guarantee that it won’t
+be elided or reordered across other externally observable events (see
+above). This implies that the operation will actually access memory and not
+e.g. be lowered to reusing data from a previous read. Other than that, all
+the usual rules for memory accesses apply (including provenance). In
+particular, just like in C, whether an operation is volatile has no bearing
+whatsoever on questions involving concurrent accesses from multiple threads.
+Volatile accesses behave exactly like non-atomic accesses in that regard.
+
+|rust-api-module-std::ptr|  |rust-api-std::ptr::read|
+
+• Volatile operations, however, may also be used to access memory that is
+outside of any Rust allocation. In this use-case, the pointer does not have
+to be valid for reads. This is typically used for CPU and peripheral
+registers that must be accessed via an I/O memory mapping, most commonly at
+fixed addresses reserved by the hardware. These often have special semantics
+associated to their manipulation, and cannot be used as general purpose
+memory. Here, any address value is possible, including 0 and usize::MAX, so
+long as the semantics of such a read are well-defined by the target
+hardware. The provenance of the pointer is irrelevant, and it can be created
+with without_provenance. The access is allowed to trap, which must
+immediately abort the process. It can also cause other side-effects, but
+those must not affect Rust-allocated memory in any way. This access is still
+not considered atomic, and as such it cannot be used for inter-thread
+synchronization.
+
+|rust-api-module-std::ptr|  |rust-api-std::usize::MAX.associatedconstant|
+|rust-api-std::ptr::without_provenance|  |rust-api-module-std::sync::atomic|
+
+Note that volatile memory operations where T is a zero-sized type are noops
+and may be ignored.
+
+When invoked during const evaluation, this behaves like a regular read. In
+particular, such reads must always follow the first of the two cases above.
+
+Load splitting ~
+
+Exactly which hardware loads are performed by this function is, in general,
+highly target-dependent.
+
+For a simple scalar, such as when T is a thin pointer, this will typically
+be one load assuming your target supports a load of exactly that size and
+alignment.
+
+For anything else, it will be split into multiple loads in some unspecified
+way. This can happen even for scalars: notably, on many targets loading a
+u128 will still need to be split, despite being “one” scalar. On many
+targets loading anything larger than a pointer will need to be split. On all
+current targets a load larger than 64 bytes will need to be split. Any load
+whose size is not a power of two will also almost certainly need to be
+split.
+
+There is no stability guarantee on how that splitting happens. It may change
+at any point.
+
+Условия безопасности ~
+
+Like read, read_volatile creates a bitwise copy of T, regardless of whether
+T is Copy. If T is not Copy, using both the returned value and the value at
+*src can violate memory safety. However, storing non-Copy types in volatile
+memory is almost certainly incorrect.
+
+|rust-api-std::ptr::read|  |rust-api-std::marker::Copy.trait|
+
+Behavior is undefined if any of the following conditions are violated:
+
+• src must be either valid for reads, or T must be a ZST, or src must point
+to memory outside of all Rust allocations and reading from that memory must
+not cause any memory inside a Rust allocation to be modified.
+
+|rust-api-module-std::ptr|
+
+• src must be properly aligned.
+
+• Reading from src must produce a properly initialized value of type T.
+
+Note that even if T has size 0, the pointer must be properly aligned.
+
+Примеры ~
+
+Basic usage:
+
+>
+    let x = 12;
+    let y = &x as *const i32;
+    
+    unsafe {
+        assert_eq!(std::ptr::read_volatile(y), 12);
+    }
+<
+
+============================================================================
+*rust-api-std::ptr::replace*
+std::ptr::replace
+
+Переместите `src` в заостренный `dst`, возвращая предыдущее значение `dst`.
+
+>
+    pub const unsafe fn replace<T>(dst: *mut T, src: T) -> T
+<
+
+Moves src into the pointed dst, returning the previous dst value.
+
+Neither value is dropped.
+
+This function is semantically equivalent to mem::replace except that it
+operates on raw pointers instead of references. When references are
+available, mem::replace should be preferred.
+
+|rust-api-std::mem::replace|
+
+Условия безопасности ~
+
+Behavior is undefined if any of the following conditions are violated:
+
+• dst must be valid for both reads and writes or T must be a ZST.
+
+|rust-api-module-std::ptr|
+
+• dst must be properly aligned.
+
+• dst must point to a properly initialized value of type T.
+
+Note that even if T has size 0, the pointer must be properly aligned.
+
+Примеры ~
+
+>
+    use std::ptr;
+    
+    let mut rust = vec!['b', 'u', 's', 't'];
+    
+    // `mem::replace` would have the same effect without requiring the unsafe
+    // block.
+    let b = unsafe {
+        ptr::replace(&mut rust[0], 'r')
+    };
+    
+    assert_eq!(b, 'b');
+    assert_eq!(rust, &['r', 'u', 's', 't']);
+<
+
+============================================================================
+*rust-api-std::ptr::slice_from_raw_parts*
+std::ptr::slice_from_raw_parts
+
+Образует сырой ломтик из указателя и длины.
+
+>
+    pub const fn slice_from_raw_parts<T>(data: *const T, len: usize) -> *const [T]
+<
+
+Forms a raw slice from a pointer and a length.
+
+The len argument is the number of elements, not the number of bytes.
+
+This function is safe, but actually using the return value is unsafe. See
+the documentation of slice::from_raw_parts for slice safety requirements.
+
+|rust-api-std::slice::from_raw_parts|
+
+Примеры ~
+
+>
+    use std::ptr;
+    
+    // create a slice pointer when starting out with a pointer to the first element
+    let x = [5, 6, 7];
+    let raw_pointer = x.as_ptr();
+    let slice = ptr::slice_from_raw_parts(raw_pointer, 3);
+    assert_eq!(unsafe { &*slice }[2], 7);
+<
+
+You must ensure that the pointer is valid and not null before dereferencing
+the raw slice. A slice reference must never have a null pointer, even if
+it’s empty.
+
+ⓘ
+
+>
+    use std::ptr;
+    let danger: *const [u8] = ptr::slice_from_raw_parts(ptr::null(), 0);
+    unsafe {
+        danger.as_ref().expect("references must not be null");
+    }
+<
+
+============================================================================
+*rust-api-std::ptr::slice_from_raw_parts_mut*
+std::ptr::slice_from_raw_parts_mut
+
+Образует сырой изменяемый кусочек из указателя и длины.
+
+>
+    pub const fn slice_from_raw_parts_mut<T>(data: *mut T, len: usize) -> *mut [T]
+<
+
+Forms a raw mutable slice from a pointer and a length.
+
+The len argument is the number of elements, not the number of bytes.
+
+Performs the same functionality as slice_from_raw_parts, except that a raw
+mutable slice is returned, as opposed to a raw immutable slice.
+
+|rust-api-std::ptr::slice_from_raw_parts|
+
+This function is safe, but actually using the return value is unsafe. See
+the documentation of slice::from_raw_parts_mut for slice safety
+requirements.
+
+|rust-api-std::slice::from_raw_parts_mut|
+
+Примеры ~
+
+>
+    use std::ptr;
+    
+    let x = &mut [5, 6, 7];
+    let raw_pointer = x.as_mut_ptr();
+    let slice = ptr::slice_from_raw_parts_mut(raw_pointer, 3);
+    
+    unsafe {
+        (*slice)[2] = 99; // assign a value at an index in the slice
+    };
+    
+    assert_eq!(unsafe { &*slice }[2], 99);
+<
+
+You must ensure that the pointer is valid and not null before dereferencing
+the raw slice. A slice reference must never have a null pointer, even if
+it’s empty.
+
+ⓘ
+
+>
+    use std::ptr;
+    let danger: *mut [u8] = ptr::slice_from_raw_parts_mut(ptr::null_mut(), 0);
+    unsafe {
+        danger.as_mut().expect("references must not be null");
+    }
+<
+
+============================================================================
+*rust-api-std::ptr::swap*
+std::ptr::swap
+
+Перемещает значения в двух изменяемых местах одного и того же типа, не
+деинициализируя ни то, ни другое.
+
+>
+    pub const unsafe fn swap<T>(x: *mut T, y: *mut T)
+<
+
+Swaps the values at two mutable locations of the same type, without
+deinitializing either.
+
+But for the following exceptions, this function is semantically equivalent
+to mem::swap:
+
+|rust-api-std::mem::swap|
+
+• It operates on raw pointers instead of references. When references are
+available, mem::swap should be preferred.
+
+|rust-api-std::mem::swap|
+
+• The two pointed-to values may overlap. If the values do overlap, then the
+overlapping region of memory from x will be used. This is demonstrated in
+the second example below.
+
+• The operation is “untyped” in the sense that data may be uninitialized or
+otherwise violate the requirements of T. The initialization state is
+preserved exactly.
+
+Условия безопасности ~
+
+Behavior is undefined if any of the following conditions are violated:
+
+• Both x and y must be valid for both reads and writes. They must remain
+valid even when the other pointer is written. (This means if the memory
+ranges overlap, the two pointers must not be subject to aliasing
+restrictions relative to each other.)
+
+|rust-api-module-std::ptr|
+
+• Both x and y must be properly aligned.
+
+Note that even if T has size 0, the pointers must be properly aligned.
+
+Примеры ~
+
+Swapping two non-overlapping regions:
+
+>
+    use std::ptr;
+    
+    let mut array = [0, 1, 2, 3];
+    
+    let (x, y) = array.split_at_mut(2);
+    let x = x.as_mut_ptr().cast::<[u32; 2]>(); // this is `array[0..2]`
+    let y = y.as_mut_ptr().cast::<[u32; 2]>(); // this is `array[2..4]`
+    
+    unsafe {
+        ptr::swap(x, y);
+        assert_eq!([2, 3, 0, 1], array);
+    }
+<
+
+Swapping two overlapping regions:
+
+>
+    use std::ptr;
+    
+    let mut array: [i32; 4] = [0, 1, 2, 3];
+    
+    let array_ptr: *mut i32 = array.as_mut_ptr();
+    
+    let x = array_ptr as *mut [i32; 3]; // this is `array[0..3]`
+    let y = unsafe { array_ptr.add(1) } as *mut [i32; 3]; // this is `array[1..4]`
+    
+    unsafe {
+        ptr::swap(x, y);
+        // The indices `1..3` of the slice overlap between `x` and `y`.
+        // Reasonable results would be for to them be `[2, 3]`, so that indices `0..3` are
+        // `[1, 2, 3]` (matching `y` before the `swap`); or for them to be `[0, 1]`
+        // so that indices `1..4` are `[0, 1, 2]` (matching `x` before the `swap`).
+        // This implementation is defined to make the latter choice.
+        assert_eq!([1, 0, 1, 2], array);
+    }
+<
+
+============================================================================
+*rust-api-std::ptr::swap_nonoverlapping*
+std::ptr::swap_nonoverlapping
+
+Обмен байтами `count * size_of::<T>()` между двумя областями памяти,
+начинающимися с `x` и `y`.
+
+>
+    pub const unsafe fn swap_nonoverlapping<T>(x: *mut T, y: *mut T, count: usize)
+<
+
+Swaps count * size_of::<T>() bytes between the two regions of memory
+beginning at x and y. The two regions must not overlap.
+
+The operation is “untyped” in the sense that data may be uninitialized or
+otherwise violate the requirements of T. The initialization state is
+preserved exactly.
+
+Условия безопасности ~
+
+Behavior is undefined if any of the following conditions are violated:
+
+• Both x and y must be valid for both reads and writes of count *
+size_of::<T>() bytes.
+
+|rust-api-module-std::ptr|
+
+• Both x and y must be properly aligned.
+
+• The region of memory beginning at x with a size of count * size_of::<T>()
+bytes must not overlap with the region of memory beginning at y with the
+same size.
+
+Note that even if the effectively copied size (count * size_of::<T>()) is 0,
+the pointers must be properly aligned.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::ptr;
+    
+    let mut x = [1, 2, 3, 4];
+    let mut y = [7, 8, 9];
+    
+    unsafe {
+        ptr::swap_nonoverlapping(x.as_mut_ptr(), y.as_mut_ptr(), 2);
+    }
+    
+    assert_eq!(x, [7, 8, 3, 4]);
+    assert_eq!(y, [1, 2, 9]);
+<
+
+============================================================================
+*rust-api-std::ptr::with_exposed_provenance*
+std::ptr::with_exposed_provenance
+
+Преобразует адрес обратно в указатель, подбирая некоторое ранее «обнаженное»
+происхождение.
+
+>
+    pub const fn with_exposed_provenance<T>(addr: usize) -> *const T
+<
+
+Converts an address back to a pointer, picking up some previously ‘exposed’
+provenance.
+
+|rust-api-module-std::ptr|
+
+This is fully equivalent to addr as *const T. The provenance of the returned
+pointer is that of some pointer that was previously exposed by passing it to
+expose_provenance, or a ptr as usize cast. In addition, memory which is
+outside the control of the Rust abstract machine (MMIO registers, for
+example) is always considered to be accessible with an exposed provenance,
+so long as this memory is disjoint from memory that will be used by the
+abstract machine such as the stack, heap, and statics.
+
+|rust-api-std::pointer::expose_provenance|
+
+The exact provenance that gets picked is not specified. The compiler will do
+its best to pick the “right” provenance for you (whatever that may be), but
+currently we cannot provide any guarantees about which provenance the
+resulting pointer will have – and therefore there is no definite
+specification for which memory the resulting pointer may access.
+
+If there is no previously ‘exposed’ provenance that justifies the way the
+returned pointer will be used, the program has undefined behavior. In
+particular, the aliasing rules still apply: pointers and references that
+have been invalidated due to aliasing accesses cannot be used anymore, even
+if they have been exposed!
+
+Due to its inherent ambiguity, this operation may not be supported by tools
+that help you to stay conformant with the Rust memory model. It is
+recommended to use Strict Provenance APIs such as with_addr wherever
+possible.
+
+|rust-api-module-std::ptr|  |rust-api-std::pointer::with_addr|
+
+On most platforms this will produce a value with the same bytes as the
+address. Platforms which need to store additional information in a pointer
+may not support this operation, since it is generally not possible to
+actually compute which provenance the returned pointer has to pick up.
+
+This is an Exposed Provenance API.
+
+|rust-api-module-std::ptr|
+
+============================================================================
+*rust-api-std::ptr::with_exposed_provenance_mut*
+std::ptr::with_exposed_provenance_mut
+
+Преобразует адрес обратно в изменяемый указатель, подбирая некоторое ранее
+«обнаженное» происхождение.
+
+>
+    pub const fn with_exposed_provenance_mut<T>(addr: usize) -> *mut T
+<
+
+Converts an address back to a mutable pointer, picking up some previously
+‘exposed’ provenance.
+
+|rust-api-module-std::ptr|
+
+This is fully equivalent to addr as *mut T. The provenance of the returned
+pointer is that of some pointer that was previously exposed by passing it to
+expose_provenance, or a ptr as usize cast. In addition, memory which is
+outside the control of the Rust abstract machine (MMIO registers, for
+example) is always considered to be accessible with an exposed provenance,
+so long as this memory is disjoint from memory that will be used by the
+abstract machine such as the stack, heap, and statics.
+
+|rust-api-std::pointer::expose_provenance|
+
+The exact provenance that gets picked is not specified. The compiler will do
+its best to pick the “right” provenance for you (whatever that may be), but
+currently we cannot provide any guarantees about which provenance the
+resulting pointer will have – and therefore there is no definite
+specification for which memory the resulting pointer may access.
+
+If there is no previously ‘exposed’ provenance that justifies the way the
+returned pointer will be used, the program has undefined behavior. In
+particular, the aliasing rules still apply: pointers and references that
+have been invalidated due to aliasing accesses cannot be used anymore, even
+if they have been exposed!
+
+Due to its inherent ambiguity, this operation may not be supported by tools
+that help you to stay conformant with the Rust memory model. It is
+recommended to use Strict Provenance APIs such as with_addr wherever
+possible.
+
+|rust-api-module-std::ptr|  |rust-api-std::pointer::with_addr|
+
+On most platforms this will produce a value with the same bytes as the
+address. Platforms which need to store additional information in a pointer
+may not support this operation, since it is generally not possible to
+actually compute which provenance the returned pointer has to pick up.
+
+This is an Exposed Provenance API.
+
+|rust-api-module-std::ptr|
+
+============================================================================
+*rust-api-std::ptr::without_provenance*
+std::ptr::without_provenance
+
+Создает указатель с заданным адресом и без провенанса.
+
+>
+    pub const fn without_provenance<T>(addr: usize) -> *const T
+<
+
+Creates a pointer with the given address and no provenance.
+
+|rust-api-module-std::ptr|
+
+This is equivalent to ptr::null().with_addr(addr).
+
+Without provenance, this pointer is not associated with any actual
+allocation. Such a no-provenance pointer may be used for zero-sized memory
+accesses (if suitably aligned), but non-zero-sized memory accesses with a
+no-provenance pointer are UB. No-provenance pointers are little more than a
+usize address in disguise.
+
+This is different from addr as *const T, which creates a pointer that picks
+up a previously exposed provenance. See with_exposed_provenance for more
+details on that operation.
+
+|rust-api-std::ptr::with_exposed_provenance|
+
+This is a Strict Provenance API.
+
+|rust-api-module-std::ptr|
+
+============================================================================
+*rust-api-std::ptr::without_provenance_mut*
+std::ptr::without_provenance_mut
+
+Создает указатель с заданным адресом и без провенанса.
+
+>
+    pub const fn without_provenance_mut<T>(addr: usize) -> *mut T
+<
+
+Creates a pointer with the given address and no provenance.
+
+|rust-api-module-std::ptr|
+
+This is equivalent to ptr::null_mut().with_addr(addr).
+
+Without provenance, this pointer is not associated with any actual
+allocation. Such a no-provenance pointer may be used for zero-sized memory
+accesses (if suitably aligned), but non-zero-sized memory accesses with a
+no-provenance pointer are UB. No-provenance pointers are little more than a
+usize address in disguise.
+
+This is different from addr as *mut T, which creates a pointer that picks up
+a previously exposed provenance. See with_exposed_provenance_mut for more
+details on that operation.
+
+|rust-api-std::ptr::with_exposed_provenance_mut|
+
+This is a Strict Provenance API.
+
+|rust-api-module-std::ptr|
+
+============================================================================
+*rust-api-std::ptr::write*
+std::ptr::write
+
+Перезаписывает местоположение памяти с заданным значением без чтения или
+опускания старого значения.
+
+>
+    pub const unsafe fn write<T>(dst: *mut T, src: T)
+<
+
+Overwrites a memory location with the given value without reading or
+dropping the old value.
+
+write does not drop the contents of dst. This is safe, but it could leak
+allocations or resources, so care should be taken not to overwrite an object
+that should be dropped.
+
+Additionally, it does not drop src. Semantically, src is moved into the
+location pointed to by dst.
+
+This is appropriate for initializing uninitialized memory, or overwriting
+memory that has previously been read from.
+
+|rust-api-std::ptr::read|
+
+Условия безопасности ~
+
+Behavior is undefined if any of the following conditions are violated:
+
+• dst must be valid for writes or T must be a ZST.
+
+|rust-api-module-std::ptr|
+
+• dst must be properly aligned. Use write_unaligned if this is not the case.
+
+|rust-api-std::ptr::write_unaligned|
+
+Note that even if T has size 0, the pointer must be properly aligned.
+
+Примеры ~
+
+Basic usage:
+
+>
+    let mut x = 0;
+    let y = &mut x as *mut i32;
+    let z = 12;
+    
+    unsafe {
+        std::ptr::write(y, z);
+        assert_eq!(std::ptr::read(y), 12);
+    }
+<
+
+Manually implement mem::swap:
+
+|rust-api-std::mem::swap|
+
+>
+    use std::ptr;
+    
+    fn swap<T>(a: &mut T, b: &mut T) {
+        unsafe {
+            // Create a bitwise copy of the value at `a` in `tmp`.
+            let tmp = ptr::read(a);
+    
+            // Exiting at this point (either by explicitly returning or by
+            // calling a function which panics) would cause the value in `tmp` to
+            // be dropped while the same value is still referenced by `a`. This
+            // could trigger undefined behavior if `T` is not `Copy`.
+    
+            // Create a bitwise copy of the value at `b` in `a`.
+            // This is safe because mutable references cannot alias.
+            ptr::copy_nonoverlapping(b, a, 1);
+    
+            // As above, exiting here could trigger undefined behavior because
+            // the same value is referenced by `a` and `b`.
+    
+            // Move `tmp` into `b`.
+            ptr::write(b, tmp);
+    
+            // `tmp` has been moved (`write` takes ownership of its second argument),
+            // so nothing is dropped implicitly here.
+        }
+    }
+    
+    let mut foo = "foo".to_owned();
+    let mut bar = "bar".to_owned();
+    
+    swap(&mut foo, &mut bar);
+    
+    assert_eq!(foo, "bar");
+    assert_eq!(bar, "foo");
+<
+
+============================================================================
+*rust-api-std::ptr::write_bytes*
+std::ptr::write_bytes
+
+Устанавливает байты памяти `count * size_of::<T>()`, начиная с `dst` и
+заканчивая `val`.
+
+>
+    pub const unsafe fn write_bytes<T>(dst: *mut T, val: u8, count: usize)
+<
+
+Sets count * size_of::<T>() bytes of memory starting at dst to val.
+
+write_bytes is similar to C’s memset, but sets count * size_of::<T>() bytes
+to val.
+
+Условия безопасности ~
+
+Behavior is undefined if any of the following conditions are violated:
+
+• dst must be valid for writes of count * size_of::<T>() bytes.
+
+|rust-api-module-std::ptr|
+
+• dst must be properly aligned.
+
+Note that even if the effectively copied size (count * size_of::<T>()) is 0,
+the pointer must be properly aligned.
+
+Additionally, note that changing *dst in this way can easily lead to
+undefined behavior (UB) later if the written bytes are not a valid
+representation of some T. For instance, the following is an incorrect use of
+this function:
+
+>
+    unsafe {
+        let mut value: u8 = 0;
+        let ptr: *mut bool = &mut value as *mut u8 as *mut bool;
+        let _bool = ptr.read(); // This is fine, `ptr` points to a valid `bool`.
+        ptr.write_bytes(42u8, 1); // This function itself does not cause UB...
+        let _bool = ptr.read(); // ...but it makes this operation UB! ⚠️
+    }
+<
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::ptr;
+    
+    let mut vec = vec![0u32; 4];
+    unsafe {
+        let vec_ptr = vec.as_mut_ptr();
+        ptr::write_bytes(vec_ptr, 0xfe, 2);
+    }
+    assert_eq!(vec, [0xfefefefe, 0xfefefefe, 0, 0]);
+<
+
+============================================================================
+*rust-api-std::ptr::write_unaligned*
+std::ptr::write_unaligned
+
+Перезаписывает местоположение памяти с заданным значением без чтения или
+опускания старого значения.
+
+>
+    pub const unsafe fn write_unaligned<T>(dst: *mut T, src: T)
+<
+
+Overwrites a memory location with the given value without reading or
+dropping the old value.
+
+Unlike write(), the pointer may be unaligned.
+
+|rust-api-std::ptr::write|
+
+write_unaligned does not drop the contents of dst. This is safe, but it
+could leak allocations or resources, so care should be taken not to
+overwrite an object that should be dropped.
+
+Additionally, it does not drop src. Semantically, src is moved into the
+location pointed to by dst.
+
+This is appropriate for initializing uninitialized memory, or overwriting
+memory that has previously been read with read_unaligned.
+
+|rust-api-std::ptr::read_unaligned|
+
+Условия безопасности ~
+
+Behavior is undefined if any of the following conditions are violated:
+
+• dst must be valid for writes.
+
+|rust-api-module-std::ptr|
+
+On packed structs ~
+
+Attempting to create a raw pointer to an unaligned struct field with an
+expression such as &packed.unaligned as *const FieldType creates an
+intermediate unaligned reference before converting that to a raw pointer.
+That this reference is temporary and immediately cast is inconsequential as
+the compiler always expects references to be properly aligned. As a result,
+using &packed.unaligned as *const FieldType causes immediate undefined
+behavior in your program.
+
+Instead, you must use the &raw mut syntax to create the pointer. You may use
+that constructed pointer together with this function.
+
+An example of how to do it and how this relates to write_unaligned is:
+
+>
+    #[repr(packed, C)]
+    struct Packed {
+        _padding: u8,
+        unaligned: u32,
+    }
+    
+    let mut packed: Packed = unsafe { std::mem::zeroed() };
+    
+    // Take the address of a 32-bit integer which is not aligned.
+    // In contrast to `&packed.unaligned as *mut _`, this has no undefined behavior.
+    let unaligned = &raw mut packed.unaligned;
+    
+    unsafe { std::ptr::write_unaligned(unaligned, 42) };
+    
+    assert_eq!({packed.unaligned}, 42); // `{...}` forces copying the field instead of creating a reference.
+<
+
+Accessing unaligned fields directly with e.g. packed.unaligned is safe
+however (as can be seen in the assert_eq! above).
+
+Примеры ~
+
+Write a usize value to a byte buffer:
+
+>
+    fn write_usize(x: &mut [u8], val: usize) {
+        assert!(x.len() >= size_of::<usize>());
+    
+        let ptr = x.as_mut_ptr() as *mut usize;
+    
+        unsafe { ptr.write_unaligned(val) }
+    }
+<
+
+============================================================================
+*rust-api-std::ptr::write_volatile*
+std::ptr::write_volatile
+
+Выполняет волатильную запись местоположения памяти с заданным значением без
+чтения или опускания старого значения.
+
+>
+    pub unsafe fn write_volatile<T>(dst: *mut T, src: T)
+<
+
+Performs a volatile write of a memory location with the given value without
+reading or dropping the old value.
+
+Volatile operations are intended to act on I/O memory. As such, they are
+considered externally observable events (just like syscalls), and are
+guaranteed to not be elided or reordered by the compiler across other
+externally observable events. With this in mind, there are two cases of
+usage that need to be distinguished:
+
+• When a volatile operation is used for memory inside an allocation, it
+behaves exactly like write, except for the additional guarantee that it
+won’t be elided or reordered across other externally observable events (see
+above). This implies that the operation will actually access memory and not
+e.g. be lowered to a register access. Other than that, all the usual rules
+for memory accesses apply (including provenance). In particular, just like
+in C, whether an operation is volatile has no bearing whatsoever on
+questions involving concurrent access from multiple threads. Volatile
+accesses behave exactly like non-atomic accesses in that regard.
+
+|rust-api-module-std::ptr|  |rust-api-std::ptr::write|
+
+• Volatile operations, however, may also be used to access memory that is
+outside of any Rust allocation. In this use-case, the pointer does not have
+to be valid for writes. This is typically used for CPU and peripheral
+registers that must be accessed via an I/O memory mapping, most commonly at
+fixed addresses reserved by the hardware. These often have special semantics
+associated to their manipulation, and cannot be used as general purpose
+memory. Here, any address value is possible, including 0 and usize::MAX, so
+long as the semantics of such a write are well-defined by the target
+hardware. The provenance of the pointer is irrelevant, and it can be created
+with without_provenance_mut. The access is allowed to trap, which must
+immediately abort the process. It can also cause other side-effects, but
+those must not affect Rust-allocated memory in any way. This access is still
+not considered atomic, and as such it cannot be used for inter-thread
+synchronization.
+
+|rust-api-module-std::ptr|  |rust-api-std::usize::MAX.associatedconstant|
+|rust-api-std::ptr::without_provenance_mut|
+|rust-api-module-std::sync::atomic|
+
+Note that volatile memory operations on zero-sized types (e.g., if a
+zero-sized type is passed to write_volatile) are noops and may be ignored.
+
+write_volatile does not drop the contents of dst. This is safe, but it could
+leak allocations or resources, so care should be taken not to overwrite an
+object that should be dropped when operating on Rust memory. Additionally,
+it does not drop src. Semantically, src is moved into the location pointed
+to by dst.
+
+When invoked during const evaluation, this behaves like a regular write. In
+particular, such reads must always follow the first of the two cases above.
+
+Store splitting ~
+
+Exactly which hardware stores are performed by this function is, in general,
+highly target-dependent.
+
+For a simple scalar, such as when T is a thin pointer, this will typically
+be one store assuming your target supports a store of exactly that size and
+alignment.
+
+For anything else, it will be split into multiple stores in some unspecified
+way. This can happen even for scalars: notably, on many targets storing a
+u128 will still need to be split, despite being “one” scalar. On many
+targets storing anything larger than a pointer will need to be split. On all
+current targets a store larger than 64 bytes will need to be split. Any
+store whose size is not a power of two will also almost certainly need to be
+split.
+
+There is no stability guarantee on how that splitting happens. It may change
+at any point.
+
+Условия безопасности ~
+
+Behavior is undefined if any of the following conditions are violated:
+
+• dst must be either valid for writes, or T must be a ZST, or dst must point
+to memory outside of all Rust allocations and writing to that memory must
+not cause any memory inside a Rust allocation to be modified.
+
+|rust-api-module-std::ptr|
+
+• dst must be properly aligned.
+
+Note that even if T has size 0, the pointer must be properly aligned.
+
+Примеры ~
+
+Basic usage:
+
+>
+    let mut x = 0;
+    let y = &mut x as *mut i32;
+    let z = 12;
+    
+    unsafe {
+        std::ptr::write_volatile(y, z);
+        assert_eq!(std::ptr::read_volatile(y), 12);
+    }
+<
+
+============================================================================
+*rust-api-module-std::ptr*
+std::ptr
+
+Ручно управлять памятью с помощью необработанных указателей.
+
+Содержимое модуля ~
+
+Manually manage memory through raw pointers.
+
+See also the pointer primitive types.
+
+|rust-api-std::pointer|
+
+Условия безопасности ~
+
+Many functions in this module take raw pointers as arguments and read from
+or write to them. For this to be safe, these pointers must be valid for the
+given access. Whether a pointer is valid depends on the operation it is used
+for (read or write), and the extent of the memory that is accessed (i.e.,
+how many bytes are read/written) – it makes no sense to ask “is this pointer
+valid”; one has to ask “is this pointer valid for a given access”. Most
+functions use *mut T and *const T to access only a single value, in which
+case the documentation omits the size and implicitly assumes it to be
+size_of::<T>() bytes.
+
+The precise rules for validity are not determined yet. The guarantees that
+are provided at this point are very minimal:
+
+• A null pointer is never valid for reads/writes.
+
+|rust-api-std::ptr::null|
+
+• For memory accesses of size zero, every non-null pointer is valid for
+reads/writes. The following points are only concerned with non-zero-sized
+accesses.
+
+• For a pointer to be valid for reads/writes, it is necessary, but not
+always sufficient, that the pointer be dereferenceable. The provenance of
+the pointer is used to determine which allocation it is derived from; a
+pointer is dereferenceable if the memory range of the given size starting at
+the pointer is entirely contained within the bounds of that allocation. Note
+that in Rust, every (stack-allocated) variable is considered a separate
+allocation.
+
+• All accesses performed by functions in this module are non-atomic in the
+sense of atomic operations used to synchronize between threads. This means
+it is undefined behavior to perform two concurrent accesses to the same
+location from different threads unless both accesses only read from memory.
+
+|rust-api-module-std::sync::atomic|
+
+• The result of casting a reference to a pointer is valid for reads/writes
+for as long as the underlying allocation is live and no reference (just raw
+pointers) is used to access the same memory. That is, reference and pointer
+accesses cannot be interleaved.
+
+These axioms, along with careful use of offset for pointer arithmetic, are
+enough to correctly implement many useful things in unsafe code. Stronger
+guarantees will be provided eventually, as the aliasing rules are being
+determined. For more information, see the book as well as the section in the
+reference devoted to undefined behavior.
+
+|rust-api-std::pointer::offset|
+|rust-doc-reference-behavior-considered-undefined|
+
+Note that some operations such as read and write do allow null pointers if
+the total size of the access is zero. However, other operations internally
+convert pointers into references. Therefore, the general notion of “valid
+for reads/writes” excludes null pointers, and the specific operations that
+permit null pointers mention that as an exception. Furthermore,
+read_volatile and write_volatile can be used in even more situations; see
+their documentation for details.
+
+|rust-api-std::ptr::read|  |rust-api-std::ptr::write|
+|rust-api-std::ptr::read_volatile|  |rust-api-std::ptr::write_volatile|
+
+We say that a pointer is “dangling” if it is not valid for any
+non-zero-sized accesses. This means out-of-bounds pointers, pointers to
+freed memory, null pointers, and pointers created with NonNull::dangling are
+all dangling.
+
+|rust-api-std::ptr::NonNull::dangling|
+
+Alignment ~
+
+Valid raw pointers as defined above are not necessarily properly aligned
+(where “proper” alignment is defined by the pointee type, i.e., *const T
+must be aligned to align_of::<T>()). However, most functions require their
+arguments to be properly aligned, and will explicitly state this requirement
+in their documentation. Notable exceptions to this are read_unaligned and
+write_unaligned.
+
+|rust-api-std::ptr::read_unaligned|  |rust-api-std::ptr::write_unaligned|
+
+When a function requires proper alignment, it does so even if the access has
+size 0, i.e., even if memory is not actually touched. Consider using
+NonNull::dangling in such cases.
+
+|rust-api-std::ptr::NonNull::dangling|
+
+Pointer to reference conversion ~
+
+When converting a pointer to a reference (e.g. via &*ptr or &mut *ptr),
+there are several rules that must be followed:
+
+• The pointer must be properly aligned.
+
+• It must be non-null.
+
+• It must be “dereferenceable” in the sense defined above.
+
+• The pointer must point to a valid value of type T.
+
+|rust-doc-reference-behavior-considered-undefined|
+
+• You must enforce Rust’s aliasing rules. The exact aliasing rules are not
+decided yet, so we only give a rough overview here. The rules also depend on
+whether a mutable or a shared reference is being created. When creating a
+mutable reference, then while this reference exists, the memory it points to
+must not get accessed (read or written) through any other pointer or
+reference not derived from this reference. When creating a shared reference,
+then while this reference exists, the memory it points to must not get
+mutated (except inside UnsafeCell).
+
+If a pointer follows all of these rules, it is said to be convertible to a
+(mutable or shared) reference.
+
+These rules apply even if the result is unused! (The part about being
+initialized is not yet fully decided, but until it is, the only safe
+approach is to ensure that they are indeed initialized.)
+
+An example of the implications of the above rules is that an expression such
+as unsafe { &*(0 as *const u8) } is Immediate Undefined Behavior.
+
+Allocation ~
+
+An allocation is a subset of program memory which is addressable from Rust,
+and within which pointer arithmetic is possible. Examples of allocations
+include heap allocations, stack-allocated variables, statics, and consts.
+The safety preconditions of some Rust operations - such as offset and field
+projections (expr.field) - are defined in terms of the allocations on which
+they operate.
+
+An allocation has a base address, a size, and a set of memory addresses. It
+is possible for an allocation to have zero size, but such an allocation will
+still have a base address. The base address of an allocation is not
+necessarily unique. While it is currently the case that an allocation always
+has a set of memory addresses which is fully contiguous (i.e., has no
+“holes”), there is no guarantee that this will not change in the future.
+
+An allocation can be either mutable (the common case) or read-only.
+Read-only allocations are implicitly introduced by the compiler for static
+items without interior mutability and for const items. Writing or creating a
+mutable reference to a read-only allocation is undefined behavior, and most
+atomic operations are not supported for read-only allocations either (see
+here for exceptions). Additionally, some target-specific intrinsics are not
+supported on read-only allocations even if their memory write is masked off,
+such as _mm_maskmoveu_si128.
+
+|rust-api-module-std::sync::atomic|
+|rust-api-core::arch::x86::_mm_maskmoveu_si128|
+
+Allocations must behave like “normal” memory: in particular, reads must not
+have side-effects, and writes must become visible to other threads using the
+usual synchronization primitives. Allocations must support all atomic
+operations that are available for the target (as determined by the
+target_has_atomic* set of cfg flags). Read-only allocations only have to
+support the operations permitted there. The precise instructions used for
+atomic operations are generally not guaranteed, so portable software should
+place all Rust allocations in memory regions that support all atomic
+instructions.
+
+|rust-api-module-std::sync::atomic|
+
+For any allocation with base address, size, and a set of addresses, the
+following are guaranteed:
+
+• For all addresses a in addresses, a is in the range base .. (base + size)
+(note that this requires a < base + size, not a <= base + size)
+
+• base is not equal to null() (i.e., the address with the numerical value 0)
+
+|rust-api-std::ptr::null|
+
+• base + size <= usize::MAX
+
+• size <= isize::MAX
+
+As a consequence of these guarantees, given any address a within the set of
+addresses of an allocation:
+
+• It is guaranteed that a - base does not overflow isize
+
+• It is guaranteed that a - base is non-negative
+
+• It is guaranteed that, given o = a - base (i.e., the offset of a within
+the allocation), base + o will not wrap around the address space (in other
+words, will not overflow usize)
+
+Allocations typically have a fixed size that cannot change. However,
+allocations created by directly invoking page table operations of the
+operating system, e.g. via mmap, are allowed to grow by adding more pages to
+them at the end. Adding more pages before the beginning, or unmapping parts
+of an allocation (i.e., shrinking it or punching holes into it), is
+currently not supported. Allocations created via “compiler-recognized”
+operations, such as std::alloc methods or libc::malloc, can never change
+their size, even if they use mmap under the hood.
+
+Provenance ~
+
+Pointers are not simply an “integer” or “address”. For instance, it’s
+uncontroversial to say that a Use After Free is clearly Undefined Behavior,
+even if you “get lucky” and the freed memory gets reallocated before your
+read/write (in fact this is the worst-case scenario, UAFs would be much less
+concerning if this didn’t happen!). As another example, consider that
+wrapping_offset is documented to “remember” the allocation that the original
+pointer points to, even if it is offset far outside the memory range
+occupied by that allocation. To rationalize claims like this, pointers need
+to somehow be more than just their addresses: they must have provenance.
+
+|rust-api-std::pointer::wrapping_offset|
+
+A pointer value in Rust semantically contains the following information:
+
+• The address it points to, which can be represented by a usize.
+
+• The provenance it has, defining the memory it has permission to access.
+Provenance can be absent, in which case the pointer does not have permission
+to access any memory.
+
+The exact structure of provenance is not yet specified, but the permission
+defined by a pointer’s provenance have a spatial component, a temporal
+component, and a mutability component:
+
+• Spatial: The set of memory addresses that the pointer is allowed to
+access.
+
+• Temporal: The timespan during which the pointer is allowed to access those
+memory addresses.
+
+• Mutability: Whether the pointer may only access the memory for reads, or
+also access it for writes. Note that this can interact with the other
+components, e.g. a pointer might permit mutation only for a subset of
+addresses, or only for a subset of its maximal timespan.
+
+When an allocation is created, it has a unique Original Pointer. For alloc
+APIs this is literally the pointer the call returns, and for local variables
+and statics, this is the name of the variable/static. (This is mildly
+overloading the term “pointer” for the sake of brevity/exposition.)
+
+The Original Pointer for an allocation has provenance that constrains the
+spatial permissions of this pointer to the memory range of the allocation,
+and the temporal permissions to the lifetime of the allocation. Provenance
+is implicitly inherited by all pointers transitively derived from the
+Original Pointer through operations like offset, borrowing, and pointer
+casts. Some operations may shrink the permissions of the derived provenance,
+limiting how much memory it can access or how long it’s valid for (i.e.
+borrowing a subfield and subslicing can shrink the spatial component of
+provenance, and all borrowing can shrink the temporal component of
+provenance). However, no operation can ever grow the permissions of the
+derived provenance: even if you “know” there is a larger allocation, you
+can’t derive a pointer with a larger provenance. Similarly, you cannot
+“recombine” two contiguous provenances back into one (i.e. with a fn
+merge(&[T], &[T]) -> &[T]).
+
+|rust-api-std::pointer::offset|
+
+A reference to a place always has provenance over at least the memory that
+place occupies. A reference to a slice always has provenance over at least
+the range that slice describes. Whether and when exactly the provenance of a
+reference gets “shrunk” to exactly fit the memory it points to is not yet
+determined.
+
+A shared reference only ever has provenance that permits reading from
+memory, and never permits writes, except inside UnsafeCell.
+
+|rust-api-std::cell::UnsafeCell|
+
+Provenance can affect whether a program has undefined behavior:
+
+• It is undefined behavior to access memory through a pointer that does not
+have provenance over that memory. Note that a pointer “at the end” of its
+provenance is not actually outside its provenance, it just has 0 bytes it
+can load/store. Zero-sized accesses do not require any provenance since they
+access an empty range of memory.
+
+• It is undefined behavior to offset a pointer across a memory range that is
+not contained in the allocation it is derived from, or to offset_from two
+pointers not derived from the same allocation. Provenance is used to say
+what exactly “derived from” even means: the lineage of a pointer is traced
+back to the Original Pointer it descends from, and that identifies the
+relevant allocation. In particular, it’s always UB to offset a pointer
+derived from something that is now deallocated, except if the offset is 0.
+
+|rust-api-std::pointer::offset|  |rust-api-std::pointer::offset_from|
+
+But it is still sound to:
+
+• Create a pointer without provenance from just an address (see
+without_provenance). Such a pointer cannot be used for memory accesses
+(except for zero-sized accesses). This can still be useful for sentinel
+values like null or to represent a tagged pointer that will never be
+dereferenceable. In general, it is always sound for an integer to pretend to
+be a pointer “for fun” as long as you don’t use operations on it which
+require it to be valid (non-zero-sized offset, read, write, etc).
+
+|rust-api-std::ptr::without_provenance|
+
+• Forge an allocation of size zero at any sufficiently aligned non-null
+address. i.e. the usual “ZSTs are fake, do what you want” rules apply.
+
+• wrapping_offset a pointer outside its provenance. This includes pointers
+which have “no” provenance. In particular, this makes it sound to do pointer
+tagging tricks.
+
+|rust-api-std::pointer::wrapping_offset|
+
+• Compare arbitrary pointers by address. Pointer comparison ignores
+provenance and addresses are just integers, so there is always a coherent
+answer, even if the pointers are dangling or from different provenances.
+Note that if you get “lucky” and notice that a pointer at the end of one
+allocation is the “same” address as the start of another allocation,
+anything you do with that fact is probably going to be gibberish. The scope
+of that gibberish is kept under control by the fact that the two pointers
+still aren’t allowed to access the other’s allocation (bytes), because they
+still have different provenance.
+
+Note that the full definition of provenance in Rust is not decided yet, as
+this interacts with the as-yet undecided aliasing rules.
+
+Pointers Vs Integers ~
+
+From this discussion, it becomes very clear that a usize cannot accurately
+represent a pointer, and converting from a pointer to a usize is generally
+an operation which only extracts the address. Converting this address back
+into pointer requires somehow answering the question: which provenance
+should the resulting pointer have?
+
+Rust provides two ways of dealing with this situation: Strict Provenance and
+Exposed Provenance.
+
+Note that a pointer can represent a usize (via without_provenance), so the
+right type to use in situations where a value is “sometimes a pointer and
+sometimes a bare usize” is a pointer type.
+
+|rust-api-std::ptr::without_provenance|
+
+Strict Provenance ~
+
+“Strict Provenance” refers to a set of APIs designed to make working with
+provenance more explicit. They are intended as substitutes for casting a
+pointer to an integer and back.
+
+Entirely avoiding integer-to-pointer casts successfully side-steps the
+inherent ambiguity of that operation. This benefits compiler optimizations,
+and it is pretty much a requirement for using tools like Miri and
+architectures like CHERI that aim to detect and diagnose pointer misuse.
+
+The key insight to making programming without integer-to-pointer casts at
+all viable is the with_addr method:
+
+|rust-api-std::pointer::with_addr|
+
+>
+    /// Creates a new pointer with the given address and the provenance  of `self`.
+    ///
+    /// This is similar to a `addr as *const T` cast,
+    /// but copies the provenance of `self` to the new pointer.
+    /// This avoids the inherent ambiguity of the unary cast.
+    ///
+    /// This is equivalent to using `wrapping_offset` to offset `self` to the given address,
+    /// and therefore has all the same capabilities and restrictions.
+    pub fn with_addr(self, addr: usize) -> Self;
+<
+
+So you’re still able to drop down to the address representation and do
+whatever clever bit tricks you want as long as you’re able to keep around a
+pointer into the allocation you care about that can “reconstitute” the
+provenance. Usually this is very easy, because you only are taking a
+pointer, messing with the address, and then immediately converting back to a
+pointer. To make this use case more ergonomic, we provide the map_addr
+method.
+
+|rust-api-std::pointer::map_addr|
+
+To help make it clear that code is “following” Strict Provenance semantics,
+we also provide an addr method which promises that the returned address is
+not part of a pointer-integer-pointer roundtrip. In the future we may
+provide a lint for pointer<->integer casts to help you audit if your code
+conforms to strict provenance.
+
+|rust-api-std::pointer::addr|
+
+Using Strict Provenance ~
+
+Most code needs no changes to conform to strict provenance, as the only
+really concerning operation is casts from usize to a pointer. For code which
+does cast a usize to a pointer, the scope of the change depends on exactly
+what you’re doing.
+
+In general, you just need to make sure that if you want to convert a usize
+address to a pointer and then use that pointer to read/write memory, you
+need to keep around a pointer that has sufficient provenance to perform that
+read/write itself. In this way all of your casts from an address to a
+pointer are essentially just applying offsets/indexing.
+
+This is generally trivial to do for simple cases like tagged pointers as
+long as you represent the tagged pointer as an actual pointer and not a
+usize. For instance:
+
+>
+    // A flag we want to pack into our pointer
+    static HAS_DATA: usize = 0x1;
+    static FLAG_MASK: usize = !HAS_DATA;
+    
+    // Our value, which must have enough alignment to have spare least-significant-bits.
+    let my_precious_data: u32 = 17;
+    assert!(align_of::<u32>() > 1);
+    
+    // Create a tagged pointer
+    let ptr = &my_precious_data as *const u32;
+    let tagged = ptr.map_addr(|addr| addr | HAS_DATA);
+    
+    // Check the flag:
+    if tagged.addr() & HAS_DATA != 0 {
+        // Untag and read the pointer
+        let data = unsafe { *tagged.map_addr(|addr| addr & FLAG_MASK) };
+        assert_eq!(data, 17);
+    } else {
+        unreachable!()
+    }
+<
+
+(Yes, if you’ve been using AtomicUsize for pointers in concurrent
+datastructures, you should be using AtomicPtr instead. If that messes up the
+way you atomically manipulate pointers, we would like to know why, and what
+needs to be done to fix it.)
+
+|rust-api-std::sync::atomic::AtomicUsize|
+|rust-api-std::sync::atomic::AtomicPtr|
+
+Situations where a valid pointer must be created from just an address, such
+as baremetal code accessing a memory-mapped interface at a fixed address,
+cannot currently be handled with strict provenance APIs and should use
+exposed provenance.
+
+Exposed Provenance ~
+
+As discussed above, integer-to-pointer casts are not possible with Strict
+Provenance APIs. This is by design: the goal of Strict Provenance is to
+provide a clear specification that we are confident can be formalized
+unambiguously and can be subject to precise formal reasoning.
+Integer-to-pointer casts do not (currently) have such a clear specification.
+
+However, there exist situations where integer-to-pointer casts cannot be
+avoided, or where avoiding them would require major refactoring. Legacy
+platform APIs also regularly assume that usize can capture all the
+information that makes up a pointer. Bare-metal platforms can also require
+the synthesis of a pointer “out of thin air” without anywhere to obtain
+proper provenance from.
+
+Rust’s model for dealing with integer-to-pointer casts is called Exposed
+Provenance. However, the semantics of Exposed Provenance are on much less
+solid footing than Strict Provenance, and at this point it is not yet clear
+whether a satisfying unambiguous semantics can be defined for Exposed
+Provenance. (If that sounds bad, be reassured that other popular languages
+that provide integer-to-pointer casts are not faring any better.)
+Furthermore, Exposed Provenance will not work (well) with tools like Miri
+and CHERI.
+
+Exposed Provenance is provided by the expose_provenance and
+with_exposed_provenance methods, which are equivalent to as casts between
+pointers and integers.
+
+|rust-api-std::pointer::expose_provenance|
+|rust-api-std::ptr::with_exposed_provenance|
+
+• expose_provenance is a lot like addr, but additionally adds the provenance
+of the pointer to a global list of ‘exposed’ provenances. (This list is
+purely conceptual, it exists for the purpose of specifying Rust but is not
+materialized in actual executions, except in tools like Miri.) Memory which
+is outside the control of the Rust abstract machine (MMIO registers, for
+example) is always considered to be exposed, so long as this memory is
+disjoint from memory that will be used by the abstract machine such as the
+stack, heap, and statics.
+
+|rust-api-std::pointer::expose_provenance|  |rust-api-std::pointer::addr|
+
+• with_exposed_provenance can be used to construct a pointer with one of
+these previously ‘exposed’ provenances. with_exposed_provenance takes only
+addr: usize as arguments, so unlike in with_addr there is no indication of
+what the correct provenance for the returned pointer is – and that is
+exactly what makes integer-to-pointer casts so tricky to rigorously specify!
+The compiler will do its best to pick the right provenance for you, but
+currently we cannot provide any guarantees about which provenance the
+resulting pointer will have. Only one thing is clear: if there is no
+previously ‘exposed’ provenance that justifies the way the returned pointer
+will be used, the program has undefined behavior.
+
+|rust-api-std::ptr::with_exposed_provenance|
+|rust-api-std::pointer::with_addr|
+
+If at all possible, we encourage code to be ported to Strict Provenance
+APIs, thus avoiding the need for Exposed Provenance. Maximizing the amount
+of such code is a major win for avoiding specification complexity and to
+facilitate adoption of tools like CHERI and Miri that can be a big help in
+increasing the confidence in (unsafe) Rust code. However, we acknowledge
+that this is not always possible, and offer Exposed Provenance as a way to
+explicit “opt out” of the well-defined semantics of Strict Provenance, and
+“opt in” to the unclear semantics of integer-to-pointer casts.
+
+Макросы ~
+
+|rust-api-std::ptr::addr_of|
+
+Creates a const raw pointer to a place, without creating an intermediate
+reference.
+
+|rust-api-std::ptr::addr_of_mut|
+
+Creates a mut raw pointer to a place, without creating an intermediate
+reference.
+
+Структуры ~
+
+|rust-api-std::ptr::NonNull|
+
+*mut T but non-zero and covariant.
+
+|rust-doc-reference-subtyping|
+
+|rust-api-std::ptr::DynMetadata|
+
+The metadata for a Dyn = dyn SomeTrait trait object type.
+
+Трейты ~
+
+|rust-api-std::ptr::Pointee|
+
+Предоставляет тип метаданных указателя любого типа point-to.
+
+Provides the pointer metadata type of any pointed-to type.
+
+Функции ~
+
+|rust-api-std::ptr::addr_eq|
+
+Сравнивает адреса двух указателей на равенство, игнорируя любые метаданные в
+указателях жира.
+
+Compares the addresses of the two pointers for equality, ignoring any
+metadata in fat pointers.
+
+|rust-api-std::ptr::copy|
+
+Copies count * size_of::<T>() bytes from src to dst. The source and
+destination may overlap.
+
+|rust-api-std::ptr::copy_nonoverlapping|
+
+Copies count * size_of::<T>() bytes from src to dst. The source and
+destination must not overlap.
+
+|rust-api-std::ptr::dangling|
+
+Создает новый указатель, который является болтающимся, но ненулевым и хорошо
+выровненным.
+
+Creates a new pointer that is dangling, but non-null and well-aligned.
+
+|rust-api-std::ptr::dangling_mut|
+
+Создает новый указатель, который является болтающимся, но ненулевым и хорошо
+выровненным.
+
+Creates a new pointer that is dangling, but non-null and well-aligned.
+
+|rust-api-std::ptr::drop_in_place|
+
+Выполняет деструктор (если таковой имеется) заостренного значения.
+
+Executes the destructor (if any) of the pointed-to value.
+
+|rust-api-std::ptr::eq|
+
+Сравнение необработанных указателей на равенство.
+
+Compares raw pointers for equality.
+
+|rust-api-std::ptr::fn_addr_eq|
+
+Сравнение адресов двух указателей функций для равенства.
+
+Compares the addresses of the two function pointers for equality.
+
+|rust-api-std::ptr::from_mut|
+
+Преобразует изменяемую ссылку на необработанный указатель.
+
+Converts a mutable reference to a raw pointer.
+
+|rust-api-std::ptr::from_ref|
+
+Преобразует ссылку на необработанный указатель.
+
+Converts a reference to a raw pointer.
+
+|rust-api-std::ptr::hash|
+
+Хешать необработанный указатель.
+
+Hash a raw pointer.
+
+|rust-api-std::ptr::null|
+
+Создает нулевой необработанный указатель.
+
+Creates a null raw pointer.
+
+|rust-api-std::ptr::null_mut|
+
+Создает нулевой неизменяемый необработанный указатель.
+
+Creates a null mutable raw pointer.
+
+|rust-api-std::ptr::read|
+
+Reads the value from src without moving it. This leaves the memory in src
+unchanged.
+
+|rust-api-std::ptr::read_unaligned|
+
+Reads the value from src without moving it. This leaves the memory in src
+unchanged.
+
+|rust-api-std::ptr::read_volatile|
+
+Performs a volatile read of the value from src without moving it.
+
+|rust-api-std::ptr::replace|
+
+Moves src into the pointed dst, returning the previous dst value.
+
+|rust-api-std::ptr::slice_from_raw_parts|
+
+Образует сырой ломтик из указателя и длины.
+
+Forms a raw slice from a pointer and a length.
+
+|rust-api-std::ptr::slice_from_raw_parts_mut|
+
+Образует сырой изменяемый кусочек из указателя и длины.
+
+Forms a raw mutable slice from a pointer and a length.
+
+|rust-api-std::ptr::swap|
+
+Перемещает значения в двух изменяемых местах одного и того же типа, не
+деинициализируя ни то, ни другое.
+
+Swaps the values at two mutable locations of the same type, without
+deinitializing either.
+
+|rust-api-std::ptr::swap_nonoverlapping|
+
+Swaps count * size_of::<T>() bytes between the two regions of memory
+beginning at x and y. The two regions must not overlap.
+
+|rust-api-std::ptr::with_exposed_provenance|
+
+Преобразует адрес обратно в указатель, подбирая некоторое ранее «обнаженное»
+происхождение.
+
+Converts an address back to a pointer, picking up some previously ‘exposed’
+provenance.
+
+|rust-api-std::ptr::with_exposed_provenance_mut|
+
+Преобразует адрес обратно в изменяемый указатель, подбирая некоторое ранее
+«обнаженное» происхождение.
+
+Converts an address back to a mutable pointer, picking up some previously
+‘exposed’ provenance.
+
+|rust-api-std::ptr::without_provenance|
+
+Создает указатель с заданным адресом и без провенанса.
+
+Creates a pointer with the given address and no provenance.
+
+|rust-api-std::ptr::without_provenance_mut|
+
+Создает указатель с заданным адресом и без провенанса.
+
+Creates a pointer with the given address and no provenance.
+
+|rust-api-std::ptr::write|
+
+Перезаписывает местоположение памяти с заданным значением без чтения или
+опускания старого значения.
+
+Overwrites a memory location with the given value without reading or
+dropping the old value.
+
+|rust-api-std::ptr::write_bytes|
+
+Sets count * size_of::<T>() bytes of memory starting at dst to val.
+
+|rust-api-std::ptr::write_unaligned|
+
+Перезаписывает местоположение памяти с заданным значением без чтения или
+опускания старого значения.
+
+Overwrites a memory location with the given value without reading or
+dropping the old value.
+
+|rust-api-std::ptr::write_volatile|
+
+Выполняет волатильную запись местоположения памяти с заданным значением без
+чтения или опускания старого значения.
+
+Performs a volatile write of a memory location with the given value without
+reading or dropping the old value.
+
+|rust-api-std::ptr::from_raw_parts|
+
+Формирует (возможно, в целом) необработанный указатель из указателя данных и
+метаданных.
+
+Forms a (possibly-wide) raw pointer from a data pointer and metadata.
+
+|rust-api-std::ptr::from_raw_parts_mut|
+
+Performs the same functionality as from_raw_parts, except that a raw *mut
+pointer is returned, as opposed to a raw *const pointer.
+
+|rust-api-std::ptr::from_raw_parts|
+
+|rust-api-std::ptr::metadata|
+
+Извлекает компонент метаданных указателя.
+
+Extracts the metadata component of a pointer.
+
+Псевдонимы типов ~
+
+|rust-api-std::ptr::Alignment|
+
+Устаревший реэкспорт mem::Alignment.
+
+Deprecated re-export of mem::Alignment.
+
+|rust-api-std::mem::Alignment|
+
+Trait Aliases ~
+
+|rust-api-std::ptr::Thin|
+
+Указатели на типы, реализующие этот псевдоним черта, являются «тонкими».
+
+Pointers to types implementing this trait alias are “thin”.
+
+============================================================================
+*rust-api-std::ptr::addr_of!*
+std::ptr::addr_of!
+
+Реэкспорт или прежний путь. Объявление и примеры доступны по основному
+имени.
+
+|rust-api-std::ptr::addr_of|
+
+============================================================================
+*rust-api-std::ptr::addr_of*
+std::ptr::addr_of
+
+Создает необработанный указатель `const` на место, не создавая
+промежуточного ориентира.
+
+>
+    pub macro addr_of($place:expr) {
+        ...
+    }
+<
+
+Creates a const raw pointer to a place, without creating an intermediate
+reference.
+
+addr_of!(expr) is equivalent to &raw const expr. The macro is
+soft-deprecated; use &raw const instead.
+
+It is still an open question under which conditions writing through an
+addr_of!-created pointer is permitted. If the place expr evaluates to is
+based on a raw pointer, then the result of addr_of! inherits all permissions
+from that raw pointer. However, if the place is based on a reference, local
+variable, or static, then until all details are decided, the same rules as
+for shared references apply: it is UB to write through a pointer created
+with this operation, except for bytes located inside an UnsafeCell. Use &raw
+mut (or addr_of_mut) to create a raw pointer that definitely permits
+mutation.
+
+|rust-api-std::ptr::addr_of_mut|
+
+Creating a reference with &/&mut is only allowed if the pointer is properly
+aligned and points to initialized data. For cases where those requirements
+do not hold, raw pointers should be used instead. However, &expr as *const _
+creates a reference before casting it to a raw pointer, and that reference
+is subject to the same rules as all other references. This macro can create
+a raw pointer without creating a reference first.
+
+See addr_of_mut for how to create a pointer to uninitialized data. Doing
+that with addr_of would not make much sense since one could only read the
+data, and that would be Undefined Behavior.
+
+|rust-api-std::ptr::addr_of_mut|
+
+Условия безопасности ~
+
+The expr in addr_of!(expr) is evaluated as a place expression, but never
+loads from the place or requires the place to be dereferenceable. This means
+that addr_of!((*ptr).field) still requires the projection to field to be
+in-bounds, using the same rules as offset. However, addr_of!(*ptr) is
+defined behavior even if ptr is null, dangling, or misaligned.
+
+|rust-api-std::pointer::offset|
+
+Note that Deref/Index coercions (and their mutable counterparts) are applied
+inside addr_of! like everywhere else, in which case a reference is created
+to call Deref::deref or Index::index, respectively. The statements above
+only apply when no such coercions are applied.
+
+Example ~
+
+Correct usage: Creating a pointer to unaligned data
+
+>
+    use std::ptr;
+    
+    #[repr(packed)]
+    struct Packed {
+        f1: u8,
+        f2: u16,
+    }
+    
+    let packed = Packed { f1: 1, f2: 2 };
+    // `&packed.f2` would create an unaligned reference, and thus be Undefined Behavior!
+    let raw_f2 = ptr::addr_of!(packed.f2);
+    assert_eq!(unsafe { raw_f2.read_unaligned() }, 2);
+<
+
+Incorrect usage: Out-of-bounds fields projection
+
+>
+    use std::ptr;
+    
+    #[repr(C)]
+    struct MyStruct {
+        field1: i32,
+        field2: i32,
+    }
+    
+    let ptr: *const MyStruct = ptr::null();
+    let fieldptr = unsafe { ptr::addr_of!((*ptr).field2) }; // Undefined Behavior ⚠️
+<
+
+The field projection .field2 would offset the pointer by 4 bytes, but the
+pointer is not in-bounds of an allocation for 4 bytes, so this offset is
+Undefined Behavior. See the offset docs for a full list of requirements for
+inbounds pointer arithmetic; the same requirements apply to field
+projections, even inside addr_of!. (In particular, it makes no difference
+whether the pointer is null or dangling.)
+
+|rust-api-std::pointer::offset|
+
+============================================================================
+*rust-api-std::ptr::addr_of_mut!*
+std::ptr::addr_of_mut!
+
+Реэкспорт или прежний путь. Объявление и примеры доступны по основному
+имени.
+
+|rust-api-std::ptr::addr_of_mut|
+
+============================================================================
+*rust-api-std::ptr::addr_of_mut*
+std::ptr::addr_of_mut
+
+Создает необработанный указатель `mut` на место, не создавая промежуточного
+ориентира.
+
+>
+    pub macro addr_of_mut($place:expr) {
+        ...
+    }
+<
+
+Creates a mut raw pointer to a place, without creating an intermediate
+reference.
+
+addr_of_mut!(expr) is equivalent to &raw mut expr. The macro is
+soft-deprecated; use &raw mut instead.
+
+Creating a reference with &/&mut is only allowed if the pointer is properly
+aligned and points to initialized data. For cases where those requirements
+do not hold, raw pointers should be used instead. However, &mut expr as *mut
+_ creates a reference before casting it to a raw pointer, and that reference
+is subject to the same rules as all other references. This macro can create
+a raw pointer without creating a reference first.
+
+Условия безопасности ~
+
+The expr in addr_of_mut!(expr) is evaluated as a place expression, but never
+loads from the place or requires the place to be dereferenceable. This means
+that addr_of_mut!((*ptr).field) still requires the projection to field to be
+in-bounds, using the same rules as offset. However, addr_of_mut!(*ptr) is
+defined behavior even if ptr is null, dangling, or misaligned.
+
+|rust-api-std::pointer::offset|
+
+Note that Deref/Index coercions (and their mutable counterparts) are applied
+inside addr_of_mut! like everywhere else, in which case a reference is
+created to call Deref::deref or Index::index, respectively. The statements
+above only apply when no such coercions are applied.
+
+Примеры ~
+
+Correct usage: Creating a pointer to unaligned data
+
+>
+    use std::ptr;
+    
+    #[repr(packed)]
+    struct Packed {
+        f1: u8,
+        f2: u16,
+    }
+    
+    let mut packed = Packed { f1: 1, f2: 2 };
+    // `&mut packed.f2` would create an unaligned reference, and thus be Undefined Behavior!
+    let raw_f2 = ptr::addr_of_mut!(packed.f2);
+    unsafe { raw_f2.write_unaligned(42); }
+    assert_eq!({packed.f2}, 42); // `{...}` forces copying the field instead of creating a reference.
+<
+
+Correct usage: Creating a pointer to uninitialized data
+
+>
+    use std::{ptr, mem::MaybeUninit};
+    
+    struct Demo {
+        field: bool,
+    }
+    
+    let mut uninit = MaybeUninit::<Demo>::uninit();
+    // `&uninit.as_mut().field` would create a reference to an uninitialized `bool`,
+    // and thus be Undefined Behavior!
+    let f1_ptr = unsafe { ptr::addr_of_mut!((*uninit.as_mut_ptr()).field) };
+    unsafe { f1_ptr.write(true); }
+    let init = unsafe { uninit.assume_init() };
+<
+
+Incorrect usage: Out-of-bounds fields projection
+
+>
+    use std::ptr;
+    
+    #[repr(C)]
+    struct MyStruct {
+        field1: i32,
+        field2: i32,
+    }
+    
+    let ptr: *mut MyStruct = ptr::null_mut();
+    let fieldptr = unsafe { ptr::addr_of_mut!((*ptr).field2) }; // Undefined Behavior ⚠️
+<
+
+The field projection .field2 would offset the pointer by 4 bytes, but the
+pointer is not in-bounds of an allocation for 4 bytes, so this offset is
+Undefined Behavior. See the offset docs for a full list of requirements for
+inbounds pointer arithmetic; the same requirements apply to field
+projections, even inside addr_of_mut!. (In particular, it makes no
+difference whether the pointer is null or dangling.)
+
+|rust-api-std::pointer::offset|
+
+============================================================================
+*rust-api-std::ptr::DynMetadata*
+std::ptr::DynMetadata
+
+Метаданные для типа объекта с признаками `Dyn = dyn SomeTrait`.
+
+Связанные элементы ~
+
+|rust-api-std::ptr::DynMetadata::align_of|
+|rust-api-std::ptr::DynMetadata::layout|
+|rust-api-std::ptr::DynMetadata::size_of|
+
+>
+    pub struct DynMetadata<Dyn>where
+        Dyn: ?Sized,{ /* private fields */ }
+<
+
+Это ночной эксперимент API. (ptr_metadata # 81513)
+
+🔬This is a nightly-only experimental API. (ptr_metadata #81513)
+
+The metadata for a Dyn = dyn SomeTrait trait object type.
+
+It is a pointer to a vtable (virtual call table) that represents all the
+necessary information to manipulate the concrete type stored inside a trait
+object. The vtable notably contains:
+
+• type size
+
+• type alignment
+
+• a pointer to the type’s drop_in_place impl (may be a no-op for
+plain-old-data)
+
+• pointers to all the methods for the type’s implementation of the trait
+
+Note that the first three are special because they’re necessary to allocate,
+drop, and deallocate any trait object.
+
+It is possible to name this struct with a type parameter that is not a dyn
+trait object (for example DynMetadata<u64>) but not to obtain a meaningful
+value of that struct.
+
+Note that while this type implements PartialEq, comparing vtable pointers is
+unreliable: pointers to vtables of the same type for the same trait can
+compare inequal (because vtables are duplicated in multiple codegen units),
+and pointers to vtables of different types/traits can compare equal (since
+identical vtables can be deduplicated within a codegen unit).
+
+Реализации ~
+
+impl<Dyn> DynMetadata<Dyn>where Dyn: ?Sized, ~
+
+*rust-api-std::ptr::DynMetadata::size_of*
+pub fn size_of(self) -> usize ~
+
+Это ночной эксперимент API. (ptr_metadata # 81513)
+
+🔬This is a nightly-only experimental API. (ptr_metadata #81513)
+
+Returns the size of the type associated with this vtable.
+
+*rust-api-std::ptr::DynMetadata::align_of*
+pub fn align_of(self) -> usize ~
+
+Это ночной эксперимент API. (ptr_metadata # 81513)
+
+🔬This is a nightly-only experimental API. (ptr_metadata #81513)
+
+Returns the alignment of the type associated with this vtable.
+
+*rust-api-std::ptr::DynMetadata::layout*
+pub fn layout(self) -> Layout ~
+
+Это ночной эксперимент API. (ptr_metadata # 81513)
+
+🔬This is a nightly-only experimental API. (ptr_metadata #81513)
+
+Returns the size and alignment together as a Layout
+
+Реализации трейтов ~
+
+impl<Dyn> Clone for DynMetadata<Dyn>where Dyn: ?Sized, ~
+
+*rust-api-std::ptr::DynMetadata::clone*
+fn clone(&self) -> DynMetadata<Dyn> ~
+
+Read more
+
+*rust-api-std::ptr::DynMetadata::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self) ~
+
+source
+
+Read more
+
+impl<Dyn> Copy for DynMetadata<Dyn>where Dyn: ?Sized, ~
+
+impl<Dyn> Debug for DynMetadata<Dyn>where Dyn: ?Sized, ~
+
+*rust-api-std::ptr::DynMetadata::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error> ~
+
+Read more
+
+impl<Dyn> Eq for DynMetadata<Dyn>where Dyn: ?Sized, ~
+
+impl<Dyn> Hash for DynMetadata<Dyn>where Dyn: ?Sized, ~
+
+*rust-api-std::ptr::DynMetadata::hash*
+fn hash<H>(&self, hasher: &mut H)where H: Hasher, ~
+
+Hasher
+
+Read more
+
+*rust-api-std::ptr::DynMetadata::hash_slice*
+1.3.0
+
+fn hash_slice<H>(data: &[Self], state: &mut H)where H: Hasher, Self: Sized, ~
+
+Hasher
+
+Read more
+
+impl<Dyn> Ord for DynMetadata<Dyn>where Dyn: ?Sized, ~
+
+*rust-api-std::ptr::DynMetadata::cmp*
+fn cmp(&self, other: &DynMetadata<Dyn>) -> Ordering ~
+
+Ordering
+
+self
+
+other
+
+Read more
+
+*rust-api-std::ptr::DynMetadata::max*
+1.21.0 (const: unstable)
+
+fn max(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::ptr::DynMetadata::min*
+1.21.0 (const: unstable)
+
+fn min(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::ptr::DynMetadata::clamp*
+1.50.0 (const: unstable)
+
+fn clamp(self, min: Self, max: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::ptr::DynMetadata::clamp_to*
+fn clamp_to<R>(self, range: R) -> Selfwhere Self: Sized, R: ClampBounds<Self>, ~
+
+ ⁇  Это ночной эксперимент API. (зажим_to # 147781)
+
+🔬This is a nightly-only experimental API. (clamp_to #147781)
+
+Read more
+
+impl<Dyn> PartialEq for DynMetadata<Dyn>where Dyn: ?Sized, ~
+
+*rust-api-std::ptr::DynMetadata::eq*
+fn eq(&self, other: &DynMetadata<Dyn>) -> bool ~
+
+==
+
+Read more
+
+*rust-api-std::ptr::DynMetadata::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+impl<Dyn> PartialOrd for DynMetadata<Dyn>where Dyn: ?Sized, ~
+
+*rust-api-std::ptr::DynMetadata::partial_cmp*
+fn partial_cmp(&self, other: &DynMetadata<Dyn>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+*rust-api-std::ptr::DynMetadata::lt*
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+*rust-api-std::ptr::DynMetadata::le*
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+*rust-api-std::ptr::DynMetadata::gt*
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+*rust-api-std::ptr::DynMetadata::ge*
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl<Dyn> Send for DynMetadata<Dyn>where Dyn: ?Sized, ~
+
+impl<Dyn> Sync for DynMetadata<Dyn>where Dyn: ?Sized, ~
+
+impl<Dyn> Unpin for DynMetadata<Dyn>where Dyn: ?Sized, ~
+
+============================================================================
+*rust-api-std::ptr::NonNull*
+std::ptr::NonNull
+
+`*mut T`, но не нулевой и ковариантный.
+
+Связанные элементы ~
+
+|rust-api-std::ptr::NonNull::without_provenance|
+|rust-api-std::ptr::NonNull::dangling|
+|rust-api-std::ptr::NonNull::with_exposed_provenance|
+|rust-api-std::ptr::NonNull::new_unchecked|
+|rust-api-std::ptr::NonNull::new|  |rust-api-std::ptr::NonNull::from_ref|
+|rust-api-std::ptr::NonNull::from_mut|
+|rust-api-std::ptr::NonNull::from_raw_parts|
+|rust-api-std::ptr::NonNull::slice_from_raw_parts|
+|rust-api-std::ptr::NonNull::add|  |rust-api-std::ptr::NonNull::addr|
+|rust-api-std::ptr::NonNull::align_offset|
+|rust-api-std::ptr::NonNull::as_mut|
+|rust-api-std::ptr::NonNull::as_mut_ptr|
+|rust-api-std::ptr::NonNull::as_non_null_ptr|
+|rust-api-std::ptr::NonNull::as_ptr|  |rust-api-std::ptr::NonNull::as_ref|
+|rust-api-std::ptr::NonNull::as_uninit_mut|
+|rust-api-std::ptr::NonNull::as_uninit_ref|
+|rust-api-std::ptr::NonNull::as_uninit_slice|
+|rust-api-std::ptr::NonNull::as_uninit_slice_mut|
+|rust-api-std::ptr::NonNull::byte_add|
+|rust-api-std::ptr::NonNull::byte_offset|
+|rust-api-std::ptr::NonNull::byte_offset_from|
+|rust-api-std::ptr::NonNull::byte_offset_from_unsigned|
+|rust-api-std::ptr::NonNull::byte_sub|  |rust-api-std::ptr::NonNull::cast|
+|rust-api-std::ptr::NonNull::cast_array|
+|rust-api-std::ptr::NonNull::cast_init|
+|rust-api-std::ptr::NonNull::cast_slice|
+|rust-api-std::ptr::NonNull::cast_uninit|
+|rust-api-std::ptr::NonNull::copy_from|
+|rust-api-std::ptr::NonNull::copy_from_nonoverlapping|
+|rust-api-std::ptr::NonNull::copy_to|
+|rust-api-std::ptr::NonNull::copy_to_nonoverlapping|
+|rust-api-std::ptr::NonNull::drop_in_place|
+|rust-api-std::ptr::NonNull::expose_provenance|
+|rust-api-std::ptr::NonNull::get_unchecked_mut|
+|rust-api-std::ptr::NonNull::is_aligned|
+|rust-api-std::ptr::NonNull::is_aligned_to|
+|rust-api-std::ptr::NonNull::is_empty|  |rust-api-std::ptr::NonNull::len|
+|rust-api-std::ptr::NonNull::map_addr|  |rust-api-std::ptr::NonNull::offset|
+|rust-api-std::ptr::NonNull::offset_from|
+|rust-api-std::ptr::NonNull::offset_from_unsigned|
+|rust-api-std::ptr::NonNull::read|
+|rust-api-std::ptr::NonNull::read_unaligned|
+|rust-api-std::ptr::NonNull::read_volatile|
+|rust-api-std::ptr::NonNull::replace|  |rust-api-std::ptr::NonNull::sub|
+|rust-api-std::ptr::NonNull::swap|
+|rust-api-std::ptr::NonNull::to_raw_parts|
+|rust-api-std::ptr::NonNull::try_cast_aligned|
+|rust-api-std::ptr::NonNull::with_addr|  |rust-api-std::ptr::NonNull::write|
+|rust-api-std::ptr::NonNull::write_bytes|
+|rust-api-std::ptr::NonNull::write_unaligned|
+|rust-api-std::ptr::NonNull::write_volatile|
+
+>
+    pub struct NonNull<T>where
+        T: ?Sized,{ /* private fields */ }
+<
+
+*mut T but non-zero and covariant.
+
+|rust-doc-reference-subtyping|
+
+This is often the correct thing to use when building data structures using
+raw pointers, but is ultimately more dangerous to use because of its
+additional properties. If you’re not sure if you should use NonNull<T>, just
+use *mut T!
+
+Unlike *mut T, the pointer must always be non-null, even if the pointer is
+never dereferenced. This is so that enums may use this forbidden value as a
+discriminant – Option<NonNull<T>> has the same size as *mut T. However the
+pointer may still dangle if it isn’t dereferenced.
+
+Unlike *mut T, NonNull<T> is covariant over T. This is usually the correct
+choice for most data structures and safe abstractions, such as Box, Rc, Arc,
+Vec, and LinkedList.
+
+In rare cases, if your type exposes a way to mutate the value of T through a
+NonNull<T>, and you need to prevent unsoundness from variance (for example,
+if T could be a reference with a shorter lifetime), you should add a field
+to make your type invariant, such as PhantomData<Cell<T>> or PhantomData<&'a
+mut T>.
+
+Example of a type that must be invariant:
+
+>
+    use std::cell::Cell;
+    use std::marker::PhantomData;
+    struct Invariant<T> {
+        ptr: std::ptr::NonNull<T>,
+        _invariant: PhantomData<Cell<T>>,
+    }
+<
+
+Notice that NonNull<T> has a From instance for &T. However, this does not
+change the fact that mutating through a (pointer derived from a) shared
+reference is undefined behavior unless the mutation happens inside an
+UnsafeCell<T>. The same goes for creating a mutable reference from a shared
+reference. When using this From instance without an UnsafeCell<T>, it is
+your responsibility to ensure that as_mut is never called, and as_ptr is
+never used for mutation.
+
+|rust-api-std::cell::UnsafeCell|
+
+Layout ~
+
+NonNull<T> is guaranteed to have the same layout and bit validity as *mut T
+with the exception that a null pointer is invalid. Option<NonNull<T>> is
+guaranteed to be ABI-compatible with *mut T, including in FFI.
+
+Thanks to the null pointer optimization, NonNull<T> and Option<NonNull<T>>
+are guaranteed to have the same size and alignment:
+
+|rust-api-module-std::option|
+
+>
+    use std::ptr::NonNull;
+    
+    assert_eq!(size_of::<NonNull<i16>>(), size_of::<Option<NonNull<i16>>>());
+    assert_eq!(align_of::<NonNull<i16>>(), align_of::<Option<NonNull<i16>>>());
+    
+    assert_eq!(size_of::<NonNull<str>>(), size_of::<Option<NonNull<str>>>());
+    assert_eq!(align_of::<NonNull<str>>(), align_of::<Option<NonNull<str>>>());
+<
+
+Реализации ~
+
+impl<T> NonNull<T> ~
+
+*rust-api-std::ptr::NonNull::without_provenance*
+1.89.0 (const: 1.89.0)
+
+pub const fn without_provenance(addr: NonZero<usize>) -> NonNull<T> ~
+
+Создает указатель с заданным адресом и без провенанса.
+
+Creates a pointer with the given address and no provenance.
+
+|rust-api-module-std::ptr|
+
+For more details, see the equivalent method on a raw pointer,
+ptr::without_provenance_mut.
+
+|rust-api-std::ptr::without_provenance_mut|
+
+This is a Strict Provenance API.
+
+|rust-api-module-std::ptr|
+
+*rust-api-std::ptr::NonNull::dangling*
+1.25.0 (const: 1.36.0)
+
+pub const fn dangling() -> NonNull<T> ~
+
+Создает новый NonNull, который висит, но хорошо выровнен.
+
+Creates a new NonNull that is dangling, but well-aligned.
+
+This is useful for initializing types which lazily allocate, like Vec::new
+does.
+
+Note that the address of the returned pointer may potentially be that of a
+valid pointer, which means this must not be used as a “not yet initialized”
+sentinel value. Types that lazily allocate must track initialization by some
+other means.
+
+Примеры ~
+
+>
+    use std::ptr::NonNull;
+    
+    let ptr = NonNull::<u32>::dangling();
+    // Important: don't try to access the value of `ptr` without
+    // initializing it first! The pointer is not null but isn't valid either!
+<
+
+*rust-api-std::ptr::NonNull::with_exposed_provenance*
+1.89.0 (const: unstable)
+
+pub fn with_exposed_provenance(addr: NonZero<usize>) -> NonNull<T> ~
+
+Преобразует адрес обратно в изменяемый указатель, подбирая некоторое ранее
+«обнаженное» происхождение.
+
+Converts an address back to a mutable pointer, picking up some previously
+‘exposed’ provenance.
+
+|rust-api-module-std::ptr|
+
+For more details, see the equivalent method on a raw pointer,
+ptr::with_exposed_provenance_mut.
+
+|rust-api-std::ptr::with_exposed_provenance_mut|
+
+This is an Exposed Provenance API.
+
+|rust-api-module-std::ptr|
+
+*rust-api-std::ptr::NonNull::as_uninit_ref*
+pub const unsafe fn as_uninit_ref<'a>(self) -> &'a MaybeUninit<T> ~
+
+ ⁇  Это ночной эксперимент API. (ptr_as_uninit # 75402)
+
+🔬This is a nightly-only experimental API. (ptr_as_uninit #75402)
+
+Returns a shared references to the value. In contrast to as_ref, this does
+not require that the value has to be initialized.
+
+For the mutable counterpart see as_uninit_mut.
+
+Условия безопасности ~
+
+When calling this method, you have to ensure that the pointer is convertible
+to a reference. Note that because the created reference is to
+MaybeUninit<T>, the source pointer can point to uninitialized memory.
+
+|rust-api-module-std::ptr|
+
+*rust-api-std::ptr::NonNull::as_uninit_mut*
+pub const unsafe fn as_uninit_mut<'a>(self) -> &'a mut MaybeUninit<T> ~
+
+ ⁇  Это ночной эксперимент API. (ptr_as_uninit # 75402)
+
+🔬This is a nightly-only experimental API. (ptr_as_uninit #75402)
+
+Returns a unique references to the value. In contrast to as_mut, this does
+not require that the value has to be initialized.
+
+For the shared counterpart see as_uninit_ref.
+
+Условия безопасности ~
+
+When calling this method, you have to ensure that the pointer is convertible
+to a reference. Note that because the created reference is to
+MaybeUninit<T>, the source pointer can point to uninitialized memory.
+
+|rust-api-module-std::ptr|
+
+*rust-api-std::ptr::NonNull::cast_array*
+pub const fn cast_array<const N: usize>(self) -> NonNull<[T; N]> ~
+
+ ⁇  Это ночной эксперимент API. (ptr_cast_array # 144514)
+
+🔬This is a nightly-only experimental API. (ptr_cast_array #144514)
+
+Casts from a pointer-to-T to a pointer-to-[T; N].
+
+impl<T> NonNull<T>where T: ?Sized, ~
+
+*rust-api-std::ptr::NonNull::new_unchecked*
+1.25.0 (const: 1.25.0)
+
+pub const unsafe fn new_unchecked(ptr: *mut T) -> NonNull<T> ~
+
+Создает новый NonNull.
+
+Creates a new NonNull.
+
+Note that if you have an &mut, you can use the safe from_mut instead.
+
+Условия безопасности ~
+
+ptr must be non-null.
+
+Примеры ~
+
+>
+    use std::ptr::NonNull;
+    
+    let mut x = 0u32;
+    let ptr = unsafe { NonNull::new_unchecked(&mut x as *mut _) };
+<
+
+Incorrect usage of this function:
+
+>
+    use std::ptr::NonNull;
+    
+    // NEVER DO THAT!!! This is undefined behavior. ⚠️
+    let ptr = unsafe { NonNull::<u32>::new_unchecked(std::ptr::null_mut()) };
+<
+
+*rust-api-std::ptr::NonNull::new*
+1.25.0 (const: 1.85.0)
+
+pub const fn new(ptr: *mut T) -> Option<NonNull<T>> ~
+
+Создает новый NonNull, если ptr не является нулевым.
+
+Creates a new NonNull if ptr is non-null.
+
+Note that if you have an &mut, you can use from_mut instead to avoid the
+Option.
+
+Panics during const evaluation ~
+
+This method will panic during const evaluation if the pointer cannot be
+determined to be null or not. See is_null for more information.
+
+|rust-api-std::pointer|
+
+Примеры ~
+
+>
+    use std::ptr::NonNull;
+    
+    let mut x = 0u32;
+    let ptr = NonNull::<u32>::new(&mut x as *mut _).expect("pointer should not be null");
+    
+    if let Some(ptr) = NonNull::<u32>::new(std::ptr::null_mut()) {
+        unreachable!();
+    }
+<
+
+*rust-api-std::ptr::NonNull::from_ref*
+1.89.0 (const: 1.89.0)
+
+pub const fn from_ref(r: &T) -> NonNull<T> ~
+
+Преобразует ссылку на указатель NonNull.
+
+Converts a reference to a NonNull pointer.
+
+*rust-api-std::ptr::NonNull::from_mut*
+1.89.0 (const: 1.89.0)
+
+pub const fn from_mut(r: &mut T) -> NonNull<T> ~
+
+Преобразует изменяемую ссылку на указатель NonNull.
+
+Converts a mutable reference to a NonNull pointer.
+
+*rust-api-std::ptr::NonNull::from_raw_parts*
+pub const fn from_raw_parts( data_pointer: NonNull<impl Thin>, metadata: <T as Pointee>::Metadata, ) -> NonNull<T> ~
+
+Это ночной эксперимент API. (ptr_metadata # 81513)
+
+🔬This is a nightly-only experimental API. (ptr_metadata #81513)
+
+Performs the same functionality as std::ptr::from_raw_parts, except that a
+NonNull pointer is returned, as opposed to a raw *const pointer.
+
+|rust-api-std::ptr::from_raw_parts|
+
+See the documentation of std::ptr::from_raw_parts for more details.
+
+|rust-api-std::ptr::from_raw_parts|
+
+*rust-api-std::ptr::NonNull::to_raw_parts*
+pub const fn to_raw_parts(self) -> (NonNull<()>, <T as Pointee>::Metadata) ~
+
+Это ночной эксперимент API. (ptr_metadata # 81513)
+
+🔬This is a nightly-only experimental API. (ptr_metadata #81513)
+
+Decompose a (possibly wide) pointer into its data pointer and metadata
+components.
+
+The pointer can be later reconstructed with NonNull::from_raw_parts.
+
+*rust-api-std::ptr::NonNull::addr*
+1.84.0
+
+pub fn addr(self) -> NonZero<usize> ~
+
+Получает «адресную» часть указателя.
+
+Gets the “address” portion of the pointer.
+
+For more details, see the equivalent method on a raw pointer, pointer::addr.
+
+|rust-api-std::pointer::addr|
+
+This is a Strict Provenance API.
+
+|rust-api-module-std::ptr|
+
+*rust-api-std::ptr::NonNull::expose_provenance*
+1.89.0
+
+pub fn expose_provenance(self) -> NonZero<usize> ~
+
+Выставляет «прованс» часть указателя для будущего использования в
+с_exposed_provenance и возвращает «адрес» часть.
+
+Exposes the “provenance” part of the pointer for future use in
+with_exposed_provenance and returns the “address” portion.
+
+|rust-api-module-std::ptr|
+
+For more details, see the equivalent method on a raw pointer,
+pointer::expose_provenance.
+
+|rust-api-std::pointer::expose_provenance|
+
+This is an Exposed Provenance API.
+
+|rust-api-module-std::ptr|
+
+*rust-api-std::ptr::NonNull::with_addr*
+1.84.0
+
+pub fn with_addr(self, addr: NonZero<usize>) -> NonNull<T> ~
+
+Создает новый указатель с заданным адресом и происхождением self.
+
+Creates a new pointer with the given address and the provenance of self.
+
+|rust-api-module-std::ptr|
+
+For more details, see the equivalent method on a raw pointer,
+pointer::with_addr.
+
+|rust-api-std::pointer::with_addr|
+
+This is a Strict Provenance API.
+
+|rust-api-module-std::ptr|
+
+*rust-api-std::ptr::NonNull::map_addr*
+1.84.0
+
+pub fn map_addr( self, f: impl FnOnce(NonZero<usize>) -> NonZero<usize>, ) -> NonNull<T> ~
+
+Создает новый указатель, отображая адрес self на новый, сохраняя
+происхождение self.
+
+Creates a new pointer by mapping self’s address to a new one, preserving the
+provenance of self.
+
+|rust-api-module-std::ptr|
+
+For more details, see the equivalent method on a raw pointer,
+pointer::map_addr.
+
+|rust-api-std::pointer::map_addr|
+
+This is a Strict Provenance API.
+
+|rust-api-module-std::ptr|
+
+*rust-api-std::ptr::NonNull::as_ptr*
+1.25.0 (const: 1.32.0)
+
+pub const fn as_ptr(self) -> *mut T ~
+
+Приобретает базовый *mut-указатель.
+
+Acquires the underlying *mut pointer.
+
+Примеры ~
+
+>
+    use std::ptr::NonNull;
+    
+    let mut x = 0u32;
+    let ptr = NonNull::new(&mut x).expect("pointer should not be null");
+    
+    let x_value = unsafe { *ptr.as_ptr() };
+    assert_eq!(x_value, 0);
+    
+    unsafe { *ptr.as_ptr() += 2; }
+    let x_value = unsafe { *ptr.as_ptr() };
+    assert_eq!(x_value, 2);
+<
+
+*rust-api-std::ptr::NonNull::as_ref*
+1.25.0 (const: 1.73.0)
+
+pub const unsafe fn as_ref<'a>(&self) -> &'a T ~
+
+Если значение может быть неинициализировано, вместо этого следует
+использовать as_uninit_ref.
+
+Returns a shared reference to the value. If the value may be uninitialized,
+as_uninit_ref must be used instead.
+
+For the mutable counterpart see as_mut.
+
+Условия безопасности ~
+
+When calling this method, you have to ensure that the pointer is convertible
+to a reference.
+
+|rust-api-module-std::ptr|
+
+Примеры ~
+
+>
+    use std::ptr::NonNull;
+    
+    let mut x = 0u32;
+    let ptr = NonNull::new(&mut x as *mut _).expect("pointer should not be null");
+    
+    let ref_x = unsafe { ptr.as_ref() };
+    println!("{ref_x}");
+<
+
+*rust-api-std::ptr::NonNull::as_mut*
+1.25.0 (const: 1.83.0)
+
+pub const unsafe fn as_mut<'a>(&mut self) -> &'a mut T ~
+
+Возвращает уникальную ссылку на значение. Если значение может быть
+неинициализировано, вместо этого необходимо использовать as_uninit_mut.
+
+Returns a unique reference to the value. If the value may be uninitialized,
+as_uninit_mut must be used instead.
+
+For the shared counterpart see as_ref.
+
+Условия безопасности ~
+
+When calling this method, you have to ensure that the pointer is convertible
+to a reference.
+
+|rust-api-module-std::ptr|
+
+Примеры ~
+
+>
+    use std::ptr::NonNull;
+    
+    let mut x = 0u32;
+    let mut ptr = NonNull::new(&mut x).expect("pointer should not be null");
+    
+    let x_ref = unsafe { ptr.as_mut() };
+    assert_eq!(*x_ref, 0);
+    *x_ref += 2;
+    assert_eq!(*x_ref, 2);
+<
+
+*rust-api-std::ptr::NonNull::cast*
+1.27.0 (const: 1.36.0)
+
+pub const fn cast<U>(self) -> NonNull<U> ~
+
+Отличия от указателя другого типа.
+
+Casts to a pointer of another type.
+
+Примеры ~
+
+>
+    use std::ptr::NonNull;
+    
+    let mut x = 0u32;
+    let ptr = NonNull::new(&mut x as *mut _).expect("pointer should not be null");
+    
+    let casted_ptr = ptr.cast::<i8>();
+    let raw_ptr: *mut i8 = casted_ptr.as_ptr();
+<
+
+*rust-api-std::ptr::NonNull::try_cast_aligned*
+pub fn try_cast_aligned<U>(self) -> Option<NonNull<U>> ~
+
+ ⁇  Это ночной эксперимент API. (pointer_try_cast_aligned # 141221)
+
+🔬This is a nightly-only experimental API. (pointer_try_cast_aligned #141221)
+
+Try to cast to a pointer of another type by checking alignment.
+
+If the pointer is properly aligned to the target type, it will be cast to
+the target type. Otherwise, None is returned.
+
+Примеры ~
+
+>
+    #![feature(pointer_try_cast_aligned)]
+    use std::ptr::NonNull;
+    
+    let mut x = 0u64;
+    
+    let aligned = NonNull::from_mut(&mut x);
+    let unaligned = unsafe { aligned.byte_add(1) };
+    
+    assert!(aligned.try_cast_aligned::<u32>().is_some());
+    assert!(unaligned.try_cast_aligned::<u32>().is_none());
+<
+
+*rust-api-std::ptr::NonNull::offset*
+1.80.0 (const: 1.80.0)
+
+pub const unsafe fn offset(self, count: isize) -> NonNull<T>where T: Sized, ~
+
+Добавляет подписанное смещение в указатель.
+
+Adds a signed offset to a pointer.
+
+count is in units of T; e.g., a count of 3 represents a pointer offset of 3
+* size_of::<T>() bytes.
+
+Условия безопасности ~
+
+If any of the following conditions are violated, the result is Undefined
+Behavior:
+
+• The offset in bytes, count * size_of::<T>(), computed on mathematical
+integers (without “wrapping around”), must fit in an isize.
+
+• Let result be self.addr() + count * size_of::<T>(), computed on
+mathematical integers. This must fit in a usize.
+
+• If the computed offset is non-zero, then self must be derived from a
+pointer to some allocation, and the entire memory range between self and
+result (i.e., min(self.addr(), result)..max(self.addr(), result)) must be in
+bounds of that allocation.
+
+|rust-api-module-std::ptr|
+
+Allocations can never be larger than isize::MAX bytes and they can only
+contain addresses representable by usize, so technically the last condition
+implies the first two. This implies, for instance, that
+vec.as_ptr().offset(vec.len() as isize) (for vec: Vec<T>) is always safe.
+
+Примеры ~
+
+>
+    use std::ptr::NonNull;
+    
+    let mut s = [1, 2, 3];
+    let ptr: NonNull<u32> = NonNull::new(s.as_mut_ptr()).unwrap();
+    
+    unsafe {
+        println!("{}", ptr.offset(1).read());
+        println!("{}", ptr.offset(2).read());
+    }
+<
+
+*rust-api-std::ptr::NonNull::byte_offset*
+1.80.0 (const: 1.80.0)
+
+pub const unsafe fn byte_offset(self, count: isize) -> NonNull<T> ~
+
+Расчет смещения из указателя в байтах.
+
+Calculates the offset from a pointer in bytes.
+
+count is in units of bytes.
+
+This is purely a convenience for casting to a u8 pointer and using offset on
+it. See that method for documentation and safety requirements.
+
+|rust-api-std::pointer::offset|
+
+For non-Sized pointees this operation changes only the data pointer, leaving
+the metadata untouched.
+
+*rust-api-std::ptr::NonNull::add*
+1.80.0 (const: 1.80.0)
+
+pub const unsafe fn add(self, count: usize) -> NonNull<T>where T: Sized, ~
+
+Добавляет неподписанное смещение в указатель.
+
+Adds an unsigned offset to a pointer.
+
+This can only move the pointer forward (or not move it). If you need to move
+forward or backward depending on the value, then you might want offset
+instead which takes a signed offset.
+
+count is in units of T; e.g., a count of 3 represents a pointer offset of 3
+* size_of::<T>() bytes.
+
+Условия безопасности ~
+
+If any of the following conditions are violated, the result is Undefined
+Behavior:
+
+• The offset in bytes, count * size_of::<T>(), computed on mathematical
+integers (without “wrapping around”), must fit in an isize.
+
+• Let result be self.addr() + count * size_of::<T>(), computed on
+mathematical integers. This must fit in a usize.
+
+• If the computed offset is non-zero, then self must be derived from a
+pointer to some allocation, and the entire memory range between self and
+result (i.e., self.addr()..result) must be in bounds of that allocation.
+
+|rust-api-module-std::ptr|
+
+Allocations can never be larger than isize::MAX bytes and they can only
+contain addresses representable by usize, so technically the last condition
+implies the first two. This implies, for instance, that
+vec.as_ptr().add(vec.len()) (for vec: Vec<T>) is always safe.
+
+Примеры ~
+
+>
+    use std::ptr::NonNull;
+    
+    let s: &str = "123";
+    let ptr: NonNull<u8> = NonNull::new(s.as_ptr().cast_mut()).unwrap();
+    
+    unsafe {
+        println!("{}", ptr.add(1).read() as char);
+        println!("{}", ptr.add(2).read() as char);
+    }
+<
+
+*rust-api-std::ptr::NonNull::byte_add*
+1.80.0 (const: 1.80.0)
+
+pub const unsafe fn byte_add(self, count: usize) -> NonNull<T> ~
+
+Расчет смещения из указателя в байтах (удобство для .byte_offset (счет как
+изизи)).
+
+Calculates the offset from a pointer in bytes (convenience for
+.byte_offset(count as isize)).
+
+count is in units of bytes.
+
+This is purely a convenience for casting to a u8 pointer and using add on
+it. See that method for documentation and safety requirements.
+
+For non-Sized pointees this operation changes only the data pointer, leaving
+the metadata untouched.
+
+*rust-api-std::ptr::NonNull::sub*
+1.80.0 (const: 1.80.0)
+
+pub const unsafe fn sub(self, count: usize) -> NonNull<T>where T: Sized, ~
+
+Вычитает неподписанное смещение из указателя.
+
+Subtracts an unsigned offset from a pointer.
+
+This can only move the pointer backward (or not move it). If you need to
+move forward or backward depending on the value, then you might want offset
+instead which takes a signed offset.
+
+count is in units of T; e.g., a count of 3 represents a pointer offset of 3
+* size_of::<T>() bytes.
+
+Условия безопасности ~
+
+If any of the following conditions are violated, the result is Undefined
+Behavior:
+
+• The offset in bytes, count * size_of::<T>(), computed on mathematical
+integers (without “wrapping around”), must fit in an isize.
+
+• Let result be self.addr() - count * size_of::<T>(), computed on
+mathematical integers. This must fit in a usize.
+
+• If the computed offset is non-zero, then self must be derived from a
+pointer to some allocation, and the entire memory range between self and
+result (i.e., result..self.addr()) must be in bounds of that allocation.
+
+|rust-api-module-std::ptr|
+
+Allocations can never be larger than isize::MAX bytes and they can only
+contain addresses representable by usize, so technically the last condition
+implies the first two.
+
+Примеры ~
+
+>
+    use std::ptr::NonNull;
+    
+    let s: &str = "123";
+    
+    unsafe {
+        let end: NonNull<u8> = NonNull::new(s.as_ptr().cast_mut()).unwrap().add(3);
+        println!("{}", end.sub(1).read() as char);
+        println!("{}", end.sub(2).read() as char);
+    }
+<
+
+*rust-api-std::ptr::NonNull::byte_sub*
+1.80.0 (const: 1.80.0)
+
+pub const unsafe fn byte_sub(self, count: usize) -> NonNull<T> ~
+
+Расчет смещения из указателя в байтах (удобство для .byte_offset((счет как
+изиз.wrapping_neg()))).
+
+Calculates the offset from a pointer in bytes (convenience for
+.byte_offset((count as isize).wrapping_neg())).
+
+count is in units of bytes.
+
+This is purely a convenience for casting to a u8 pointer and using sub on
+it. See that method for documentation and safety requirements.
+
+For non-Sized pointees this operation changes only the data pointer, leaving
+the metadata untouched.
+
+*rust-api-std::ptr::NonNull::offset_from*
+1.80.0 (const: 1.80.0)
+
+pub const unsafe fn offset_from(self, origin: NonNull<T>) -> isizewhere T: Sized, ~
+
+Расчет расстояния между двумя указателями в пределах одного и того же
+распределения. Возвращенное значение находится в единицах T: расстояние в
+байтах, деленное на размер_of::<T>().
+
+Calculates the distance between two pointers within the same allocation. The
+returned value is in units of T: the distance in bytes divided by
+size_of::<T>().
+
+This is equivalent to (self as isize - origin as isize) / (size_of::<T>() as
+isize), except that it has a lot more opportunities for UB, in exchange for
+the compiler better understanding what you are doing.
+
+The primary motivation of this method is for computing the len of an
+array/slice of T that you are currently representing as a “start” and “end”
+pointer (and “end” is “one past the end” of the array). In that case,
+end.offset_from(start) gets you the length of the array.
+
+All of the following safety requirements are trivially satisfied for this
+usecase.
+
+Условия безопасности ~
+
+If any of the following conditions are violated, the result is Undefined
+Behavior:
+
+• self and origin must either point to the same address, or both be derived
+from a pointer to the same allocation, and the memory range between the two
+pointers must be in bounds of that object. (See below for an example.)
+
+|rust-api-module-std::ptr|
+
+• The distance between the pointers, in bytes, must be an exact multiple of
+the size of T.
+
+As a consequence, the absolute distance between the pointers, in bytes,
+computed on mathematical integers (without “wrapping around”), cannot
+overflow an isize. This is implied by the in-bounds requirement, and the
+fact that no allocation can be larger than isize::MAX bytes.
+
+The requirement for pointers to be derived from the same allocation is
+primarily needed for const-compatibility: the distance between pointers into
+different allocated objects is not known at compile-time. However, the
+requirement also exists at runtime and may be exploited by optimizations. If
+you wish to compute the difference between pointers that are not guaranteed
+to be from the same allocation, use (self.addr() as isize - origin.addr() as
+isize) / size_of::<T>().
+
+Паники ~
+
+This function panics if T is a Zero-Sized Type (“ZST”).
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::ptr::NonNull;
+    
+    let a = [0; 5];
+    let ptr1: NonNull<u32> = NonNull::from(&a[1]);
+    let ptr2: NonNull<u32> = NonNull::from(&a[3]);
+    unsafe {
+        assert_eq!(ptr2.offset_from(ptr1), 2);
+        assert_eq!(ptr1.offset_from(ptr2), -2);
+        assert_eq!(ptr1.offset(2), ptr2);
+        assert_eq!(ptr2.offset(-2), ptr1);
+    }
+<
+
+Incorrect usage:
+
+>
+    use std::ptr::NonNull;
+    
+    let ptr1 = NonNull::new(Box::into_raw(Box::new(0u8))).unwrap();
+    let ptr2 = NonNull::new(Box::into_raw(Box::new(1u8))).unwrap();
+    let diff = (ptr2.addr().get() as isize).wrapping_sub(ptr1.addr().get() as isize);
+    // Make ptr2_other an "alias" of ptr2.add(1), but derived from ptr1.
+    let diff_plus_1 = diff.wrapping_add(1);
+    let ptr2_other = NonNull::new(ptr1.as_ptr().wrapping_byte_offset(diff_plus_1)).unwrap();
+    assert_eq!(ptr2.addr(), ptr2_other.addr());
+    // Since ptr2_other and ptr2 are derived from pointers to different objects,
+    // computing their offset is undefined behavior, even though
+    // they point to addresses that are in-bounds of the same object!
+    
+    let one = unsafe { ptr2_other.offset_from(ptr2) }; // Undefined Behavior! ⚠️
+<
+
+*rust-api-std::ptr::NonNull::byte_offset_from*
+1.80.0 (const: 1.80.0)
+
+pub const unsafe fn byte_offset_from<U>(self, origin: NonNull<U>) -> isizewhere U: ?Sized, ~
+
+Расчет расстояния между двумя указателями в пределах одного распределения.
+Возвращенное значение — в единицах байтов.
+
+Calculates the distance between two pointers within the same allocation. The
+returned value is in units of bytes.
+
+This is purely a convenience for casting to a u8 pointer and using
+offset_from on it. See that method for documentation and safety
+requirements.
+
+For non-Sized pointees this operation considers only the data pointers,
+ignoring the metadata.
+
+*rust-api-std::ptr::NonNull::offset_from_unsigned*
+1.87.0 (const: 1.87.0)
+
+pub const unsafe fn offset_from_unsigned(self, subtracted: NonNull<T>) -> usizewhere T: Sized, ~
+
+Расчет расстояния между двумя указателями в пределах одного и того же
+распределения, где известно, что self равен или больше, чем
+происхождение.Верненное значение находится в единицах T: расстояние в байтах
+делится на размер_of::<T>().
+
+Calculates the distance between two pointers within the same allocation,
+where it’s known that self is equal to or greater than origin. The returned
+value is in units of T: the distance in bytes is divided by size_of::<T>().
+
+This computes the same value that offset_from would compute, but with the
+added precondition that the offset is guaranteed to be non-negative. This
+method is equivalent to
+usize::try_from(self.offset_from(origin)).unwrap_unchecked(), but it
+provides slightly more information to the optimizer, which can sometimes
+allow it to optimize slightly better with some backends.
+
+This method can be though of as recovering the count that was passed to add
+(or, with the parameters in the other order, to sub). The following are all
+equivalent, assuming that their safety preconditions are met:
+
+>
+    ptr.offset_from_unsigned(origin) == count
+    origin.add(count) == ptr
+    ptr.sub(count) == origin
+<
+
+Условия безопасности ~
+
+• The distance between the pointers must be non-negative (self >= origin)
+
+• All the safety conditions of offset_from apply to this method as well; see
+it for the full details.
+
+Importantly, despite the return type of this method being able to represent
+a larger offset, it’s still not permitted to pass pointers which differ by
+more than isize::MAX bytes. As such, the result of this method will always
+be less than or equal to isize::MAX as usize.
+
+Паники ~
+
+This function panics if T is a Zero-Sized Type (“ZST”).
+
+Примеры ~
+
+>
+    use std::ptr::NonNull;
+    
+    let a = [0; 5];
+    let ptr1: NonNull<u32> = NonNull::from(&a[1]);
+    let ptr2: NonNull<u32> = NonNull::from(&a[3]);
+    unsafe {
+        assert_eq!(ptr2.offset_from_unsigned(ptr1), 2);
+        assert_eq!(ptr1.add(2), ptr2);
+        assert_eq!(ptr2.sub(2), ptr1);
+        assert_eq!(ptr2.offset_from_unsigned(ptr2), 0);
+    }
+    
+    // This would be incorrect, as the pointers are not correctly ordered:
+    // ptr1.offset_from_unsigned(ptr2)
+<
+
+*rust-api-std::ptr::NonNull::byte_offset_from_unsigned*
+1.87.0 (const: 1.87.0)
+
+pub const unsafe fn byte_offset_from_unsigned<U>( self, origin: NonNull<U>, ) -> usizewhere U: ?Sized, ~
+
+Расчет расстояния между двумя указателями в пределах одного и того же
+распределения, где известно, что self равен или больше, чем происхождение.
+
+Calculates the distance between two pointers within the same allocation,
+where it’s known that self is equal to or greater than origin. The returned
+value is in units of bytes.
+
+This is purely a convenience for casting to a u8 pointer and using
+offset_from_unsigned on it. See that method for documentation and safety
+requirements.
+
+For non-Sized pointees this operation considers only the data pointers,
+ignoring the metadata.
+
+*rust-api-std::ptr::NonNull::read*
+1.80.0 (const: 1.80.0)
+
+pub const unsafe fn read(self) -> Twhere T: Sized, ~
+
+Значение от self считывает без его перемещения. Это оставляет память в self
+без изменений.
+
+Reads the value from self without moving it. This leaves the memory in self
+unchanged.
+
+See ptr::read for safety concerns and examples.
+
+|rust-api-std::ptr::read|
+
+*rust-api-std::ptr::NonNull::read_volatile*
+1.80.0
+
+pub unsafe fn read_volatile(self) -> Twhere T: Sized, ~
+
+Выполняет волатильное считывание значения от self без его перемещения. Это
+оставляет память в self без изменений.
+
+Performs a volatile read of the value from self without moving it. This
+leaves the memory in self unchanged.
+
+Volatile operations are intended to act on I/O memory, and are guaranteed to
+not be elided or reordered by the compiler across other volatile operations.
+
+See ptr::read_volatile for safety concerns and examples.
+
+|rust-api-std::ptr::read_volatile|
+
+*rust-api-std::ptr::NonNull::read_unaligned*
+1.80.0 (const: 1.80.0)
+
+pub const unsafe fn read_unaligned(self) -> Twhere T: Sized, ~
+
+Значение от self считывает без его перемещения. Это оставляет память в self
+без изменений.
+
+Reads the value from self without moving it. This leaves the memory in self
+unchanged.
+
+Unlike read, the pointer may be unaligned.
+
+See ptr::read_unaligned for safety concerns and examples.
+
+|rust-api-std::ptr::read_unaligned|
+
+*rust-api-std::ptr::NonNull::copy_to*
+1.80.0 (const: 1.83.0)
+
+pub const unsafe fn copy_to(self, dest: NonNull<T>, count: usize)where T: Sized, ~
+
+Копии подсчитывают * размер_::<T>() байты от self до dest. Источник и пункт
+назначения могут перекрываться.
+
+Copies count * size_of::<T>() bytes from self to dest. The source and
+destination may overlap.
+
+NOTE: this has the same argument order as ptr::copy.
+
+|rust-api-std::ptr::copy|
+
+See ptr::copy for safety concerns and examples.
+
+|rust-api-std::ptr::copy|
+
+*rust-api-std::ptr::NonNull::copy_to_nonoverlapping*
+1.80.0 (const: 1.83.0)
+
+pub const unsafe fn copy_to_nonoverlapping(self, dest: NonNull<T>, count: usize)where T: Sized, ~
+
+Копии подсчитывают * размер_ из::<T>() байтов от self до dest. Источник и
+пункт назначения могут не перекрываться.
+
+Copies count * size_of::<T>() bytes from self to dest. The source and
+destination may not overlap.
+
+NOTE: this has the same argument order as ptr::copy_nonoverlapping.
+
+|rust-api-std::ptr::copy_nonoverlapping|
+
+See ptr::copy_nonoverlapping for safety concerns and examples.
+
+|rust-api-std::ptr::copy_nonoverlapping|
+
+*rust-api-std::ptr::NonNull::copy_from*
+1.80.0 (const: 1.83.0)
+
+pub const unsafe fn copy_from(self, src: NonNull<T>, count: usize)where T: Sized, ~
+
+Копии подсчитывают * размер_ из::<T>() байтов от src до self. Источник и
+пункт назначения могут перекрываться.
+
+Copies count * size_of::<T>() bytes from src to self. The source and
+destination may overlap.
+
+NOTE: this has the opposite argument order of ptr::copy.
+
+|rust-api-std::ptr::copy|
+
+See ptr::copy for safety concerns and examples.
+
+|rust-api-std::ptr::copy|
+
+*rust-api-std::ptr::NonNull::copy_from_nonoverlapping*
+1.80.0 (const: 1.83.0)
+
+pub const unsafe fn copy_from_nonoverlapping( self, src: NonNull<T>, count: usize, )where T: Sized, ~
+
+Копии подсчитывают * размер_ из::<T>() байтов от src до self. Источник и
+место назначения могут не перекрываться.
+
+Copies count * size_of::<T>() bytes from src to self. The source and
+destination may not overlap.
+
+NOTE: this has the opposite argument order of ptr::copy_nonoverlapping.
+
+|rust-api-std::ptr::copy_nonoverlapping|
+
+See ptr::copy_nonoverlapping for safety concerns and examples.
+
+|rust-api-std::ptr::copy_nonoverlapping|
+
+*rust-api-std::ptr::NonNull::drop_in_place*
+1.80.0 (const: unstable)
+
+pub unsafe fn drop_in_place(self) ~
+
+Выполняет деструктор (если таковой имеется) заостренного значения.
+
+Executes the destructor (if any) of the pointed-to value.
+
+See ptr::drop_in_place for safety concerns and examples.
+
+|rust-api-std::ptr::drop_in_place|
+
+*rust-api-std::ptr::NonNull::write*
+1.80.0 (const: 1.83.0)
+
+pub const unsafe fn write(self, val: T)where T: Sized, ~
+
+Перезаписывает местоположение памяти с заданным значением без чтения или
+опускания старого значения.
+
+Overwrites a memory location with the given value without reading or
+dropping the old value.
+
+See ptr::write for safety concerns and examples.
+
+|rust-api-std::ptr::write|
+
+*rust-api-std::ptr::NonNull::write_bytes*
+1.80.0 (const: 1.83.0)
+
+pub const unsafe fn write_bytes(self, val: u8, count: usize)where T: Sized, ~
+
+Задействует мемсет на указанном указателе, установив количество *
+size_of::<T>() байтов памяти, начинающихся от self до val.
+
+Invokes memset on the specified pointer, setting count * size_of::<T>()
+bytes of memory starting at self to val.
+
+See ptr::write_bytes for safety concerns and examples.
+
+|rust-api-std::ptr::write_bytes|
+
+*rust-api-std::ptr::NonNull::write_volatile*
+1.80.0
+
+pub unsafe fn write_volatile(self, val: T)where T: Sized, ~
+
+Выполняет волатильную запись местоположения памяти с заданным значением без
+чтения или опускания старого значения.
+
+Performs a volatile write of a memory location with the given value without
+reading or dropping the old value.
+
+Volatile operations are intended to act on I/O memory, and are guaranteed to
+not be elided or reordered by the compiler across other volatile operations.
+
+See ptr::write_volatile for safety concerns and examples.
+
+|rust-api-std::ptr::write_volatile|
+
+*rust-api-std::ptr::NonNull::write_unaligned*
+1.80.0 (const: 1.83.0)
+
+pub const unsafe fn write_unaligned(self, val: T)where T: Sized, ~
+
+Перезаписывает местоположение памяти с заданным значением без чтения или
+опускания старого значения.
+
+Overwrites a memory location with the given value without reading or
+dropping the old value.
+
+Unlike write, the pointer may be unaligned.
+
+See ptr::write_unaligned for safety concerns and examples.
+
+|rust-api-std::ptr::write_unaligned|
+
+*rust-api-std::ptr::NonNull::replace*
+1.80.0 (const: 1.88.0)
+
+pub const unsafe fn replace(self, src: T) -> Twhere T: Sized, ~
+
+Заменяет значение на self на src, возвращая старое значение, не снижая ни
+того, ни другого.
+
+Replaces the value at self with src, returning the old value, without
+dropping either.
+
+See ptr::replace for safety concerns and examples.
+
+|rust-api-std::ptr::replace|
+
+*rust-api-std::ptr::NonNull::swap*
+1.80.0 (const: 1.85.0)
+
+pub const unsafe fn swap(self, with: NonNull<T>)where T: Sized, ~
+
+Swaps the values at two mutable locations of the same type, without
+deinitializing either. They may overlap, unlike mem::swap which is otherwise
+equivalent.
+
+See ptr::swap for safety concerns and examples.
+
+|rust-api-std::ptr::swap|
+
+*rust-api-std::ptr::NonNull::align_offset*
+1.80.0
+
+pub fn align_offset(self, align: usize) -> usizewhere T: Sized, ~
+
+Вычисляет смещение, которое необходимо применить к указателю, чтобы сделать
+его выровненным для выравнивания.
+
+Computes the offset that needs to be applied to the pointer in order to make
+it aligned to align.
+
+If it is not possible to align the pointer, the implementation returns
+usize::MAX.
+
+The offset is expressed in number of T elements, and not bytes.
+
+There are no guarantees whatsoever that offsetting the pointer will not
+overflow or go beyond the allocation that the pointer points into. It is up
+to the caller to ensure that the returned offset is correct in all terms
+other than alignment.
+
+When this is called during compile-time evaluation (which is unstable), the
+implementation may return usize::MAX in cases where that can never happen at
+runtime. This is because the actual alignment of pointers is not known yet
+during compile-time, so an offset with guaranteed alignment can sometimes
+not be computed. For example, a buffer declared as [u8; N] might be
+allocated at an odd or an even address, but at compile-time this is not yet
+known, so the execution has to be correct for either choice. It is therefore
+impossible to find an offset that is guaranteed to be 2-aligned. (This
+behavior is subject to change, as usual for unstable APIs.)
+
+Паники ~
+
+The function panics if align is not a power-of-two.
+
+Примеры ~
+
+Accessing adjacent u8 as u16
+
+>
+    use std::ptr::NonNull;
+    
+    let x = [5_u8, 6, 7, 8, 9];
+    let ptr = NonNull::new(x.as_ptr() as *mut u8).unwrap();
+    let offset = ptr.align_offset(align_of::<u16>());
+    
+    if offset < x.len() - 1 {
+        let u16_ptr = ptr.add(offset).cast::<u16>();
+        assert!(u16_ptr.read() == u16::from_ne_bytes([5, 6]) || u16_ptr.read() == u16::from_ne_bytes([6, 7]));
+    } else {
+        // while the pointer can be aligned via `offset`, it would point
+        // outside the allocation
+    }
+<
+
+*rust-api-std::ptr::NonNull::is_aligned*
+1.79.0
+
+pub fn is_aligned(self) -> boolwhere T: Sized, ~
+
+Возвращает, правильно ли выровнен указатель для T.
+
+Returns whether the pointer is properly aligned for T.
+
+Примеры ~
+
+>
+    use std::ptr::NonNull;
+    
+    // On some platforms, the alignment of i32 is less than 4.
+    #[repr(align(4))]
+    struct AlignedI32(i32);
+    
+    let data = AlignedI32(42);
+    let ptr = NonNull::<AlignedI32>::from(&data);
+    
+    assert!(ptr.is_aligned());
+    assert!(!NonNull::new(ptr.as_ptr().wrapping_byte_add(1)).unwrap().is_aligned());
+<
+
+*rust-api-std::ptr::NonNull::is_aligned_to*
+pub fn is_aligned_to(self, align: usize) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (pointer_is_aligned_to # 96284)
+
+🔬This is a nightly-only experimental API. (pointer_is_aligned_to #96284)
+
+Returns whether the pointer is aligned to align.
+
+For non-Sized pointees this operation considers only the data pointer,
+ignoring the metadata.
+
+Паники ~
+
+The function panics if align is not a power-of-two (this includes 0).
+
+Примеры ~
+
+>
+    #![feature(pointer_is_aligned_to)]
+    
+    // On some platforms, the alignment of i32 is less than 4.
+    #[repr(align(4))]
+    struct AlignedI32(i32);
+    
+    let data = AlignedI32(42);
+    let ptr = &data as *const AlignedI32;
+    
+    assert!(ptr.is_aligned_to(1));
+    assert!(ptr.is_aligned_to(2));
+    assert!(ptr.is_aligned_to(4));
+    
+    assert!(ptr.wrapping_byte_add(2).is_aligned_to(2));
+    assert!(!ptr.wrapping_byte_add(2).is_aligned_to(4));
+    
+    assert_ne!(ptr.is_aligned_to(8), ptr.wrapping_add(1).is_aligned_to(8));
+<
+
+impl<T> NonNull<T> ~
+
+*rust-api-std::ptr::NonNull::cast_uninit*
+pub const fn cast_uninit(self) -> NonNull<MaybeUninit<T>> ~
+
+ ⁇  Это ночной эксперимент API. (cast_maybe_uninit # 145036)
+
+🔬This is a nightly-only experimental API. (cast_maybe_uninit #145036)
+
+Casts from a type to its maybe-uninitialized version.
+
+*rust-api-std::ptr::NonNull::cast_slice*
+pub const fn cast_slice(self, len: usize) -> NonNull<[T]> ~
+
+ ⁇  Это ночной эксперимент API. (ptr_cast_slice # 149103)
+
+🔬This is a nightly-only experimental API. (ptr_cast_slice #149103)
+
+Создает ненулевой сырой срез из тонкого указателя и длины.
+
+Creates a non-null raw slice from a thin pointer and a length.
+
+The len argument is the number of elements, not the number of bytes.
+
+This function is safe, but dereferencing the return value is unsafe. See the
+documentation of slice::from_raw_parts for slice safety requirements.
+
+|rust-api-std::slice::from_raw_parts|
+
+Примеры ~
+
+>
+    #![feature(ptr_cast_slice)]
+    use std::ptr::NonNull;
+    
+    // create a slice pointer when starting out with a pointer to the first element
+    let mut x = [5, 6, 7];
+    let nonnull_pointer = NonNull::new(x.as_mut_ptr()).unwrap();
+    let slice = nonnull_pointer.cast_slice(3);
+    assert_eq!(unsafe { slice.as_ref()[2] }, 7);
+<
+
+(Note that this example artificially demonstrates a use of this method, but
+let slice = NonNull::from(&x[..]); would be a better way to write code like
+this.)
+
+impl<T> NonNull<MaybeUninit<T>> ~
+
+*rust-api-std::ptr::NonNull::cast_init*
+pub const fn cast_init(self) -> NonNull<T> ~
+
+ ⁇  Это ночной эксперимент API. (cast_maybe_uninit # 145036)
+
+🔬This is a nightly-only experimental API. (cast_maybe_uninit #145036)
+
+Casts from a maybe-uninitialized type to its initialized version.
+
+This is always safe, since UB can only occur if the pointer is read before
+being initialized.
+
+impl<T> NonNull<[T]> ~
+
+*rust-api-std::ptr::NonNull::slice_from_raw_parts*
+1.70.0 (const: 1.83.0)
+
+pub const fn slice_from_raw_parts(data: NonNull<T>, len: usize) -> NonNull<[T]> ~
+
+Создает ненулевой сырой срез из тонкого указателя и длины.
+
+Creates a non-null raw slice from a thin pointer and a length.
+
+The len argument is the number of elements, not the number of bytes.
+
+This function is safe, but dereferencing the return value is unsafe. See the
+documentation of slice::from_raw_parts for slice safety requirements.
+
+|rust-api-std::slice::from_raw_parts|
+
+Примеры ~
+
+>
+    use std::ptr::NonNull;
+    
+    // create a slice pointer when starting out with a pointer to the first element
+    let mut x = [5, 6, 7];
+    let nonnull_pointer = NonNull::new(x.as_mut_ptr()).unwrap();
+    let slice = NonNull::slice_from_raw_parts(nonnull_pointer, 3);
+    assert_eq!(unsafe { slice.as_ref()[2] }, 7);
+<
+
+(Note that this example artificially demonstrates a use of this method, but
+let slice = NonNull::from(&x[..]); would be a better way to write code like
+this.)
+
+*rust-api-std::ptr::NonNull::len*
+1.63.0 (const: 1.63.0)
+
+pub const fn len(self) -> usize ~
+
+Возвращает длину ненулевого сырого ломтика.
+
+Returns the length of a non-null raw slice.
+
+The returned value is the number of elements, not the number of bytes.
+
+This function is safe, even when the non-null raw slice cannot be
+dereferenced to a slice because the pointer does not have a valid address.
+
+Примеры ~
+
+>
+    use std::ptr::NonNull;
+    
+    let slice: NonNull<[i8]> = NonNull::slice_from_raw_parts(NonNull::dangling(), 3);
+    assert_eq!(slice.len(), 3);
+<
+
+*rust-api-std::ptr::NonNull::is_empty*
+1.79.0 (const: 1.79.0)
+
+pub const fn is_empty(self) -> bool ~
+
+Возвращает true, если ненулевой сырой срез имеет длину 0.
+
+Returns true if the non-null raw slice has a length of 0.
+
+Примеры ~
+
+>
+    use std::ptr::NonNull;
+    
+    let slice: NonNull<[i8]> = NonNull::slice_from_raw_parts(NonNull::dangling(), 3);
+    assert!(!slice.is_empty());
+<
+
+*rust-api-std::ptr::NonNull::as_non_null_ptr*
+pub const fn as_non_null_ptr(self) -> NonNull<T> ~
+
+ ⁇  Это ночной эксперимент API. (slice_ptr_get # 74265)
+
+🔬This is a nightly-only experimental API. (slice_ptr_get #74265)
+
+Returns a non-null pointer to the slice’s buffer.
+
+Примеры ~
+
+>
+    #![feature(slice_ptr_get)]
+    use std::ptr::NonNull;
+    
+    let slice: NonNull<[i8]> = NonNull::slice_from_raw_parts(NonNull::dangling(), 3);
+    assert_eq!(slice.as_non_null_ptr(), NonNull::<i8>::dangling());
+<
+
+*rust-api-std::ptr::NonNull::as_mut_ptr*
+pub const fn as_mut_ptr(self) -> *mut T ~
+
+ ⁇  Это ночной эксперимент API. (slice_ptr_get # 74265)
+
+🔬This is a nightly-only experimental API. (slice_ptr_get #74265)
+
+Возвращает необработанный указатель в буфер среза.
+
+Returns a raw pointer to the slice’s buffer.
+
+Примеры ~
+
+>
+    #![feature(slice_ptr_get)]
+    use std::ptr::NonNull;
+    
+    let slice: NonNull<[i8]> = NonNull::slice_from_raw_parts(NonNull::dangling(), 3);
+    assert_eq!(slice.as_mut_ptr(), NonNull::<i8>::dangling().as_ptr());
+<
+
+*rust-api-std::ptr::NonNull::as_uninit_slice*
+pub const unsafe fn as_uninit_slice<'a>(self) -> &'a [MaybeUninit<T>] ~
+
+ ⁇  Это ночной эксперимент API. (ptr_as_uninit # 75402)
+
+🔬This is a nightly-only experimental API. (ptr_as_uninit #75402)
+
+Returns a shared reference to a slice of possibly uninitialized values. In
+contrast to as_ref, this does not require that the value has to be
+initialized.
+
+For the mutable counterpart see as_uninit_slice_mut.
+
+Условия безопасности ~
+
+When calling this method, you have to ensure that all of the following is
+true:
+
+• The pointer must be valid for reads for ptr.len() * size_of::<T>() many
+bytes, and it must be properly aligned. This means in particular: The entire
+memory range of this slice must be contained within a single allocation!
+Slices can never span across multiple allocations. The pointer must be
+aligned even for zero-length slices. One reason for this is that enum layout
+optimizations may rely on references (including slices of any length) being
+aligned and non-null to distinguish them from other data. You can obtain a
+pointer that is usable as data for zero-length slices using
+NonNull::dangling().
+
+|rust-api-module-std::ptr|
+
+• The total size ptr.len() * size_of::<T>() of the slice must be no larger
+than isize::MAX. See the safety documentation of pointer::offset.
+
+|rust-api-std::pointer::offset|
+
+• You must enforce Rust’s aliasing rules, since the returned lifetime 'a is
+arbitrarily chosen and does not necessarily reflect the actual lifetime of
+the data. In particular, while this reference exists, the memory the pointer
+points to must not get mutated (except inside UnsafeCell).
+
+This applies even if the result of this method is unused!
+
+See also slice::from_raw_parts.
+
+|rust-api-std::slice::from_raw_parts|
+
+*rust-api-std::ptr::NonNull::as_uninit_slice_mut*
+pub const unsafe fn as_uninit_slice_mut<'a>(self) -> &'a mut [MaybeUninit<T>] ~
+
+ ⁇  Это ночной эксперимент API. (ptr_as_uninit # 75402)
+
+🔬This is a nightly-only experimental API. (ptr_as_uninit #75402)
+
+Returns a unique reference to a slice of possibly uninitialized values. In
+contrast to as_mut, this does not require that the value has to be
+initialized.
+
+For the shared counterpart see as_uninit_slice.
+
+Условия безопасности ~
+
+When calling this method, you have to ensure that all of the following is
+true:
+
+• The pointer must be valid for reads and writes for ptr.len() *
+size_of::<T>() many bytes, and it must be properly aligned. This means in
+particular: The entire memory range of this slice must be contained within a
+single allocation! Slices can never span across multiple allocations. The
+pointer must be aligned even for zero-length slices. One reason for this is
+that enum layout optimizations may rely on references (including slices of
+any length) being aligned and non-null to distinguish them from other data.
+You can obtain a pointer that is usable as data for zero-length slices using
+NonNull::dangling().
+
+|rust-api-module-std::ptr|
+
+• The total size ptr.len() * size_of::<T>() of the slice must be no larger
+than isize::MAX. See the safety documentation of pointer::offset.
+
+|rust-api-std::pointer::offset|
+
+• You must enforce Rust’s aliasing rules, since the returned lifetime 'a is
+arbitrarily chosen and does not necessarily reflect the actual lifetime of
+the data. In particular, while this reference exists, the memory the pointer
+points to must not get accessed (read or written) through any other pointer.
+
+This applies even if the result of this method is unused!
+
+See also slice::from_raw_parts_mut.
+
+|rust-api-std::slice::from_raw_parts_mut|
+
+Примеры ~
+
+>
+    #![feature(ptr_as_uninit)]
+    
+    use std::alloc::{Allocator, Layout, Global};
+    use std::mem::MaybeUninit;
+    use std::ptr::NonNull;
+    
+    let memory: NonNull<[u8]> = Global.allocate(Layout::new::<[u8; 32]>())?;
+    // This is safe as `memory` is valid for reads and writes for `memory.len()` many bytes.
+    // Note that calling `memory.as_mut()` is not allowed here as the content may be uninitialized.
+    let slice: &mut [MaybeUninit<u8>] = unsafe { memory.as_uninit_slice_mut() };
+<
+
+*rust-api-std::ptr::NonNull::get_unchecked_mut*
+pub const unsafe fn get_unchecked_mut<I>( self, index: I, ) -> NonNull<<I as SliceIndex<[T]>>::Output>where I: SliceIndex<[T]>, ~
+
+ ⁇  Это ночной эксперимент API. (slice_ptr_get # 74265)
+
+🔬This is a nightly-only experimental API. (slice_ptr_get #74265)
+
+Returns a raw pointer to an element or subslice, without doing bounds
+checking.
+
+Calling this method with an out-of-bounds index or when self is not
+dereferenceable is undefined behavior even if the resulting pointer is not
+used.
+
+|rust-doc-reference-behavior-considered-undefined|
+
+Примеры ~
+
+>
+    #![feature(slice_ptr_get)]
+    use std::ptr::NonNull;
+    
+    let x = &mut [1, 2, 4];
+    let x = NonNull::slice_from_raw_parts(NonNull::new(x.as_mut_ptr()).unwrap(), x.len());
+    
+    unsafe {
+        assert_eq!(x.get_unchecked_mut(1).as_ptr(), x.as_non_null_ptr().as_ptr().add(1));
+    }
+<
+
+Реализации трейтов ~
+
+1.25.0
+
+impl<T> !Send for NonNull<T>where T: ?Sized, ~
+
+NonNull pointers are not Send because the data they reference may be
+aliased.
+
+1.25.0
+
+impl<T> !Sync for NonNull<T>where T: ?Sized, ~
+
+NonNull pointers are not Sync because the data they reference may be
+aliased.
+
+1.25.0
+
+impl<T> Clone for NonNull<T>where T: ?Sized, ~
+
+*rust-api-std::ptr::NonNull::clone*
+fn clone(&self) -> NonNull<T> ~
+
+Read more
+
+*rust-api-std::ptr::NonNull::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self) ~
+
+source
+
+Read more
+
+impl<T, U> CoerceUnsized<NonNull<U>> for NonNull<T>where T: Unsize<U> + ?Sized, U: ?Sized, ~
+
+1.25.0
+
+impl<T> Copy for NonNull<T>where T: ?Sized, ~
+
+1.25.0
+
+impl<T> Debug for NonNull<T>where T: ?Sized, ~
+
+*rust-api-std::ptr::NonNull::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error> ~
+
+Read more
+
+impl<T, U> DispatchFromDyn<NonNull<U>> for NonNull<T>where T: Unsize<U> + ?Sized, U: ?Sized, ~
+
+1.25.0
+
+impl<T> Eq for NonNull<T>where T: ?Sized, ~
+
+1.25.0 (const: unstable)
+
+impl<T> From<&T> for NonNull<T>where T: ?Sized, ~
+
+*rust-api-std::ptr::NonNull::from*
+fn from(r: &T) -> NonNull<T> ~
+
+Преобразует a & T в NonNull <T>.
+
+Converts a &T to a NonNull<T>.
+
+This conversion is safe and infallible since references cannot be null.
+
+1.25.0 (const: unstable)
+
+impl<T> From<&mut T> for NonNull<T>where T: ?Sized, ~
+
+fn from(r: &mut T) -> NonNull<T> ~
+
+Converts a &mut T to a NonNull<T>.
+
+This conversion is safe and infallible since references cannot be null.
+
+1.25.0
+
+impl<T> Hash for NonNull<T>where T: ?Sized, ~
+
+*rust-api-std::ptr::NonNull::hash*
+fn hash<H>(&self, state: &mut H)where H: Hasher, ~
+
+Hasher
+
+Read more
+
+*rust-api-std::ptr::NonNull::hash_slice*
+1.3.0
+
+fn hash_slice<H>(data: &[Self], state: &mut H)where H: Hasher, Self: Sized, ~
+
+Hasher
+
+Read more
+
+1.25.0
+
+impl<T> Ord for NonNull<T>where T: ?Sized, ~
+
+*rust-api-std::ptr::NonNull::cmp*
+fn cmp(&self, other: &NonNull<T>) -> Ordering ~
+
+Ordering
+
+self
+
+other
+
+Read more
+
+*rust-api-std::ptr::NonNull::max*
+1.21.0 (const: unstable)
+
+fn max(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::ptr::NonNull::min*
+1.21.0 (const: unstable)
+
+fn min(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::ptr::NonNull::clamp*
+1.50.0 (const: unstable)
+
+fn clamp(self, min: Self, max: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::ptr::NonNull::clamp_to*
+fn clamp_to<R>(self, range: R) -> Selfwhere Self: Sized, R: ClampBounds<Self>, ~
+
+ ⁇  Это ночной эксперимент API. (зажим_to # 147781)
+
+🔬This is a nightly-only experimental API. (clamp_to #147781)
+
+Read more
+
+1.25.0
+
+impl<T> PartialEq for NonNull<T>where T: ?Sized, ~
+
+*rust-api-std::ptr::NonNull::eq*
+fn eq(&self, other: &NonNull<T>) -> bool ~
+
+==
+
+Read more
+
+*rust-api-std::ptr::NonNull::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.25.0
+
+impl<T> PartialOrd for NonNull<T>where T: ?Sized, ~
+
+*rust-api-std::ptr::NonNull::partial_cmp*
+fn partial_cmp(&self, other: &NonNull<T>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+*rust-api-std::ptr::NonNull::lt*
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+*rust-api-std::ptr::NonNull::le*
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+*rust-api-std::ptr::NonNull::gt*
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+*rust-api-std::ptr::NonNull::ge*
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.25.0
+
+impl<T> Pointer for NonNull<T>where T: ?Sized, ~
+
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error> ~
+
+Read more
+
+1.25.0
+
+impl<T> UnwindSafe for NonNull<T>where T: RefUnwindSafe + ?Sized, ~
+
+============================================================================
+*rust-api-std::ptr::Pointee*
+std::ptr::Pointee
+
+Предоставляет тип метаданных указателя любого типа point-to.
+
+Связанные элементы ~
+
+|rust-api-std::ptr::Pointee::Metadata|
+
+>
+    pub trait Pointee {
+        type Metadata: Debug + Copy + Send + Sync + Ord + Hash + Unpin + Freeze;
+    }
+<
+
+Это ночной эксперимент API. (ptr_metadata # 81513)
+
+🔬This is a nightly-only experimental API. (ptr_metadata #81513)
+
+Provides the pointer metadata type of any pointed-to type.
+
+Pointer metadata ~
+
+Raw pointer types and reference types in Rust can be thought of as made of
+two parts: a data pointer that contains the memory address of the value, and
+some metadata.
+
+For statically-sized types (that implement the Sized traits) as well as for
+extern types, pointers are said to be “thin”: metadata is zero-sized and its
+type is ().
+
+Pointers to dynamically-sized types are said to be “wide” or “fat”, they
+have non-zero-sized metadata:
+
+• For structs whose last field is a DST, metadata is the metadata for the
+last field
+
+• For the str type, metadata is the length in bytes as usize
+
+• For slice types like [T], metadata is the length in items as usize
+
+• For trait objects like dyn SomeTrait, metadata is DynMetadata<Self> (e.g.
+DynMetadata<dyn SomeTrait>)
+
+|rust-api-std::ptr::DynMetadata|
+
+In the future, the Rust language may gain new kinds of types that have
+different pointer metadata.
+
+The Pointee trait ~
+
+The point of this trait is its Metadata associated type, which is () or
+usize or DynMetadata<_> as described above. It is automatically implemented
+for every type. It can be assumed to be implemented in a generic context,
+even without a corresponding bound.
+
+Usage ~
+
+Raw pointers can be decomposed into the data pointer and metadata components
+with their to_raw_parts method.
+
+|rust-api-std::pointer::to_raw_parts|
+
+Alternatively, metadata alone can be extracted with the metadata function. A
+reference can be passed to metadata and implicitly coerced.
+
+|rust-api-std::ptr::metadata|
+
+A (possibly-wide) pointer can be put back together from its data pointer and
+metadata with from_raw_parts or from_raw_parts_mut.
+
+|rust-api-std::ptr::from_raw_parts|  |rust-api-std::ptr::from_raw_parts_mut|
+
+Обязательные связанные типы ~
+
+*rust-api-std::ptr::Pointee::Metadata*
+type Metadata: Debug + Copy + Send + Sync + Ord + Hash + Unpin + Freeze ~
+
+Это ночной эксперимент API. (ptr_metadata # 81513)
+
+🔬This is a nightly-only experimental API. (ptr_metadata #81513)
+
+The type for metadata in pointers and references to Self.
+
+Dyn Compatibility ~
+
+This trait is not dyn compatible.In older versions of Rust, dyn
+compatibility was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-std::ptr::Thin*
+std::ptr::Thin
+
+Указатели на типы, реализующие этот псевдоним черта, являются «тонкими».
+
+>
+    trait Thin = Pointee<Metadata = ()>;
+<
+
+Это ночной эксперимент API. (ptr_metadata # 81513)
+
+🔬This is a nightly-only experimental API. (ptr_metadata #81513)
+
+Pointers to types implementing this trait alias are “thin”.
+
+This includes statically-Sized types and extern types.
+
+Example ~
+
+>
+    #![feature(ptr_metadata)]
+    
+    fn this_never_panics<T: std::ptr::Thin>() {
+        assert_eq!(size_of::<&T>(), size_of::<usize>())
+    }
+<
+
+============================================================================
+*rust-api-std::ptr::Alignment*
+std::ptr::Alignment
+
+Устаревший реэкспорт mem::Alignment.
+
+>
+    pub type Alignment = Alignment;
+<
+
+👎Deprecated since 1.96.0: moved from ptr to mem 🔬This is a nightly-only
+experimental API. (ptr_alignment_type #102070)
+
+Deprecated re-export of mem::Alignment.
+
+|rust-api-std::mem::Alignment|
+
+Aliased Type ~
+
+>
+    pub struct Alignment { /* private fields */ }
+<
+
+vim:tw=78:ft=help:norl:

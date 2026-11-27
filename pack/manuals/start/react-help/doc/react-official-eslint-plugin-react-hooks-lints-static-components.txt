@@ -1,0 +1,129 @@
+*react-api-eslint-plugin-react-hooks-lints-static-components*
+static-components
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+Проверки того, что компоненты являются статическими, не воссозданы каждый
+рендер. Компоненты, которые воссозданы динамически, могут сбрасывать
+состояние и вызывать чрезмерное повторное воспроизведение.
+
+Validates that components are static, not recreated every render. Components
+that are recreated dynamically can reset state and trigger excessive
+re-rendering.
+
+Rule Details ~
+
+Компоненты, определенные внутри других компонентов, воссоздаются на каждом
+рендере. React рассматривает каждый как совершенно новый тип компонентов,
+снимая старый и устанавливая новый, уничтожая все состояния и узлы DOM в
+процессе.
+
+Components defined inside other components are recreated on every render.
+React sees each as a brand new component type, unmounting the old one and
+mounting the new one, destroying all state and DOM nodes in the process.
+
+Invalid ~
+
+Примеры неправильного кода для этого правила:
+
+Examples of incorrect code for this rule:
+
+>
+    // ❌ Component defined inside component
+    function Parent() {
+      const ChildComponent = () => { // New component every render!
+        const [count, setCount] = useState(0);
+        return <button onClick={() => setCount(count + 1)}>{count}</button>;
+      };
+    
+      return <ChildComponent />; // State resets every render
+    }
+    
+    // ❌ Dynamic component creation
+    function Parent({type}) {
+      const Component = type === 'button'
+        ? () => <button>Click</button>
+        : () => <div>Text</div>;
+    
+      return <Component />;
+    }
+<
+
+Valid ~
+
+Примеры правильного кода для этого правила:
+
+Examples of correct code for this rule:
+
+>
+    // ✅ Components at module level
+    const ButtonComponent = () => <button>Click</button>;
+    const TextComponent = () => <div>Text</div>;
+    
+    function Parent({type}) {
+      const Component = type === 'button'
+        ? ButtonComponent  // Reference existing component
+        : TextComponent;
+    
+      return <Component />;
+    }
+<
+
+Разбор ошибок ~
+
+I need to render different components conditionally ~
+
+Вы можете определить компоненты внутри, чтобы получить доступ к местному
+штату:
+
+You might define components inside to access local state:
+
+>
+    // ❌ Wrong: Inner component to access parent state
+    function Parent() {
+      const [theme, setTheme] = useState('light');
+    
+      function ThemedButton() { // Recreated every render!
+        return (
+          <button className={theme}>
+            Click me
+          </button>
+        );
+      }
+    
+      return <ThemedButton />;
+    }
+<
+
+Вместо этого передавайте данные в качестве реквизита:
+
+Pass data as props instead:
+
+>
+    // ✅ Better: Pass props to static component
+    function ThemedButton({theme}) {
+      return (
+        <button className={theme}>
+          Click me
+        </button>
+      );
+    }
+    
+    function Parent() {
+      const [theme, setTheme] = useState('light');
+      return <ThemedButton theme={theme} />;
+    }
+<
+
+Если вы хотите определить компоненты внутри других компонентов для доступа к
+локальным переменным, это знак того, что вы должны передавать реквизит. Это
+делает компоненты более многоразовыми и проверяемыми.
+
+If you find yourself wanting to define components inside other components to
+access local variables, that's a sign you should be passing props instead.
+This makes components more reusable and testable.
+
+vim:tw=78:ft=help:norl:

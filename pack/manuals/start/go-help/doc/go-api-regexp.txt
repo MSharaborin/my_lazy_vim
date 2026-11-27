@@ -1,0 +1,2023 @@
+*go-api-module-regexp*
+Пакет regexp · Go 1.27.4
+
+|go-help|  |go-api-index|
+
+Пакет regexp реализует регулярный поиск по выражению.
+
+Package regexp implements regular expression search.
+
+The syntax of the regular expressions accepted is the same general syntax
+used by Perl, Python, and other languages. More precisely, it is the syntax
+accepted by RE2 and described at  except for \C. For an overview of the
+syntax, see the regexp/syntax package.
+
+|go-api-module-regexp/syntax|
+
+The regexp implementation provided by this package is guaranteed to run in
+time linear in the size of the input. (This is a property not guaranteed by
+most open source implementations of regular expressions.) For more
+information about this property, see  or any book about automata theory.
+
+All characters are UTF-8-encoded code points. Following [utf8.DecodeRune],
+each byte of an invalid UTF-8 sequence is treated as if it encoded
+utf8.RuneError (U+FFFD).
+
+There are 24 methods of Regexp that match a regular expression and identify
+the matched text. Their names are matched by this regular expression:
+
+|go-api-regexp.Regexp|
+
+>
+    (All|Find|FindAll)(String)?(Submatch)?(Index)?
+<
+
+The ‘All’ variants return an iterator over successive non-overlapping
+matches of the entire expression. The ‘FindAll’ variants return a slice of
+those matches instead. Empty matches abutting a preceding match are ignored.
+The ‘FindAll’ variants take an extra integer argument, n. If n >= 0, the
+function returns at most n matches/submatches; otherwise, it returns all of
+them.
+
+The ‘Find’ variants return only the first match that All or FindAll would
+return.
+
+If ‘String’ is present, the argument is a string; otherwise it is a []byte.
+
+By default, each returned match is denoted by the substring matching the
+regular expression, of type string or []byte according to the type of the
+argument. If ‘Submatch’ is present, each match is represented instead by a
+slice of the substrings matching the regular expression's parenthesized
+subexpressions (also known as capturing groups), numbered from left to right
+in order of opening parenthesis. Submatch 0 is the match of the entire
+expression, submatch 1 is the match of the first parenthesized
+subexpression, and so on. If ‘Index’ is present, each substring is instead
+denoted by a pair of byte indexes within the input string. If an index is
+negative or substring is nil, it means that the subexpression did not match
+any string in the input. For ‘String’ versions, an empty string means either
+no match or an empty match.
+
+There is also a subset of the methods that can be applied to text read from
+an io.RuneReader: Regexp.MatchReader, Regexp.FindReaderIndex,
+Regexp.FindReaderSubmatchIndex. Note that regular expression matches may
+need to examine text beyond the text returned by a match, so the methods
+that match text from an io.RuneReader may read arbitrarily far into the
+input before returning.
+
+|go-api-io.RuneReader|  |go-api-regexp.Regexp.MatchReader|
+|go-api-regexp.Regexp.FindReaderIndex|
+|go-api-regexp.Regexp.FindReaderSubmatchIndex|
+
+(There are a few other methods that do not match this pattern.)
+
+СОСТАВ ПАКЕТА ~
+
+  |go-api-regexp.Compile|  функция
+  |go-api-regexp.CompilePOSIX|  функция
+  |go-api-regexp.Match|  функция
+  |go-api-regexp.MatchReader|  функция
+  |go-api-regexp.MatchString|  функция
+  |go-api-regexp.MustCompile|  функция
+  |go-api-regexp.MustCompilePOSIX|  функция
+  |go-api-regexp.QuoteMeta|  функция
+  |go-api-regexp.Regexp|  тип
+
+Пример пакета ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        // Compile the expression once, usually at init time.
+        // Use raw strings to avoid having to quote the backslashes.
+        var validID = regexp.MustCompile(`^[a-z]+\[[0-9]+\]$`)
+    
+        fmt.Println(validID.MatchString("adam[23]"))
+        fmt.Println(validID.MatchString("eve[7]"))
+        fmt.Println(validID.MatchString("Job[48]"))
+        fmt.Println(validID.MatchString("snakey"))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    true
+    true
+    false
+    false
+<
+
+============================================================================
+*go-api-regexp.Compile*
+regexp.Compile
+
+>
+    func Compile(expr string) (*Regexp, error)
+<
+
+Компиляция анализирует регулярное выражение и возвращает, если это удается,
+объект Regexp, который может быть использован для сопоставления с текстом.
+
+Compile parses a regular expression and returns, if successful, a Regexp
+object that can be used to match against text.
+
+|go-api-regexp.Regexp|
+
+When matching against text, the regexp returns a match that begins as early
+as possible in the input (leftmost), and among those it chooses the one that
+a backtracking search would have found first. This so-called leftmost-first
+matching is the same semantics that Perl, Python, and other implementations
+use, although this package implements it without the expense of
+backtracking. For POSIX leftmost-longest matching, see CompilePOSIX.
+
+|go-api-regexp.CompilePOSIX|
+
+Исходник: src/regexp/regexp.go
+
+============================================================================
+*go-api-regexp.CompilePOSIX*
+regexp.CompilePOSIX
+
+>
+    func CompilePOSIX(expr string) (*Regexp, error)
+<
+
+CompilePOSIX похож на Compile, но ограничивает обычное выражение синтаксисом
+POSIX ERE (egrep) и изменяет семантику соответствия на левую.
+
+CompilePOSIX is like Compile but restricts the regular expression to POSIX
+ERE (egrep) syntax and changes the match semantics to leftmost-longest.
+
+|go-api-regexp.Compile|
+
+That is, when matching against text, the regexp returns a match that begins
+as early as possible in the input (leftmost), and among those it chooses a
+match that is as long as possible. This so-called leftmost-longest matching
+is the same semantics that early regular expression implementations used and
+that POSIX specifies.
+
+However, there can be multiple leftmost-longest matches, with different
+submatch choices, and here this package diverges from POSIX. Among the
+possible leftmost-longest matches, this package chooses the one that a
+backtracking search would have found first, while POSIX specifies that the
+match be chosen to maximize the length of the first subexpression, then the
+second, and so on from left to right. The POSIX rule is computationally
+prohibitive and not even well-defined. See  for details.
+
+Исходник: src/regexp/regexp.go
+
+============================================================================
+*go-api-regexp.Match*
+regexp.Match
+
+>
+    func Match(pattern string, b []byte) (matched bool, err error)
+<
+
+Match сообщает, содержит ли байтовый срез b какое-либо соответствие шаблона
+регулярного выражения. Более сложные запросы должны использовать Compile и
+полный интерфейс Regexp.
+
+Match reports whether the byte slice b contains any match of the regular
+expression pattern. More complicated queries need to use Compile and the
+full Regexp interface.
+
+|go-api-regexp.Compile|  |go-api-regexp.Regexp|
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        matched, err := regexp.Match(`foo.*`, []byte(`seafood`))
+        fmt.Println(matched, err)
+        matched, err = regexp.Match(`bar.*`, []byte(`seafood`))
+        fmt.Println(matched, err)
+        matched, err = regexp.Match(`a(b`, []byte(`seafood`))
+        fmt.Println(matched, err)
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    true <nil>
+    false <nil>
+    false error parsing regexp: missing closing ): `a(b`
+<
+
+============================================================================
+*go-api-regexp.MatchReader*
+regexp.MatchReader
+
+>
+    func MatchReader(pattern string, r io.RuneReader) (matched bool, err error)
+<
+
+MatchReader сообщает, содержит ли текст, возвращенный io.RuneReader,
+какое-либо соответствие шаблона регулярного выражения. Более сложные запросы
+должны использовать Compile и полный интерфейс Regexp.
+
+MatchReader reports whether the text returned by the io.RuneReader contains
+any match of the regular expression pattern. More complicated queries need
+to use Compile and the full Regexp interface.
+
+|go-api-io.RuneReader|  |go-api-regexp.Compile|  |go-api-regexp.Regexp|
+
+Исходник: src/regexp/regexp.go
+
+============================================================================
+*go-api-regexp.MatchString*
+regexp.MatchString
+
+>
+    func MatchString(pattern string, s string) (matched bool, err error)
+<
+
+MatchString сообщает, содержит ли строка s какое-либо соответствие шаблона
+регулярного выражения. Более сложные запросы должны использовать Compile и
+полный интерфейс Regexp.
+
+MatchString reports whether the string s contains any match of the regular
+expression pattern. More complicated queries need to use Compile and the
+full Regexp interface.
+
+|go-api-regexp.Compile|  |go-api-regexp.Regexp|
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        matched, err := regexp.MatchString(`foo.*`, "seafood")
+        fmt.Println(matched, err)
+        matched, err = regexp.MatchString(`bar.*`, "seafood")
+        fmt.Println(matched, err)
+        matched, err = regexp.MatchString(`a(b`, "seafood")
+        fmt.Println(matched, err)
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    true <nil>
+    false <nil>
+    false error parsing regexp: missing closing ): `a(b`
+<
+
+============================================================================
+*go-api-regexp.MustCompile*
+regexp.MustCompile
+
+>
+    func MustCompile(str string) *Regexp
+<
+
+MustCompile похож на Compile, но паникует, если выражение нельзя разобрать.
+Он упрощает безопасную инициализацию глобальных переменных, содержащих
+компилируемые регулярные выражения.
+
+MustCompile is like Compile but panics if the expression cannot be parsed.
+It simplifies safe initialization of global variables holding compiled
+regular expressions.
+
+|go-api-regexp.Compile|
+
+Исходник: src/regexp/regexp.go
+
+============================================================================
+*go-api-regexp.MustCompilePOSIX*
+regexp.MustCompilePOSIX
+
+>
+    func MustCompilePOSIX(str string) *Regexp
+<
+
+MustCompilePOSIX похож на CompilePOSIX, но паникует, если выражение нельзя
+разобрать. Он упрощает безопасную инициализацию глобальных переменных,
+содержащих компилируемые регулярные выражения.
+
+MustCompilePOSIX is like CompilePOSIX but panics if the expression cannot be
+parsed. It simplifies safe initialization of global variables holding
+compiled regular expressions.
+
+|go-api-regexp.CompilePOSIX|
+
+Исходник: src/regexp/regexp.go
+
+============================================================================
+*go-api-regexp.QuoteMeta*
+regexp.QuoteMeta
+
+>
+    func QuoteMeta(s string) string
+<
+
+QuoteMeta возвращает строку, которая избегает всех метахарактеров
+регулярного выражения внутри текста аргумента; возвращенная строка является
+регулярным выражением, соответствующим буквальному тексту.
+
+QuoteMeta returns a string that escapes all regular expression
+metacharacters inside the argument text; the returned string is a regular
+expression matching the literal text.
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        fmt.Println(regexp.QuoteMeta(`Escaping symbols like: .+*?()|[]{}^$`))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    Escaping symbols like: \.\+\*\?\(\)\|\[\]\{\}\^\$
+<
+
+============================================================================
+*go-api-regexp.Regexp*
+regexp.Regexp
+
+Поля и методы ~
+
+|go-api-regexp.Regexp.AppendText|  |go-api-regexp.Regexp.Copy|
+|go-api-regexp.Regexp.Expand|  |go-api-regexp.Regexp.ExpandString|
+|go-api-regexp.Regexp.Find|  |go-api-regexp.Regexp.FindAll|
+|go-api-regexp.Regexp.FindAllIndex|  |go-api-regexp.Regexp.FindAllString|
+|go-api-regexp.Regexp.FindAllStringIndex|
+|go-api-regexp.Regexp.FindAllStringSubmatch|
+|go-api-regexp.Regexp.FindAllStringSubmatchIndex|
+|go-api-regexp.Regexp.FindAllSubmatch|
+|go-api-regexp.Regexp.FindAllSubmatchIndex|
+|go-api-regexp.Regexp.FindIndex|  |go-api-regexp.Regexp.FindReaderIndex|
+|go-api-regexp.Regexp.FindReaderSubmatchIndex|
+|go-api-regexp.Regexp.FindString|  |go-api-regexp.Regexp.FindStringIndex|
+|go-api-regexp.Regexp.FindStringSubmatch|
+|go-api-regexp.Regexp.FindStringSubmatchIndex|
+|go-api-regexp.Regexp.FindSubmatch|
+|go-api-regexp.Regexp.FindSubmatchIndex|
+|go-api-regexp.Regexp.LiteralPrefix|  |go-api-regexp.Regexp.Longest|
+|go-api-regexp.Regexp.MarshalText|  |go-api-regexp.Regexp.Match|
+|go-api-regexp.Regexp.MatchReader|  |go-api-regexp.Regexp.MatchString|
+|go-api-regexp.Regexp.NumSubexp|  |go-api-regexp.Regexp.ReplaceAll|
+|go-api-regexp.Regexp.ReplaceAllFunc|
+|go-api-regexp.Regexp.ReplaceAllLiteral|
+|go-api-regexp.Regexp.ReplaceAllLiteralString|
+|go-api-regexp.Regexp.ReplaceAllString|
+|go-api-regexp.Regexp.ReplaceAllStringFunc|  |go-api-regexp.Regexp.Split|
+|go-api-regexp.Regexp.String|  |go-api-regexp.Regexp.SubexpIndex|
+|go-api-regexp.Regexp.SubexpNames|  |go-api-regexp.Regexp.UnmarshalText|
+
+>
+    type Regexp struct {
+    }
+<
+
+Regexp является представлением компилируемого регулярного выражения.Регэкс
+безопасен для одновременного использования несколькими горутинами, за
+исключением методов конфигурации, таких как Regexp.Longest.
+
+Regexp is the representation of a compiled regular expression. A Regexp is
+safe for concurrent use by multiple goroutines, except for configuration
+methods, such as Regexp.Longest.
+
+|go-api-regexp.Regexp.Longest|
+
+Исходник: src/regexp/regexp.go
+
+============================================================================
+*go-api-regexp.Regexp.AppendText*
+regexp.Regexp.AppendText
+
+В перечне API с Go 1.24.
+
+>
+    func (re *Regexp) AppendText(b []byte) ([]byte, error)
+<
+
+AppendText реализует encoding.TextAppender. Выход соответствует вызову
+метода Regexp.String.
+
+AppendText implements encoding.TextAppender. The output matches that of
+calling the Regexp.String method.
+
+|go-api-encoding.TextAppender|  |go-api-regexp.Regexp.String|
+
+Note that the output is lossy in some cases: This method does not indicate
+POSIX regular expressions (i.e. those compiled by calling CompilePOSIX), or
+those for which the Regexp.Longest method has been called.
+
+|go-api-regexp.CompilePOSIX|  |go-api-regexp.Regexp.Longest|
+
+Исходник: src/regexp/regexp.go
+
+============================================================================
+*go-api-regexp.Regexp.Copy*
+regexp.Regexp.Copy
+
+В перечне API с Go 1.6.
+
+>
+    func (re *Regexp) Copy() *Regexp
+<
+
+Копия возвращает новый объект Regexp, скопированный с re. Вызов
+Regexp.Longest на одну копию не влияет на другую.
+
+Copy returns a new Regexp object copied from re. Calling Regexp.Longest on
+one copy does not affect another.
+
+|go-api-regexp.Regexp|  |go-api-regexp.Regexp.Longest|
+
+Deprecated: In earlier releases, when using a Regexp in multiple goroutines,
+giving each goroutine its own copy helped to avoid lock contention. As of Go
+1.12, using Copy is no longer necessary to avoid lock contention. Copy may
+still be appropriate if the reason for its use is to make two copies with
+different Regexp.Longest settings.
+
+|go-api-regexp.Regexp|  |go-api-regexp.Regexp.Longest|
+
+Исходник: src/regexp/regexp.go
+
+============================================================================
+*go-api-regexp.Regexp.Expand*
+regexp.Regexp.Expand
+
+>
+    func (re *Regexp) Expand(dst []byte, template []byte, src []byte, match []int) []byte
+<
+
+Expand appends template to dst and returns the result; during the append,
+Expand replaces variables in the template with corresponding matches drawn
+from src. The match slice should have been returned by
+Regexp.FindSubmatchIndex.
+
+|go-api-regexp.Regexp.FindSubmatchIndex|
+
+In the template, a variable is denoted by a substring of the form $name or
+${name}, where name is a non-empty sequence of letters, digits, and
+underscores. A purely numeric name like $1 refers to the submatch with the
+corresponding index; other names refer to capturing parentheses named with
+the (?P<name>...) syntax. A reference to an out of range or unmatched index
+or a name that is not present in the regular expression is replaced with an
+empty slice.
+
+In the $name form, name is taken to be as long as possible: $1x is
+equivalent to ${1x}, not ${1}x, and, $10 is equivalent to ${10}, not ${1}0.
+
+To insert a literal $ in the output, use $$ in the template.
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        content := []byte(`
+        # comment line
+        option1: value1
+        option2: value2
+    
+        # another comment line
+        option3: value3
+    `)
+    
+        // Regex pattern captures "key: value" pair from the content.
+        pattern := regexp.MustCompile(`(?m)(?P<key>\w+):\s+(?P<value>\w+)$`)
+    
+        // Template to convert "key: value" to "key=value" by
+        // referencing the values captured by the regex pattern.
+        template := []byte("$key=$value\n")
+    
+        result := []byte{}
+    
+        // For each match of the regex in the content.
+        for _, submatches := range pattern.FindAllSubmatchIndex(content, -1) {
+            // Apply the captured submatches to the template and append the output
+            // to the result.
+            result = pattern.Expand(result, template, content, submatches)
+        }
+        fmt.Println(string(result))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    option1=value1
+    option2=value2
+    option3=value3
+<
+
+============================================================================
+*go-api-regexp.Regexp.ExpandString*
+regexp.Regexp.ExpandString
+
+>
+    func (re *Regexp) ExpandString(dst []byte, template string, src string, match []int) []byte
+<
+
+ExpandString похож на Regexp.Expand, но шаблон и источник являются строками.
+Он добавляет и возвращает байтовый срез, чтобы дать контроль над
+распределением кода вызова.
+
+ExpandString is like Regexp.Expand but the template and source are strings.
+It appends to and returns a byte slice in order to give the calling code
+control over allocation.
+
+|go-api-regexp.Regexp.Expand|
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        content := `
+        # comment line
+        option1: value1
+        option2: value2
+    
+        # another comment line
+        option3: value3
+    `
+    
+        // Regex pattern captures "key: value" pair from the content.
+        pattern := regexp.MustCompile(`(?m)(?P<key>\w+):\s+(?P<value>\w+)$`)
+    
+        // Template to convert "key: value" to "key=value" by
+        // referencing the values captured by the regex pattern.
+        template := "$key=$value\n"
+    
+        result := []byte{}
+    
+        // For each match of the regex in the content.
+        for _, submatches := range pattern.FindAllStringSubmatchIndex(content, -1) {
+            // Apply the captured submatches to the template and append the output
+            // to the result.
+            result = pattern.ExpandString(result, template, content, submatches)
+        }
+        fmt.Println(string(result))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    option1=value1
+    option2=value2
+    option3=value3
+<
+
+============================================================================
+*go-api-regexp.Regexp.Find*
+regexp.Regexp.Find
+
+>
+    func (re *Regexp) Find(b []byte) []byte
+<
+
+Найти возвращает текст левого матча для re в b. Возвратное значение nil для
+без матча.
+
+Find returns the text of the leftmost match for re in b. The return value is
+nil for no match.
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        re := regexp.MustCompile(`foo.?`)
+        fmt.Printf("%q\n", re.Find([]byte(`seafood fool`)))
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    "food"
+<
+
+============================================================================
+*go-api-regexp.Regexp.FindAll*
+regexp.Regexp.FindAll
+
+>
+    func (re *Regexp) FindAll(b []byte, n int) [][]byte
+<
+
+FindAll возвращает все матчи для re в b. Если n >= 0, FindAll возвращает не
+более n матчей. См. [Regexp.All] для эквивалентной формы итератора.
+
+FindAll returns all the matches for re in b. If n >= 0, FindAll returns no
+more than n matches. See [Regexp.All] for the equivalent iterator form.
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        re := regexp.MustCompile(`foo.?`)
+        fmt.Printf("%q\n", re.FindAll([]byte(`seafood fool`), -1))
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    ["food" "fool"]
+<
+
+============================================================================
+*go-api-regexp.Regexp.FindAllIndex*
+regexp.Regexp.FindAllIndex
+
+>
+    func (re *Regexp) FindAllIndex(b []byte, n int) [][]int
+<
+
+FindAllIndex возвращает расположение всех матчей для re в b. Если n >= 0,
+FindAllIndex возвращает не более n матчей. См. [Regexp.AllIndex] для
+эквивалентной формы итератора.
+
+FindAllIndex returns the locations of all matches for re in b. If n >= 0,
+FindAllIndex returns no more than n matches. See [Regexp.AllIndex] for the
+equivalent iterator form.
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        content := []byte("London")
+        re := regexp.MustCompile(`o.`)
+        fmt.Println(re.FindAllIndex(content, 1))
+        fmt.Println(re.FindAllIndex(content, -1))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    [[1 3]]
+    [[1 3] [4 6]]
+<
+
+============================================================================
+*go-api-regexp.Regexp.FindAllString*
+regexp.Regexp.FindAllString
+
+>
+    func (re *Regexp) FindAllString(s string, n int) []string
+<
+
+FindAllString возвращает все матчи для re в с. Если n >= 0, FindAllString
+возвращает не более n матчей. См. [Regexp.AllString] для эквивалентной формы
+итератора.
+
+FindAllString returns all the matches for re in s. If n >= 0, FindAllString
+returns no more than n matches. See [Regexp.AllString] for the equivalent
+iterator form.
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        re := regexp.MustCompile(`a.`)
+        fmt.Println(re.FindAllString("paranormal", -1))
+        fmt.Println(re.FindAllString("paranormal", 2))
+        fmt.Println(re.FindAllString("graal", -1))
+        fmt.Println(re.FindAllString("none", -1))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    [ar an al]
+    [ar an]
+    [aa]
+    []
+<
+
+============================================================================
+*go-api-regexp.Regexp.FindAllStringIndex*
+regexp.Regexp.FindAllStringIndex
+
+>
+    func (re *Regexp) FindAllStringIndex(s string, n int) [][]int
+<
+
+FindAllStringIndex возвращает расположение всех матчей для re в с. Если n >=
+0, FindAllStringIndex возвращает не более n матчей. См.
+[Regexp.AllStringIndex] для эквивалентной формы итератора.
+
+FindAllStringIndex returns the locations of all matches for re in s. If n >=
+0, FindAllStringIndex returns no more than n matches. See
+[Regexp.AllStringIndex] for the equivalent iterator form.
+
+Исходник: src/regexp/regexp.go
+
+============================================================================
+*go-api-regexp.Regexp.FindAllStringSubmatch*
+regexp.Regexp.FindAllStringSubmatch
+
+>
+    func (re *Regexp) FindAllStringSubmatch(s string, n int) [][]string
+<
+
+FindAllStringSubmatch возвращает места всех матчей для re в s, включая места
+субматчей. В каждом возвращенном матче m, m[0] — общий матч, m[1] — первый
+субматч и т. д. Если n >= 0, FindAllStringSubmatch возвращает не более n
+матчей. См. [Regexp.AllStringSubmatch] для эквивалентной формы итератора.
+
+FindAllStringSubmatch returns the locations of all matches for re in s,
+including submatch locations. In each returned match m, m[0] is the overall
+match, m[1] is the first submatch, and so on. If n >= 0,
+FindAllStringSubmatch returns no more than n matches. See
+[Regexp.AllStringSubmatch] for the equivalent iterator form.
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        re := regexp.MustCompile(`a(x*)b`)
+        fmt.Printf("%q\n", re.FindAllStringSubmatch("-ab-", -1))
+        fmt.Printf("%q\n", re.FindAllStringSubmatch("-axxb-", -1))
+        fmt.Printf("%q\n", re.FindAllStringSubmatch("-ab-axb-", -1))
+        fmt.Printf("%q\n", re.FindAllStringSubmatch("-axxb-ab-", -1))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    [["ab" ""]]
+    [["axxb" "xx"]]
+    [["ab" ""] ["axb" "x"]]
+    [["axxb" "xx"] ["ab" ""]]
+<
+
+============================================================================
+*go-api-regexp.Regexp.FindAllStringSubmatchIndex*
+regexp.Regexp.FindAllStringSubmatchIndex
+
+>
+    func (re *Regexp) FindAllStringSubmatchIndex(s string, n int) [][]int
+<
+
+FindAllStringSubmatchIndex возвращает места всех матчей для re в s, включая
+места субматчей. В каждом возвращенном матче m общий матч s[m[0]:m[1]],
+первый субматч s[m[2]:m[3]] и т. д. Если n >= 0, FindAllStringSubmatchIndex
+возвращает не более n матчей. См. [Regexp.AllStringSubmatchIndex] для
+эквивалентной формы итератора.
+
+FindAllStringSubmatchIndex returns the locations of all matches for re in s,
+including submatch locations. In each returned match m, the overall match is
+s[m[0]:m[1]], the first submatch is s[m[2]:m[3]], and so on. If n >= 0,
+FindAllStringSubmatchIndex returns no more than n matches. See
+[Regexp.AllStringSubmatchIndex] for the equivalent iterator form.
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        re := regexp.MustCompile(`a(x*)b`)
+        // Indices:
+        //    01234567   012345678
+        //    -ab-axb-   -axxb-ab-
+        fmt.Println(re.FindAllStringSubmatchIndex("-ab-", -1))
+        fmt.Println(re.FindAllStringSubmatchIndex("-axxb-", -1))
+        fmt.Println(re.FindAllStringSubmatchIndex("-ab-axb-", -1))
+        fmt.Println(re.FindAllStringSubmatchIndex("-axxb-ab-", -1))
+        fmt.Println(re.FindAllStringSubmatchIndex("-foo-", -1))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    [[1 3 2 2]]
+    [[1 5 2 4]]
+    [[1 3 2 2] [4 7 5 6]]
+    [[1 5 2 4] [6 8 7 7]]
+    []
+<
+
+============================================================================
+*go-api-regexp.Regexp.FindAllSubmatch*
+regexp.Regexp.FindAllSubmatch
+
+>
+    func (re *Regexp) FindAllSubmatch(b []byte, n int) [][][]byte
+<
+
+FindAllSubmatch возвращает места всех матчей для re в b, включая места
+субматчей. В каждом возвращенном матче m общий матч равен m[0], первый
+подматч равен m[1] и т. д. Если n >= 0, FindAllSubmatch возвращает не более
+n матчей. См. [Regexp.AllSubmatch] для эквивалентной формы итератора.
+
+FindAllSubmatch returns the locations of all matches for re in b, including
+submatch locations. In each returned match m, the overall match is m[0], the
+first submatch is m[1], and so on. If n >= 0, FindAllSubmatch returns no
+more than n matches. See [Regexp.AllSubmatch] for the equivalent iterator
+form.
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        re := regexp.MustCompile(`foo(.?)`)
+        fmt.Printf("%q\n", re.FindAllSubmatch([]byte(`seafood fool`), -1))
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    [["food" "d"] ["fool" "l"]]
+<
+
+============================================================================
+*go-api-regexp.Regexp.FindAllSubmatchIndex*
+regexp.Regexp.FindAllSubmatchIndex
+
+>
+    func (re *Regexp) FindAllSubmatchIndex(b []byte, n int) [][]int
+<
+
+FindAllSubmatchIndex возвращает места всех матчей для re в b, включая места
+субматчей. В каждом возвращенном матче m общий матч составляет b[m[0]:m[1]],
+первый подматч — b[m[2]:m[3]] и т. д. Если n >= 0, FindAllSubmatchIndex
+возвращает не более n матчей. См. [Regexp.AllSubmatchIndex] для
+эквивалентной формы итератора.
+
+FindAllSubmatchIndex returns the locations of all matches for re in b,
+including submatch locations. In each returned match m, the overall match is
+b[m[0]:m[1]], the first submatch is b[m[2]:m[3]], and so on. If n >= 0,
+FindAllSubmatchIndex returns no more than n matches. See
+[Regexp.AllSubmatchIndex] for the equivalent iterator form.
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        content := []byte(`
+        # comment line
+        option1: value1
+        option2: value2
+    `)
+        // Regex pattern captures "key: value" pair from the content.
+        pattern := regexp.MustCompile(`(?m)(?P<key>\w+):\s+(?P<value>\w+)$`)
+        allIndexes := pattern.FindAllSubmatchIndex(content, -1)
+        for _, loc := range allIndexes {
+            fmt.Println(loc)
+            fmt.Println(string(content[loc[0]:loc[1]]))
+            fmt.Println(string(content[loc[2]:loc[3]]))
+            fmt.Println(string(content[loc[4]:loc[5]]))
+        }
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    [18 33 18 25 27 33]
+    option1: value1
+    option1
+    value1
+    [35 50 35 42 44 50]
+    option2: value2
+    option2
+    value2
+<
+
+============================================================================
+*go-api-regexp.Regexp.FindIndex*
+regexp.Regexp.FindIndex
+
+>
+    func (re *Regexp) FindIndex(b []byte) (m []int)
+<
+
+FindIndex returns the location of the leftmost match for re in b. The match
+itself is at b[m[0]:m[1]]. The return value is nil for no match.
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        content := []byte(`
+        # comment line
+        option1: value1
+        option2: value2
+    `)
+        // Regex pattern captures "key: value" pair from the content.
+        pattern := regexp.MustCompile(`(?m)(?P<key>\w+):\s+(?P<value>\w+)$`)
+    
+        loc := pattern.FindIndex(content)
+        fmt.Println(loc)
+        fmt.Println(string(content[loc[0]:loc[1]]))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    [18 33]
+    option1: value1
+<
+
+============================================================================
+*go-api-regexp.Regexp.FindReaderIndex*
+regexp.Regexp.FindReaderIndex
+
+>
+    func (re *Regexp) FindReaderIndex(r io.RuneReader) (m []int)
+<
+
+FindReaderIndex returns the location of the leftmost match for re in r. The
+match starts at byte index m[0] and ends just before byte index m[1]. The
+return value is nil for no match.
+
+FindReaderIndex may read arbitrarily far from r, including reading beyond
+the returned match.
+
+Исходник: src/regexp/regexp.go
+
+============================================================================
+*go-api-regexp.Regexp.FindReaderSubmatchIndex*
+regexp.Regexp.FindReaderSubmatchIndex
+
+>
+    func (re *Regexp) FindReaderSubmatchIndex(r io.RuneReader) []int
+<
+
+FindReaderSubmatchIndex возвращает первый матч за re в r, включая субматчи.
+Общий матч находится на байт-индексе m[0] до m[1], первый подматч — на
+байт-индексе m[2] до m[3] и так далее. Обратное значение — nil за отсутствие
+матча.
+
+FindReaderSubmatchIndex returns the first match for re in r, including
+submatches. The overall match is at byte index m[0] up to m[1], the first
+submatch is at byte index m[2] up to m[3], and so on. The return value is
+nil for no match.
+
+FindReaderSubmatchIndex may read arbitrarily far from r, including reading
+beyond the returned match.
+
+Исходник: src/regexp/regexp.go
+
+============================================================================
+*go-api-regexp.Regexp.FindString*
+regexp.Regexp.FindString
+
+>
+    func (re *Regexp) FindString(s string) string
+<
+
+FindString возвращает текст левого матча для re в с. Возвратное значение —
+пустая строка как для пустого матча, так и для несовпадения. Чтобы отличить
+эти два случая, используйте Regexp.FindStringIndex или
+Regexp.FindStringSubmatch.
+
+FindString returns the text of the leftmost match for re in s. The return
+value is the empty string both for an empty match and for no match. To
+distinguish those two cases, use Regexp.FindStringIndex or
+Regexp.FindStringSubmatch.
+
+|go-api-regexp.Regexp.FindStringIndex|
+|go-api-regexp.Regexp.FindStringSubmatch|
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        re := regexp.MustCompile(`foo.?`)
+        fmt.Printf("%q\n", re.FindString("seafood fool"))
+        fmt.Printf("%q\n", re.FindString("meat"))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    "food"
+    ""
+<
+
+============================================================================
+*go-api-regexp.Regexp.FindStringIndex*
+regexp.Regexp.FindStringIndex
+
+>
+    func (re *Regexp) FindStringIndex(s string) (m []int)
+<
+
+FindStringIndex returns the location of the leftmost match for re in s. The
+match itself is at s[m[0]:m[1]]. The return value is nil for no match.
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        re := regexp.MustCompile(`ab?`)
+        fmt.Println(re.FindStringIndex("tablett"))
+        fmt.Println(re.FindStringIndex("foo") == nil)
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    [1 3]
+    true
+<
+
+============================================================================
+*go-api-regexp.Regexp.FindStringSubmatch*
+regexp.Regexp.FindStringSubmatch
+
+>
+    func (re *Regexp) FindStringSubmatch(s string) []string
+<
+
+FindStringSubmatch возвращает первый матч за re в s, включая субматчи. Общий
+матч s[0], первый субматч s[1] и так далее. Значение возврата nil за
+отсутствие матча.
+
+FindStringSubmatch returns the first match for re in s, including
+submatches. The overall match is s[0], the first submatch is s[1], and so
+on. The return value is nil for no match.
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        re := regexp.MustCompile(`a(x*)b(y|z)c`)
+        fmt.Printf("%q\n", re.FindStringSubmatch("-axxxbyc-"))
+        fmt.Printf("%q\n", re.FindStringSubmatch("-abzc-"))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    ["axxxbyc" "xxx" "y"]
+    ["abzc" "" "z"]
+<
+
+============================================================================
+*go-api-regexp.Regexp.FindStringSubmatchIndex*
+regexp.Regexp.FindStringSubmatchIndex
+
+>
+    func (re *Regexp) FindStringSubmatchIndex(s string) []int
+<
+
+FindStringSubmatchIndex returns the first match for re in s, including
+submatches. The overall match is s[m[0]:m[1]], the first submatch is
+s[m[2]:m[3]], and so on. The return value is nil for no match.
+
+Исходник: src/regexp/regexp.go
+
+============================================================================
+*go-api-regexp.Regexp.FindSubmatch*
+regexp.Regexp.FindSubmatch
+
+>
+    func (re *Regexp) FindSubmatch(b []byte) [][]byte
+<
+
+FindSubmatch возвращает первый матч за re в b, включая субматчи. Общий матч
+— m[0], первый субматч — m[1] и так далее. Возвратное значение — nil за
+отсутствие матча.
+
+FindSubmatch returns the first match for re in b, including submatches. The
+overall match is m[0], the first submatch is m[1], and so on. The return
+value is nil for no match.
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        re := regexp.MustCompile(`foo(.?)`)
+        fmt.Printf("%q\n", re.FindSubmatch([]byte(`seafood fool`)))
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    ["food" "d"]
+<
+
+============================================================================
+*go-api-regexp.Regexp.FindSubmatchIndex*
+regexp.Regexp.FindSubmatchIndex
+
+>
+    func (re *Regexp) FindSubmatchIndex(b []byte) []int
+<
+
+FindSubmatchIndex returns the first match for re in b, including submatches.
+The overall match is b[m[0]:m[1]], the first submatch is b[m[2]:m[3]], and
+so on. The return value is nil for no match.
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        re := regexp.MustCompile(`a(x*)b`)
+        // Indices:
+        //    01234567   012345678
+        //    -ab-axb-   -axxb-ab-
+        fmt.Println(re.FindSubmatchIndex([]byte("-ab-")))
+        fmt.Println(re.FindSubmatchIndex([]byte("-axxb-")))
+        fmt.Println(re.FindSubmatchIndex([]byte("-ab-axb-")))
+        fmt.Println(re.FindSubmatchIndex([]byte("-axxb-ab-")))
+        fmt.Println(re.FindSubmatchIndex([]byte("-foo-")))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    [1 3 2 2]
+    [1 5 2 4]
+    [1 3 2 2]
+    [1 5 2 4]
+    []
+<
+
+============================================================================
+*go-api-regexp.Regexp.LiteralPrefix*
+regexp.Regexp.LiteralPrefix
+
+>
+    func (re *Regexp) LiteralPrefix() (prefix string, complete bool)
+<
+
+LiteralPrefix возвращает буквальную строку, которая должна начинать любое
+соответствие регулярного выражения re. Он возвращает булеву true, если
+буквальная строка содержит все регулярное выражение.
+
+LiteralPrefix returns a literal string that must begin any match of the
+regular expression re. It returns the boolean true if the literal string
+comprises the entire regular expression.
+
+Исходник: src/regexp/regexp.go
+
+============================================================================
+*go-api-regexp.Regexp.Longest*
+regexp.Regexp.Longest
+
+В перечне API с Go 1.1.
+
+>
+    func (re *Regexp) Longest()
+<
+
+Longest делает будущие поиски предпочтительнее самого длинного матча слева.
+То есть при сопоставлении с текстом regexp возвращает матч, который
+начинается как можно раньше во входе (самый левый), и среди тех, которые он
+выбирает матч, который является максимально длинным. Этот метод модифицирует
+Regexp и не может быть назван одновременно с любыми другими методами.
+
+Longest makes future searches prefer the leftmost-longest match. That is,
+when matching against text, the regexp returns a match that begins as early
+as possible in the input (leftmost), and among those it chooses a match that
+is as long as possible. This method modifies the Regexp and may not be
+called concurrently with any other methods.
+
+|go-api-regexp.Regexp|
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        re := regexp.MustCompile(`a(|b)`)
+        fmt.Println(re.FindString("ab"))
+        re.Longest()
+        fmt.Println(re.FindString("ab"))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    a
+    ab
+<
+
+============================================================================
+*go-api-regexp.Regexp.MarshalText*
+regexp.Regexp.MarshalText
+
+В перечне API с Go 1.21.
+
+>
+    func (re *Regexp) MarshalText() ([]byte, error)
+<
+
+MarshalText реализует encoding.TextMarshaler. Выход соответствует вызову
+метода Regexp.AppendText.
+
+MarshalText implements encoding.TextMarshaler. The output matches that of
+calling the Regexp.AppendText method.
+
+|go-api-encoding.TextMarshaler|  |go-api-regexp.Regexp.AppendText|
+
+See Regexp.AppendText for more information.
+
+|go-api-regexp.Regexp.AppendText|
+
+Исходник: src/regexp/regexp.go
+
+============================================================================
+*go-api-regexp.Regexp.Match*
+regexp.Regexp.Match
+
+>
+    func (re *Regexp) Match(b []byte) bool
+<
+
+Матч сообщает, содержит ли байтовый срез b соответствие обычного выражения
+re.
+
+Match reports whether the byte slice b contains any match of the regular
+expression re.
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        re := regexp.MustCompile(`foo.?`)
+        fmt.Println(re.Match([]byte(`seafood fool`)))
+        fmt.Println(re.Match([]byte(`something else`)))
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    true
+    false
+<
+
+============================================================================
+*go-api-regexp.Regexp.MatchReader*
+regexp.Regexp.MatchReader
+
+>
+    func (re *Regexp) MatchReader(r io.RuneReader) bool
+<
+
+MatchReader сообщает, содержит ли текст, возвращенный io.RuneReader, любое
+соответствие обычного выражения re.
+
+MatchReader reports whether the text returned by the io.RuneReader contains
+any match of the regular expression re.
+
+|go-api-io.RuneReader|
+
+Исходник: src/regexp/regexp.go
+
+============================================================================
+*go-api-regexp.Regexp.MatchString*
+regexp.Regexp.MatchString
+
+>
+    func (re *Regexp) MatchString(s string) bool
+<
+
+MatchString сообщает, содержит ли строка s соответствие обычного выражения
+re.
+
+MatchString reports whether the string s contains any match of the regular
+expression re.
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        re := regexp.MustCompile(`(gopher){2}`)
+        fmt.Println(re.MatchString("gopher"))
+        fmt.Println(re.MatchString("gophergopher"))
+        fmt.Println(re.MatchString("gophergophergopher"))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    false
+    true
+    true
+<
+
+============================================================================
+*go-api-regexp.Regexp.NumSubexp*
+regexp.Regexp.NumSubexp
+
+>
+    func (re *Regexp) NumSubexp() int
+<
+
+NumSubexp возвращает количество скобчатых субэкспрессий в этом Regexp.
+
+NumSubexp returns the number of parenthesized subexpressions in this Regexp.
+
+|go-api-regexp.Regexp|
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        re0 := regexp.MustCompile(`a.`)
+        fmt.Printf("%d\n", re0.NumSubexp())
+    
+        re := regexp.MustCompile(`(.*)((a)b)(.*)a`)
+        fmt.Println(re.NumSubexp())
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    0
+    4
+<
+
+============================================================================
+*go-api-regexp.Regexp.ReplaceAll*
+regexp.Regexp.ReplaceAll
+
+>
+    func (re *Regexp) ReplaceAll(src, repl []byte) []byte
+<
+
+ReplaceAll возвращает копию src, заменяя матчи Regexp заменяющим текстом
+repl.Внутри repl знаки $ интерпретируются как в Regexp.Expand.
+
+ReplaceAll returns a copy of src, replacing matches of the Regexp with the
+replacement text repl. Inside repl, $ signs are interpreted as in
+Regexp.Expand.
+
+|go-api-regexp.Regexp|  |go-api-regexp.Regexp.Expand|
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        re := regexp.MustCompile(`a(x*)b`)
+        fmt.Printf("%s\n", re.ReplaceAll([]byte("-ab-axxb-"), []byte("T")))
+        fmt.Printf("%s\n", re.ReplaceAll([]byte("-ab-axxb-"), []byte("$1")))
+        fmt.Printf("%s\n", re.ReplaceAll([]byte("-ab-axxb-"), []byte("$1W")))
+        fmt.Printf("%s\n", re.ReplaceAll([]byte("-ab-axxb-"), []byte("${1}W")))
+    
+        re2 := regexp.MustCompile(`a(?P<1W>x*)b`)
+        fmt.Printf("%s\n", re2.ReplaceAll([]byte("-ab-axxb-"), []byte("$1W")))
+        fmt.Printf("%s\n", re2.ReplaceAll([]byte("-ab-axxb-"), []byte("${1}W")))
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    -T-T-
+    --xx-
+    ---
+    -W-xxW-
+    --xx-
+    -W-xxW-
+<
+
+============================================================================
+*go-api-regexp.Regexp.ReplaceAllFunc*
+regexp.Regexp.ReplaceAllFunc
+
+>
+    func (re *Regexp) ReplaceAllFunc(src []byte, repl func([]byte) []byte) []byte
+<
+
+ReplaceAllFunc возвращает копию src, в которой все матчи Regexp были
+заменены обратным значением функции repl, применяемым к соответствующему
+байту среза. Замена, возвращаемая repl, заменяется непосредственно, без
+использования Regexp.Expand.
+
+ReplaceAllFunc returns a copy of src in which all matches of the Regexp have
+been replaced by the return value of function repl applied to the matched
+byte slice. The replacement returned by repl is substituted directly,
+without using Regexp.Expand.
+
+|go-api-regexp.Regexp|  |go-api-regexp.Regexp.Expand|
+
+Исходник: src/regexp/regexp.go
+
+============================================================================
+*go-api-regexp.Regexp.ReplaceAllLiteral*
+regexp.Regexp.ReplaceAllLiteral
+
+>
+    func (re *Regexp) ReplaceAllLiteral(src, repl []byte) []byte
+<
+
+ReplaceAllLiteral возвращает копию src, заменяя матчи Regexp заменяемыми
+байтами repl. Заменяемый repl заменяется непосредственно, без использования
+Regexp.Expand.
+
+ReplaceAllLiteral returns a copy of src, replacing matches of the Regexp
+with the replacement bytes repl. The replacement repl is substituted
+directly, without using Regexp.Expand.
+
+|go-api-regexp.Regexp|  |go-api-regexp.Regexp.Expand|
+
+Исходник: src/regexp/regexp.go
+
+============================================================================
+*go-api-regexp.Regexp.ReplaceAllLiteralString*
+regexp.Regexp.ReplaceAllLiteralString
+
+>
+    func (re *Regexp) ReplaceAllLiteralString(src, repl string) string
+<
+
+ReplaceAllLiteralString возвращает копию src, заменяя матчи Regexp сменной
+строкой repl. Замена repl производится напрямую, без использования
+Regexp.Expand.
+
+ReplaceAllLiteralString returns a copy of src, replacing matches of the
+Regexp with the replacement string repl. The replacement repl is substituted
+directly, without using Regexp.Expand.
+
+|go-api-regexp.Regexp|  |go-api-regexp.Regexp.Expand|
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        re := regexp.MustCompile(`a(x*)b`)
+        fmt.Println(re.ReplaceAllLiteralString("-ab-axxb-", "T"))
+        fmt.Println(re.ReplaceAllLiteralString("-ab-axxb-", "$1"))
+        fmt.Println(re.ReplaceAllLiteralString("-ab-axxb-", "${1}"))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    -T-T-
+    -$1-$1-
+    -${1}-${1}-
+<
+
+============================================================================
+*go-api-regexp.Regexp.ReplaceAllString*
+regexp.Regexp.ReplaceAllString
+
+>
+    func (re *Regexp) ReplaceAllString(src, repl string) string
+<
+
+ReplaceAllString возвращает копию src, заменяя матчи Regexp сменной строкой
+repl.Внутри repl знаки $ интерпретируются как в Regexp.Expand.
+
+ReplaceAllString returns a copy of src, replacing matches of the Regexp with
+the replacement string repl. Inside repl, $ signs are interpreted as in
+Regexp.Expand.
+
+|go-api-regexp.Regexp|  |go-api-regexp.Regexp.Expand|
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        re := regexp.MustCompile(`a(x*)b`)
+        fmt.Println(re.ReplaceAllString("-ab-axxb-", "T"))
+        fmt.Println(re.ReplaceAllString("-ab-axxb-", "$1"))
+        fmt.Println(re.ReplaceAllString("-ab-axxb-", "$1W"))
+        fmt.Println(re.ReplaceAllString("-ab-axxb-", "${1}W"))
+    
+        re2 := regexp.MustCompile(`a(?P<1W>x*)b`)
+        fmt.Printf("%s\n", re2.ReplaceAllString("-ab-axxb-", "$1W"))
+        fmt.Println(re.ReplaceAllString("-ab-axxb-", "${1}W"))
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    -T-T-
+    --xx-
+    ---
+    -W-xxW-
+    --xx-
+    -W-xxW-
+<
+
+============================================================================
+*go-api-regexp.Regexp.ReplaceAllStringFunc*
+regexp.Regexp.ReplaceAllStringFunc
+
+>
+    func (re *Regexp) ReplaceAllStringFunc(src string, repl func(string) string) string
+<
+
+ReplaceAllStringFunc возвращает копию src, в которой все матчи Regexp были
+заменены обратным значением функции repl, применяемым к соответствующей
+подстрочке. Замена, возвращаемая repl, заменяется непосредственно, без
+использования Regexp.Expand.
+
+ReplaceAllStringFunc returns a copy of src in which all matches of the
+Regexp have been replaced by the return value of function repl applied to
+the matched substring. The replacement returned by repl is substituted
+directly, without using Regexp.Expand.
+
+|go-api-regexp.Regexp|  |go-api-regexp.Regexp.Expand|
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+        "strings"
+    )
+    
+    func main() {
+        re := regexp.MustCompile(`[^aeiou]`)
+        fmt.Println(re.ReplaceAllStringFunc("seafood fool", strings.ToUpper))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    SeaFooD FooL
+<
+
+============================================================================
+*go-api-regexp.Regexp.Split*
+regexp.Regexp.Split
+
+В перечне API с Go 1.1.
+
+>
+    func (re *Regexp) Split(s string, n int) []string
+<
+
+Разделите ломтики на подстроки, разделенные выражением, и верните кусочек
+подстроек между этими совпадениями выражения.
+
+Split slices s into substrings separated by the expression and returns a
+slice of the substrings between those expression matches.
+
+The slice returned by this method consists of all the substrings of s not
+contained in the slice returned by Regexp.FindAllString. When called on an
+expression that contains no metacharacters, it is equivalent to
+strings.SplitN.
+
+|go-api-regexp.Regexp.FindAllString|  |go-api-strings.SplitN|
+
+Example:
+
+>
+    s := regexp.MustCompile("a*").Split("abaabaccadaaae", 5)
+    // s: ["", "b", "b", "c", "cadaaae"]
+<
+
+Подсчет определяет количество подстрок для возврата:
+
+The count determines the number of substrings to return:
+
+>
+    - n > 0: at most n substrings; the last substring will be the unsplit remainder;
+    - n == 0: the result is nil (zero substrings);
+    - n < 0: all substrings.
+<
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        a := regexp.MustCompile(`a`)
+        fmt.Println(a.Split("banana", -1))
+        fmt.Println(a.Split("banana", 0))
+        fmt.Println(a.Split("banana", 1))
+        fmt.Println(a.Split("banana", 2))
+        zp := regexp.MustCompile(`z+`)
+        fmt.Println(zp.Split("pizza", -1))
+        fmt.Println(zp.Split("pizza", 0))
+        fmt.Println(zp.Split("pizza", 1))
+        fmt.Println(zp.Split("pizza", 2))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    [b n n ]
+    []
+    [banana]
+    [b nana]
+    [pi a]
+    []
+    [pizza]
+    [pi a]
+<
+
+============================================================================
+*go-api-regexp.Regexp.String*
+regexp.Regexp.String
+
+>
+    func (re *Regexp) String() string
+<
+
+Струна возвращает исходный текст, используемый для составления регулярного
+выражения.
+
+String returns the source text used to compile the regular expression.
+
+Исходник: src/regexp/regexp.go
+
+============================================================================
+*go-api-regexp.Regexp.SubexpIndex*
+regexp.Regexp.SubexpIndex
+
+В перечне API с Go 1.15.
+
+>
+    func (re *Regexp) SubexpIndex(name string) int
+<
+
+SubexpIndex возвращает индекс первой субэкспрессии с заданным именем, или
+-1, если нет субэкспрессии с этим именем.
+
+SubexpIndex returns the index of the first subexpression with the given
+name, or -1 if there is no subexpression with that name.
+
+Note that multiple subexpressions can be written using the same name, as in
+(?P<bob>a+)(?P<bob>b+), which declares two subexpressions named "bob". In
+this case, SubexpIndex returns the index of the leftmost such subexpression
+in the regular expression.
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        re := regexp.MustCompile(`(?P<first>[a-zA-Z]+) (?P<last>[a-zA-Z]+)`)
+        fmt.Println(re.MatchString("Alan Turing"))
+        matches := re.FindStringSubmatch("Alan Turing")
+        lastIndex := re.SubexpIndex("last")
+        fmt.Printf("last => %d\n", lastIndex)
+        fmt.Println(matches[lastIndex])
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    true
+    last => 2
+    Turing
+<
+
+============================================================================
+*go-api-regexp.Regexp.SubexpNames*
+regexp.Regexp.SubexpNames
+
+>
+    func (re *Regexp) SubexpNames() []string
+<
+
+SubexpNames возвращает имена скобчатых подвыражений в этом Regexp. Имя для
+первого подвыражения — имена[1], так что если m — спичечный кусочек, то имя
+для m[i] — SubexpNames()[i]. Поскольку Regexp в целом не может быть назван,
+имена[0] — всегда пустая строка. Срез не должен быть изменен.
+
+SubexpNames returns the names of the parenthesized subexpressions in this
+Regexp. The name for the first sub-expression is names[1], so that if m is a
+match slice, the name for m[i] is SubexpNames()[i]. Since the Regexp as a
+whole cannot be named, names[0] is always the empty string. The slice should
+not be modified.
+
+|go-api-regexp.Regexp|
+
+Исходник: src/regexp/regexp.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "regexp"
+    )
+    
+    func main() {
+        re := regexp.MustCompile(`(?P<first>[a-zA-Z]+) (?P<last>[a-zA-Z]+)`)
+        fmt.Println(re.MatchString("Alan Turing"))
+        fmt.Printf("%q\n", re.SubexpNames())
+        reversed := fmt.Sprintf("${%s} ${%s}", re.SubexpNames()[2], re.SubexpNames()[1])
+        fmt.Println(reversed)
+        fmt.Println(re.ReplaceAllString("Alan Turing", reversed))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    true
+    ["" "first" "last"]
+    ${last} ${first}
+    Turing Alan
+<
+
+============================================================================
+*go-api-regexp.Regexp.UnmarshalText*
+regexp.Regexp.UnmarshalText
+
+В перечне API с Go 1.21.
+
+>
+    func (re *Regexp) UnmarshalText(text []byte) error
+<
+
+UnmarshalText реализует encoding.TextUnmarshaler, вызывая компиляцию по
+закодированному значению.
+
+UnmarshalText implements encoding.TextUnmarshaler by calling Compile on the
+encoded value.
+
+|go-api-encoding.TextUnmarshaler|  |go-api-regexp.Compile|
+
+Исходник: src/regexp/regexp.go
+
+vim:tw=78:ft=help:norl:

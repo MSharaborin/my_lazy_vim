@@ -1,0 +1,1274 @@
+*python-doc-c-api-threads*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-c-api-threads--thread-states-and-the-global-interpreter-lock*
+
+Штаммы ниток и глобальный замок переводчика
+
+Если только на свободная постройка из CPython интерпретатор Python, как
+правило, не безвреден для потоков. Для поддержки многопоточных программ Python
+существует глобальный замок, называемый Глобальный замок переводчика или GIL,
+который должен удерживаться потоком перед доступом к объектам Python. Без
+замка даже самые простые операции могут вызвать проблемы в многопоточной
+программе: например, когда два потока одновременно увеличивают количество
+ссылок одного и того же объекта, количество ссылок может быть увеличено только
+один раз вместо двух.
+
+Таким образом, только поток, который содержит GIL, может работать на объектах
+Python или вызывать C API Python.
+
+Для эмуляции параллелизма интерпретатор регулярно пытается переключать потоки
+между инструкциями байт-кода (см. sys.setswitchinterval()). Вот почему
+блокировки также необходимы для защиты потока в чистом коде Python.
+|python-api-sys.setswitchinterval|
+
+Кроме того, блокировка интерпретатора высвобождается вокруг блокировки
+операций ввода/вывода, таких как чтение или запись в файл. Из API C это
+делается Отсоединить состояние резьбы.
+|python-doc-c-api-threads|
+
+Интерпретатор Python хранит некоторую информацию о потоке внутри структуры
+данных под названием PyThreadState, известной как состояние потока. Каждый
+поток имеет указатель потока на PyThreadState; состояние потока, на которое
+ссылается этот указатель, считается attached.
+|python-capi-PyThreadState|
+
+Нить может иметь только один состояние прикрепленной нити за один раз.
+Прикрепленное состояние потока обычно аналогично удерживанию GIL, за
+исключением сборок со свободной нитью. На сборках с включенным GIL
+прикрепление состояния потока будет блокироваться до тех пор, пока GIL не
+будет приобретен. Однако даже на сборках с отключенным GIL все равно требуется
+иметь прикрепленное состояние потока, так как интерпретатор должен
+отслеживать, какие потоки могут получить доступ к объектам Python.
+
+Примечание
+
+Даже на свободнопоточной сборке может блокироваться присоединение состояния
+резьбы, так как GIL может быть повторно включен или потоки могут временно
+приостанавливаться (например, во время сбора мусора).
+
+Как правило, при использовании C API Python всегда будет состояние
+присоединенного потока, в том числе во время встраивания и при реализации
+методов, поэтому редко возникает необходимость самостоятельно настраивать
+состояние потока. Только в некоторых конкретных случаях, например, в блоке
+Py_BEGIN_ALLOW_THREADS или в свежем потоке, поток не будет иметь состояние
+присоединенного потока. Если неопределенно, проверьте, возвращает ли
+PyThreadState_GetUnchecked() NULL.
+|python-capi-Py_BEGIN_ALLOW_THREADS| |python-capi-PyThreadState_GetUnchecked|
+
+Если выясняется, что вам нужно создать состояние потока, рекомендуется
+использовать PyThreadState_Ensure() или PyThreadState_EnsureFromView(),
+которые будут управлять состоянием потока для вас.
+|python-capi-PyThreadState_Ensure| |python-capi-PyThreadState_EnsureFromView|
+
+*python-doc-c-api-threads--detaching-the-thread-state-from-extension-code*
+
+Отделение состояния потока от кода расширения
+
+Большинство кодов расширения, манипулирующих состояние потока, имеют следующую
+простую структуру:
+
+>
+    Save the thread state in a local variable.
+    ... Do some blocking I/O operation ...
+    Restore the thread state from the local variable.
+<
+
+Это настолько распространено, что существует пара макросов, чтобы упростить
+его:
+
+>
+    Py_BEGIN_ALLOW_THREADS
+    ... Do some blocking I/O operation ...
+    Py_END_ALLOW_THREADS
+<
+
+Макрос Py_BEGIN_ALLOW_THREADS открывает новый блок и объявляет скрытую
+локальную переменную; макрос Py_END_ALLOW_THREADS закрывает блок.
+|python-capi-Py_BEGIN_ALLOW_THREADS| |python-capi-Py_END_ALLOW_THREADS|
+
+Вышеприведенный блок расширяется до следующего кода:
+
+>
+    PyThreadState *_save;
+
+    _save = PyEval_SaveThread();
+    ... Do some blocking I/O operation ...
+    PyEval_RestoreThread(_save);
+<
+
+Вот как работают эти функции:
+
+Прикрепленное состояние потока подразумевает, что GIL удерживается для
+интерпретатора. Чтобы отсоединить его, называется PyEval_SaveThread() и
+результат хранится в локальной переменной.
+|python-capi-PyEval_SaveThread|
+
+Отсоединяя состояние потока, GIL высвобождается, что позволяет другим потокам
+прикрепляться к интерпретатору и выполнять, пока текущая нить выполняет
+блокировку I/O. Когда операция ввода/вывода завершена, старое состояние потока
+повторно присоединяется, вызывая PyEval_RestoreThread(), который будет ждать,
+пока GIL может быть приобретен.
+|python-capi-PyEval_RestoreThread|
+
+Примечание
+
+Выполнение блокировки ввода/вывода является наиболее распространенным
+вариантом использования для отсоединения состояния потока, но также полезно
+называть его по долгосрочному нативному коду, который не требует доступа к
+объектам Python или API C Python. Например, стандартные модули zlib и hashlib
+отсоединяют состояние потока при сжатии или хешировании данных.
+|python-api-module-zlib| |python-api-module-hashlib|
+
+На свободная постройка, GIL обычно не обсуждается, но отсоединение состояния
+потока по-прежнему требуется, потому что интерпретатор периодически должен
+блокировать все потоки, чтобы получить согласованный вид объектов Python без
+риска условий гонки. Например, CPython в настоящее время приостанавливает все
+потоки в течение короткого периода времени во время работы сборщика мусора.
+
+Предупреждение
+
+Отделение состояния потока может привести к неожиданному поведению во время
+завершения работы с интерпретатором. См. Меры предосторожности в отношении
+доработки устного переводчика для более подробной информации.
+|python-doc-c-api-interp-lifecycle|
+
+*python-doc-c-api-threads--apis*
+
+API
+
+Следующие макросы обычно используются без задней колонки; например,
+используйте в распределении исходных кодов Python.
+
+Примечание
+
+Эти макросы по-прежнему необходимы для свободная постройка, чтобы
+предотвратить тупики.
+
+*python-capi-Py_BEGIN_ALLOW_THREADS*
+
+Py_BEGIN_ALLOW_THREADS
+This macro is available when compiling for the
+Стабильный ABI
+.
+
+Этот макрос расширяется до { PyThreadState *_save; _save =
+PyEval_SaveThread();. Обратите внимание, что он содержит открывающую скобу; он
+должен быть сопоставлен с следующим макросом Py_END_ALLOW_THREADS. См. выше
+для дальнейшего обсуждения этого макроса.
+|python-capi-Py_END_ALLOW_THREADS|
+
+*python-capi-Py_END_ALLOW_THREADS*
+
+Py_END_ALLOW_THREADS
+This macro is available when compiling for the
+Стабильный ABI
+.
+
+Этот макрос расширяется до PyEval_RestoreThread(_save); }. Обратите внимание,
+что он содержит закрывающую скобу; он должен быть сопоставлен с более ранним
+макросом Py_BEGIN_ALLOW_THREADS. См. выше для дальнейшего обсуждения этого
+макроса.
+|python-capi-Py_BEGIN_ALLOW_THREADS|
+
+*python-capi-Py_BLOCK_THREADS*
+
+Py_BLOCK_THREADS
+This macro is available when compiling for the
+Стабильный ABI
+.
+
+Этот макрос расширяется до PyEval_RestoreThread(_save);: он эквивалентен
+Py_END_ALLOW_THREADS без закрывающей скобки.
+|python-capi-Py_END_ALLOW_THREADS|
+
+*python-capi-Py_UNBLOCK_THREADS*
+
+Py_UNBLOCK_THREADS
+This macro is available when compiling for the
+Стабильный ABI
+.
+
+Этот макрос расширяется до _save = PyEval_SaveThread();: он эквивалентен
+Py_BEGIN_ALLOW_THREADS без открывающей скобки и переменной декларации.
+|python-capi-Py_BEGIN_ALLOW_THREADS|
+
+*python-doc-c-api-threads--using-the-c-api-from-foreign-threads*
+
+Использование C API из зарубежных потоков
+
+Когда потоки создаются с использованием выделенных API Python (например,
+модуля threading), состояние потока автоматически связывается с ними, однако,
+когда поток создается из нативного кода (например, сторонней библиотекой с
+собственным управлением потоками), он не содержит состояние прикрепленного
+потока.
+|python-api-module-threading|
+
+Если вам нужно вызвать код Python из этих потоков (часто это будет частью API
+обратного вызова, предоставляемого вышеупомянутой сторонней библиотекой), вы
+должны сначала зарегистрировать эти потоки с интерпретатором, создав новое
+состояние потока и прикрепив его.
+
+Самый простой способ сделать это — через PyThreadState_Ensure() или
+PyThreadState_EnsureFromView().
+|python-capi-PyThreadState_Ensure| |python-capi-PyThreadState_EnsureFromView|
+
+Примечание
+
+Эти функции требуют аргумента, указывающего на желаемый интерпретатор; такой
+указатель может быть получен посредством вызова на
+PyInterpreterGuard_FromCurrent() (для PyThreadState_Ensure) или
+PyInterpreterView_FromCurrent() (для PyThreadState_EnsureFromView) от функции,
+которая создает поток. Если указатель недоступен (например, когда данная
+нативная библиотека потоков не предоставляет аргумент данных),
+PyInterpreterView_FromMain() может использоваться для получения представления
+для основного интерпретатора, но обратите внимание, что это сделает код
+несовместимым с субинтерпретаторами.
+|python-capi-PyInterpreterGuard_FromCurrent|
+|python-capi-PyInterpreterView_FromCurrent|
+|python-capi-PyInterpreterView_FromMain|
+
+Например:
+
+>
+    // The return value of PyInterpreterGuard_FromCurrent() from the
+    // function that created this thread.
+    PyInterpreterGuard *guard = thread_data->guard;
+
+    // Create a new thread state for the interpreter.
+    PyThreadStateToken *token = PyThreadState_Ensure(guard);
+    if (token == NULL) {
+       PyInterpreterGuard_Close(guard);
+       return;
+    }
+
+    // We have a valid thread state -- perform Python actions here.
+    result = CallSomeFunction();
+    // Evaluate result or handle exceptions.
+
+    // Release the thread state. No calls to the C API are allowed beyond this
+    // point.
+    PyThreadState_Release(token);
+    PyInterpreterGuard_Close(guard);
+<
+
+Имейте в виду, что вызов PyThreadState_Ensure не всегда может создать новое
+состояние потока, а вызов PyThreadState_Release не всегда может его
+отсоединить.Эти функции могут повторно использовать существующее состояние
+присоединенного потока или могут повторно прикрепить состояние потока, которое
+ранее было присоединено к текущему потоку.
+
+См. также
+
+PEP 788
+
+*python-doc-c-api-threads--reusing-a-thread-state-across-repeated-calls*
+
+Восстановление состояния потока при повторных вызовах
+
+Создание и уничтожение PyThreadState не является бесплатным и стоит дороже на
+свободная постройка. Иностранная нить, которая много раз запрашивает
+интерпретатор - например, рабочая нить в родном пуле нитей - должна избегать
+создания нового состояния нити на каждой записи и уничтожения его на каждом
+выходе. Вместо этого установите одно состояние нити, когда нить начинается
+(или лениво на своем первом вызове в Python), прикрепите и отсоедините его
+вокруг каждого вызова и разорвите его один раз, когда поток выходит.
+|python-capi-PyThreadState|
+
+Управляйте состоянием резьбы с помощью PyThreadState_New(), прикрепляя и
+отделяя его с помощью PyEval_RestoreThread() и PyEval_SaveThread(). Это
+происходит в три различных фазы в разных точках жизни резьбы.
+|python-capi-PyThreadState_New| |python-capi-PyEval_RestoreThread|
+|python-capi-PyEval_SaveThread|
+
+interp является целевым интерпретатором, захваченным кодом, который создал
+этот поток, пока он удерживал состояние присоединенного потока (например,
+через PyInterpreterState_Get()):
+|python-capi-PyInterpreterState_Get|
+
+>
+    PyThreadState *tstate = PyThreadState_New(interp);
+<
+
+Затем, при каждом вызове в Python, который может происходить много раз в
+течение жизни потока, прикрепите состояние потока, сделайте вызовы API Python
+C, которые требуют этого, и снова отсоедините, чтобы поток не удерживал GIL во
+время выполнения работы без Python:
+
+>
+    PyEval_RestoreThread(tstate);
+    result = CallSomeFunction();  /* your Python C API calls go here */
+    PyEval_SaveThread();
+<
+
+Когда поток завершается, вызывая Python, уничтожьте состояние потока один раз:
+
+>
+    PyEval_RestoreThread(tstate);
+    PyThreadState_Clear(tstate);
+    PyThreadState_DeleteCurrent();
+<
+
+Точки входа общего назначения для вызова из чужой нити -
+PyThreadState_Ensure() и более старый PyGILState_Ensure() - действительно not
+гарантируют постоянное состояние потока: их время жизни состояния потока
+преднамеренно определяется реализацией, поэтому сопоставленная пара
+приобретения / выпуска может каждый раз создавать и разрушать состояние
+потока. Используйте PyThreadState_New(), как показано здесь, всякий раз, когда
+вы специально хотите повторно использовать одно состояние потока через вызовы.
+|python-capi-PyThreadState_Ensure| |python-capi-PyGILState_Ensure|
+|python-capi-PyThreadState_New|
+
+Код, создавший посторонний поток, должен организовать, чтобы
+последовательность выключения выполнялась до выхода потока, и до вызова
+Py_FinalizeEx(). Если завершение интерпретатора начинается сначала, вызов
+выключения PyEval_RestoreThread() будет висеть поток, а не возвращаться (см.
+Меры предосторожности в отношении доработки устного переводчика). Если поток
+выходит без запуска последовательности выключения, состояние потока
+просачивается на оставшуюся часть процесса.
+|python-capi-Py_FinalizeEx| |python-capi-PyEval_RestoreThread|
+|python-doc-c-api-interp-lifecycle|
+
+*python-doc-c-api-threads--attaching-detaching-thread-states*
+
+Состояние прикрепления/отделения потока
+
+*python-capi-PyThreadState_Ensure*
+
+PyThreadStateToken *PyThreadState_Ensure(PyInterpreterGuard *guard)
+Часть
+Стабильный ABI
+начиная с версии 3.15.
+
+Убедитесь, что поток имеет состояние прикрепленной нити для интерпретатора,
+защищенного guard, и, таким образом, можете смело вызывать этот интерпретатор.
+
+Это нормально, чтобы вызвать эту функцию, если поток уже имеет состояние
+присоединенной нити, при условии, что есть последующий вызов
+PyThreadState_Release(), который соответствует этому (то есть, что «вложенные»
+вызовы к этой функции разрешены).
+|python-capi-PyThreadState_Release|
+
+Эффект функции (если таковой имеется) будет отменен путем вызова соответствия
+PyThreadState_Release().
+|python-capi-PyThreadState_Release|
+
+При ошибке эта функция возвращает NULL without набор исключений. Не называйте
+PyThreadState_Release() в этом случае.
+
+При успехе эта функция возвращает значение указателя, которое должно быть
+передано на соответствующий вызов PyThreadState_Release().
+
+Условия, в которых эта функция создает новый состояние потока, считаются
+нестабильными и зависящими от реализации. Если вам нужно контролировать точный
+срок службы состояния потока, рассмотрите возможность использования
+PyThreadState_New(). Однако не избегайте этой функции исключительно на том
+основании, что срок службы состояния потока может быть непоследовательным для
+разных версий; изменения этой функции будут осуществляться с осторожностью и
+обратно совместимым образом. В частности, сохранение переменных локального
+потока и аналогичного состояния будет сохранено для версий Python.
+|python-capi-PyThreadState_New|
+
+Деталь реализации CPython: Точная характеристика того, создает ли эта функция
+новое состояние потока, описана ниже, но имейте в виду, что это может
+измениться в будущем.
+
+Во-первых, эта функция проверяет наличие состояния присоединенной нити. Если
+оно имеется, то эта функция проверяет, соответствует ли интерпретатор этого
+состояния потока интерпретатору, охраняемому guard. Если это так, эта функция
+просто отмечает состояние потока как используемое вызовом PyThreadState_Ensure
+и возвращается.
+
+Если состояние присоединенного потока отсутствует, то эта функция проверяет,
+использовалось ли состояние потока текущим потоком ОС. (Это возвращается
+PyGILState_GetThisThreadState().) Если оно было, то эта функция проверяет,
+соответствует ли интерпретатор этого состояния потока guard. Если это так, он
+повторно прикреплен и помечен как использованный.
+|python-capi-PyGILState_GetThisThreadState|
+
+В противном случае, если оба вышеперечисленных случая не сработают, создается
+новое состояние потока для guard Затем он прикрепляется и помечается как
+принадлежащий PyThreadState_Ensure.
+
+Добавлено в версии 3.15.
+
+*python-capi-PyThreadState_EnsureFromView*
+
+PyThreadStateToken *PyThreadState_EnsureFromView(PyInterpreterView *view)
+Часть
+Стабильный ABI
+начиная с версии 3.15.
+
+Получите состояние прикрепленной нити для интерпретатора, на который ссылается
+view.
+
+Поведение и значение возврата такие же, как и для PyThreadState_Ensure();
+кроме того, если функция увенчается успехом, интерпретатор, на который
+ссылается view, будет неявно охраняться. Охрана будет выпущена при
+соответствующем вызове PyThreadState_Release().
+|python-capi-PyThreadState_Ensure| |python-capi-PyThreadState_Release|
+
+Добавлено в версии 3.15.
+
+*python-capi-PyThreadState_Release*
+
+void PyThreadState_Release(PyThreadStateToken *token)
+Часть
+Стабильный ABI
+начиная с версии 3.15.
+
+Отмените вызов PyThreadState_Ensure() или PyThreadState_EnsureFromView().
+|python-capi-PyThreadState_Ensure| |python-capi-PyThreadState_EnsureFromView|
+
+Это должно быть названо ровно один раз для каждого успешного вызова Ensure,
+при этом token устанавливается на обратную стоимость этого вызова.
+
+Состояние, которое было присоединено до соответствующего вызова Ensure (если
+таковое имеется), будет присоединено, когда PyThreadState_Release() вернется.
+|python-capi-PyThreadState_Release|
+
+Точное поведение, удаляет ли эта функция состояние потока, считается
+нестабильным и зависящим от реализации.
+
+Деталь реализации CPython: В настоящее время эта функция будет уменьшать
+внутренний счетчик на прикрепленном состоянии резьбы. Если этот счетчик
+когда-либо достигнет уровня ниже нуля, эта функция испускает фатальную ошибку
+(через Py_FatalError()).
+|python-capi-Py_FatalError|
+
+Если состояние присоединенной нити принадлежит PyThreadState_Ensure, то
+состояние присоединенной нити будет размещено и удалено при достижении
+внутренним счетчиком нуля.В противном случае ничего не происходит, когда
+счетчик достигает нуля.
+
+Добавлено в версии 3.15.
+
+*python-capi-PyThreadStateToken*
+
+type PyThreadStateToken
+Часть
+Стабильный ABI
+(как непрозрачная структура) начиная с версии 3.15.
+
+Непрозрачный токен, извлеченный из вызова PyThreadState_Ensure() и переданный
+соответствующему вызову PyThreadState_Release().
+|python-capi-PyThreadState_Ensure| |python-capi-PyThreadState_Release|
+
+*python-doc-c-api-threads--gil-state-apis*
+
+API GIL-состояния
+
+Следующие API, как правило, не совместимы с субинтерпретаторами и будут
+зависать во время завершения интерпретатора (см. Меры предосторожности в
+отношении доработки устного переводчика). Таким образом, эти API были мягкий
+обесценивается в Python 3.15 в пользу Новые API.
+|python-doc-c-api-interp-lifecycle| |python-doc-c-api-threads|
+
+*python-capi-PyGILState_STATE*
+Перечень элементов: |python-members-capi-PyGILState_STATE|
+
+type PyGILState_STATE
+Часть
+Стабильный ABI
+.
+
+Тип значения, возвращаемого PyGILState_Ensure() и передаваемого
+PyGILState_Release().
+|python-capi-PyGILState_Ensure| |python-capi-PyGILState_Release|
+
+*python-capi-PyGILState_STATE.PyGILState_LOCKED*
+
+enumerator PyGILState_LOCKED
+
+GIL уже был проведен, когда PyGILState_Ensure() был назван.
+|python-capi-PyGILState_Ensure|
+
+*python-capi-PyGILState_STATE.PyGILState_UNLOCKED*
+
+enumerator PyGILState_UNLOCKED
+
+GIL не проводился, когда PyGILState_Ensure() был назван.
+|python-capi-PyGILState_Ensure|
+
+*python-capi-PyGILState_Ensure*
+
+PyGILState_STATE PyGILState_Ensure()
+Часть
+Стабильный ABI
+.
+
+Убедитесь, что текущий поток готов вызывать Python C API независимо от
+текущего состояния Python или состояние прикрепленной нити. Это может быть
+вызвано потоком столько раз, сколько требуется, до тех пор, пока каждый вызов
+соответствует вызову PyGILState_Release(). В целом, другие связанные с потоком
+API могут использоваться между вызовами PyGILState_Ensure() и
+PyGILState_Release(), пока состояние потока восстанавливается до его
+предыдущего состояния до выпуска (). Например, нормальное использование
+макросов Py_BEGIN_ALLOW_THREADS и Py_END_ALLOW_THREADS приемлемо.
+|python-capi-PyGILState_Release| |python-capi-PyGILState_Ensure|
+|python-capi-Py_BEGIN_ALLOW_THREADS| |python-capi-Py_END_ALLOW_THREADS|
+
+Возвратное значение представляет собой непрозрачную «ручку» состояние
+прикрепленной нити, когда PyGILState_Ensure() был вызван, и должно быть
+передано PyGILState_Release(), чтобы убедиться, что Python оставлен в том же
+состоянии.Несмотря на то, что рекурсивные вызовы разрешены, эти ручки cannot
+должны быть общими - каждый уникальный вызов PyGILState_Ensure() должен
+сохранить ручку для его вызова PyGILState_Release().
+|python-capi-PyGILState_Ensure| |python-capi-PyGILState_Release|
+
+Когда функция вернется, появится состояние прикрепленной нити, и поток сможет
+называть произвольный код Python.
+
+Эта функция не может вернуть ошибку. Таким образом, ошибки либо фатальны (то
+есть они отправляют SIGABRT и срывают процесс; см. Py_FatalError()), либо
+поток будет постоянно заблокирован (например, во время завершения
+интерпретатора).
+|python-capi-Py_FatalError|
+
+Предупреждение
+
+Назвать эту функцию, когда интерпретатор завершает работу, будет бесконечно
+висеть нить, что может привести к тупикам. Меры предосторожности в отношении
+доработки устного переводчика для более подробной информации.
+|python-doc-c-api-interp-lifecycle|
+
+Кроме того, эта функция обычно не работает с субинтерпретаторами при
+использовании из посторонних потоков, поскольку эта функция не имеет
+возможности узнать, какой интерпретатор создал поток (и как таковой, будет
+неявно выбирать основной интерпретатор).
+
+Изменено в версии 3.14: Виляет текущую нить, а не прекращает ее, если
+вызывается, пока переводчик завершает работу.
+
+Слегка устарело с версии 3.15: Используйте вместо этого PyThreadState_Ensure()
+или PyThreadState_EnsureFromView().
+|python-capi-PyThreadState_Ensure| |python-capi-PyThreadState_EnsureFromView|
+
+*python-capi-PyGILState_Release*
+
+void PyGILState_Release(PyGILState_STATE)
+Часть
+Стабильный ABI
+.
+
+После этого вызова состояние Python будет таким же, как и до соответствующего
+вызова PyGILState_Ensure() (но обычно это состояние будет неизвестно абоненту,
+отсюда и использование API GIL-state).
+|python-capi-PyGILState_Ensure|
+
+Каждый вызов PyGILState_Ensure() должен быть сопоставлен с вызовом
+PyGILState_Release() на одной и той же нити.
+|python-capi-PyGILState_Ensure| |python-capi-PyGILState_Release|
+
+Слегка устарело с версии 3.15: Используйте вместо этого
+PyThreadState_Release().
+|python-capi-PyThreadState_Release|
+
+*python-capi-PyGILState_GetThisThreadState*
+
+PyThreadState *PyGILState_GetThisThreadState()
+Часть
+Стабильный ABI
+.
+
+Получите состояние потока, который был совсем недавно attached для этого
+потока. (Если последнее состояние потока было удалено, это возвращает NULL.)
+
+Если у абонента есть состояние прикрепленной нити, он возвращается.
+
+Другими словами, эта функция возвращает состояние потока, которое будет
+использоваться PyGILState_Ensure(). Если это возвращает NULL, то
+PyGILState_Ensure создаст новое состояние потока.
+|python-capi-PyGILState_Ensure|
+
+Эта функция не может потерпеть неудачу.
+
+Слегка устарело с версии 3.15: Используйте вместо этого PyThreadState_Get()
+или PyThreadState_GetUnchecked().
+|python-capi-PyThreadState_Get| |python-capi-PyThreadState_GetUnchecked|
+
+*python-capi-PyGILState_Check*
+
+int PyGILState_Check()
+
+Возврат 1, если текущий поток имеет состояние прикрепленной нити, который
+соответствует состоянию потока, возвращенному PyGILState_GetThisThreadState().
+Если вызывающий абонент не имеет состояния присоединенного потока или он иным
+образом не соответствует, то это возвращает 0.
+|python-capi-PyGILState_GetThisThreadState|
+
+Если в процессе Python когда-либо был создан субинтерпретатор, то эта функция
+always вернет 1.
+
+Это в основном вспомогательная/диагностическая функция.
+
+Добавлено в версии 3.4.
+
+Слегка устарело с версии 3.15: Используйте вместо этого
+PyThreadState_GetUnchecked()!= NULL.
+
+*python-doc-c-api-threads--cautions-about-fork*
+
+Предупреждения о форке()
+
+Еще одна важная вещь, которую следует отметить о потоках, - это их поведение
+перед вызовом C fork(). На большинстве систем с fork() после процесса вилки
+будет существовать только поток, который выпустил вилку. Это оказывает
+конкретное влияние как на то, как должны обрабатываться замки, так и на все
+сохраненное состояние во время выполнения CPython.
+
+Тот факт, что остается только «текущая» нить, означает, что любые замки,
+удерживаемые другими нитями, никогда не будут выпущены. Python решает это для
+os.fork(), приобретая замки, которые он использует внутри до вилки, и выпуская
+их после. Кроме того, он сбрасывает любой Запирать предметы у ребенка. При
+расширении или встраивании Python нет способа сообщить Python о дополнительных
+(не Python) замках, которые необходимо приобрести до или сбросить после вилки.
+OS-объекты, такие как pthread_atfork(), должны быть использованы для
+достижения того же самого. Кроме того, при расширении или встраивании Python,
+вызывая fork() напрямую, а не через os.fork() (и возвращаясь или вызывая
+Python), может привести к тупику одним из них. Внутренние замки Python
+удерживаются нитью, которая не работает после вилки. PyOS_AfterFork_Child()
+пытается сбросить необходимые замки, но не всегда может.
+|python-api-os.fork| |python-doc-library-threading--lock-objects|
+|python-capi-PyOS_AfterFork_Child|
+
+Тот факт, что все остальные потоки уходят, также означает, что состояние
+выполнения CPython там должно быть очищено должным образом, что делает
+os.fork(). Это означает завершение всех других объектов PyThreadState,
+принадлежащих текущему интерпретатору и всем другим объектам
+PyInterpreterState. Из-за этого и особого характера «Главный переводчик»,
+fork() должен называться только в «основной» потоке этого интерпретатора, где
+глобальное время выполнения CPython было первоначально инициализировано.
+Единственное исключение - если exec() будет называться сразу после.
+|python-api-os.fork| |python-capi-PyThreadState|
+|python-capi-PyInterpreterState| |python-doc-c-api-subinterpreters|
+
+*python-doc-c-api-threads--high-level-apis*
+
+Высокоуровневые API
+
+Это наиболее часто используемые типы и функции при написании многопоточных
+расширений C.
+
+*python-capi-PyThreadState*
+Перечень элементов: |python-members-capi-PyThreadState|
+
+type PyThreadState
+Часть
+Стабильный ABI
+(как непрозрачная структура).
+
+Эта структура данных представляет состояние одной нити. Единственным публичным
+членом данных является:
+
+*python-capi-PyThreadState.interp*
+
+PyInterpreterState *interp
+
+Состояние интерпретатора этой нити.
+
+*python-capi-PyEval_InitThreads*
+
+void PyEval_InitThreads()
+Часть
+Стабильный ABI
+.
+
+Устаревшая функция, которая ничего не делает.
+
+В Python 3.6 и старше эта функция создавала GIL, если она не существовала.
+
+Изменено в версии 3.9: Функция теперь ничего не делает.
+
+Изменено в версии 3.7: Теперь эта функция называется Py_Initialize(), поэтому
+вам больше не нужно называть ее самостоятельно.
+|python-capi-Py_Initialize|
+
+Изменено в версии 3.2: Эту функцию нельзя назвать до Py_Initialize().
+|python-capi-Py_Initialize|
+
+Устарело, начиная с версии 3.9.
+
+*python-capi-PyEval_SaveThread*
+
+PyThreadState *PyEval_SaveThread()
+Часть
+Стабильный ABI
+.
+
+Отсоедините состояние прикрепленной нити и верните его. Нить не будет иметь
+состояние потока после возвращения.
+
+*python-capi-PyEval_RestoreThread*
+
+void PyEval_RestoreThread(PyThreadState *tstate)
+Часть
+Стабильный ABI
+.
+
+Установите состояние прикрепленной нити на tstate. Пройденный состояние потока
+не должен быть attached, иначе наступает тупик. tstate будет прикреплен по
+возвращении.
+
+Примечание
+
+Назвать эту функцию из потока, когда время выполнения завершается, будет
+висеть поток до выхода программы, даже если поток не был создан Python. Меры
+предосторожности в отношении доработки устного переводчика Для более подробной
+информации.
+|python-doc-c-api-interp-lifecycle|
+
+Изменено в версии 3.14: Виляет текущую нить, а не прекращает ее, если
+вызывается, пока переводчик завершает работу.
+
+*python-capi-PyThreadState_Get*
+
+PyThreadState *PyThreadState_Get()
+Часть
+Стабильный ABI
+.
+
+Возвратить состояние прикрепленной нити Если нить не имеет состояния
+прикрепленной нити (например, когда она находится внутри)
+Py_BEGIN_ALLOW_THREADS блокировать), затем это вызывает фатальную ошибку
+(чтобы звонящий не проверял наличие NULL).
+|python-capi-Py_BEGIN_ALLOW_THREADS|
+
+См. также PyThreadState_GetUnchecked().
+|python-capi-PyThreadState_GetUnchecked|
+
+*python-capi-PyThreadState_GetUnchecked*
+
+PyThreadState *PyThreadState_GetUnchecked()
+
+Подобно PyThreadState_Get(), но не убивайте процесс с фатальной ошибкой, если
+это NULL.
+|python-capi-PyThreadState_Get|
+
+Добавлено в версии 3.13: В Python 3.5-3.12 функция была частной и известна как
+_PyThreadState_UncheckedGet().
+
+*python-capi-PyThreadState_Swap*
+
+PyThreadState *PyThreadState_Swap(PyThreadState *tstate)
+Часть
+Стабильный ABI
+.
+
+Установите состояние прикрепленной нити на tstate и верните состояние потока,
+который был прикреплен до вызова.
+
+Эта функция безопасна для вызова без состояние прикрепленной нити; она просто
+вернет NULL, указывая, что не было состояния предшествующей резьбы.
+
+См. также
+
+PyEval_ReleaseThread()
+|python-capi-PyEval_ReleaseThread|
+
+Примечание
+
+Подобно PyGILState_Ensure(), эта функция будет висеть на потоке, если время
+выполнения завершается.
+|python-capi-PyGILState_Ensure|
+
+*python-doc-c-api-threads--low-level-apis*
+
+Низкоуровневые API
+
+*python-capi-PyThreadState_New*
+
+PyThreadState *PyThreadState_New(PyInterpreterState *interp)
+Часть
+Стабильный ABI
+.
+
+Создать новый объект состояния потока, принадлежащий данному объекту
+интерпретатора. состояние прикрепленной нити не требуется.
+
+*python-capi-PyThreadState_Clear*
+
+void PyThreadState_Clear(PyThreadState *tstate)
+Часть
+Стабильный ABI
+.
+
+Сброс всей информации в объекте состояние потока. tstate должен быть attached
+
+Изменено в версии 3.9: Эта функция теперь вызывает обратный вызов
+PyThreadState.on_delete. Раньше это происходило в PyThreadState_Delete().
+|python-capi-PyThreadState_Delete|
+
+Изменено в версии 3.13: Обратный звонок PyThreadState.on_delete был удален.
+
+*python-capi-PyThreadState_Delete*
+
+void PyThreadState_Delete(PyThreadState *tstate)
+Часть
+Стабильный ABI
+.
+
+Уничтожьте объект состояние потока. tstate не должен быть attached для любой
+нити. tstate должен быть сброшен с предыдущего вызова PyThreadState_Clear().
+|python-capi-PyThreadState_Clear|
+
+*python-capi-PyThreadState_DeleteCurrent*
+
+void PyThreadState_DeleteCurrent(void)
+
+Отсоедините состояние прикрепленной нити (который должен был быть сброшен с
+предыдущего вызова PyThreadState_Clear()), а затем уничтожьте его.
+|python-capi-PyThreadState_Clear|
+
+состояние потока не будет attached после возвращения.
+
+*python-capi-PyThreadState_GetFrame*
+
+PyFrameObject *PyThreadState_GetFrame(PyThreadState *tstate)
+Часть
+Стабильный ABI
+начиная с версии 3.10.
+
+Получите текущий кадр состояния потока Python tstate.
+
+Возврат сильная ссылка. Возвращение NULL, если в данный момент не выполняется
+ни одна рамка.
+
+См. также PyEval_GetFrame().
+|python-capi-PyEval_GetFrame|
+
+tstate не должен быть NULL, а должен быть attached.
+
+Добавлено в версии 3.9.
+
+*python-capi-PyThreadState_GetID*
+
+uint64_t PyThreadState_GetID(PyThreadState *tstate)
+Часть
+Стабильный ABI
+начиная с версии 3.10.
+
+Получите уникальный идентификатор состояние потока состояния потока Python
+tstate.
+
+tstate не должен быть NULL, а должен быть attached.
+
+Добавлено в версии 3.9.
+
+*python-capi-PyThreadState_GetInterpreter*
+
+PyInterpreterState *PyThreadState_GetInterpreter(PyThreadState *tstate)
+Часть
+Стабильный ABI
+начиная с версии 3.10.
+
+Получите интерпретатор состояния потока Python tstate.
+
+tstate не должен быть NULL, а должен быть attached.
+
+Добавлено в версии 3.9.
+
+*python-capi-PyThreadState_EnterTracing*
+
+void PyThreadState_EnterTracing(PyThreadState *tstate)
+
+Приостановить отслеживание и профилирование в состоянии потока Python tstate.
+
+Восстановите их с помощью функции PyThreadState_LeaveTracing().
+|python-capi-PyThreadState_LeaveTracing|
+
+Добавлено в версии 3.11.
+
+*python-capi-PyThreadState_LeaveTracing*
+
+void PyThreadState_LeaveTracing(PyThreadState *tstate)
+
+Обновление отслеживания и профилирования в состоянии потока Python tstate,
+приостановленное функцией PyThreadState_EnterTracing().
+|python-capi-PyThreadState_EnterTracing|
+
+См. также функции PyEval_SetTrace() и PyEval_SetProfile().
+|python-capi-PyEval_SetTrace| |python-capi-PyEval_SetProfile|
+
+Добавлено в версии 3.11.
+
+*python-capi-PyUnstable_ThreadState_SetStackProtection*
+
+int PyUnstable_ThreadState_SetStackProtection(PyThreadState *tstate, void
+*stack_start_addr, size_t stack_size)
+Это
+Нестабильный API
+. Это может измениться без предупреждения в минорных выпусках.
+
+Установите начальный адрес защиты стека и размер защиты стека состояния потока
+Python.
+
+На успех, возврат 0. На неудачу, установить исключение и возврат -1.
+
+CPython реализует рекурсионный контроль для кода C, поднимая RecursionError,
+когда замечает, что стек выполнения машины близок к переполнению. См.,
+например, функцию Py_EnterRecursiveCall(). Для этого ему нужно знать
+местоположение стека текущего потока, который он обычно получает из
+операционной системы. При изменении стека, например, с использованием методов
+переключения контекста, таких как библиотека Boost boost::context, вы должны
+позвонить PyUnstable_ThreadState_SetStackProtection(), чтобы сообщить CPython
+об изменении.
+|python-doc-c-api-exceptions| |python-api-RecursionError|
+|python-capi-Py_EnterRecursiveCall|
+|python-capi-PyUnstable_ThreadState_SetStackProtection|
+
+Звоните PyUnstable_ThreadState_SetStackProtection() до или после изменения
+стека. Не звоните по другому API Python C между вызовом и изменением стека.
+|python-capi-PyUnstable_ThreadState_SetStackProtection|
+
+PyUnstable_ThreadState_ResetStackProtection() для отмены этой операции.
+|python-capi-PyUnstable_ThreadState_ResetStackProtection|
+
+Добавлено в версии 3.15.
+
+*python-capi-PyUnstable_ThreadState_ResetStackProtection*
+
+void PyUnstable_ThreadState_ResetStackProtection(PyThreadState *tstate)
+Это
+Нестабильный API
+. Это может измениться без предупреждения в минорных выпусках.
+
+Сбросьте начальный адрес защиты стека и размер защиты стека состояния потока
+Python по умолчанию в операционной системе.
+
+См. PyUnstable_ThreadState_SetStackProtection() для пояснения.
+|python-capi-PyUnstable_ThreadState_SetStackProtection|
+
+Добавлено в версии 3.15.
+
+*python-capi-PyThreadState_GetDict*
+
+PyObject *PyThreadState_GetDict()
+Возвращаемое значение: Заимствованная ссылка.
+Часть
+Стабильный ABI
+.
+
+Возврат словаря, в котором расширения могут хранить информацию о состоянии
+потока. Каждое расширение должно использовать уникальный ключ для
+использования для сохранения состояния в словаре. Это нормально называть эту
+функцию, когда нет состояние потока, это attached. Если эта функция возвращает
+NULL, не было поднято никаких исключений и вызывающий должен предположить, что
+состояние потока не прилагается.
+
+*python-capi-PyEval_AcquireThread*
+
+void PyEval_AcquireThread(PyThreadState *tstate)
+Часть
+Стабильный ABI
+.
+
+Attach tstate к текущей нити, которая не должна быть NULL или уже attached.
+
+В этом случае нить вызова не должна иметь состояние прикрепленной нити.
+
+Примечание
+
+Назвать эту функцию из потока, когда время выполнения завершается, будет
+висеть поток до выхода программы, даже если поток не был создан Python. Меры
+предосторожности в отношении доработки устного переводчика Для более подробной
+информации.
+|python-doc-c-api-interp-lifecycle|
+
+Изменено в версии 3.8: Обновлено, чтобы соответствовать
+PyEval_RestoreThread(), Py_END_ALLOW_THREADS() и PyGILState_Ensure(), и
+завершить текущий поток, если он вызван, пока интерпретатор завершает работу.
+|python-capi-PyEval_RestoreThread| |python-capi-Py_END_ALLOW_THREADS|
+|python-capi-PyGILState_Ensure|
+
+Изменено в версии 3.14: Виляет текущую нить, а не прекращает ее, если
+вызывается, пока переводчик завершает работу.
+
+PyEval_RestoreThread() — это функция более высокого уровня, которая всегда
+доступна (даже если потоки не были инициализированы).
+|python-capi-PyEval_RestoreThread|
+
+*python-capi-PyEval_ReleaseThread*
+
+void PyEval_ReleaseThread(PyThreadState *tstate)
+Часть
+Стабильный ABI
+.
+
+Отцепить состояние прикрепленной нити - Вон там. tstate аргумент, который не
+должен быть NULL, используется только для проверки того, что он представляет
+состояние прикрепленной нити - если это не так, сообщается о фатальной ошибке.
+
+PyEval_SaveThread() — это функция более высокого уровня, которая всегда
+доступна (даже если потоки не были инициализированы).
+|python-capi-PyEval_SaveThread|
+
+*python-doc-c-api-threads--asynchronous-notifications*
+
+Асинхронные уведомления
+
+Предусмотрен механизм для асинхронного уведомления основного потока
+интерпретатора. Эти уведомления принимают форму указателя функции и аргумента
+указателя пустоты.
+
+*python-capi-Py_AddPendingCall*
+
+int Py_AddPendingCall(int (*func)(void*), void *arg)
+Часть
+Стабильный ABI
+.
+
+Запланируйте функцию, которую нужно вызвать из основной нити интерпретатора.
+На успех возвращается 0 и func ставится в очередь за вызов в основной нити. На
+неудачу возвращается -1 без установки какого-либо исключения.
+
+При успешном выстраивании в очередь func будет называться eventually из
+основного потока интерпретатора с аргументом arg. Он будет называться
+асинхронно относительно нормально работающего кода Python, но при этом оба эти
+условия удовлетворяют:
+
+на границе bytecode;
+
+с основным потоком, удерживающим состояние прикрепленной нити (поэтому func
+может использовать полный C API).
+
+func должен вернуть 0 на успех или -1 на неудачу с набором исключений. func не
+будет прерываться для выполнения другого асинхронного уведомления рекурсивно,
+но он все еще может быть прерван для переключения потоков, если состояние
+потока отсоединен.
+
+Эта функция не нуждается в состояние прикрепленной нити. Однако, чтобы вызвать
+эту функцию в подинтерпретаторе, абонент должен иметь состояние прикрепленной
+резьбы. В противном случае функция func может быть запланирована для вызова от
+неправильного интерпретатора.
+
+Предупреждение
+
+Это низкоуровневая функция, полезная только для очень особых случаев. Нет
+гарантии, что func будет называться как можно быстрее. Если основной поток
+занят выполнением системного вызова, func не будет называться до того, как
+системный вызов вернется. Эта функция, как правило, not подходит для вызова
+кода Python из произвольных потоков C. Вместо этого используйте
+PyThreadState_EnsureFromView().
+|python-capi-PyThreadState_EnsureFromView|
+
+Добавлено в версии 3.1.
+
+Изменено в версии 3.9: Если эта функция называется в подинтерпретаторе, то
+функция func теперь должна вызываться от подинтерпретатора, а не от главного
+интерпретатора.У каждого подинтерпретатора теперь есть свой список
+запланированных вызовов.
+
+Изменено в версии 3.12: Эта функция теперь всегда запускает func в главном
+интерпретаторе.
+
+*python-capi-Py_MakePendingCalls*
+
+int Py_MakePendingCalls(void)
+Часть
+Стабильный ABI
+.
+
+Выполняйте все ожидающие вызовы. Обычно это выполняется автоматически
+переводчиком.
+
+Эта функция возвращает 0 на успех, и возвращает -1 с исключением,
+установленным на неудачу.
+
+Если это не называется в основной нити главного интерпретатора, эта функция
+ничего не делает и возвращается. 0 Звонивший должен держать состояние
+прикрепленной нити.
+
+Добавлено в версии 3.1.
+
+Изменено в версии 3.12: Эта функция выполняется только в ожидании вызовов в
+главном интерпретаторе.
+
+*python-capi-PyThreadState_SetAsyncExc*
+
+int PyThreadState_SetAsyncExc(unsigned long id, PyObject *exc)
+Часть
+Стабильный ABI
+.
+
+Запланируйте исключение, которое будет поднято асинхронно в потоке. Если поток
+имеет ранее запланированное исключение, оно перезаписывается.
+
+Аргумент id - это идентификатор потока целевой нити, возвращаемый
+PyThread_get_thread_ident(). exc - это класс исключения, которое должно быть
+поднято, или NULL, чтобы очистить ожидающее исключение (если таковое имеется).
+|python-capi-PyThread_get_thread_ident|
+
+Возврат числа пораженных состояний потока. Обычно это 1, если найден id, даже
+когда никаких изменений не было сделано (данный exc уже ожидалось, или exc -
+NULL, но никаких исключений не ожидается). Если идентификатор потока не
+найден, возвращайте 0. Это не вызывает никаких исключений.
+
+Чтобы предотвратить наивное злоупотребление, вы должны написать свое
+собственное расширение C, чтобы вызвать это. Эта функция должна быть вызвана
+состояние прикрепленной нити. Эта функция не содержит steal никаких ссылок на
+exc. Эта функция не обязательно прерывает системные вызовы, такие как sleep().
+|python-api-time.sleep|
+
+Изменено в версии 3.7: Тип параметра id изменился с long на unsigned long.
+
+*python-doc-c-api-threads--operating-system-thread-apis*
+
+API потоков операционной системы
+
+*python-capi-PYTHREAD_INVALID_THREAD_ID*
+
+PYTHREAD_INVALID_THREAD_ID
+
+Значение датчика для недействительного идентификатора потока.
+
+В настоящее время это эквивалентно (unsigned long)-1.
+
+*python-capi-PyThread_start_new_thread*
+
+unsigned long PyThread_start_new_thread(void (*func)(void*), void *arg)
+Часть
+Стабильный ABI
+.
+
+Функция запуска func в новой нити с аргументом arg. Полученная нить не
+предназначена для соединения.
+
+func не должен быть NULL, но arg может быть NULL.
+
+При успехе эта функция возвращает идентификатор нового потока; при неудаче эта
+функция возвращает PYTHREAD_INVALID_THREAD_ID.
+|python-capi-PYTHREAD_INVALID_THREAD_ID|
+
+Звонителю не нужно держать состояние прикрепленной нити.
+
+*python-capi-PyThread_get_thread_ident*
+
+unsigned long PyThread_get_thread_ident(void)
+Часть
+Стабильный ABI
+.
+
+Верните идентификатор текущей резьбы, который никогда не будет равен нулю.
+
+Эта функция не может выйти из строя, и абоненту не нужно держать состояние
+прикрепленной нити.
+
+См. также
+
+threading.get_ident() и threading.Thread.ident выдают этот идентификатор
+Python.
+|python-api-threading.get_ident| |python-api-threading.Thread.ident|
+
+*python-capi-PyThread_GetInfo*
+
+PyObject *PyThread_GetInfo(void)
+Часть
+Стабильный ABI
+начиная с версии 3.3.
+
+Получить общую информацию о текущем потоке в виде объекта структурная
+последовательность. Эта информация доступна как sys.thread_info в Python.
+|python-doc-c-api-tuple--struct-sequence-objects| |python-api-sys.thread_info|
+
+При успехе это возвращает новый сильная ссылка в поток информации; при неудаче
+это возвращает NULL с набором исключений.
+
+Звонящий должен иметь состояние прикрепленной нити.
+
+*python-capi-PY_HAVE_THREAD_NATIVE_ID*
+
+PY_HAVE_THREAD_NATIVE_ID
+
+Этот макрос определяется, когда система поддерживает собственные
+идентификаторы потоков.
+
+*python-capi-PyThread_get_thread_native_id*
+
+unsigned long PyThread_get_thread_native_id(void)
+Часть
+Стабильный ABI
+on platforms with native thread IDs.
+
+Получите собственный идентификатор текущего потока, как он был назначен ядром
+операционной системы, которое никогда не будет меньше нуля.
+
+Эта функция доступна только при определении PY_HAVE_THREAD_NATIVE_ID.
+|python-capi-PY_HAVE_THREAD_NATIVE_ID|
+
+Эта функция не может выйти из строя, и абоненту не нужно держать состояние
+прикрепленной нити.
+
+См. также
+
+threading.get_native_id()
+|python-api-threading.get_native_id|
+
+*python-capi-PyThread_exit_thread*
+
+void PyThread_exit_thread(void)
+Часть
+Стабильный ABI
+.
+
+Прекратить текущую нить. Эта функция считается небезопасной и ее следует
+избегать. Она сохраняется исключительно для обратной совместимости.
+
+Эта функция безопасна для вызова, только если все функции в полном стеке
+вызовов написаны для ее безопасного разрешения.
+
+Предупреждение
+
+Если текущая система использует потоки POSIX (также известные как «pthreads»),
+это вызывает pthread_exit(3), который пытается размотать стек и вызвать
+деструкторы C++ на некоторых реализациях libc. Однако, если функция noexcept
+достигнута, она может прекратить процесс. Другие системы, такие как macOS,
+делают размотки.
+
+В Windows эта функция вызывает _endthreadex(), который убивает поток, не
+вызывая деструкторов C++.
+
+В любом случае, существует риск коррупции на стеке нити.
+
+Устарело, начиная с версии 3.14.
+
+*python-capi-PyThread_init_thread*
+
+void PyThread_init_thread(void)
+Часть
+Стабильный ABI
+.
+
+Инициировать PyThread* Python выполняет эту функцию автоматически, поэтому нет
+необходимости вызывать ее из модуля расширения.
+
+*python-capi-PyThread_set_stacksize*
+
+int PyThread_set_stacksize(size_t size)
+Часть
+Стабильный ABI
+.
+
+Установите размер стека текущей резьбы до size байт.
+
+Эта функция возвращает 0 на успех, -1, если size недействителен, или -2, если
+система не поддерживает изменение размера стека. Эта функция не устанавливает
+исключений.
+
+Звонителю не нужно держать состояние прикрепленной нити.
+
+*python-capi-PyThread_get_stacksize*
+
+size_t PyThread_get_stacksize(void)
+Часть
+Стабильный ABI
+.
+
+Верните размер стека текущего потока в байтах или 0, если используется размер
+стека системы по умолчанию.
+
+Звонителю не нужно держать состояние прикрепленной нити.
+
+
+vim:tw=78:ts=8:ft=help:norl:

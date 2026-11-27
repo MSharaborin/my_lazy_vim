@@ -1,0 +1,565 @@
+*python-doc-library-asyncio-sync*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-library-asyncio-sync--synchronization-primitives*
+
+Примитивные синхронизации
+
+Источник: Lib/asyncio/locks.py
+
+Примитивы асинхронизации асинхронизации разработаны так, чтобы быть похожими
+на модули threading с двумя важными оговорками:
+|python-api-module-threading|
+
+ayncio-примитивы не являются безвредными для потоков, поэтому их не следует
+использовать для синхронизации потоков ОС (для этого используйте threading);
+|python-api-module-threading|
+
+Методы этих примитивов синхронизации не принимают аргумент timeout; используют
+функцию asyncio.wait_for() для выполнения операций с тайм-аутами.
+|python-api-asyncio.wait_for|
+
+Asyncio имеет следующие основные примитивы синхронизации:
+
+Lock
+|python-api-asyncio.Lock|
+
+Event
+|python-api-asyncio.Event|
+
+Condition
+|python-api-asyncio.Condition|
+
+Semaphore
+|python-api-asyncio.Semaphore|
+
+BoundedSemaphore
+|python-api-asyncio.BoundedSemaphore|
+
+Barrier
+|python-api-asyncio.Barrier|
+
+*python-doc-library-asyncio-sync--lock*
+
+Замок
+
+*python-api-asyncio.Lock*
+Перечень элементов: |python-members-api-asyncio.Lock|
+
+class asyncio.Lock
+
+Внедряет блокировку мутекса для задач асинчо, а не для защиты от потоков.
+
+Замок асинсио может использоваться для обеспечения эксклюзивного доступа к
+общему ресурсу.
+
+Предпочтительным способом использования блокировки является утверждение async
+with:
+|python-doc-reference-compound_stmts|
+
+>
+    lock = asyncio.Lock()
+
+    # ... later
+    async with lock:
+        # access shared state
+<
+
+который эквивалентен:
+
+>
+    lock = asyncio.Lock()
+
+    # ... later
+    await lock.acquire()
+    try:
+        # access shared state
+    finally:
+        lock.release()
+<
+
+Изменено в версии 3.10: Удаление параметра loop.
+
+*python-api-asyncio.Lock.acquire*
+
+async acquire()
+
+Приобретите замок.
+
+Этот метод ждет, пока замок не станет unlocked, устанавливает его на locked и
+возвращает True.
+
+Когда в acquire() блокируется более одного корутина, ожидая разблокировки
+замка, в конечном итоге происходит только один корутин.
+
+Приобретение замка fair: корутина, которая продолжается, будет первой
+корутиной, которая начала ждать на замке.
+
+*python-api-asyncio.Lock.release*
+
+release()
+
+Отпустите замок.
+
+Когда замок locked, сбросьте его на unlocked и верните.
+
+Если замок unlocked, то поднят RuntimeError.
+|python-api-RuntimeError|
+
+*python-api-asyncio.Lock.locked*
+
+locked()
+
+Возврат True, если замок locked.
+
+*python-doc-library-asyncio-sync--event*
+
+Событие
+
+*python-api-asyncio.Event*
+Перечень элементов: |python-members-api-asyncio.Event|
+
+class asyncio.Event
+
+Объект события, а не безвредный.
+
+Событие асинхронизации может быть использовано для уведомления нескольких
+задач асинхронизации о том, что произошло какое-то событие.
+
+Объект события управляет внутренним флагом, который может быть установлен на
+true с помощью метода set() и сброшен на false с помощью метода clear(). Метод
+wait() блокирует до тех пор, пока флаг не будет установлен на true. Флаг
+устанавливается на false изначально.
+|python-api-asyncio.Event.set| |python-api-asyncio.Event.clear|
+|python-api-asyncio.Event.wait|
+
+Изменено в версии 3.10: Удаление параметра loop.
+
+Пример:
+
+>
+    async def waiter(event):
+        print('waiting for it ...')
+        await event.wait()
+        print('... got it!')
+
+    async def main():
+        # Create an Event object.
+        event = asyncio.Event()
+
+        # Spawn a Task to wait until 'event' is set.
+        waiter_task = asyncio.create_task(waiter(event))
+
+        # Sleep for 1 second and set the event.
+        await asyncio.sleep(1)
+        event.set()
+
+        # Wait until the waiter task is finished.
+        await waiter_task
+
+    asyncio.run(main())
+<
+
+*python-api-asyncio.Event.wait*
+
+async wait()
+
+Подождите, пока событие не будет установлено.
+
+Если событие установлено, немедленно возвращайте True. В противном случае
+блокируйте до тех пор, пока не будет выполнена другая задача, которая вызывает
+set().
+|python-api-asyncio.Event.set|
+
+*python-api-asyncio.Event.set*
+
+set()
+
+Установите событие.
+
+Все задачи, ожидающие, когда будет поставлено событие, будут немедленно
+пробудены.
+
+*python-api-asyncio.Event.clear*
+
+clear()
+
+Прояснил (отменил) событие.
+
+Последующие задачи, ожидающие wait(), будут блокироваться до тех пор, пока
+метод set() не будет снова запущен.
+|python-api-asyncio.Event.wait| |python-api-asyncio.Event.set|
+
+*python-api-asyncio.Event.is_set*
+
+is_set()
+
+Возврат True, если событие установлено.
+
+*python-doc-library-asyncio-sync--condition*
+
+Состояние
+
+*python-api-asyncio.Condition*
+Перечень элементов: |python-members-api-asyncio.Condition|
+
+class asyncio.Condition(lock=None)
+
+Объект состояния, а не безвредный.
+
+Примитивное состояние асинхронизации может быть использовано задачей, чтобы
+дождаться какого-то события, а затем получить эксклюзивный доступ к общему
+ресурсу.
+
+По сути, объект состояния сочетает в себе функциональность Event и
+Lock.Возможно иметь несколько объектов состояния совместной блокировки, что
+позволяет координировать эксклюзивный доступ к общему ресурсу между различными
+задачами, заинтересованными в конкретных состояниях этого общего ресурса.
+|python-api-asyncio.Event| |python-api-asyncio.Lock|
+
+Необязательным аргументом lock должен быть объект Lock или None.В последнем
+случае автоматически создается новый объект блокировки.
+|python-api-asyncio.Lock|
+
+Изменено в версии 3.10: Удаление параметра loop.
+
+Предпочтительным способом использования Условия является утверждение async
+with:
+|python-doc-reference-compound_stmts|
+
+>
+    cond = asyncio.Condition()
+
+    # ... later
+    async with cond:
+        await cond.wait()
+<
+
+который эквивалентен:
+
+>
+    cond = asyncio.Condition()
+
+    # ... later
+    await cond.acquire()
+    try:
+        await cond.wait()
+    finally:
+        cond.release()
+<
+
+*python-api-asyncio.Condition.acquire*
+
+async acquire()
+
+Приобретите основной замок.
+
+Этот метод ждет, пока основной замок не будет unlocked, устанавливает его на
+locked и возвращает True.
+
+*python-api-asyncio.Condition.notify*
+
+notify(n=1)
+
+Пробуждение n задач (1 по умолчанию) ожидание на этом условии. Если меньше,
+чем n задач ждут, они все пробуждены.
+
+Замок должен быть приобретен до того, как этот метод будет назван и выпущен
+вскоре после. Если вызов с замком unlocked, ошибка RuntimeError повышается.
+|python-api-RuntimeError|
+
+*python-api-asyncio.Condition.locked*
+
+locked()
+
+Возврат True, если базовый замок приобретен.
+
+*python-api-asyncio.Condition.notify_all*
+
+notify_all()
+
+Просыпайтесь с заданиями, ожидающими этого условия.
+
+Этот метод действует как notify(), но пробуждает все задачи ожидания.
+|python-api-asyncio.Condition.notify|
+
+Замок должен быть приобретен до того, как этот метод будет назван и выпущен
+вскоре после. Если вызов с замком unlocked, ошибка RuntimeError повышается.
+|python-api-RuntimeError|
+
+*python-api-asyncio.Condition.release*
+
+release()
+
+Выпустите основной замок.
+
+Когда на незапертый замок ссылаются, поднимается RuntimeError.
+|python-api-RuntimeError|
+
+*python-api-asyncio.Condition.wait*
+
+async wait()
+
+Подождите, пока не сообщат.
+
+Если задача вызова не приобрела блокировку при вызове этого метода,
+поднимается RuntimeError.
+|python-api-RuntimeError|
+
+Этот метод освобождает основной замок, а затем блокирует, пока он не будет
+пробужден звонком notify() или notify_all(). После пробуждения Условие
+повторно приобретает свой замок, и этот метод возвращает True.
+|python-api-asyncio.Condition.notify|
+|python-api-asyncio.Condition.notify_all|
+
+Обратите внимание, что задача may возвращается из этого вызова судорожно,
+поэтому абонент должен всегда перепроверять состояние и быть готовым к wait()
+снова. По этой причине вы можете предпочесть использовать wait_for() вместо
+этого.
+|python-api-asyncio.Condition.wait_for|
+
+*python-api-asyncio.Condition.wait_for*
+
+async wait_for(predicate)
+
+Подождите, пока предикат станет true.
+
+Предикат должен быть вызывающим, результат которого будет интерпретироваться
+как булево значение.Метод будет многократно wait() до тех пор, пока предикат
+не оценит до true.Окончательное значение — это возвращаемое значение.
+|python-api-asyncio.Condition.wait|
+
+*python-doc-library-asyncio-sync--semaphore*
+
+Семафор
+
+*python-api-asyncio.Semaphore*
+Перечень элементов: |python-members-api-asyncio.Semaphore|
+
+class asyncio.Semaphore(value=1)
+
+Объект Семафора, не безвредный для ниток.
+
+Семафор управляет внутренним счетчиком, который уменьшается каждым вызовом
+acquire() и увеличивается каждым вызовом release(). Счетчик никогда не может
+опуститься ниже нуля; когда acquire() обнаруживает, что он равен нулю, он
+блокирует, ожидая, пока некоторая задача вызовет release().
+|python-api-asyncio.Semaphore.acquire| |python-api-asyncio.Semaphore.release|
+
+Опциональный аргумент value дает начальное значение для внутреннего счетчика
+(1 по умолчанию). Если заданное значение меньше 0, то поднимается ValueError.
+|python-api-ValueError|
+
+Изменено в версии 3.10: Удаление параметра loop.
+
+Предпочтительным способом использования семафора является утверждение async
+with:
+|python-doc-reference-compound_stmts|
+
+>
+    sem = asyncio.Semaphore(10)
+
+    # ... later
+    async with sem:
+        # work with shared resource
+<
+
+который эквивалентен:
+
+>
+    sem = asyncio.Semaphore(10)
+
+    # ... later
+    await sem.acquire()
+    try:
+        # work with shared resource
+    finally:
+        sem.release()
+<
+
+*python-api-asyncio.Semaphore.acquire*
+
+async acquire()
+
+Приобретите семафор.
+
+Если внутренний счетчик больше нуля, снизьте его на единицу и немедленно
+верните True. Если он равен нулю, подождите, пока не вызовут release(), и
+верните True.
+|python-api-asyncio.Semaphore.release|
+
+*python-api-asyncio.Semaphore.locked*
+
+locked()
+
+Возвращает True, если семафор не может быть приобретен сразу.
+
+*python-api-asyncio.Semaphore.release*
+
+release()
+
+Выпустить семафор, нарастив внутренний счетчик на один. Может разбудить
+задачу, ожидающую приобретения семафора.
+
+В отличие от BoundedSemaphore, Semaphore позволяет совершать больше звонков
+release(), чем acquire().
+|python-api-asyncio.BoundedSemaphore|
+
+*python-doc-library-asyncio-sync--boundedsemaphore*
+
+Связанный семифор
+
+*python-api-asyncio.BoundedSemaphore*
+
+class asyncio.BoundedSemaphore(value=1)
+
+Ограниченный семафорный объект, не безопасный для нитей.
+
+Связанный семафор - это версия Semaphore, которая поднимает ValueError в
+release(), если она увеличивает внутренний счетчик выше начального value.
+|python-api-asyncio.Semaphore| |python-api-ValueError|
+|python-api-asyncio.Semaphore.release|
+
+Изменено в версии 3.10: Удаление параметра loop.
+
+*python-doc-library-asyncio-sync--barrier*
+
+барьер
+
+*python-api-asyncio.Barrier*
+Перечень элементов: |python-members-api-asyncio.Barrier|
+
+class asyncio.Barrier(parties)
+
+Заградительный объект, а не безвредный.
+
+Барьер — это простой примитив синхронизации, который позволяет блокировать до
+тех пор, пока parties не будет ждать на нем количество задач. Задачи могут
+ждать на методе wait() и будут блокироваться до тех пор, пока указанное
+количество задач не закончится ожиданием на wait(). В этот момент все задачи
+ожидания будут разблокироваться одновременно.
+|python-api-asyncio.Barrier.wait|
+
+async with может быть использован в качестве альтернативы ожиданию на wait().
+|python-doc-reference-compound_stmts| |python-api-asyncio.Barrier.wait|
+
+Барьер можно использовать повторно любое количество раз.
+
+Пример:
+
+>
+    async def example_barrier():
+       # barrier with 3 parties
+       b = asyncio.Barrier(3)
+
+       # create 2 new waiting tasks
+       asyncio.create_task(b.wait())
+       asyncio.create_task(b.wait())
+
+       await asyncio.sleep(0)
+       print(b)
+
+       # The third .wait() call passes the barrier
+       await b.wait()
+       print(b)
+       print("barrier passed")
+
+       await asyncio.sleep(0)
+       print(b)
+
+    asyncio.run(example_barrier())
+<
+
+Результатом этого примера является:
+
+>
+    <asyncio.locks.Barrier object at 0x... [filling, waiters:2/3]>
+    <asyncio.locks.Barrier object at 0x... [draining, waiters:0/3]>
+    barrier passed
+    <asyncio.locks.Barrier object at 0x... [filling, waiters:0/3]>
+<
+
+Добавлено в версии 3.11.
+
+*python-api-asyncio.Barrier.wait*
+
+async wait()
+
+Когда все задачи, стоящие перед барьером, называют эту функцию, они
+разблокируются одновременно.
+
+При отмене задачи ожидания или блокировки в барьере эта задача выходит из
+барьера, который остается в том же состоянии.Если состояние барьера
+«заполняется», количество задачи ожидания уменьшается на 1.
+
+Возвратное значение представляет собой целое число в диапазоне от 0 до
+parties-1, различное для каждой задачи. Это может быть использовано для выбора
+задачи для выполнения некоторых специальных домашних работ, например:
+
+>
+    ...
+    async with barrier as position:
+       if position == 0:
+          # Only one task prints this
+          print('End of *draining phase*')
+<
+
+Этот метод может повысить исключение BrokenBarrierError, если барьер сломан
+или сброшен во время ожидания задачи. Он может поднять CancelledError, если
+задача отменена.
+|python-api-asyncio.BrokenBarrierError| |python-api-asyncio.CancelledError|
+
+*python-api-asyncio.Barrier.reset*
+
+async reset()
+
+Возвращайте барьер в состояние по умолчанию, пустое. Любые задачи, ожидающие
+его, получат исключение BrokenBarrierError.
+|python-api-asyncio.BrokenBarrierError|
+
+Если барьер сломан, лучше просто оставить его и создать новый.
+
+*python-api-asyncio.Barrier.abort*
+
+async abort()
+
+Поставьте барьер в неработающее состояние. Это приводит к тому, что любые
+активные или будущие вызовы wait() выходят из строя с BrokenBarrierError.
+Используйте это, например, если одна из задач должна прерваться, чтобы
+избежать бесконечных задач ожидания.
+|python-api-asyncio.Barrier.wait| |python-api-asyncio.BrokenBarrierError|
+
+*python-api-asyncio.Barrier.parties*
+
+parties
+
+Количество задач, необходимых для прохождения барьера.
+
+*python-api-asyncio.Barrier.n_waiting*
+
+n_waiting
+
+Количество задач, которые в настоящее время ждут в барьере при заполнении.
+
+*python-api-asyncio.Barrier.broken*
+
+broken
+
+Булевой, который равен True, если барьер находится в нарушенном состоянии.
+
+*python-api-asyncio.BrokenBarrierError*
+
+exception asyncio.BrokenBarrierError
+
+Это исключение, подкласс RuntimeError, поднимается, когда объект Barrier
+сбрасывается или ломается.
+|python-api-RuntimeError| |python-api-asyncio.Barrier|
+
+Изменено в версии 3.9: Приобретение замка с использованием await lock или
+yield from lock и/или with (with await lock, with (yield from lock)) было
+удалено. Используйте вместо этого async with lock.
+|python-doc-reference-compound_stmts|
+
+
+vim:tw=78:ts=8:ft=help:norl:

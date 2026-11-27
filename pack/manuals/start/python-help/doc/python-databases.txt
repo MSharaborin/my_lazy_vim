@@ -1,0 +1,106 @@
+*python-databases* *python-базы*                    Работа с базами из Python
+
+  |python-sqlite|        Встроенная реляционная БД в памяти
+  |python-postgresql|    Параметризованный запрос с Psycopg 3
+  |python-mongodb|       Выборка документов с PyMongo
+  |python-elasticsearch| Поиск документов через Elasticsearch
+
+SQLITE                                                         *python-sqlite* *python-бд*
+
+  sqlite3.connect(":memory:") — создать базу на время жизни соединения.
+  db.execute(sql, params) — выполнить SQL с параметрами и вернуть курсор.
+  cursor.fetchone() — получить строку или None, если строк больше нет.
+
+Пример сам создаёт базу в памяти. Параметры привязываются отдельно от
+текста SQL. Контекст соединения завершает транзакцию, closing закрывает
+само соединение. После закрытия база в памяти исчезает.
+>
+    import sqlite3
+    from contextlib import closing
+
+    with closing(sqlite3.connect(":memory:")) as db:
+        with db:
+            db.execute("CREATE TABLE notes (body TEXT NOT NULL)")
+            db.execute("INSERT INTO notes VALUES (?)", ("привет",))
+        row = db.execute("SELECT body FROM notes").fetchone()
+        print(row[0])  # привет
+<
+Ошибка SQL может вызвать OperationalError, нарушение ограничения —
+IntegrityError. См. |python-api-module-sqlite3|, |python-api-contextlib.closing|.
+
+POSTGRESQL С PSYCOPG 3                                     *python-postgresql* *python-postgres*
+
+  psycopg.connect(dsn) — подключиться по строке параметров.
+  db.cursor() — создать курсор. cur.execute(sql, params) — отправить запрос.
+  cur.fetchone() — забрать одну строку результата SELECT или None.
+
+Для выполнения нужны доступный PostgreSQL, сторонний пакет psycopg 3 и
+параметры подключения в PG_DSN. Например, для локально настроенной роли
+подойдёт строка «dbname=postgres». Запрос ниже не требует создания таблиц.
+>
+    import os
+    import psycopg
+
+    with psycopg.connect(os.environ["PG_DSN"], connect_timeout=5) as db:
+        with db.cursor() as cur:
+            cur.execute("SELECT %s::integer + %s::integer", (20, 22))
+            print(cur.fetchone()[0])  # 42
+<
+%s обозначает параметр драйвера. Строки и числа передавайте вторым
+аргументом execute. Контекст соединения подтверждает транзакцию при успехе
+и откатывает при исключении. При сбое подключения возможен OperationalError.
+См. |python-keyword-with|, |python-api-os.environ|.
+
+MONGODB С PYMONGO                                             *python-mongodb*
+
+  MongoClient(host, port) — создать клиент сервера.
+  collection.find_one(filter, projection) — найти один документ.
+  collection.find(filter) — получить курсор по найденным документам.
+
+Для запуска нужны сервер MongoDB и пакет pymongo. Пример использует локальный
+сервер на порту 27017 и доступ на чтение базы demo. find_one возвращает
+словарь либо None, второй аргумент ограничивает набор полей.
+>
+    from pymongo import MongoClient
+
+    with MongoClient("127.0.0.1", 27017, serverSelectionTimeoutMS=3000) as client:
+        record = client.demo.notes.find_one(
+            {"topic": "python"}, {"_id": 0, "title": 1}
+        )
+        print(record)
+<
+Для пустой коллекции выводится None. При совпадении выводятся выбранные
+поля документа. Отсутствие подходящего сервера может вызвать
+ServerSelectionTimeoutError. Для нескольких результатов перебирайте курсор
+collection.find(filter). См. |python-api-dict| и |python-keyword-for|.
+
+ELASTICSEARCH                                              *python-elasticsearch*
+
+  Elasticsearch(address, ...) — создать клиент с параметрами подключения.
+  es.search(index=name, query=query, size=n) — найти до n документов.
+  result["hits"]["hits"] — извлечь список совпадений из ответа.
+
+Нужны экземпляр Elasticsearch, совместимый официальный клиент elasticsearch,
+доступный индекс notes и право на поиск. Передайте адрес, API-ключ и путь
+к доверенному сертификату через ES_URL, ES_API_KEY и ES_CA_CERT.
+>
+    import os
+    from elasticsearch import Elasticsearch
+
+    with Elasticsearch(
+        os.environ["ES_URL"],
+        api_key=os.environ["ES_API_KEY"],
+        ca_certs=os.environ["ES_CA_CERT"],
+        request_timeout=5,
+    ) as es:
+        result = es.search(index="notes", query={"match": {"body": "python"}},
+                           size=3)
+        for hit in result["hits"]["hits"]:
+            print(hit["_id"], hit["_source"])
+<
+Для каждого совпадения выводятся идентификатор и исходный документ, максимум
+три строки. Пустая выборка даст ноль строк. При отсутствующем индексе
+возможен NotFoundError, при неверных учётных данных — AuthenticationException.
+См. |python-api-os.environ| и |python-keyword-for|.
+
+vim:tw=78:ts=8:ft=help:norl:

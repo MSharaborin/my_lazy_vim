@@ -1,0 +1,167 @@
+REPLICA SET И ШАРДИРОВАНИЕ                    *mongo-replication* *mongo-репликация*
+
+Replica set хранит копии данных и выбирает primary для записи.
+Для чтения со secondary проверяйте readPreference и требования
+к свежести. Один узел подходит для обучения транзакциям и change
+streams. Для отказоустойчивости нужны несколько узлов.
+
+В отдельном терминале запустите локальный процесс на свободном 27019:
+>
+    mongo_rs_path=$(mktemp -d)
+    mongod --dbpath "$mongo_rs_path" --bind_ip 127.0.0.1 \
+      --port 27019 --nounixsocket --replSet rsDemo
+<
+Подключитесь к нему из второго терминала:
+>
+    mongosh --norc --host 127.0.0.1 --port 27019 nvim_mongo_lab
+<
+Инициализируйте один раз на пустом экземпляре:
+>
+    rs.initiate({ _id: "rsDemo", members: [{ _id: 0, host: "localhost:27019" }] });
+<
+Через несколько секунд db.hello().isWritablePrimary должен дать
+true. rs.status() показывает состояние участников. Имя и порт из
+конфигурации должны разрешаться и быть доступны клиенту.
+
+Шардирование распределяет документы по shard key. mongos маршрутизирует
+запросы, config servers хранят метаданные. Точное условие по shard key
+помогает не опрашивать лишние шарды. Выбор ключа зависит от запросов,
+кардинальности и распределения записей. На изменение топологии
+влияют версия и права. См. |mongo-transactions|, |mongo-changes|.
+
+РОЛИ, КОДЫ ОШИБОК И НАСТРОЙКИ                     *mongo-admin* *mongo-роли*
+
+В рабочей среде настройте аутентификацию, TLS и сетевой доступ.
+Роль read разрешает чтение указанной базы, readWrite включает
+обычные изменения. Создавайте отдельную учётную запись с нужными
+правами. authSource указывает базу учётной записи. Пароль передавайте
+через безопасные средства клиента, например интерактивный ввод.
+
+Учебный пример показывает диагностику без изменения базы. Результат
+— 1 для ping и номер версии, например 9.0.8:
+>
+    print(db.runCommand({ ping: 1 }).ok);
+    print(db.version());
+<
+db.runCommand({ commandName: value, ... }) отправляет команду в
+текущую базу. db.adminCommand использует admin. Порядок ключей может
+иметь значение: имя команды должно быть первым. listCommands
+показывает команды данного процесса, а доступ зависит от роли и
+топологии.
+
+Дубликат уникального ключа даёт 11000 DuplicateKey. Ошибка
+валидации даёт 121 DocumentValidationFailure. Для решений в коде
+проверяйте код, поля ошибки и error labels, когда их предоставляет
+драйвер. Не привязывайтесь к полному тексту сообщения.
+См. |mongo-errors|, |mongo-commands|, |mongo-schema|.
+
+ИМПОРТ, ЭКСПОРТ И КОПИИ                          *mongo-backup* *mongo-копии*
+
+В примерах используется отдельный локальный mongod из |mongo-start|
+и MongoDB Database Tools в PATH. Запускайте из рабочего каталога
+для файлов вывода.
+
+База. Экспорт documents в Extended JSON и CSV:
+>
+    mongoexport --host 127.0.0.1 --port 27018 \
+      --db nvim_mongo_lab --collection customers --out customers.json
+    mongoexport --host 127.0.0.1 --port 27018 \
+      --db nvim_mongo_lab --collection customers \
+      --type=csv --fields _id,name,city --out customers.csv
+<
+JSON по умолчанию содержит по одному документу на строку. CSV
+содержит выбранные колонки. Для воспроизводимого порядка используйте
+--sort '{"_id":1}'. CSV не представляет все типы BSON.
+
+В пустую коллекцию imported_customers:
+>
+    mongoimport --host 127.0.0.1 --port 27018 \
+      --db nvim_mongo_lab --collection imported_customers --file customers.json
+<
+Ожидаются три документа из Базы. Для CSV добавьте --type=csv и
+--headerline, передавайте ожидаемые типы по правилам mongoimport.
+Для JSON-массива есть --jsonArray. Повторный импорт с существующими
+_id может завершиться ошибкой дубликата.
+
+Для копии в BSON и восстановления под другим именем:
+>
+    mongodump --host 127.0.0.1 --port 27018 --db nvim_mongo_lab \
+      --archive=lab.archive --gzip
+    mongorestore --host 127.0.0.1 --port 27018 --archive=lab.archive --gzip \
+      --nsFrom='nvim_mongo_lab.*' --nsTo='nvim_mongo_restored.*'
+<
+Проверьте количество документов после восстановления:
+>
+    mongosh --norc --quiet --host 127.0.0.1 --port 27018 \
+      nvim_mongo_restored --eval 'print(db.customers.countDocuments({}))'
+<
+Ожидается 3. В примере имя назначения должно быть свободно.
+Database Tools поддерживают отдельные режимы для захвата oplog и
+восстановления времени. Для активных рабочих систем выбирайте
+подходящий способ получения согласованной копии. См. |mongo-bson|.
+
+MONGOSH И DADBOD В NEOVIM                                  *mongo-neovim*
+
+Space → h → m открывает оглавление. В .mongodb, .mongo и .mongosh
+автоматически выбирается filetype=mongo и работает Space → h.
+Обычные .js используют справочник JavaScript через Space → h.
+
+Для сохранения запросов удобно положить seed.mongodb и report.mongodb
+в каталог проекта. Код из |mongo-sample| использует текущую базу.
+В командной строке укажите её явно:
+>
+    mongosh --norc --quiet --host 127.0.0.1 --port 27018 \
+      nvim_mongo_lab --file seed.mongodb
+<
+Для быстрых проверок используйте --eval, для сценариев — --file.
+Ошибка должна давать ненулевой статус процесса. Можете остановить
+сценарий через throw Error(...), например:
+>
+    if (db.orders.countDocuments({}) !== 4) {
+      throw Error("Ожидалось четыре учебных заказа");
+    }
+    print("OK");
+<
+В вашей конфигурации Space → D → b открывает панель Dadbod,
+Space → D → a добавляет подключение. MongoDB-адаптер использует
+mongosh и редактирует запросы в .js. У вашей настройки есть помощники
+Count и List. Перед выполнением сверяйте имя базы. Для .js-буфера
+комбинация Space → h → m открывает MongoDB независимо от filetype.
+См. |mongo-start|.
+
+ДИАГНОСТИКА И ФАЙЛЫ GRIDFS                          *mongo-cli-tools* *mongo-tools*
+
+На учебном 27018 mongostat показывает общий темп операций, а mongotop
+показывает время чтения и записи по коллекциям. --rowcount=1 ограничивает
+вывод одним обновлением. На сервере с авторизацией нужны права мониторинга.
+>
+    mongostat --host 127.0.0.1 --port 27018 --rowcount=1
+    mongotop --host 127.0.0.1 --port 27018 --rowcount=1
+<
+bsondump читает BSON-файл дампа и показывает документы в Extended JSON.
+Для архива сжатого mongodump используйте mongorestore.
+>
+    mongodump --host 127.0.0.1 --port 27018 --db nvim_mongo_lab \
+      --collection customers --out lab-dump
+    bsondump --pretty lab-dump/nvim_mongo_lab/customers.bson
+<
+На учебной базе вывод содержит три документа. Файл metadata.json
+из каталога дампа хранит параметры коллекции и сведения об индексах.
+
+GridFS делит файл на фрагменты и хранит данные в fs.files и fs.chunks.
+mongofiles принимает имя файла или его идентификатор. --local при get
+задаёт локальный путь вместо исходного имени.
+>
+    printf '%s\n' 'gridfs demo' > sample.txt
+    mongofiles --host 127.0.0.1 --port 27018 --db nvim_mongo_lab put sample.txt
+    mongofiles --host 127.0.0.1 --port 27018 --db nvim_mongo_lab list
+    mongofiles --host 127.0.0.1 --port 27018 --db nvim_mongo_lab \
+      --local sample-restored.txt get sample.txt
+    cmp sample.txt sample-restored.txt
+<
+list выводит sample.txt и размер в байтах. cmp возвращает статус 0
+и печатает строку только при различии файлов. При повторных загрузках
+одно имя может относиться к нескольким версиям. Выбирайте get_id
+при наличии точного идентификатора. См. |mongo-backup|.
+
+vim:tw=78:ft=help:norl:

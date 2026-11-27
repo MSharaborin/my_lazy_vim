@@ -1,0 +1,1447 @@
+*react-learn-passing-data-deeply-with-context*
+Passing Data Deeply with Context
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+Обычно вы передаете информацию от родительского компонента к детскому
+компоненту через реквизит. Но пронос реквизита может стать многословным и
+неудобным, если вам нужно передать их через многие компоненты посередине или
+если многие компоненты в вашем приложении нуждаются в той же информации.
+Контекст позволяет родительскому компоненту сделать некоторую информацию
+доступной любому компоненту в дереве ниже него - независимо от того,
+насколько глубоко - без явного прохождения через реквизит.
+
+Usually, you will pass information from a parent component to a child
+component via props. But passing props can become verbose and inconvenient
+if you have to pass them through many components in the middle, or if many
+components in your app need the same information. Context lets the parent
+component make some information available to any component in the tree below
+it—no matter how deep—without passing it explicitly through props.
+
+- Что такое «поддержка бурения» - Как заменить повторяющийся пропеллер,
+проходящий с контекстом - Общие варианты использования для контекста - Общие
+альтернативы контексту
+
+- What "prop drilling" is - How to replace repetitive prop passing with
+context - Common use cases for context - Common alternatives to context
+
+The problem with passing props ~
+
+Пропуск реквизита — отличный способ явно передавать данные через дерево UI к
+компонентам, которые его используют.
+
+Passing props is a great way to explicitly pipe data through your UI tree to
+the components that use it.
+
+|react-learn-passing-props-to-a-component|
+
+Но пронос реквизита может стать многословным и неудобным, когда вам нужно
+глубоко пропустить реквизит через дерево, или если многим компонентам нужен
+один и тот же реквизит. Ближайший общий предок может быть далеко от
+компонентов, которым нужны данные, и подъем состояния на такой высоте может
+привести к ситуации, называемой «поддерживающим бурением».
+
+But passing props can become verbose and inconvenient when you need to pass
+some prop deeply through the tree, or if many components need the same prop.
+The nearest common ancestor could be far removed from the components that
+need data, and lifting state up that high can lead to a situation called
+"prop drilling".
+
+|react-learn-sharing-state-between-components|
+
+<DiagramGroup>
+
+<Diagram name="passing_data_lifting_state" height={160} width={608}
+captionPosition="top" alt="Diagram with a tree of three components. The
+parent contains a bubble representing a value highlighted in purple. The
+value flows down to each of the two children, both highlighted in purple." >
+
+Lifting state up
+
+</Diagram> <Diagram name="passing_data_prop_drilling" height={430}
+width={608} captionPosition="top" alt="Diagram with a tree of ten nodes,
+each node with two children or less. The root node contains a bubble
+representing a value highlighted in purple. The value flows down through the
+two children, each of which pass the value but do not contain it. The left
+child passes the value down to two children which are both highlighted
+purple. The right child of the root passes the value through to one of its
+two children - the right one, which is highlighted purple. That child passed
+the value through its single child, which passes it down to both of its two
+children, which are highlighted purple.">
+
+Prop drilling
+
+</Diagram>
+
+</DiagramGroup>
+
+Разве не было бы здорово, если бы существовал способ «телепортировать»
+данные к компонентам дерева, которые в них нуждаются, не пропуская реквизит?
+
+Wouldn't it be great if there were a way to "teleport" data to the
+components in the tree that need it without passing props? With React's
+context feature, there is!
+
+Context: an alternative to passing props ~
+
+Контекст позволяет родительскому компоненту предоставлять данные всему
+дереву под ним. Существует много применений для контекста. Вот один пример.
+Рассмотрим этот компонент `Heading`, который принимает `level` за его
+размер:
+
+Context lets a parent component provide data to the entire tree below it.
+There are many uses for context. Here is one example. Consider this
+`Heading` component that accepts a `level` for its size:
+
+>
+    import Heading from './Heading.js';
+    import Section from './Section.js';
+    
+    export default function Page() {
+      return (
+        <Section>
+          <Heading level={1}>Title</Heading>
+          <Heading level={2}>Heading</Heading>
+          <Heading level={3}>Sub-heading</Heading>
+          <Heading level={4}>Sub-sub-heading</Heading>
+          <Heading level={5}>Sub-sub-sub-heading</Heading>
+          <Heading level={6}>Sub-sub-sub-sub-heading</Heading>
+        </Section>
+      );
+    }
+<
+
+>
+    export default function Section({ children }) {
+      return (
+        <section className="section">
+          {children}
+        </section>
+      );
+    }
+<
+
+>
+    export default function Heading({ level, children }) {
+      switch (level) {
+        case 1:
+          return <h1>{children}</h1>;
+        case 2:
+          return <h2>{children}</h2>;
+        case 3:
+          return <h3>{children}</h3>;
+        case 4:
+          return <h4>{children}</h4>;
+        case 5:
+          return <h5>{children}</h5>;
+        case 6:
+          return <h6>{children}</h6>;
+        default:
+          throw Error('Unknown level: ' + level);
+      }
+    }
+<
+
+>
+    .section {
+      padding: 10px;
+      margin: 5px;
+      border-radius: 5px;
+      border: 1px solid #aaa;
+    }
+<
+
+Допустим, вы хотите, чтобы несколько заголовков в одном и том же `Section`
+всегда имели одинаковый размер:
+
+Let's say you want multiple headings within the same `Section` to always
+have the same size:
+
+>
+    import Heading from './Heading.js';
+    import Section from './Section.js';
+    
+    export default function Page() {
+      return (
+        <Section>
+          <Heading level={1}>Title</Heading>
+          <Section>
+            <Heading level={2}>Heading</Heading>
+            <Heading level={2}>Heading</Heading>
+            <Heading level={2}>Heading</Heading>
+            <Section>
+              <Heading level={3}>Sub-heading</Heading>
+              <Heading level={3}>Sub-heading</Heading>
+              <Heading level={3}>Sub-heading</Heading>
+              <Section>
+                <Heading level={4}>Sub-sub-heading</Heading>
+                <Heading level={4}>Sub-sub-heading</Heading>
+                <Heading level={4}>Sub-sub-heading</Heading>
+              </Section>
+            </Section>
+          </Section>
+        </Section>
+      );
+    }
+<
+
+>
+    export default function Section({ children }) {
+      return (
+        <section className="section">
+          {children}
+        </section>
+      );
+    }
+<
+
+>
+    export default function Heading({ level, children }) {
+      switch (level) {
+        case 1:
+          return <h1>{children}</h1>;
+        case 2:
+          return <h2>{children}</h2>;
+        case 3:
+          return <h3>{children}</h3>;
+        case 4:
+          return <h4>{children}</h4>;
+        case 5:
+          return <h5>{children}</h5>;
+        case 6:
+          return <h6>{children}</h6>;
+        default:
+          throw Error('Unknown level: ' + level);
+      }
+    }
+<
+
+>
+    .section {
+      padding: 10px;
+      margin: 5px;
+      border-radius: 5px;
+      border: 1px solid #aaa;
+    }
+<
+
+В настоящее время вы передаете реквизит `level` каждому `<Heading>`
+отдельно:
+
+Currently, you pass the `level` prop to each `<Heading>` separately:
+
+>
+    <Section>
+      <Heading level={3}>About</Heading>
+      <Heading level={3}>Photos</Heading>
+      <Heading level={3}>Videos</Heading>
+    </Section>
+<
+
+Было бы неплохо, если бы вы могли передать реквизит `level` компоненту
+`<Section>` и удалить его из `<Heading>`. Таким образом, вы могли бы
+обеспечить, чтобы все заголовки в одном разделе имели одинаковый размер:
+
+It would be nice if you could pass the `level` prop to the `<Section>`
+component instead and remove it from the `<Heading>`. This way you could
+enforce that all headings in the same section have the same size:
+
+>
+    <Section level={3}>
+      <Heading>About</Heading>
+      <Heading>Photos</Heading>
+      <Heading>Videos</Heading>
+    </Section>
+<
+
+Но как компонент `<Heading>` может знать уровень своего ближайшего
+`<Section>`? ** Это потребует от ребенка некоторого способа «просить» данные
+откуда-то сверху в дереве.
+
+But how can the `<Heading>` component know the level of its closest
+`<Section>`? **That would require some way for a child to "ask" for data
+from somewhere above in the tree.**
+
+Вы не можете сделать это с реквизитом в одиночку. Вот где контекст вступает
+в игру. Вы сделаете это в три этапа:
+
+You can't do it with props alone. This is where context comes into play. You
+will do it in three steps:
+
+1. **Создать ** контекст. (Вы можете назвать его `LevelContext`, так как он
+для уровня заголовка.) 2. **Использовать ** этот контекст из компонента,
+который нуждается в данных. ( `Heading` будет использовать `LevelContext`.)
+3. **Предоставить ** этот контекст из компонента, который определяет данные.
+( `Section` предоставит `LevelContext`.)
+
+1. **Create** a context. (You can call it `LevelContext`, since it's for the
+heading level.) 2. **Use** that context from the component that needs the
+data. (`Heading` will use `LevelContext`.) 3. **Provide** that context from
+the component that specifies the data. (`Section` will provide
+`LevelContext`.)
+
+Контекст позволяет родителю, даже отдаленному, предоставить некоторые данные
+всему дереву внутри него.
+
+Context lets a parent--even a distant one!--provide some data to the entire
+tree inside of it.
+
+<DiagramGroup>
+
+<Имя диаграммы = "прохождение_данных_контекст_закрыть" высота = ширина = {
+160 } ширина = { 608 } captionPosition = "верхний" альт = "Диаграмма с
+деревом из трех компонентов. Родитель содержит пузырь, представляющий
+значение, выделенное в оранжевом цвете, который проецируется на двух детей,
+каждый из которых выделен в оранжевом цвете".
+
+<Diagram name="passing_data_context_close" height={160} width={608}
+captionPosition="top" alt="Diagram with a tree of three components. The
+parent contains a bubble representing a value highlighted in orange which
+projects down to the two children, each highlighted in orange." >
+
+Использование контекста в близких детях
+
+Using context in close children
+
+</Diagram>
+
+<Diagram name="passing_data_context_far" height={430} width={608}
+captionPosition="top" alt="Diagram with a tree of ten nodes, each node with
+two children or less. The root parent node contains a bubble representing a
+value highlighted in orange. The value projects down directly to four leaves
+and one intermediate component in the tree, which are all highlighted in
+orange. None of the other intermediate components are highlighted.">
+
+Использование контекста в отдаленных детях
+
+Using context in distant children
+
+</Diagram>
+
+</DiagramGroup>
+
+Step 1: Create the context ~
+
+Во-первых, вам нужно создать контекст. Вам нужно будет **экспортировать его
+из файла **, чтобы ваши компоненты могли использовать его:
+
+First, you need to create the context. You'll need to **export it from a
+file** so that your components can use it:
+
+>
+    import Heading from './Heading.js';
+    import Section from './Section.js';
+    
+    export default function Page() {
+      return (
+        <Section>
+          <Heading level={1}>Title</Heading>
+          <Section>
+            <Heading level={2}>Heading</Heading>
+            <Heading level={2}>Heading</Heading>
+            <Heading level={2}>Heading</Heading>
+            <Section>
+              <Heading level={3}>Sub-heading</Heading>
+              <Heading level={3}>Sub-heading</Heading>
+              <Heading level={3}>Sub-heading</Heading>
+              <Section>
+                <Heading level={4}>Sub-sub-heading</Heading>
+                <Heading level={4}>Sub-sub-heading</Heading>
+                <Heading level={4}>Sub-sub-heading</Heading>
+              </Section>
+            </Section>
+          </Section>
+        </Section>
+      );
+    }
+<
+
+>
+    export default function Section({ children }) {
+      return (
+        <section className="section">
+          {children}
+        </section>
+      );
+    }
+<
+
+>
+    export default function Heading({ level, children }) {
+      switch (level) {
+        case 1:
+          return <h1>{children}</h1>;
+        case 2:
+          return <h2>{children}</h2>;
+        case 3:
+          return <h3>{children}</h3>;
+        case 4:
+          return <h4>{children}</h4>;
+        case 5:
+          return <h5>{children}</h5>;
+        case 6:
+          return <h6>{children}</h6>;
+        default:
+          throw Error('Unknown level: ' + level);
+      }
+    }
+<
+
+>
+    import { createContext } from 'react';
+    
+    export const LevelContext = createContext(1);
+<
+
+>
+    .section {
+      padding: 10px;
+      margin: 5px;
+      border-radius: 5px;
+      border: 1px solid #aaa;
+    }
+<
+
+Единственный аргумент в пользу `createContext` — значение _default_. Здесь
+`1` относится к самому большому уровню заголовка, но вы можете передать
+любое значение (даже объект). Вы увидите значение значения по умолчанию на
+следующем шаге.
+
+The only argument to `createContext` is the _default_ value. Here, `1`
+refers to the biggest heading level, but you could pass any kind of value
+(even an object). You will see the significance of the default value in the
+next step.
+
+Step 2: Use the context ~
+
+Импортировать крюк `useContext` из React и контекста:
+
+Import the `useContext` Hook from React and your context:
+
+>
+    import { useContext } from 'react';
+    import { LevelContext } from './LevelContext.js';
+<
+
+В настоящее время компонент `Heading` читает `level` из реквизита:
+
+Currently, the `Heading` component reads `level` from props:
+
+>
+    export default function Heading({ level, children }) {
+      // ...
+    }
+<
+
+Вместо этого удалите реквизит `level` и прочитайте значение из контекста,
+который вы только что импортировали, `LevelContext`:
+
+Instead, remove the `level` prop and read the value from the context you
+just imported, `LevelContext`:
+
+>
+    export default function Heading({ children }) {
+      const level = useContext(LevelContext);
+      // ...
+    }
+<
+
+`useContext` - это крюк. Как и `useState` и `useReducer`, вы можете вызвать
+крюк только непосредственно внутри компонента React (не внутри циклов или
+условий). ** `useContext` сообщает React, что компонент `Heading` хочет
+прочитать `LevelContext`.**
+
+`useContext` is a Hook. Just like `useState` and `useReducer`, you can only
+call a Hook immediately inside a React component (not inside loops or
+conditions). **`useContext` tells React that the `Heading` component wants
+to read the `LevelContext`.**
+
+Теперь, когда компонент `Heading` не имеет опции `level`, вам больше не
+нужно передавать реквизит уровня `Heading` в вашем JSX, как это:
+
+Now that the `Heading` component doesn't have a `level` prop, you don't need
+to pass the level prop to `Heading` in your JSX like this anymore:
+
+>
+    <Section>
+      <Heading level={4}>Sub-sub-heading</Heading>
+      <Heading level={4}>Sub-sub-heading</Heading>
+      <Heading level={4}>Sub-sub-heading</Heading>
+    </Section>
+<
+
+Обновите JSX, чтобы вместо этого получил `Section`:
+
+Update the JSX so that it's the `Section` that receives it instead:
+
+>
+    <Section level={4}>
+      <Heading>Sub-sub-heading</Heading>
+      <Heading>Sub-sub-heading</Heading>
+      <Heading>Sub-sub-heading</Heading>
+    </Section>
+<
+
+Напомню, что это та наценка, которую вы пытались получить:
+
+As a reminder, this is the markup that you were trying to get working:
+
+>
+    import Heading from './Heading.js';
+    import Section from './Section.js';
+    
+    export default function Page() {
+      return (
+        <Section level={1}>
+          <Heading>Title</Heading>
+          <Section level={2}>
+            <Heading>Heading</Heading>
+            <Heading>Heading</Heading>
+            <Heading>Heading</Heading>
+            <Section level={3}>
+              <Heading>Sub-heading</Heading>
+              <Heading>Sub-heading</Heading>
+              <Heading>Sub-heading</Heading>
+              <Section level={4}>
+                <Heading>Sub-sub-heading</Heading>
+                <Heading>Sub-sub-heading</Heading>
+                <Heading>Sub-sub-heading</Heading>
+              </Section>
+            </Section>
+          </Section>
+        </Section>
+      );
+    }
+<
+
+>
+    export default function Section({ children }) {
+      return (
+        <section className="section">
+          {children}
+        </section>
+      );
+    }
+<
+
+>
+    import { useContext } from 'react';
+    import { LevelContext } from './LevelContext.js';
+    
+    export default function Heading({ children }) {
+      const level = useContext(LevelContext);
+      switch (level) {
+        case 1:
+          return <h1>{children}</h1>;
+        case 2:
+          return <h2>{children}</h2>;
+        case 3:
+          return <h3>{children}</h3>;
+        case 4:
+          return <h4>{children}</h4>;
+        case 5:
+          return <h5>{children}</h5>;
+        case 6:
+          return <h6>{children}</h6>;
+        default:
+          throw Error('Unknown level: ' + level);
+      }
+    }
+<
+
+>
+    import { createContext } from 'react';
+    
+    export const LevelContext = createContext(1);
+<
+
+>
+    .section {
+      padding: 10px;
+      margin: 5px;
+      border-radius: 5px;
+      border: 1px solid #aaa;
+    }
+<
+
+Обратите внимание, что этот пример не совсем работает, но все заголовки
+имеют одинаковый размер, потому что ** даже если вы используете контекст, вы
+еще не предоставили его. ** React не знает, где его получить!
+
+Notice this example doesn't quite work, yet! All the headings have the same
+size because **even though you're using the context, you have not provided
+it yet.** React doesn't know where to get it!
+
+Если вы не предоставите контекст, React будет использовать значение по
+умолчанию, которое вы указали на предыдущем шаге. В этом примере вы указали
+`1` в качестве аргумента для `createContext`, поэтому
+`useContext(LevelContext)` возвращает `1`, установив все эти заголовки на
+`<h1>`. Давайте исправим эту проблему, предоставив каждому `Section` свой
+собственный контекст.
+
+If you don't provide the context, React will use the default value you've
+specified in the previous step. In this example, you specified `1` as the
+argument to `createContext`, so `useContext(LevelContext)` returns `1`,
+setting all those headings to `<h1>`. Let's fix this problem by having each
+`Section` provide its own context.
+
+Step 3: Provide the context ~
+
+Компонент `Section` в настоящее время передает своим детям:
+
+The `Section` component currently renders its children:
+
+>
+    export default function Section({ children }) {
+      return (
+        <section className="section">
+          {children}
+        </section>
+      );
+    }
+<
+
+** Оберните их с помощью контекстного провайдера**, чтобы предоставить им
+`LevelContext`:
+
+**Wrap them with a context provider** to provide the `LevelContext` to them:
+
+>
+    import { LevelContext } from './LevelContext.js';
+    
+    export default function Section({ level, children }) {
+      return (
+        <section className="section">
+          <LevelContext value={level}>
+            {children}
+          </LevelContext>
+        </section>
+      );
+    }
+<
+
+Это говорит React: «Если какой-либо компонент внутри этого `<Section>`
+просит `LevelContext`, дайте им этот `level`». Компонент будет использовать
+значение ближайшего `<LevelContext>` в дереве UI над ним.
+
+This tells React: "if any component inside this `<Section>` asks for
+`LevelContext`, give them this `level`." The component will use the value of
+the nearest `<LevelContext>` in the UI tree above it.
+
+>
+    import Heading from './Heading.js';
+    import Section from './Section.js';
+    
+    export default function Page() {
+      return (
+        <Section level={1}>
+          <Heading>Title</Heading>
+          <Section level={2}>
+            <Heading>Heading</Heading>
+            <Heading>Heading</Heading>
+            <Heading>Heading</Heading>
+            <Section level={3}>
+              <Heading>Sub-heading</Heading>
+              <Heading>Sub-heading</Heading>
+              <Heading>Sub-heading</Heading>
+              <Section level={4}>
+                <Heading>Sub-sub-heading</Heading>
+                <Heading>Sub-sub-heading</Heading>
+                <Heading>Sub-sub-heading</Heading>
+              </Section>
+            </Section>
+          </Section>
+        </Section>
+      );
+    }
+<
+
+>
+    import { LevelContext } from './LevelContext.js';
+    
+    export default function Section({ level, children }) {
+      return (
+        <section className="section">
+          <LevelContext value={level}>
+            {children}
+          </LevelContext>
+        </section>
+      );
+    }
+<
+
+>
+    import { useContext } from 'react';
+    import { LevelContext } from './LevelContext.js';
+    
+    export default function Heading({ children }) {
+      const level = useContext(LevelContext);
+      switch (level) {
+        case 1:
+          return <h1>{children}</h1>;
+        case 2:
+          return <h2>{children}</h2>;
+        case 3:
+          return <h3>{children}</h3>;
+        case 4:
+          return <h4>{children}</h4>;
+        case 5:
+          return <h5>{children}</h5>;
+        case 6:
+          return <h6>{children}</h6>;
+        default:
+          throw Error('Unknown level: ' + level);
+      }
+    }
+<
+
+>
+    import { createContext } from 'react';
+    
+    export const LevelContext = createContext(1);
+<
+
+>
+    .section {
+      padding: 10px;
+      margin: 5px;
+      border-radius: 5px;
+      border: 1px solid #aaa;
+    }
+<
+
+Это тот же результат, что и исходный код, но вам не нужно было передавать
+реквизит `level` каждому компоненту `Heading`! Вместо этого он «вычисляет»
+свой уровень заголовка, спрашивая ближайший `Section` выше:
+
+It's the same result as the original code, but you did not need to pass the
+`level` prop to each `Heading` component! Instead, it "figures out" its
+heading level by asking the closest `Section` above:
+
+1. Вы передаете реквизит `level` `<Section>`. 2. `Section` заворачивает
+своих детей в `<LevelContext value={level}>`. 3. `Heading` задает
+максимальное значение `LevelContext` выше с `useContext(LevelContext)`.
+
+1. You pass a `level` prop to the `<Section>`. 2. `Section` wraps its
+children into `<LevelContext value={level}>`. 3. `Heading` asks the closest
+value of `LevelContext` above with `useContext(LevelContext)`.
+
+Using and providing context from the same component ~
+
+В настоящее время необходимо указать `level` каждого раздела вручную:
+
+Currently, you still have to specify each section's `level` manually:
+
+>
+    export default function Page() {
+      return (
+        <Section level={1}>
+          ...
+          <Section level={2}>
+            ...
+            <Section level={3}>
+              ...
+<
+
+Поскольку контекст позволяет вам читать информацию из компонента выше,
+каждый `Section` может читать `level` из `Section` выше и автоматически
+передавать `level + 1` вниз.
+
+Since context lets you read information from a component above, each
+`Section` could read the `level` from the `Section` above, and pass `level +
+1` down automatically. Here is how you could do it:
+
+>
+    import { useContext } from 'react';
+    import { LevelContext } from './LevelContext.js';
+    
+    export default function Section({ children }) {
+      const level = useContext(LevelContext);
+      return (
+        <section className="section">
+          <LevelContext value={level + 1}>
+            {children}
+          </LevelContext>
+        </section>
+      );
+    }
+<
+
+С этим изменением вам не нужно передавать реквизит `level` ни в `<Section>`,
+ни в `<Heading>`:
+
+With this change, you don't need to pass the `level` prop either to the
+`<Section>` or to the `<Heading>`:
+
+>
+    import Heading from './Heading.js';
+    import Section from './Section.js';
+    
+    export default function Page() {
+      return (
+        <Section>
+          <Heading>Title</Heading>
+          <Section>
+            <Heading>Heading</Heading>
+            <Heading>Heading</Heading>
+            <Heading>Heading</Heading>
+            <Section>
+              <Heading>Sub-heading</Heading>
+              <Heading>Sub-heading</Heading>
+              <Heading>Sub-heading</Heading>
+              <Section>
+                <Heading>Sub-sub-heading</Heading>
+                <Heading>Sub-sub-heading</Heading>
+                <Heading>Sub-sub-heading</Heading>
+              </Section>
+            </Section>
+          </Section>
+        </Section>
+      );
+    }
+<
+
+>
+    import { useContext } from 'react';
+    import { LevelContext } from './LevelContext.js';
+    
+    export default function Section({ children }) {
+      const level = useContext(LevelContext);
+      return (
+        <section className="section">
+          <LevelContext value={level + 1}>
+            {children}
+          </LevelContext>
+        </section>
+      );
+    }
+<
+
+>
+    import { useContext } from 'react';
+    import { LevelContext } from './LevelContext.js';
+    
+    export default function Heading({ children }) {
+      const level = useContext(LevelContext);
+      switch (level) {
+        case 0:
+          throw Error('Heading must be inside a Section!');
+        case 1:
+          return <h1>{children}</h1>;
+        case 2:
+          return <h2>{children}</h2>;
+        case 3:
+          return <h3>{children}</h3>;
+        case 4:
+          return <h4>{children}</h4>;
+        case 5:
+          return <h5>{children}</h5>;
+        case 6:
+          return <h6>{children}</h6>;
+        default:
+          throw Error('Unknown level: ' + level);
+      }
+    }
+<
+
+>
+    import { createContext } from 'react';
+    
+    export const LevelContext = createContext(0);
+<
+
+>
+    .section {
+      padding: 10px;
+      margin: 5px;
+      border-radius: 5px;
+      border: 1px solid #aaa;
+    }
+<
+
+Теперь и `Heading`, и `Section` читают `LevelContext`, чтобы выяснить,
+насколько они «глубокие». А `Section` заворачивает своих детей в
+`LevelContext`, чтобы указать, что что-то внутри него находится на
+«глубоком» уровне.
+
+Now both `Heading` and `Section` read the `LevelContext` to figure out how
+"deep" they are. And the `Section` wraps its children into the
+`LevelContext` to specify that anything inside of it is at a "deeper" level.
+
+В этом примере используются уровни заголовков, поскольку они визуально
+показывают, как вложенные компоненты могут переопределять контекст. Но
+контекст полезен и для многих других вариантов использования. Вы можете
+передать любую информацию, необходимую всему поддереву: текущую цветовую
+тему, в настоящее время зарегистрированного пользователя и так далее.
+
+This example uses heading levels because they show visually how nested
+components can override context. But context is useful for many other use
+cases too. You can pass down any information needed by the entire subtree:
+the current color theme, the currently logged in user, and so on.
+
+Context passes through intermediate components ~
+
+Вы можете вставить столько компонентов, сколько захотите, между компонентом,
+который предоставляет контекст, и тем, который его использует. Это включает
+в себя как встроенные компоненты, такие как `<div>`, так и компоненты,
+которые вы можете создать самостоятельно.
+
+You can insert as many components as you like between the component that
+provides context and the one that uses it. This includes both built-in
+components like `<div>` and components you might build yourself.
+
+В этом примере тот же компонент `Post` (с пунктирной границей) отображается
+на двух разных уровнях гнездования. Обратите внимание, что `<Heading>`
+внутри него автоматически получает свой уровень от ближайшего `<Section>`:
+
+In this example, the same `Post` component (with a dashed border) is
+rendered at two different nesting levels. Notice that the `<Heading>` inside
+of it gets its level automatically from the closest `<Section>`:
+
+>
+    import Heading from './Heading.js';
+    import Section from './Section.js';
+    
+    export default function ProfilePage() {
+      return (
+        <Section>
+          <Heading>My Profile</Heading>
+          <Post
+            title="Hello traveller!"
+            body="Read about my adventures."
+          />
+          <AllPosts />
+        </Section>
+      );
+    }
+    
+    function AllPosts() {
+      return (
+        <Section>
+          <Heading>Posts</Heading>
+          <RecentPosts />
+        </Section>
+      );
+    }
+    
+    function RecentPosts() {
+      return (
+        <Section>
+          <Heading>Recent Posts</Heading>
+          <Post
+            title="Flavors of Lisbon"
+            body="...those pastéis de nata!"
+          />
+          <Post
+            title="Buenos Aires in the rhythm of tango"
+            body="I loved it!"
+          />
+        </Section>
+      );
+    }
+    
+    function Post({ title, body }) {
+      return (
+        <Section isFancy={true}>
+          <Heading>
+            {title}
+          </Heading>
+          <p><i>{body}</i></p>
+        </Section>
+      );
+    }
+<
+
+>
+    import { useContext } from 'react';
+    import { LevelContext } from './LevelContext.js';
+    
+    export default function Section({ children, isFancy }) {
+      const level = useContext(LevelContext);
+      return (
+        <section className={
+          'section ' +
+          (isFancy ? 'fancy' : '')
+        }>
+          <LevelContext value={level + 1}>
+            {children}
+          </LevelContext>
+        </section>
+      );
+    }
+<
+
+>
+    import { useContext } from 'react';
+    import { LevelContext } from './LevelContext.js';
+    
+    export default function Heading({ children }) {
+      const level = useContext(LevelContext);
+      switch (level) {
+        case 0:
+          throw Error('Heading must be inside a Section!');
+        case 1:
+          return <h1>{children}</h1>;
+        case 2:
+          return <h2>{children}</h2>;
+        case 3:
+          return <h3>{children}</h3>;
+        case 4:
+          return <h4>{children}</h4>;
+        case 5:
+          return <h5>{children}</h5>;
+        case 6:
+          return <h6>{children}</h6>;
+        default:
+          throw Error('Unknown level: ' + level);
+      }
+    }
+<
+
+>
+    import { createContext } from 'react';
+    
+    export const LevelContext = createContext(0);
+<
+
+>
+    .section {
+      padding: 10px;
+      margin: 5px;
+      border-radius: 5px;
+      border: 1px solid #aaa;
+    }
+    
+    .fancy {
+      border: 4px dashed pink;
+    }
+<
+
+Вы не сделали ничего особенного, чтобы это работало. `Section` определяет
+контекст для дерева внутри него, поэтому вы можете вставить `<Heading>` в
+любом месте, и он будет иметь правильный размер. Попробуйте его в песочнице
+выше!
+
+You didn't do anything special for this to work. A `Section` specifies the
+context for the tree inside it, so you can insert a `<Heading>` anywhere,
+and it will have the correct size. Try it in the sandbox above!
+
+**Контекст позволяет писать компоненты, которые «адаптируются к окружающему»
+и отображаются по-разному в зависимости от того, где они отображаются (или,
+другими словами, в каком контексте).
+
+**Context lets you write components that "adapt to their surroundings" and
+display themselves differently depending on _where_ (or, in other words, _in
+which context_) they are being rendered.**
+
+Как работает контекст, может напомнить вам о наследовании свойств CSS. В CSS
+вы можете указать `color: blue` для `<div>`, и любой узел DOM внутри него,
+независимо от того, насколько он глубок, унаследует этот цвет, если
+какой-либо другой узел DOM в середине не переопределяет его с `color:
+green`. Аналогично, в React, единственный способ переопределить какой-либо
+контекст, исходящий сверху, - это обернуть детей в контекст провайдера с
+другим значением.
+
+How context works might remind you of CSS property inheritance. In CSS, you
+can specify `color: blue` for a `<div>`, and any DOM node inside of it, no
+matter how deep, will inherit that color unless some other DOM node in the
+middle overrides it with `color: green`. Similarly, in React, the only way
+to override some context coming from above is to wrap children into a
+context provider with a different value.
+
+В CSS различные свойства, такие как `color` и `background-color`, не
+переопределяют друг друга. Вы можете установить все `color` `<div>` красным,
+не влияя на `background-color`. Аналогично, ** различные контексты React не
+переопределяют друг друга. ** Каждый контекст, который вы делаете с
+`createContext()`, полностью отделен от других и связывает вместе
+компоненты, используя и предоставляя * этот конкретный * контекст. Один
+компонент может использовать или предоставлять много разных контекстов без
+проблем.
+
+In CSS, different properties like `color` and `background-color` don't
+override each other. You can set all `<div>`'s `color` to red without
+impacting `background-color`. Similarly, **different React contexts don't
+override each other.** Each context that you make with `createContext()` is
+completely separate from other ones, and ties together components using and
+providing *that particular* context. One component may use or provide many
+different contexts without a problem.
+
+Before you use context ~
+
+Контекст очень заманчив в использовании! Однако это также означает, что его
+слишком легко переусердствовать. ** Просто потому, что вам нужно передать
+некоторые реквизиты на несколько уровней в глубину, не означает, что вы
+должны поместить эту информацию в контекст. **
+
+Context is very tempting to use! However, this also means it's too easy to
+overuse it. **Just because you need to pass some props several levels deep
+doesn't mean you should put that information into context.**
+
+Вот несколько альтернатив, которые вы должны рассмотреть, прежде чем
+использовать контекст:
+
+Here's a few alternatives you should consider before using context:
+
+1. **Start by passing props.** If your components are not trivial, it's not
+unusual to pass a dozen props down through a dozen components. It may feel
+like a slog, but it makes it very clear which components use which data! The
+person maintaining your code will be glad you've made the data flow explicit
+with props. 2. **Extract components and pass JSX as `children` to them.** If
+you pass some data through many layers of intermediate components that don't
+use that data (and only pass it further down), this often means that you
+forgot to extract some components along the way. For example, maybe you pass
+data props like `posts` to visual components that don't use them directly,
+like `<Layout posts={posts} />`. Instead, make `Layout` take `children` as a
+prop, and render `<Layout><Posts posts={posts} /></Layout>`. This reduces
+the number of layers between the component specifying the data and the one
+that needs it.
+
+|react-learn-passing-props-to-a-component|
+
+Если ни один из этих подходов не подходит вам, рассмотрите контекст.
+
+If neither of these approaches works well for you, consider context.
+
+Use cases for context ~
+
+* **Theming:** If your app lets the user change its appearance (e.g. dark
+mode), you can put a context provider at the top of your app, and use that
+context in components that need to adjust their visual look. * **Current
+account:** Many components might need to know the currently logged in user.
+Putting it in context makes it convenient to read it anywhere in the tree.
+Some apps also let you operate multiple accounts at the same time (e.g. to
+leave a comment as a different user). In those cases, it can be convenient
+to wrap a part of the UI into a nested provider with a different current
+account value. * **Routing:** Most routing solutions use context internally
+to hold the current route. This is how every link "knows" whether it's
+active or not. If you build your own router, you might want to do it too. *
+**Managing state:** As your app grows, you might end up with a lot of state
+closer to the top of your app. Many distant components below may want to
+change it. It is common to use a reducer together with context to manage
+complex state and pass it down to distant components without too much
+hassle.
+
+|react-learn-scaling-up-with-reducer-and-context|
+
+Контекст не ограничивается статическими значениями. Если вы передадите
+другое значение на следующем рендере, React обновит все компоненты, читая
+его ниже! Именно поэтому контекст часто используется в сочетании с
+состоянием.
+
+Context is not limited to static values. If you pass a different value on
+the next render, React will update all the components reading it below! This
+is why context is often used in combination with state.
+
+В общем, если какая-то информация необходима удаленным компонентам в разных
+частях дерева, это хороший признак того, что контекст поможет вам.
+
+In general, if some information is needed by distant components in different
+parts of the tree, it's a good indication that context will help you.
+
+* Context lets a component provide some information to the entire tree below
+it. * To pass context: 1. Create and export it with `export const MyContext
+= createContext(defaultValue)`. 2. Pass it to the `useContext(MyContext)`
+Hook to read it in any child component, no matter how deep. 3. Wrap children
+into `<MyContext value={...}>` to provide it from a parent. * Context passes
+through any components in the middle. * Context lets you write components
+that "adapt to their surroundings". * Before you use context, try passing
+props or passing JSX as `children`.
+
+Replace prop drilling with context ~
+
+В этом примере переключение флажка изменяет опцию `imageSize`, передаваемую
+каждому `<PlaceImage>`. Состояние флажка удерживается в компоненте `App`
+верхнего уровня, но каждый `<PlaceImage>` должен знать об этом.
+
+In this example, toggling the checkbox changes the `imageSize` prop passed
+to each `<PlaceImage>`. The checkbox state is held in the top-level `App`
+component, but each `<PlaceImage>` needs to be aware of it.
+
+В настоящее время `App` передает `imageSize` `List`, который передает его
+каждому `Place`, который передает его `PlaceImage`. Удалите опору
+`imageSize` и вместо этого передайте ее из компонента `App` непосредственно
+в `PlaceImage`.
+
+Currently, `App` passes `imageSize` to `List`, which passes it to each
+`Place`, which passes it to the `PlaceImage`. Remove the `imageSize` prop,
+and instead pass it from the `App` component directly to `PlaceImage`.
+
+Вы можете указать контекст в `Context.js`.
+
+You can declare context in `Context.js`.
+
+>
+    import { useState } from 'react';
+    import { places } from './data.js';
+    import { getImageUrl } from './utils.js';
+    
+    export default function App() {
+      const [isLarge, setIsLarge] = useState(false);
+      const imageSize = isLarge ? 150 : 100;
+      return (
+        <>
+          <label>
+            <input
+              type="checkbox"
+              checked={isLarge}
+              onChange={e => {
+                setIsLarge(e.target.checked);
+              }}
+            />
+            Use large images
+          </label>
+          <hr />
+          <List imageSize={imageSize} />
+        </>
+      )
+    }
+    
+    function List({ imageSize }) {
+      const listItems = places.map(place =>
+        <li key={place.id}>
+          <Place
+            place={place}
+            imageSize={imageSize}
+          />
+        </li>
+      );
+      return <ul>{listItems}</ul>;
+    }
+    
+    function Place({ place, imageSize }) {
+      return (
+        <>
+          <PlaceImage
+            place={place}
+            imageSize={imageSize}
+          />
+          <p>
+            <b>{place.name}</b>
+            {': ' + place.description}
+          </p>
+        </>
+      );
+    }
+    
+    function PlaceImage({ place, imageSize }) {
+      return (
+        <img
+          src={getImageUrl(place)}
+          alt={place.name}
+          width={imageSize}
+          height={imageSize}
+        />
+      );
+    }
+<
+
+>
+    export const places = [{
+      id: 0,
+      name: 'Bo-Kaap in Cape Town, South Africa',
+      description: 'The tradition of choosing bright colors for houses began in the late 20th century.',
+      imageId: 'K9HVAGH'
+    }, {
+      id: 1,
+      name: 'Rainbow Village in Taichung, Taiwan',
+      description: 'To save the houses from demolition, Huang Yung-Fu, a local resident, painted all 1,200 of them in 1924.',
+      imageId: '9EAYZrt'
+    }, {
+      id: 2,
+      name: 'Macromural de Pachuca, Mexico',
+      description: 'One of the largest murals in the world covering homes in a hillside neighborhood.',
+      imageId: 'DgXHVwu'
+    }, {
+      id: 3,
+      name: 'Selarón Staircase in Rio de Janeiro, Brazil',
+      description: 'This landmark was created by Jorge Selarón, a Chilean-born artist, as a "tribute to the Brazilian people."',
+      imageId: 'aeO3rpI'
+    }, {
+      id: 4,
+      name: 'Burano, Italy',
+      description: 'The houses are painted following a specific color system dating back to 16th century.',
+      imageId: 'kxsph5C'
+    }, {
+      id: 5,
+      name: 'Chefchaouen, Marocco',
+      description: 'There are a few theories on why the houses are painted blue, including that the color repels mosquitos or that it symbolizes sky and heaven.',
+      imageId: 'rTqKo46'
+    }, {
+      id: 6,
+      name: 'Gamcheon Culture Village in Busan, South Korea',
+      description: 'In 2009, the village was converted into a cultural hub by painting the houses and featuring exhibitions and art installations.',
+      imageId: 'ZfQOOzf'
+    }];
+<
+
+>
+    export function getImageUrl(place) {
+      return (
+        'http://localhost' +
+        place.imageId +
+        'l.jpg'
+      );
+    }
+<
+
+>
+    ul { list-style-type: none; padding: 0px 10px; }
+    li {
+      margin-bottom: 10px;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 20px;
+      align-items: center;
+    }
+<
+
+Удалите `imageSize` из всех компонентов.
+
+Remove `imageSize` prop from all the components.
+
+Создайте и экспортируйте `ImageSizeContext` из `Context.js`. Затем заверните
+Список в `<ImageSizeContext value={imageSize}>`, чтобы передать значение
+вниз, и `useContext(ImageSizeContext)`, чтобы прочитать его в `PlaceImage`:
+
+Create and export `ImageSizeContext` from `Context.js`. Then wrap the List
+into `<ImageSizeContext value={imageSize}>` to pass the value down, and
+`useContext(ImageSizeContext)` to read it in the `PlaceImage`:
+
+>
+    import { useState, useContext } from 'react';
+    import { places } from './data.js';
+    import { getImageUrl } from './utils.js';
+    import { ImageSizeContext } from './Context.js';
+    
+    export default function App() {
+      const [isLarge, setIsLarge] = useState(false);
+      const imageSize = isLarge ? 150 : 100;
+      return (
+        <ImageSizeContext
+          value={imageSize}
+        >
+          <label>
+            <input
+              type="checkbox"
+              checked={isLarge}
+              onChange={e => {
+                setIsLarge(e.target.checked);
+              }}
+            />
+            Use large images
+          </label>
+          <hr />
+          <List />
+        </ImageSizeContext>
+      )
+    }
+    
+    function List() {
+      const listItems = places.map(place =>
+        <li key={place.id}>
+          <Place place={place} />
+        </li>
+      );
+      return <ul>{listItems}</ul>;
+    }
+    
+    function Place({ place }) {
+      return (
+        <>
+          <PlaceImage place={place} />
+          <p>
+            <b>{place.name}</b>
+            {': ' + place.description}
+          </p>
+        </>
+      );
+    }
+    
+    function PlaceImage({ place }) {
+      const imageSize = useContext(ImageSizeContext);
+      return (
+        <img
+          src={getImageUrl(place)}
+          alt={place.name}
+          width={imageSize}
+          height={imageSize}
+        />
+      );
+    }
+<
+
+>
+    import { createContext } from 'react';
+    
+    export const ImageSizeContext = createContext(500);
+<
+
+>
+    export const places = [{
+      id: 0,
+      name: 'Bo-Kaap in Cape Town, South Africa',
+      description: 'The tradition of choosing bright colors for houses began in the late 20th century.',
+      imageId: 'K9HVAGH'
+    }, {
+      id: 1,
+      name: 'Rainbow Village in Taichung, Taiwan',
+      description: 'To save the houses from demolition, Huang Yung-Fu, a local resident, painted all 1,200 of them in 1924.',
+      imageId: '9EAYZrt'
+    }, {
+      id: 2,
+      name: 'Macromural de Pachuca, Mexico',
+      description: 'One of the largest murals in the world covering homes in a hillside neighborhood.',
+      imageId: 'DgXHVwu'
+    }, {
+      id: 3,
+      name: 'Selarón Staircase in Rio de Janeiro, Brazil',
+      description: 'This landmark was created by Jorge Selarón, a Chilean-born artist, as a "tribute to the Brazilian people".',
+      imageId: 'aeO3rpI'
+    }, {
+      id: 4,
+      name: 'Burano, Italy',
+      description: 'The houses are painted following a specific color system dating back to 16th century.',
+      imageId: 'kxsph5C'
+    }, {
+      id: 5,
+      name: 'Chefchaouen, Marocco',
+      description: 'There are a few theories on why the houses are painted blue, including that the color repels mosquitos or that it symbolizes sky and heaven.',
+      imageId: 'rTqKo46'
+    }, {
+      id: 6,
+      name: 'Gamcheon Culture Village in Busan, South Korea',
+      description: 'In 2009, the village was converted into a cultural hub by painting the houses and featuring exhibitions and art installations.',
+      imageId: 'ZfQOOzf'
+    }];
+<
+
+>
+    export function getImageUrl(place) {
+      return (
+        'http://localhost' +
+        place.imageId +
+        'l.jpg'
+      );
+    }
+<
+
+>
+    ul { list-style-type: none; padding: 0px 10px; }
+    li {
+      margin-bottom: 10px;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 20px;
+      align-items: center;
+    }
+<
+
+Обратите внимание, что компоненты в середине больше не должны проходить
+`imageSize`.
+
+Note how components in the middle don't need to pass `imageSize` anymore.
+
+vim:tw=78:ft=help:norl:

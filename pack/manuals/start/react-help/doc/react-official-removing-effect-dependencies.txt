@@ -1,0 +1,2997 @@
+*react-learn-removing-effect-dependencies*
+Removing Effect Dependencies
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+Когда вы пишете Эффект, литератор проверит, что вы включили каждое
+реактивное значение (например, реквизит и состояние), которое Эффект читает
+в списке зависимостей вашего Эффекта. Это гарантирует, что ваш Эффект
+остается синхронизированным с последними реквизитами и состоянием вашего
+компонента. Ненужные зависимости могут привести к тому, что ваш Эффект будет
+работать слишком часто или даже создать бесконечный цикл. Следуйте этому
+руководству, чтобы просмотреть и удалить ненужные зависимости из ваших
+Эффектов.
+
+When you write an Effect, the linter will verify that you've included every
+reactive value (like props and state) that the Effect reads in the list of
+your Effect's dependencies. This ensures that your Effect remains
+synchronized with the latest props and state of your component. Unnecessary
+dependencies may cause your Effect to run too often, or even create an
+infinite loop. Follow this guide to review and remove unnecessary
+dependencies from your Effects.
+
+Как исправить бесконечные циклы зависимостей от эффектов - Что делать, когда
+вы хотите удалить зависимость - Как прочитать значение вашего эффекта, не
+реагируя на него - Как и почему избегать зависимостей от объектов и функций
+- Почему подавление иждивенчества опасно и что делать вместо этого
+
+- How to fix infinite Effect dependency loops - What to do when you want to
+remove a dependency - How to read a value from your Effect without
+"reacting" to it - How and why to avoid object and function dependencies -
+Why suppressing the dependency linter is dangerous, and what to do instead
+
+Dependencies should match the code ~
+
+Когда вы пишете Эффект, вы сначала указываете, как начать и остановить то,
+что вы хотите, чтобы ваш Эффект делал:
+
+When you write an Effect, you first specify how to start and stop whatever
+you want your Effect to be doing:
+
+|react-learn-lifecycle-of-reactive-effects|
+
+>
+    const serverUrl = 'http://localhost';
+    
+    function ChatRoom({ roomId }) {
+      useEffect(() => {
+        const connection = createConnection(serverUrl, roomId);
+        connection.connect();
+        return () => connection.disconnect();
+        // ...
+    }
+<
+
+Затем, если вы оставите зависимости эффекта пустыми (`[]`), литератор
+предложит правильные зависимости:
+
+Then, if you leave the Effect dependencies empty (`[]`), the linter will
+suggest the correct dependencies:
+
+>
+    import { useState, useEffect } from 'react';
+    import { createConnection } from './chat.js';
+    
+    const serverUrl = 'http://localhost';
+    
+    function ChatRoom({ roomId }) {
+      useEffect(() => {
+        const connection = createConnection(serverUrl, roomId);
+        connection.connect();
+        return () => connection.disconnect();
+      }, []); // <-- Fix the mistake here!
+      return <h1>Welcome to the {roomId} room!</h1>;
+    }
+    
+    export default function App() {
+      const [roomId, setRoomId] = useState('general');
+      return (
+        <>
+          <label>
+            Choose the chat room:{' '}
+            <select
+              value={roomId}
+              onChange={e => setRoomId(e.target.value)}
+            >
+              <option value="general">general</option>
+              <option value="travel">travel</option>
+              <option value="music">music</option>
+            </select>
+          </label>
+          <hr />
+          <ChatRoom roomId={roomId} />
+        </>
+      );
+    }
+<
+
+>
+    export function createConnection(serverUrl, roomId) {
+      // A real implementation would actually connect to the server
+      return {
+        connect() {
+          console.log('✅ Connecting to "' + roomId + '" room at ' + serverUrl + '...');
+        },
+        disconnect() {
+          console.log('❌ Disconnected from "' + roomId + '" room at ' + serverUrl);
+        }
+      };
+    }
+<
+
+>
+    input { display: block; margin-bottom: 20px; }
+    button { margin-left: 10px; }
+<
+
+Заполните их в соответствии с тем, что говорит литератор:
+
+Fill them in according to what the linter says:
+
+>
+    function ChatRoom({ roomId }) {
+      useEffect(() => {
+        const connection = createConnection(serverUrl, roomId);
+        connection.connect();
+        return () => connection.disconnect();
+      }, [roomId]); // ✅ All dependencies declared
+      // ...
+    }
+<
+
+Поскольку `roomId` является реактивным значением (он может изменяться из-за
+повторного рендеринга), linter проверяет, что вы указали его как
+зависимость. Если `roomId` получает другое значение, React будет повторно
+синхронизировать ваш Эффект. Это гарантирует, что чат остается подключенным
+к выбранной комнате и «реагирует» на выпадение:
+
+Effects "react" to reactive values. Since `roomId` is a reactive value (it
+can change due to a re-render), the linter verifies that you've specified it
+as a dependency. If `roomId` receives a different value, React will
+re-synchronize your Effect. This ensures that the chat stays connected to
+the selected room and "reacts" to the dropdown:
+
+|react-learn-lifecycle-of-reactive-effects|
+
+>
+    import { useState, useEffect } from 'react';
+    import { createConnection } from './chat.js';
+    
+    const serverUrl = 'http://localhost';
+    
+    function ChatRoom({ roomId }) {
+      useEffect(() => {
+        const connection = createConnection(serverUrl, roomId);
+        connection.connect();
+        return () => connection.disconnect();
+      }, [roomId]);
+      return <h1>Welcome to the {roomId} room!</h1>;
+    }
+    
+    export default function App() {
+      const [roomId, setRoomId] = useState('general');
+      return (
+        <>
+          <label>
+            Choose the chat room:{' '}
+            <select
+              value={roomId}
+              onChange={e => setRoomId(e.target.value)}
+            >
+              <option value="general">general</option>
+              <option value="travel">travel</option>
+              <option value="music">music</option>
+            </select>
+          </label>
+          <hr />
+          <ChatRoom roomId={roomId} />
+        </>
+      );
+    }
+<
+
+>
+    export function createConnection(serverUrl, roomId) {
+      // A real implementation would actually connect to the server
+      return {
+        connect() {
+          console.log('✅ Connecting to "' + roomId + '" room at ' + serverUrl + '...');
+        },
+        disconnect() {
+          console.log('❌ Disconnected from "' + roomId + '" room at ' + serverUrl);
+        }
+      };
+    }
+<
+
+>
+    input { display: block; margin-bottom: 20px; }
+    button { margin-left: 10px; }
+<
+
+To remove a dependency, prove that it's not a dependency ~
+
+Обратите внимание, что вы не можете «выбрать» зависимости вашего эффекта.
+Каждое < CodeStep шаг ={2}>реактивное значение </ CodeStep>, используемое
+кодом вашего эффекта, должно быть объявлено в вашем списке зависимостей.
+
+Notice that you can't "choose" the dependencies of your Effect. Every
+<CodeStep step={2}>reactive value</CodeStep> used by your Effect's code must
+be declared in your dependency list. The dependency list is determined by
+the surrounding code:
+
+>
+    const serverUrl = 'http://localhost';
+    
+    function ChatRoom({ roomId }) { // This is a reactive value
+      useEffect(() => {
+        const connection = createConnection(serverUrl, roomId); // This Effect reads that reactive value
+        connection.connect();
+        return () => connection.disconnect();
+      }, [roomId]); // ✅ So you must specify that reactive value as a dependency of your Effect
+      // ...
+    }
+<
+
+Реактивные значения включают реквизит и все переменные и функции,
+объявленные непосредственно внутри вашего компонента. Поскольку `roomId`
+является реактивным значением, вы не можете удалить его из списка
+зависимостей. Лиинтер не позволит ему:
+
+Reactive values include props and all variables and functions declared
+directly inside of your component. Since `roomId` is a reactive value, you
+can't remove it from the dependency list. The linter wouldn't allow it:
+
+|react-learn-lifecycle-of-reactive-effects|
+
+>
+    const serverUrl = 'http://localhost';
+    
+    function ChatRoom({ roomId }) {
+      useEffect(() => {
+        const connection = createConnection(serverUrl, roomId);
+        connection.connect();
+        return () => connection.disconnect();
+      }, []); // 🔴 React Hook useEffect has a missing dependency: 'roomId'
+      // ...
+    }
+<
+
+И интерн будет прав! Поскольку `roomId` может меняться со временем, это
+внесет баг в ваш код.
+
+And the linter would be right! Since `roomId` may change over time, this
+would introduce a bug in your code.
+
+** Чтобы удалить зависимость, «докажите» на Интерне, что она *не нуждается*
+в зависимости. ** Например, вы можете переместить `roomId` из своего
+компонента, чтобы доказать, что он не реагирует и не изменится на повторных
+рендерах:
+
+**To remove a dependency, "prove" to the linter that it *doesn't need* to be
+a dependency.** For example, you can move `roomId` out of your component to
+prove that it's not reactive and won't change on re-renders:
+
+>
+    const serverUrl = 'http://localhost';
+    const roomId = 'music'; // Not a reactive value anymore
+    
+    function ChatRoom() {
+      useEffect(() => {
+        const connection = createConnection(serverUrl, roomId);
+        connection.connect();
+        return () => connection.disconnect();
+      }, []); // ✅ All dependencies declared
+      // ...
+    }
+<
+
+Теперь, когда `roomId` не является реактивным значением (и не может
+измениться при повторном рендеринге), он не должен быть зависимым:
+
+Now that `roomId` is not a reactive value (and can't change on a re-render),
+it doesn't need to be a dependency:
+
+>
+    import { useState, useEffect } from 'react';
+    import { createConnection } from './chat.js';
+    
+    const serverUrl = 'http://localhost';
+    const roomId = 'music';
+    
+    export default function ChatRoom() {
+      useEffect(() => {
+        const connection = createConnection(serverUrl, roomId);
+        connection.connect();
+        return () => connection.disconnect();
+      }, []);
+      return <h1>Welcome to the {roomId} room!</h1>;
+    }
+<
+
+>
+    export function createConnection(serverUrl, roomId) {
+      // A real implementation would actually connect to the server
+      return {
+        connect() {
+          console.log('✅ Connecting to "' + roomId + '" room at ' + serverUrl + '...');
+        },
+        disconnect() {
+          console.log('❌ Disconnected from "' + roomId + '" room at ' + serverUrl);
+        }
+      };
+    }
+<
+
+>
+    input { display: block; margin-bottom: 20px; }
+    button { margin-left: 10px; }
+<
+
+Вот почему вы можете теперь указать [пустый (`[]`) список зависимостей.]
+(/learn/lifecycle-of-reactive-effects
+#what-an-effect-with-empty-dependencies-means) Ваш эффект * действительно
+больше не зависит от какого-либо реактивного значения, поэтому ему *
+действительно не нужно повторно запускать, когда какой-либо из реквизитов
+компонента или изменения состояния.
+
+This is why you could now specify an [empty (`[]`) dependency
+list.](/learn/lifecycle-of-reactive-effects#what-an-effect-with-empty-dependencies-means)
+Your Effect *really doesn't* depend on any reactive value anymore, so it
+*really doesn't* need to re-run when any of the component's props or state
+change.
+
+To change the dependencies, change the code ~
+
+Вы могли заметить закономерность в вашем рабочем процессе:
+
+You might have noticed a pattern in your workflow:
+
+1.Сначала вы ** изменяете код** вашего Эффекта или как декларируются ваши
+реактивные значения. 2. Затем вы следуете за linter и корректируете
+зависимости, чтобы ** соответствовать коду, который вы изменили. ** 3. Если
+вы не удовлетворены списком зависимостей, вы ** возвращаетесь к первому
+шагу** (и снова меняете код).
+
+1. First, you **change the code** of your Effect or how your reactive values
+are declared. 2. Then, you follow the linter and adjust the dependencies to
+**match the code you have changed.** 3. If you're not happy with the list of
+dependencies, you **go back to the first step** (and change the code again).
+
+Последняя часть важна. ** Если вы хотите изменить зависимости, сначала
+измените окружающий код. ** Вы можете думать о списке зависимостей как о
+списке всех реактивных значений, используемых кодом вашего Эффекта. Вы не
+выбираете, что поместить в этот список. В списке описывается ваш код. Чтобы
+изменить список зависимостей, измените код.
+
+The last part is important. **If you want to change the dependencies, change
+the surrounding code first.** You can think of the dependency list as a list
+of all the reactive values used by your Effect's code. You don't choose what
+to put on that list. The list describes your code. To change the dependency
+list, change the code.
+
+|react-learn-lifecycle-of-reactive-effects|
+
+Это может показаться решением уравнения. Можно начать с цели (например,
+снять зависимость), и нужно «найти» код, соответствующий этой цели. Не всем
+нравится решать уравнения, и то же самое можно сказать о написании Эффектов!
+К счастью, есть список общих рецептов, которые вы можете попробовать ниже.
+
+This might feel like solving an equation. You might start with a goal (for
+example, to remove a dependency), and you need to "find" the code matching
+that goal. Not everyone finds solving equations fun, and the same thing
+could be said about writing Effects! Luckily, there is a list of common
+recipes that you can try below.
+
+Если у вас есть существующая кодовая база, у вас могут быть некоторые
+эффекты, которые подавляют интерн, например:
+
+If you have an existing codebase, you might have some Effects that suppress
+the linter like this:
+
+>
+    useEffect(() => {
+      // ...
+      // 🔴 Avoid suppressing the linter like this:
+      // eslint-ignore-next-line react-hooks/exhaustive-deps
+    }, []);
+<
+
+** Когда зависимости не соответствуют коду, существует очень высокий риск
+введения ошибок. ** Подавляя интерн, вы «лжите», чтобы реагировать на
+значения, от которых зависит ваш эффект.
+
+**When dependencies don't match the code, there is a very high risk of
+introducing bugs.** By suppressing the linter, you "lie" to React about the
+values your Effect depends on.
+
+Вместо этого используйте методы ниже.
+
+Instead, use the techniques below.
+
+Why is suppressing the dependency linter so dangerous? ~
+
+Подавление лиинтера приводит к очень неинтуитивным ошибкам, которые трудно
+найти и исправить. Вот один пример:
+
+Suppressing the linter leads to very unintuitive bugs that are hard to find
+and fix. Here's one example:
+
+>
+    import { useState, useEffect } from 'react';
+    
+    export default function Timer() {
+      const [count, setCount] = useState(0);
+      const [increment, setIncrement] = useState(1);
+    
+      function onTick() {
+        setCount(count + increment);
+      }
+    
+      useEffect(() => {
+        const id = setInterval(onTick, 1000);
+        return () => clearInterval(id);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, []);
+    
+      return (
+        <>
+          <h1>
+            Counter: {count}
+            <button onClick={() => setCount(0)}>Reset</button>
+          </h1>
+          <hr />
+          <p>
+            Every second, increment by:
+            <button disabled={increment === 0} onClick={() => {
+              setIncrement(i => i - 1);
+            }}>–</button>
+            <b>{increment}</b>
+            <button onClick={() => {
+              setIncrement(i => i + 1);
+            }}>+</button>
+          </p>
+        </>
+      );
+    }
+<
+
+>
+    button { margin: 10px; }
+<
+
+Допустим, вы хотели запустить Эффект «только на горе». Вы читали, что
+[пустые (`[]`) зависимости]
+(/learn/lifecycle-of-reactive-effects#what-an-effect-with-empty-dependencies-means)
+делают это, поэтому вы решили игнорировать linter и принудительно указали
+`[]` в качестве зависимостей.
+
+Let's say that you wanted to run the Effect "only on mount". You've read
+that [empty (`[]`)
+dependencies](/learn/lifecycle-of-reactive-effects#what-an-effect-with-empty-dependencies-means)
+do that, so you've decided to ignore the linter, and forcefully specified
+`[]` as the dependencies.
+
+This counter was supposed to increment every second by the amount
+configurable with the two buttons. However, since you "lied" to React that
+this Effect doesn't depend on anything, React forever keeps using the
+`onTick` function from the initial render. During that render, `count` was
+`0` and `increment` was `1`. This is why `onTick` from that render always
+calls `setCount(0 + 1)` every second, and you always see `1`. Bugs like this
+are harder to fix when they're spread across multiple components.
+
+|react-learn-state-as-a-snapshot|
+
+Для исправления этого кода вам нужно добавить `onTick` в список
+зависимостей. (Чтобы убедиться, что интервал установлен только один раз,
+сделайте `onTick` событием эффекта).
+
+There's always a better solution than ignoring the linter! To fix this code,
+you need to add `onTick` to the dependency list. (To ensure the interval is
+only setup once, make `onTick` an Effect Event.)
+
+|react-learn-separating-events-from-effects|
+
+** Мы рекомендуем рассматривать ошибку в виде ошибки компиляции. Если вы не
+подавляете ее, вы никогда не увидите ошибок, подобных этой. ** В остальной
+части этой страницы документируются альтернативы для этого и других случаев.
+
+**We recommend treating the dependency lint error as a compilation error. If
+you don't suppress it, you will never see bugs like this.** The rest of this
+page documents the alternatives for this and other cases.
+
+Removing unnecessary dependencies ~
+
+Каждый раз, когда вы корректируете зависимости Эффекта, чтобы отразить код,
+посмотрите на список зависимостей. Имеет ли смысл повторно запустить Эффект,
+когда какая-либо из этих зависимостей изменяется? Иногда ответ «нет»:
+
+Every time you adjust the Effect's dependencies to reflect the code, look at
+the dependency list. Does it make sense for the Effect to re-run when any of
+these dependencies change? Sometimes, the answer is "no":
+
+* Возможно, вы захотите повторно выполнить * различные части* вашего Эффекта
+при различных условиях. * Возможно, вы захотите прочитать только *последнее
+значение* некоторой зависимости вместо того, чтобы «реагировать» на ее
+изменения. * Зависимость может меняться слишком часто непреднамеренно,
+потому что это объект или функция.
+
+* You might want to re-execute *different parts* of your Effect under
+different conditions. * You might want to only read the *latest value* of
+some dependency instead of "reacting" to its changes. * A dependency may
+change too often unintentionally because it's an object or a function.
+
+Чтобы найти правильное решение, вам нужно ответить на несколько вопросов о
+вашем эффекте.
+
+To find the right solution, you'll need to answer a few questions about your
+Effect. Let's walk through them.
+
+Should this code move to an event handler? ~
+
+Первое, о чем следует подумать, это должен ли этот код быть эффектом вообще.
+
+The first thing you should think about is whether this code should be an
+Effect at all.
+
+Представьте форму. При отправке вы устанавливаете переменную состояния
+`submitted` в `true`. Вам нужно отправить запрос POST и показать
+уведомление. Вы поместили эту логику в Эффект, который «реагирует» на
+`submitted`, будучи `true`:
+
+Imagine a form. On submit, you set the `submitted` state variable to `true`.
+You need to send a POST request and show a notification. You've put this
+logic inside an Effect that "reacts" to `submitted` being `true`:
+
+>
+    function Form() {
+      const [submitted, setSubmitted] = useState(false);
+    
+      useEffect(() => {
+        if (submitted) {
+          // 🔴 Avoid: Event-specific logic inside an Effect
+          post('/api/register');
+          showNotification('Successfully registered!');
+        }
+      }, [submitted]);
+    
+      function handleSubmit() {
+        setSubmitted(true);
+      }
+    
+      // ...
+    }
+<
+
+Позже вы хотите стилизовать сообщение уведомления по текущей теме, чтобы вы
+прочитали текущую тему. Поскольку `theme` объявлен в корпусе компонента, это
+реактивное значение, поэтому вы добавляете его в качестве зависимости:
+
+Later, you want to style the notification message according to the current
+theme, so you read the current theme. Since `theme` is declared in the
+component body, it is a reactive value, so you add it as a dependency:
+
+>
+    function Form() {
+      const [submitted, setSubmitted] = useState(false);
+      const theme = useContext(ThemeContext);
+    
+      useEffect(() => {
+        if (submitted) {
+          // 🔴 Avoid: Event-specific logic inside an Effect
+          post('/api/register');
+          showNotification('Successfully registered!', theme);
+        }
+      }, [submitted, theme]); // ✅ All dependencies declared
+    
+      function handleSubmit() {
+        setSubmitted(true);
+      }
+    
+      // ...
+    }
+<
+
+Сделав это, вы ввели ошибку. Представьте, что сначала вы отправляете форму,
+а затем переключаетесь между темными и светлыми темами. `theme` изменится,
+Эффект будет повторно запущен, и поэтому он снова будет отображать то же
+уведомление!
+
+By doing this, you've introduced a bug. Imagine you submit the form first
+and then switch between Dark and Light themes. The `theme` will change, the
+Effect will re-run, and so it will display the same notification again!
+
+** Проблема здесь в том, что это не должно быть эффектом в первую очередь.**
+Вы хотите отправить этот запрос POST и показать уведомление в ответ на
+*представление формы,* которая является конкретным взаимодействием.
+
+**The problem here is that this shouldn't be an Effect in the first place.**
+You want to send this POST request and show the notification in response to
+*submitting the form,* which is a particular interaction. To run some code
+in response to particular interaction, put that logic directly into the
+corresponding event handler:
+
+>
+    function Form() {
+      const theme = useContext(ThemeContext);
+    
+      function handleSubmit() {
+        // ✅ Good: Event-specific logic is called from event handlers
+        post('/api/register');
+        showNotification('Successfully registered!', theme);
+      }
+    
+      // ...
+    }
+<
+
+Теперь, когда код находится в обработчике событий, он не реагирует, поэтому
+он будет работать только тогда, когда пользователь отправит форму. Узнайте
+больше о выборе между обработчиками событий и эффектами и о том, как удалить
+ненужные эффекты.
+
+Now that the code is in an event handler, it's not reactive--so it will only
+run when the user submits the form. Read more about choosing between event
+handlers and Effects and how to delete unnecessary Effects.
+
+|react-learn-separating-events-from-effects|
+|react-learn-you-might-not-need-an-effect|
+
+Is your Effect doing several unrelated things? ~
+
+Следующий вопрос, который вы должны задать себе, заключается в том, делает
+ли ваш эффект несколько несвязанных вещей.
+
+The next question you should ask yourself is whether your Effect is doing
+several unrelated things.
+
+Представьте, что вы создаете форму доставки, где пользователю нужно выбрать
+свой город и район. Вы получаете список `cities` с сервера в соответствии с
+выбранным `country`, чтобы показать их в раскрывающемся списке:
+
+Imagine you're creating a shipping form where the user needs to choose their
+city and area. You fetch the list of `cities` from the server according to
+the selected `country` to show them in a dropdown:
+
+>
+    function ShippingForm({ country }) {
+      const [cities, setCities] = useState(null);
+      const [city, setCity] = useState(null);
+    
+      useEffect(() => {
+        let ignore = false;
+        fetch(`/api/cities?country=${country}`)
+          .then(response => response.json())
+          .then(json => {
+            if (!ignore) {
+              setCities(json);
+            }
+          });
+        return () => {
+          ignore = true;
+        };
+      }, [country]); // ✅ All dependencies declared
+    
+      // ...
+<
+
+Это хороший пример извлечения данных в Эффекте. Вы синхронизируете состояние
+`cities` с сетью в соответствии с реквизитом `country`. Вы не можете сделать
+это в обработчике событий, потому что вам нужно получить, как только
+`ShippingForm` отображается и когда `country` изменяется (независимо от
+того, какое взаимодействие вызывает его).
+
+This is a good example of fetching data in an Effect. You are synchronizing
+the `cities` state with the network according to the `country` prop. You
+can't do this in an event handler because you need to fetch as soon as
+`ShippingForm` is displayed and whenever the `country` changes (no matter
+which interaction causes it).
+
+|react-learn-you-might-not-need-an-effect|
+
+Теперь предположим, что вы добавляете второй ящик выбора для городских
+районов, который должен принести `areas` для выбранного в настоящее время
+`city`. Вы можете начать с добавления второго вызова `fetch` для списка
+областей внутри того же эффекта:
+
+Now let's say you're adding a second select box for city areas, which should
+fetch the `areas` for the currently selected `city`. You might start by
+adding a second `fetch` call for the list of areas inside the same Effect:
+
+>
+    function ShippingForm({ country }) {
+      const [cities, setCities] = useState(null);
+      const [city, setCity] = useState(null);
+      const [areas, setAreas] = useState(null);
+    
+      useEffect(() => {
+        let ignore = false;
+        fetch(`/api/cities?country=${country}`)
+          .then(response => response.json())
+          .then(json => {
+            if (!ignore) {
+              setCities(json);
+            }
+          });
+        // 🔴 Avoid: A single Effect synchronizes two independent processes
+        if (city) {
+          fetch(`/api/areas?city=${city}`)
+            .then(response => response.json())
+            .then(json => {
+              if (!ignore) {
+                setAreas(json);
+              }
+            });
+        }
+        return () => {
+          ignore = true;
+        };
+      }, [country, city]); // ✅ All dependencies declared
+    
+      // ...
+<
+
+Однако, поскольку в Эффекте теперь используется переменная состояния `city`,
+вам пришлось добавить `city` в список зависимостей. Что, в свою очередь,
+ввело проблему: когда пользователь выбирает другой город, Эффект будет
+повторно запущен и вызовет `fetchCities(country)`. В результате вы будете
+излишне перечитывать список городов много раз.
+
+However, since the Effect now uses the `city` state variable, you've had to
+add `city` to the list of dependencies. That, in turn, introduced a problem:
+when the user selects a different city, the Effect will re-run and call
+`fetchCities(country)`. As a result, you will be unnecessarily refetching
+the list of cities many times.
+
+** Проблема с этим кодом заключается в том, что вы синхронизируете две
+разные несвязанные вещи: **
+
+**The problem with this code is that you're synchronizing two different
+unrelated things:**
+
+1.Вы хотите синхронизировать состояние `cities` с сетью на основе пропасти
+`country`. 1. Вы хотите синхронизировать состояние `areas` с сетью на основе
+состояния `city`.
+
+1. You want to synchronize the `cities` state to the network based on the
+`country` prop. 1. You want to synchronize the `areas` state to the network
+based on the `city` state.
+
+Разделите логику на два эффекта, каждый из которых реагирует на реквизит, с
+которым он должен синхронизироваться:
+
+Split the logic into two Effects, each of which reacts to the prop that it
+needs to synchronize with:
+
+>
+    function ShippingForm({ country }) {
+      const [cities, setCities] = useState(null);
+      useEffect(() => {
+        let ignore = false;
+        fetch(`/api/cities?country=${country}`)
+          .then(response => response.json())
+          .then(json => {
+            if (!ignore) {
+              setCities(json);
+            }
+          });
+        return () => {
+          ignore = true;
+        };
+      }, [country]); // ✅ All dependencies declared
+    
+      const [city, setCity] = useState(null);
+      const [areas, setAreas] = useState(null);
+      useEffect(() => {
+        if (city) {
+          let ignore = false;
+          fetch(`/api/areas?city=${city}`)
+            .then(response => response.json())
+            .then(json => {
+              if (!ignore) {
+                setAreas(json);
+              }
+            });
+          return () => {
+            ignore = true;
+          };
+        }
+      }, [city]); // ✅ All dependencies declared
+    
+      // ...
+<
+
+Первый Эффект перезапускается только в случае изменения `country`, а второй
+Эффект перезапускается при изменении `city`. Вы разделили их по назначению:
+две разные вещи синхронизируются двумя отдельными Эффектами. Два отдельных
+Эффекта имеют два отдельных списка зависимостей, поэтому они не будут
+срабатывать непреднамеренно.
+
+Now the first Effect only re-runs if the `country` changes, while the second
+Effect re-runs when the `city` changes. You've separated them by purpose:
+two different things are synchronized by two separate Effects. Two separate
+Effects have two separate dependency lists, so they won't trigger each other
+unintentionally.
+
+Окончательный код длиннее оригинала, но разделение этих эффектов по-прежнему
+правильно. Каждый эффект должен представлять собой независимый процесс
+синхронизации. В этом примере удаление одного эффекта не нарушает логику
+другого эффекта. Это означает, что они * синхронизируют разные вещи, * и
+хорошо разделить их. Если вы обеспокоены дублированием, вы можете улучшить
+этот код, извлекая повторяющуюся логику в пользовательский крюк.
+
+The final code is longer than the original, but splitting these Effects is
+still correct. Each Effect should represent an independent synchronization
+process. In this example, deleting one Effect doesn't break the other
+Effect's logic. This means they *synchronize different things,* and it's
+good to split them up. If you're concerned about duplication, you can
+improve this code by extracting repetitive logic into a custom Hook.
+
+|react-learn-lifecycle-of-reactive-effects|
+|react-learn-reusing-logic-with-custom-hooks|
+
+Are you reading some state to calculate the next state? ~
+
+Этот эффект обновляет переменную состояния `messages` с вновь созданным
+массивом каждый раз, когда приходит новое сообщение:
+
+This Effect updates the `messages` state variable with a newly created array
+every time a new message arrives:
+
+>
+    function ChatRoom({ roomId }) {
+      const [messages, setMessages] = useState([]);
+      useEffect(() => {
+        const connection = createConnection();
+        connection.connect();
+        connection.on('message', (receivedMessage) => {
+          setMessages([...messages, receivedMessage]);
+        });
+        // ...
+<
+
+Он использует переменную `messages` для создания нового массива, начиная со
+всех существующих сообщений, и добавляет новое сообщение в конце. Однако,
+поскольку `messages` является реактивным значением, считываемым Эффектом, он
+должен быть зависимым:
+
+It uses the `messages` variable to create a new array starting with all the
+existing messages and adds the new message at the end. However, since
+`messages` is a reactive value read by an Effect, it must be a dependency:
+
+|react-learn-updating-arrays-in-state|
+
+>
+    function ChatRoom({ roomId }) {
+      const [messages, setMessages] = useState([]);
+      useEffect(() => {
+        const connection = createConnection();
+        connection.connect();
+        connection.on('message', (receivedMessage) => {
+          setMessages([...messages, receivedMessage]);
+        });
+        return () => connection.disconnect();
+      }, [roomId, messages]); // ✅ All dependencies declared
+      // ...
+<
+
+И сделать `messages` зависимым — это проблема.
+
+And making `messages` a dependency introduces a problem.
+
+Каждый раз, когда вы получаете сообщение, `setMessages()` заставляет
+компонент повторно сдавать новое `messages`-массив, который включает в себя
+полученное сообщение. Однако, поскольку этот эффект теперь зависит от
+`messages`, это также будет повторно синхронизировать Эффект. Так что каждое
+новое сообщение заставит чат снова подключиться. Пользователю это не
+понравится!
+
+Every time you receive a message, `setMessages()` causes the component to
+re-render with a new `messages` array that includes the received message.
+However, since this Effect now depends on `messages`, this will also
+re-synchronize the Effect. So every new message will make the chat
+re-connect. The user would not like that!
+
+Чтобы исправить проблему, не читайте `messages` внутри Эффекта. Вместо этого
+передавайте функцию обновления `setMessages` :
+
+To fix the issue, don't read `messages` inside the Effect. Instead, pass an
+updater function to `setMessages`:
+
+|react-api-useState|
+
+>
+    function ChatRoom({ roomId }) {
+      const [messages, setMessages] = useState([]);
+      useEffect(() => {
+        const connection = createConnection();
+        connection.connect();
+        connection.on('message', (receivedMessage) => {
+          setMessages(msgs => [...msgs, receivedMessage]);
+        });
+        return () => connection.disconnect();
+      }, [roomId]); // ✅ All dependencies declared
+      // ...
+<
+
+** Обратите внимание, что ваш эффект не читает переменную `messages`
+сейчас.** Вам нужно только передать функцию обновления, как `msgs =>
+[...msgs, receivedMessage]`. React ставит функцию обновления в очередь и
+предоставит аргумент `msgs` для него во время следующего рендеринга. Вот
+почему сам эффект больше не должен зависеть от `messages`. В результате
+этого исправления получение сообщения чата больше не будет делать чата
+повторно подключиться.
+
+**Notice how your Effect does not read the `messages` variable at all now.**
+You only need to pass an updater function like `msgs => [...msgs,
+receivedMessage]`. React puts your updater function in a queue and will
+provide the `msgs` argument to it during the next render. This is why the
+Effect itself doesn't need to depend on `messages` anymore. As a result of
+this fix, receiving a chat message will no longer make the chat re-connect.
+
+|react-learn-queueing-a-series-of-state-updates|
+
+Do you want to read a value without "reacting" to its changes? ~
+
+Предположим, что вы хотите воспроизвести звук, когда пользователь получает
+новое сообщение, если `isMuted` не является `true`:
+
+Suppose that you want to play a sound when the user receives a new message
+unless `isMuted` is `true`:
+
+>
+    function ChatRoom({ roomId }) {
+      const [messages, setMessages] = useState([]);
+      const [isMuted, setIsMuted] = useState(false);
+    
+      useEffect(() => {
+        const connection = createConnection();
+        connection.connect();
+        connection.on('message', (receivedMessage) => {
+          setMessages(msgs => [...msgs, receivedMessage]);
+          if (!isMuted) {
+            playSound();
+          }
+        });
+        // ...
+<
+
+Поскольку теперь ваш Эффект использует `isMuted` в своем коде, вы должны
+добавить его в зависимости:
+
+Since your Effect now uses `isMuted` in its code, you have to add it to the
+dependencies:
+
+>
+    function ChatRoom({ roomId }) {
+      const [messages, setMessages] = useState([]);
+      const [isMuted, setIsMuted] = useState(false);
+    
+      useEffect(() => {
+        const connection = createConnection();
+        connection.connect();
+        connection.on('message', (receivedMessage) => {
+          setMessages(msgs => [...msgs, receivedMessage]);
+          if (!isMuted) {
+            playSound();
+          }
+        });
+        return () => connection.disconnect();
+      }, [roomId, isMuted]); // ✅ All dependencies declared
+      // ...
+<
+
+Проблема в том, что каждый раз, когда `isMuted` изменяется (например, когда
+пользователь нажимает кнопку «Мутация»), эффект будет повторно
+синхронизироваться и снова подключаться к чату. Это не желаемый
+пользовательский опыт! (В этом примере даже отключение литератора не
+сработает - если вы это сделаете, `isMuted` будет «застревать» со своим
+старым значением).
+
+The problem is that every time `isMuted` changes (for example, when the user
+presses the "Muted" toggle), the Effect will re-synchronize, and reconnect
+to the chat. This is not the desired user experience! (In this example, even
+disabling the linter would not work--if you do that, `isMuted` would get
+"stuck" with its old value.)
+
+Чтобы решить эту проблему, нужно извлечь логику, которая не должна быть
+реактивной из Эффекта. Вы не хотите, чтобы этот Эффект «реагировал» на
+изменения в `isMuted`. Переместите эту нереактивную часть логики в Событие
+Эффекта:
+
+To solve this problem, you need to extract the logic that shouldn't be
+reactive out of the Effect. You don't want this Effect to "react" to the
+changes in `isMuted`. Move this non-reactive piece of logic into an Effect
+Event:
+
+|react-learn-separating-events-from-effects|
+
+>
+    import { useState, useEffect, useEffectEvent } from 'react';
+    
+    function ChatRoom({ roomId }) {
+      const [messages, setMessages] = useState([]);
+      const [isMuted, setIsMuted] = useState(false);
+    
+      const onMessage = useEffectEvent(receivedMessage => {
+        setMessages(msgs => [...msgs, receivedMessage]);
+        if (!isMuted) {
+          playSound();
+        }
+      });
+    
+      useEffect(() => {
+        const connection = createConnection();
+        connection.connect();
+        connection.on('message', (receivedMessage) => {
+          onMessage(receivedMessage);
+        });
+        return () => connection.disconnect();
+      }, [roomId]); // ✅ All dependencies declared
+      // ...
+<
+
+События эффекта позволяют разделить Эффект на реактивные части (которые
+должны «реагировать» на реактивные значения, такие как `roomId` и их
+изменения) и нереактивные части (которые читают только свои последние
+значения, такие как `onMessage` читает `isMuted`). ** Теперь, когда вы
+читаете `isMuted` внутри События эффекта, это не должно быть зависимостью от
+вашего Эффекта. ** В результате чат не будет повторно подключаться, когда вы
+переключаете настройку «Мутация» и выключаете, решая первоначальную
+проблему!
+
+Effect Events let you split an Effect into reactive parts (which should
+"react" to reactive values like `roomId` and their changes) and non-reactive
+parts (which only read their latest values, like `onMessage` reads
+`isMuted`). **Now that you read `isMuted` inside an Effect Event, it doesn't
+need to be a dependency of your Effect.** As a result, the chat won't
+re-connect when you toggle the "Muted" setting on and off, solving the
+original issue!
+
+Wrapping an event handler from the props ~
+
+Вы можете столкнуться с аналогичной проблемой, когда ваш компонент получает
+обработчик событий в качестве реквизита:
+
+You might run into a similar problem when your component receives an event
+handler as a prop:
+
+>
+    function ChatRoom({ roomId, onReceiveMessage }) {
+      const [messages, setMessages] = useState([]);
+    
+      useEffect(() => {
+        const connection = createConnection();
+        connection.connect();
+        connection.on('message', (receivedMessage) => {
+          onReceiveMessage(receivedMessage);
+        });
+        return () => connection.disconnect();
+      }, [roomId, onReceiveMessage]); // ✅ All dependencies declared
+      // ...
+<
+
+Предположим, что родительский компонент передает на каждом рендере различную
+функцию `onReceiveMessage`:
+
+Suppose that the parent component passes a different `onReceiveMessage`
+function on every render:
+
+>
+    <ChatRoom
+      roomId={roomId}
+      onReceiveMessage={receivedMessage => {
+        // ...
+      }}
+    />
+<
+
+Поскольку `onReceiveMessage` является зависимостью, это заставит Эффект
+повторно синхронизироваться после каждого повторного рендеринга родителей.
+Это заставит его снова подключиться к чату. Чтобы решить эту проблему,
+оберните вызов в Событие Эффекта:
+
+Since `onReceiveMessage` is a dependency, it would cause the Effect to
+re-synchronize after every parent re-render. This would make it re-connect
+to the chat. To solve this, wrap the call in an Effect Event:
+
+>
+    function ChatRoom({ roomId, onReceiveMessage }) {
+      const [messages, setMessages] = useState([]);
+    
+      const onMessage = useEffectEvent(receivedMessage => {
+        onReceiveMessage(receivedMessage);
+      });
+    
+      useEffect(() => {
+        const connection = createConnection();
+        connection.connect();
+        connection.on('message', (receivedMessage) => {
+          onMessage(receivedMessage);
+        });
+        return () => connection.disconnect();
+      }, [roomId]); // ✅ All dependencies declared
+      // ...
+<
+
+События эффекта не являются реактивными, поэтому вам не нужно указывать их
+как зависимости. В результате чат больше не будет подключаться повторно,
+даже если родительский компонент передает функцию, которая отличается на
+каждом повторном рендере.
+
+Effect Events aren't reactive, so you don't need to specify them as
+dependencies. As a result, the chat will no longer re-connect even if the
+parent component passes a function that's different on every re-render.
+
+Separating reactive and non-reactive code ~
+
+В этом примере вы хотите регистрировать посещение каждый раз, когда `roomId`
+изменяется. Вы хотите включить текущий `notificationCount` с каждым
+журналом, но вы не хотите, чтобы изменение на `notificationCount` вызывало
+событие журнала.
+
+In this example, you want to log a visit every time `roomId` changes. You
+want to include the current `notificationCount` with every log, but you
+don't want a change to `notificationCount` to trigger a log event.
+
+Решение состоит в том, чтобы разделить нереактивный код на событие эффекта:
+
+The solution is again to split out the non-reactive code into an Effect
+Event:
+
+>
+    function Chat({ roomId, notificationCount }) {
+      const onVisit = useEffectEvent(visitedRoomId => {
+        logVisit(visitedRoomId, notificationCount);
+      });
+    
+      useEffect(() => {
+        onVisit(roomId);
+      }, [roomId]); // ✅ All dependencies declared
+      // ...
+    }
+<
+
+Вы хотите, чтобы ваша логика была реактивной в отношении `roomId`, поэтому
+вы читаете `roomId` внутри вашего Эффекта. Однако вы не хотите, чтобы
+изменение на `notificationCount` входило в журнал дополнительного посещения,
+поэтому вы читаете `notificationCount` внутри События Эффекта. Узнайте
+больше о чтении последних реквизитов и состояния от Эффектов с
+использованием События Эффекта.
+
+You want your logic to be reactive with regards to `roomId`, so you read
+`roomId` inside of your Effect. However, you don't want a change to
+`notificationCount` to log an extra visit, so you read `notificationCount`
+inside of the Effect Event. Learn more about reading the latest props and
+state from Effects using Effect Events.
+
+|react-learn-separating-events-from-effects|
+
+Does some reactive value change unintentionally? ~
+
+Иногда вы хотите, чтобы ваш Эффект «реагировал» на определенное значение, но
+это значение меняется чаще, чем вам бы хотелось, и может не отражать никаких
+фактических изменений с точки зрения пользователя. Например, скажем, вы
+создаете объект `options` в теле вашего компонента, а затем читаете этот
+объект изнутри вашего Эффекта:
+
+Sometimes, you do want your Effect to "react" to a certain value, but that
+value changes more often than you'd like--and might not reflect any actual
+change from the user's perspective. For example, let's say that you create
+an `options` object in the body of your component, and then read that object
+from inside of your Effect:
+
+>
+    function ChatRoom({ roomId }) {
+      // ...
+      const options = {
+        serverUrl: serverUrl,
+        roomId: roomId
+      };
+    
+      useEffect(() => {
+        const connection = createConnection(options);
+        connection.connect();
+        // ...
+<
+
+Этот объект объявлен в компонентном теле, поэтому он является реактивным
+значением. Когда вы читаете реактивное значение, подобное этому, внутри
+Эффекта, вы объявляете его зависимостью. Это гарантирует, что ваш Эффект
+«реагирует» на его изменения:
+
+This object is declared in the component body, so it's a reactive value.
+When you read a reactive value like this inside an Effect, you declare it as
+a dependency. This ensures your Effect "reacts" to its changes:
+
+|react-learn-lifecycle-of-reactive-effects|
+
+>
+    // ...
+    useEffect(() => {
+      const connection = createConnection(options);
+      connection.connect();
+      return () => connection.disconnect();
+    }, [options]); // ✅ All dependencies declared
+    // ...
+<
+
+Важно объявить это зависимостью! Это гарантирует, например, что если
+`roomId` изменится, ваш Эффект снова подключится к чату с новым `options`.
+Однако есть и проблема с кодом выше. Чтобы увидеть его, попробуйте ввести
+ввод в песочнице ниже, и посмотрите, что происходит в консоли:
+
+It is important to declare it as a dependency! This ensures, for example,
+that if the `roomId` changes, your Effect will re-connect to the chat with
+the new `options`. However, there is also a problem with the code above. To
+see it, try typing into the input in the sandbox below, and watch what
+happens in the console:
+
+>
+    import { useState, useEffect } from 'react';
+    import { createConnection } from './chat.js';
+    
+    const serverUrl = 'http://localhost';
+    
+    function ChatRoom({ roomId }) {
+      const [message, setMessage] = useState('');
+    
+      // Temporarily disable the linter to demonstrate the problem
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      const options = {
+        serverUrl: serverUrl,
+        roomId: roomId
+      };
+    
+      useEffect(() => {
+        const connection = createConnection(options);
+        connection.connect();
+        return () => connection.disconnect();
+      }, [options]);
+    
+      return (
+        <>
+          <h1>Welcome to the {roomId} room!</h1>
+          <input value={message} onChange={e => setMessage(e.target.value)} />
+        </>
+      );
+    }
+    
+    export default function App() {
+      const [roomId, setRoomId] = useState('general');
+      return (
+        <>
+          <label>
+            Choose the chat room:{' '}
+            <select
+              value={roomId}
+              onChange={e => setRoomId(e.target.value)}
+            >
+              <option value="general">general</option>
+              <option value="travel">travel</option>
+              <option value="music">music</option>
+            </select>
+          </label>
+          <hr />
+          <ChatRoom roomId={roomId} />
+        </>
+      );
+    }
+<
+
+>
+    export function createConnection({ serverUrl, roomId }) {
+      // A real implementation would actually connect to the server
+      return {
+        connect() {
+          console.log('✅ Connecting to "' + roomId + '" room at ' + serverUrl + '...');
+        },
+        disconnect() {
+          console.log('❌ Disconnected from "' + roomId + '" room at ' + serverUrl);
+        }
+      };
+    }
+<
+
+>
+    input { display: block; margin-bottom: 20px; }
+    button { margin-left: 10px; }
+<
+
+В песочнице выше ввод только обновляет переменную состояния `message`. С
+точки зрения пользователя это не должно влиять на соединение чата. Однако
+каждый раз, когда вы обновляете `message`, ваш компонент переоформляется.
+Когда ваш компонент переоформляется, код внутри него снова запускается с
+нуля.
+
+In the sandbox above, the input only updates the `message` state variable.
+From the user's perspective, this should not affect the chat connection.
+However, every time you update the `message`, your component re-renders.
+When your component re-renders, the code inside of it runs again from
+scratch.
+
+Новый объект `options` создается с нуля на каждом повторном рендере
+компонента `ChatRoom`. React видит, что объект `options` является * отличным
+от объекта `options`, созданного во время последнего рендеринга. Вот почему
+он повторно синхронизирует ваш эффект (который зависит от `options`), и чат
+снова подключается по мере ввода.
+
+A new `options` object is created from scratch on every re-render of the
+`ChatRoom` component. React sees that the `options` object is a *different
+object* from the `options` object created during the last render. This is
+why it re-synchronizes your Effect (which depends on `options`), and the
+chat re-connects as you type.
+
+** Эта проблема затрагивает только объекты и функции. В JavaScript каждый
+вновь созданный объект и функция считаются отличными от всех остальных. Не
+имеет значения, что содержимое внутри них может быть одинаковым!**
+
+**This problem only affects objects and functions. In JavaScript, each newly
+created object and function is considered distinct from all the others. It
+doesn't matter that the contents inside of them may be the same!**
+
+>
+    // During the first render
+    const options1 = { serverUrl: 'http://localhost', roomId: 'music' };
+    
+    // During the next render
+    const options2 = { serverUrl: 'http://localhost', roomId: 'music' };
+    
+    // These are two different objects!
+    console.log(Object.is(options1, options2)); // false
+<
+
+** Зависимости от объекта и функции могут заставить ваш эффект
+синхронизироваться чаще, чем вам нужно.
+
+**Object and function dependencies can make your Effect re-synchronize more
+often than you need.**
+
+Вот почему, когда это возможно, вы должны стараться избегать объектов и
+функций в качестве зависимостей вашего Эффекта. Вместо этого попробуйте
+переместить их за пределы компонента, внутри Эффекта или извлечь из них
+примитивные ценности.
+
+This is why, whenever possible, you should try to avoid objects and
+functions as your Effect's dependencies. Instead, try moving them outside
+the component, inside the Effect, or extracting primitive values out of
+them.
+
+Move static objects and functions outside your component ~
+
+Если объект не зависит от какого-либо реквизита и состояния, вы можете
+переместить этот объект за пределы вашего компонента:
+
+If the object does not depend on any props and state, you can move that
+object outside your component:
+
+>
+    const options = {
+      serverUrl: 'http://localhost',
+      roomId: 'music'
+    };
+    
+    function ChatRoom() {
+      const [message, setMessage] = useState('');
+    
+      useEffect(() => {
+        const connection = createConnection(options);
+        connection.connect();
+        return () => connection.disconnect();
+      }, []); // ✅ All dependencies declared
+      // ...
+<
+
+Таким образом, вы докажете лине, что он не реагирует. Он не может измениться
+в результате повторного рендеринга, поэтому он не должен быть зависимым.
+Теперь повторное рендеринг `ChatRoom` не приведет к повторной синхронизации
+вашего Эффекта.
+
+This way, you prove to the linter that it's not reactive. It can't change as
+a result of a re-render, so it doesn't need to be a dependency. Now
+re-rendering `ChatRoom` won't cause your Effect to re-synchronize.
+
+Это также работает для функций:
+
+This works for functions too:
+
+>
+    function createOptions() {
+      return {
+        serverUrl: 'http://localhost',
+        roomId: 'music'
+      };
+    }
+    
+    function ChatRoom() {
+      const [message, setMessage] = useState('');
+    
+      useEffect(() => {
+        const options = createOptions();
+        const connection = createConnection(options);
+        connection.connect();
+        return () => connection.disconnect();
+      }, []); // ✅ All dependencies declared
+      // ...
+<
+
+Поскольку `createOptions` объявлен вне вашего компонента, это не реактивное
+значение. Вот почему его не нужно указывать в зависимости вашего Эффекта, и
+почему он никогда не заставит ваш Эффект повторно синхронизироваться.
+
+Since `createOptions` is declared outside your component, it's not a
+reactive value. This is why it doesn't need to be specified in your Effect's
+dependencies, and why it won't ever cause your Effect to re-synchronize.
+
+Move dynamic objects and functions inside your Effect ~
+
+Если ваш объект зависит от некоторой реактивной величины, которая может
+измениться в результате повторного рендеринга, например, от опоры `roomId`,
+вы не можете вытащить его за пределы своего компонента.
+
+If your object depends on some reactive value that may change as a result of
+a re-render, like a `roomId` prop, you can't pull it outside your component.
+You can, however, move its creation inside of your Effect's code:
+
+>
+    const serverUrl = 'http://localhost';
+    
+    function ChatRoom({ roomId }) {
+      const [message, setMessage] = useState('');
+    
+      useEffect(() => {
+        const options = {
+          serverUrl: serverUrl,
+          roomId: roomId
+        };
+        const connection = createConnection(options);
+        connection.connect();
+        return () => connection.disconnect();
+      }, [roomId]); // ✅ All dependencies declared
+      // ...
+<
+
+Теперь, когда `options` объявлен внутри вашего Эффекта, он больше не
+является зависимостью вашего Эффекта. Вместо этого, единственное реактивное
+значение, используемое вашим Эффектом, - это `roomId`. Поскольку `roomId` не
+является объектом или функцией, вы можете быть уверены, что он не будет
+непреднамеренно отличаться. В JavaScript числа и строки сравниваются по их
+содержанию:
+
+Now that `options` is declared inside of your Effect, it is no longer a
+dependency of your Effect. Instead, the only reactive value used by your
+Effect is `roomId`. Since `roomId` is not an object or function, you can be
+sure that it won't be unintentionally different. In JavaScript, numbers and
+strings are compared by their content:
+
+>
+    // During the first render
+    const roomId1 = 'music';
+    
+    // During the next render
+    const roomId2 = 'music';
+    
+    // These two strings are the same!
+    console.log(Object.is(roomId1, roomId2)); // true
+<
+
+Благодаря этому исправлению чат больше не подключается, если вы редактируете
+ввод:
+
+Thanks to this fix, the chat no longer re-connects if you edit the input:
+
+>
+    import { useState, useEffect } from 'react';
+    import { createConnection } from './chat.js';
+    
+    const serverUrl = 'http://localhost';
+    
+    function ChatRoom({ roomId }) {
+      const [message, setMessage] = useState('');
+    
+      useEffect(() => {
+        const options = {
+          serverUrl: serverUrl,
+          roomId: roomId
+        };
+        const connection = createConnection(options);
+        connection.connect();
+        return () => connection.disconnect();
+      }, [roomId]);
+    
+      return (
+        <>
+          <h1>Welcome to the {roomId} room!</h1>
+          <input value={message} onChange={e => setMessage(e.target.value)} />
+        </>
+      );
+    }
+    
+    export default function App() {
+      const [roomId, setRoomId] = useState('general');
+      return (
+        <>
+          <label>
+            Choose the chat room:{' '}
+            <select
+              value={roomId}
+              onChange={e => setRoomId(e.target.value)}
+            >
+              <option value="general">general</option>
+              <option value="travel">travel</option>
+              <option value="music">music</option>
+            </select>
+          </label>
+          <hr />
+          <ChatRoom roomId={roomId} />
+        </>
+      );
+    }
+<
+
+>
+    export function createConnection({ serverUrl, roomId }) {
+      // A real implementation would actually connect to the server
+      return {
+        connect() {
+          console.log('✅ Connecting to "' + roomId + '" room at ' + serverUrl + '...');
+        },
+        disconnect() {
+          console.log('❌ Disconnected from "' + roomId + '" room at ' + serverUrl);
+        }
+      };
+    }
+<
+
+>
+    input { display: block; margin-bottom: 20px; }
+    button { margin-left: 10px; }
+<
+
+Однако он подключается повторно, когда вы меняете выпадение `roomId`, как и
+следовало ожидать.
+
+However, it does re-connect when you change the `roomId` dropdown, as you
+would expect.
+
+Это также работает для функций:
+
+This works for functions, too:
+
+>
+    const serverUrl = 'http://localhost';
+    
+    function ChatRoom({ roomId }) {
+      const [message, setMessage] = useState('');
+    
+      useEffect(() => {
+        function createOptions() {
+          return {
+            serverUrl: serverUrl,
+            roomId: roomId
+          };
+        }
+    
+        const options = createOptions();
+        const connection = createConnection(options);
+        connection.connect();
+        return () => connection.disconnect();
+      }, [roomId]); // ✅ All dependencies declared
+      // ...
+<
+
+Вы можете писать свои собственные функции, чтобы группировать кусочки логики
+внутри вашего Эффекта. Пока вы также объявляете их внутри вашего Эффекта,
+они не являются реактивными значениями, и поэтому они не должны быть
+зависимостями вашего Эффекта.
+
+You can write your own functions to group pieces of logic inside your
+Effect. As long as you also declare them inside your Effect, they're not
+reactive values, and so they don't need to be dependencies of your Effect.
+
+Read primitive values from objects ~
+
+Иногда вы можете получить объект из реквизита:
+
+Sometimes, you may receive an object from props:
+
+>
+    function ChatRoom({ options }) {
+      const [message, setMessage] = useState('');
+    
+      useEffect(() => {
+        const connection = createConnection(options);
+        connection.connect();
+        return () => connection.disconnect();
+      }, [options]); // ✅ All dependencies declared
+      // ...
+<
+
+Риск здесь заключается в том, что родительский компонент будет создавать
+объект при рендеринге:
+
+The risk here is that the parent component will create the object during
+rendering:
+
+>
+    <ChatRoom
+      roomId={roomId}
+      options={{
+        serverUrl: serverUrl,
+        roomId: roomId
+      }}
+    />
+<
+
+Это заставит ваш Эффект повторно подключаться каждый раз, когда родительский
+компонент повторно выполняется. Чтобы исправить это, прочитайте информацию
+от объекта за пределами Эффекта и избегайте зависимостей от объекта и
+функции:
+
+This would cause your Effect to re-connect every time the parent component
+re-renders. To fix this, read information from the object outside the
+Effect, and avoid having object and function dependencies:
+
+>
+    function ChatRoom({ options }) {
+      const [message, setMessage] = useState('');
+    
+      const { roomId, serverUrl } = options;
+      useEffect(() => {
+        const connection = createConnection({
+          roomId: roomId,
+          serverUrl: serverUrl
+        });
+        connection.connect();
+        return () => connection.disconnect();
+      }, [roomId, serverUrl]); // ✅ All dependencies declared
+      // ...
+<
+
+Логика становится немного повторяющейся (вы читаете некоторые значения от
+объекта вне Эффекта, а затем создаете объект с теми же значениями внутри
+Эффекта). Но она очень четко указывает, от какой информации на самом деле
+зависит ваш Эффект. Если объект воссоздан непреднамеренно родительским
+компонентом, чат не будет повторно соединяться. Однако, если
+`options.roomId` или `options.serverUrl` действительно отличаются, чат будет
+соединяться снова.
+
+The logic gets a little repetitive (you read some values from an object
+outside an Effect, and then create an object with the same values inside the
+Effect). But it makes it very explicit what information your Effect actually
+depends on. If an object is re-created unintentionally by the parent
+component, the chat would not re-connect. However, if `options.roomId` or
+`options.serverUrl` really are different, the chat would re-connect.
+
+Calculate primitive values from functions ~
+
+Такой же подход может работать и для функций. Например, предположим, что
+родительский компонент передает функцию:
+
+The same approach can work for functions. For example, suppose the parent
+component passes a function:
+
+>
+    <ChatRoom
+      roomId={roomId}
+      getOptions={() => {
+        return {
+          serverUrl: serverUrl,
+          roomId: roomId
+        };
+      }}
+    />
+<
+
+Чтобы избежать зависимости (и заставить его повторно подключиться к
+повторному рендерингу), назовите его вне эффекта. Это дает вам значения
+`roomId` и `serverUrl`, которые не являются объектами, и которые вы можете
+прочитать изнутри вашего эффекта:
+
+To avoid making it a dependency (and causing it to re-connect on
+re-renders), call it outside the Effect. This gives you the `roomId` and
+`serverUrl` values that aren't objects, and that you can read from inside
+your Effect:
+
+>
+    function ChatRoom({ getOptions }) {
+      const [message, setMessage] = useState('');
+    
+      const { roomId, serverUrl } = getOptions();
+      useEffect(() => {
+        const connection = createConnection({
+          roomId: roomId,
+          serverUrl: serverUrl
+        });
+        connection.connect();
+        return () => connection.disconnect();
+      }, [roomId, serverUrl]); // ✅ All dependencies declared
+      // ...
+<
+
+Это работает только для чистых функций, потому что они безопасны для вызова
+во время рендеринга. Если ваша функция обработчик событий, но вы не хотите,
+чтобы ее изменения пересинхронизировали ваш эффект, заверните его в событие
+эффекта.
+
+This only works for pure functions because they are safe to call during
+rendering. If your function is an event handler, but you don't want its
+changes to re-synchronize your Effect, wrap it into an Effect Event instead.
+
+|react-learn-keeping-components-pure|
+
+- Dependencies should always match the code. - When you're not happy with
+your dependencies, what you need to edit is the code. - Suppressing the
+linter leads to very confusing bugs, and you should always avoid it. - To
+remove a dependency, you need to "prove" to the linter that it's not
+necessary. - If some code should run in response to a specific interaction,
+move that code to an event handler. - If different parts of your Effect
+should re-run for different reasons, split it into several Effects. - If you
+want to update some state based on the previous state, pass an updater
+function. - If you want to read the latest value without "reacting" it,
+extract an Effect Event from your Effect. - In JavaScript, objects and
+functions are considered different if they were created at different times.
+- Try to avoid object and function dependencies. Move them outside the
+component or inside the Effect.
+
+Fix a resetting interval ~
+
+Этот эффект устанавливает интервал, который тикает каждую секунду. Вы
+заметили что-то странное: кажется, что интервал разрушается и воссоздается
+каждый раз, когда он тикает. Исправьте код так, чтобы интервал не постоянно
+воссоздавался.
+
+This Effect sets up an interval that ticks every second. You've noticed
+something strange happening: it seems like the interval gets destroyed and
+re-created every time it ticks. Fix the code so that the interval doesn't
+get constantly re-created.
+
+<Hint>
+
+Похоже, что код этого эффекта зависит от `count`. Есть ли какой-то способ не
+нуждаться в этой зависимости? Должен быть способ обновить состояние `count`
+на основе его предыдущего значения без добавления зависимости от этого
+значения.
+
+It seems like this Effect's code depends on `count`. Is there some way to
+not need this dependency? There should be a way to update the `count` state
+based on its previous value without adding a dependency on that value.
+
+</Hint>
+
+>
+    import { useState, useEffect } from 'react';
+    
+    export default function Timer() {
+      const [count, setCount] = useState(0);
+    
+      useEffect(() => {
+        console.log('✅ Creating an interval');
+        const id = setInterval(() => {
+          console.log('⏰ Interval tick');
+          setCount(count + 1);
+        }, 1000);
+        return () => {
+          console.log('❌ Clearing an interval');
+          clearInterval(id);
+        };
+      }, [count]);
+    
+      return <h1>Counter: {count}</h1>
+    }
+<
+
+Вы хотите обновить состояние `count`, чтобы оно было `count + 1` изнутри
+Эффекта. Однако это делает ваш Эффект зависимым от `count`, который меняется
+с каждым клеща, и именно поэтому ваш интервал воссоздается на каждом клеще.
+
+You want to update the `count` state to be `count + 1` from inside the
+Effect. However, this makes your Effect depend on `count`, which changes
+with every tick, and that's why your interval gets re-created on every tick.
+
+Чтобы решить эту проблему, используйте функцию обновления и напишите
+`setCount(c => c + 1)` вместо `setCount(count + 1)`:
+
+To solve this, use the updater function and write `setCount(c => c + 1)`
+instead of `setCount(count + 1)`:
+
+|react-api-useState|
+
+>
+    import { useState, useEffect } from 'react';
+    
+    export default function Timer() {
+      const [count, setCount] = useState(0);
+    
+      useEffect(() => {
+        console.log('✅ Creating an interval');
+        const id = setInterval(() => {
+          console.log('⏰ Interval tick');
+          setCount(c => c + 1);
+        }, 1000);
+        return () => {
+          console.log('❌ Clearing an interval');
+          clearInterval(id);
+        };
+      }, []);
+    
+      return <h1>Counter: {count}</h1>
+    }
+<
+
+Вместо того, чтобы читать `count` внутри Эффекта, вы передаете команду `c =>
+c + 1` («увеличить это число!») React. React будет применять его на
+следующем рендере. И поскольку вам больше не нужно читать значение `count`
+внутри вашего Эффекта, вы можете сохранить зависимости вашего Эффекта
+пустыми ( `[]`). Это предотвращает повторное создание вашего Эффекта
+интервала на каждом клеще.
+
+Instead of reading `count` inside the Effect, you pass a `c => c + 1`
+instruction ("increment this number!") to React. React will apply it on the
+next render. And since you don't need to read the value of `count` inside
+your Effect anymore, you can keep your Effect's dependencies empty (`[]`).
+This prevents your Effect from re-creating the interval on every tick.
+
+Fix a retriggering animation ~
+
+In this example, when you press "Show", a welcome message fades in. The
+animation takes a second. When you press "Remove", the welcome message
+immediately disappears. The logic for the fade-in animation is implemented
+in the `animation.js` file as plain JavaScript animation loop. You don't
+need to change that logic. You can treat it as a third-party library. Your
+Effect creates an instance of `FadeInAnimation` for the DOM node, and then
+calls `start(duration)` or `stop()` to control the animation. The `duration`
+is controlled by a slider. Adjust the slider and see how the animation
+changes.
+
+Этот код уже работает, но есть кое-что, что вы хотите изменить. В настоящее
+время при перемещении слайдера, управляющего переменной состояния
+`duration`, он ретригирует анимацию. Измените поведение так, чтобы Эффект не
+«реагировал» на переменную `duration`. При нажатии «Показать» Эффект должен
+использовать текущий `duration` на слайдере. Однако перемещение самого
+слайдера само по себе не должно ретригировать анимацию.
+
+This code already works, but there is something you want to change.
+Currently, when you move the slider that controls the `duration` state
+variable, it retriggers the animation. Change the behavior so that the
+Effect does not "react" to the `duration` variable. When you press "Show",
+the Effect should use the current `duration` on the slider. However, moving
+the slider itself should not by itself retrigger the animation.
+
+<Hint>
+
+Есть ли в Эффекте строка кода, которая не должна быть реактивной? Как можно
+вытащить нереактивный код из Эффекта?
+
+Is there a line of code inside the Effect that should not be reactive? How
+can you move non-reactive code out of the Effect?
+
+</Hint>
+
+>
+    import { useState, useEffect, useRef } from 'react';
+    import { useEffectEvent } from 'react';
+    import { FadeInAnimation } from './animation.js';
+    
+    function Welcome({ duration }) {
+      const ref = useRef(null);
+    
+      useEffect(() => {
+        const animation = new FadeInAnimation(ref.current);
+        animation.start(duration);
+        return () => {
+          animation.stop();
+        };
+      }, [duration]);
+    
+      return (
+        <h1
+          ref={ref}
+          style={{
+            opacity: 0,
+            color: 'white',
+            padding: 50,
+            textAlign: 'center',
+            fontSize: 50,
+            backgroundImage: 'radial-gradient(circle, rgba(63,94,251,1) 0%, rgba(252,70,107,1) 100%)'
+          }}
+        >
+          Welcome
+        </h1>
+      );
+    }
+    
+    export default function App() {
+      const [duration, setDuration] = useState(1000);
+      const [show, setShow] = useState(false);
+    
+      return (
+        <>
+          <label>
+            <input
+              type="range"
+              min="100"
+              max="3000"
+              value={duration}
+              onChange={e => setDuration(Number(e.target.value))}
+            />
+            <br />
+            Fade in duration: {duration} ms
+          </label>
+          <button onClick={() => setShow(!show)}>
+            {show ? 'Remove' : 'Show'}
+          </button>
+          <hr />
+          {show && <Welcome duration={duration} />}
+        </>
+      );
+    }
+<
+
+>
+    export class FadeInAnimation {
+      constructor(node) {
+        this.node = node;
+      }
+      start(duration) {
+        this.duration = duration;
+        if (this.duration === 0) {
+          // Jump to end immediately
+          this.onProgress(1);
+        } else {
+          this.onProgress(0);
+          // Start animating
+          this.startTime = performance.now();
+          this.frameId = requestAnimationFrame(() => this.onFrame());
+        }
+      }
+      onFrame() {
+        const timePassed = performance.now() - this.startTime;
+        const progress = Math.min(timePassed / this.duration, 1);
+        this.onProgress(progress);
+        if (progress < 1) {
+          // We still have more frames to paint
+          this.frameId = requestAnimationFrame(() => this.onFrame());
+        }
+      }
+      onProgress(progress) {
+        this.node.style.opacity = progress;
+      }
+      stop() {
+        cancelAnimationFrame(this.frameId);
+        this.startTime = null;
+        this.frameId = null;
+        this.duration = 0;
+      }
+    }
+<
+
+>
+    label, button { display: block; margin-bottom: 20px; }
+    html, body { min-height: 300px; }
+<
+
+Ваш Эффект должен прочитать последнее значение `duration`, но вы не хотите,
+чтобы он «реагировал» на изменения в `duration`. Вы используете `duration`
+для запуска анимации, но начальная анимация не является реактивной.
+Извлеките нереактивную строку кода в Событие Эффекта и вызовите эту функцию
+из своего Эффекта.
+
+Your Effect needs to read the latest value of `duration`, but you don't want
+it to "react" to changes in `duration`. You use `duration` to start the
+animation, but starting animation isn't reactive. Extract the non-reactive
+line of code into an Effect Event, and call that function from your Effect.
+
+>
+    import { useState, useEffect, useRef } from 'react';
+    import { FadeInAnimation } from './animation.js';
+    import { useEffectEvent } from 'react';
+    
+    function Welcome({ duration }) {
+      const ref = useRef(null);
+    
+      const onAppear = useEffectEvent(animation => {
+        animation.start(duration);
+      });
+    
+      useEffect(() => {
+        const animation = new FadeInAnimation(ref.current);
+        onAppear(animation);
+        return () => {
+          animation.stop();
+        };
+      }, []);
+    
+      return (
+        <h1
+          ref={ref}
+          style={{
+            opacity: 0,
+            color: 'white',
+            padding: 50,
+            textAlign: 'center',
+            fontSize: 50,
+            backgroundImage: 'radial-gradient(circle, rgba(63,94,251,1) 0%, rgba(252,70,107,1) 100%)'
+          }}
+        >
+          Welcome
+        </h1>
+      );
+    }
+    
+    export default function App() {
+      const [duration, setDuration] = useState(1000);
+      const [show, setShow] = useState(false);
+    
+      return (
+        <>
+          <label>
+            <input
+              type="range"
+              min="100"
+              max="3000"
+              value={duration}
+              onChange={e => setDuration(Number(e.target.value))}
+            />
+            <br />
+            Fade in duration: {duration} ms
+          </label>
+          <button onClick={() => setShow(!show)}>
+            {show ? 'Remove' : 'Show'}
+          </button>
+          <hr />
+          {show && <Welcome duration={duration} />}
+        </>
+      );
+    }
+<
+
+>
+    export class FadeInAnimation {
+      constructor(node) {
+        this.node = node;
+      }
+      start(duration) {
+        this.duration = duration;
+        this.onProgress(0);
+        this.startTime = performance.now();
+        this.frameId = requestAnimationFrame(() => this.onFrame());
+      }
+      onFrame() {
+        const timePassed = performance.now() - this.startTime;
+        const progress = Math.min(timePassed / this.duration, 1);
+        this.onProgress(progress);
+        if (progress < 1) {
+          // We still have more frames to paint
+          this.frameId = requestAnimationFrame(() => this.onFrame());
+        }
+      }
+      onProgress(progress) {
+        this.node.style.opacity = progress;
+      }
+      stop() {
+        cancelAnimationFrame(this.frameId);
+        this.startTime = null;
+        this.frameId = null;
+        this.duration = 0;
+      }
+    }
+<
+
+>
+    label, button { display: block; margin-bottom: 20px; }
+    html, body { min-height: 300px; }
+<
+
+События, такие как `onAppear`, не являются реактивными, поэтому вы можете
+прочитать `duration` внутри, не перезапустив анимацию.
+
+Effect Events like `onAppear` are not reactive, so you can read `duration`
+inside without retriggering the animation.
+
+Fix a reconnecting chat ~
+
+В этом примере каждый раз, когда вы нажимаете «Тема переключения», чат снова
+подключается. Почему это происходит? Исправьте ошибку, чтобы чат снова
+подключался только при редактировании сервера URL или выберите другой
+чат-комнату.
+
+In this example, every time you press "Toggle theme", the chat re-connects.
+Why does this happen? Fix the mistake so that the chat re-connects only when
+you edit the Server URL or choose a different chat room.
+
+Относитесь к `chat.js` как к внешней сторонней библиотеке: вы можете
+проконсультироваться с ней, чтобы проверить ее API, но не редактируйте ее.
+
+Treat `chat.js` as an external third-party library: you can consult it to
+check its API, but don't edit it.
+
+<Hint>
+
+Есть несколько способов исправить это, но в конечном итоге вы хотите
+избежать наличия объекта в качестве вашей зависимости.
+
+There's more than one way to fix this, but ultimately you want to avoid
+having an object as your dependency.
+
+</Hint>
+
+>
+    import { useState } from 'react';
+    import ChatRoom from './ChatRoom.js';
+    
+    export default function App() {
+      const [isDark, setIsDark] = useState(false);
+      const [roomId, setRoomId] = useState('general');
+      const [serverUrl, setServerUrl] = useState('http://localhost');
+    
+      const options = {
+        serverUrl: serverUrl,
+        roomId: roomId
+      };
+    
+      return (
+        <div className={isDark ? 'dark' : 'light'}>
+          <button onClick={() => setIsDark(!isDark)}>
+            Toggle theme
+          </button>
+          <label>
+            Server URL:{' '}
+            <input
+              value={serverUrl}
+              onChange={e => setServerUrl(e.target.value)}
+            />
+          </label>
+          <label>
+            Choose the chat room:{' '}
+            <select
+              value={roomId}
+              onChange={e => setRoomId(e.target.value)}
+            >
+              <option value="general">general</option>
+              <option value="travel">travel</option>
+              <option value="music">music</option>
+            </select>
+          </label>
+          <hr />
+          <ChatRoom options={options} />
+        </div>
+      );
+    }
+<
+
+>
+    import { useEffect } from 'react';
+    import { createConnection } from './chat.js';
+    
+    export default function ChatRoom({ options }) {
+      useEffect(() => {
+        const connection = createConnection(options);
+        connection.connect();
+        return () => connection.disconnect();
+      }, [options]);
+    
+      return <h1>Welcome to the {options.roomId} room!</h1>;
+    }
+<
+
+>
+    export function createConnection({ serverUrl, roomId }) {
+      // A real implementation would actually connect to the server
+      if (typeof serverUrl !== 'string') {
+        throw Error('Expected serverUrl to be a string. Received: ' + serverUrl);
+      }
+      if (typeof roomId !== 'string') {
+        throw Error('Expected roomId to be a string. Received: ' + roomId);
+      }
+      return {
+        connect() {
+          console.log('✅ Connecting to "' + roomId + '" room at ' + serverUrl + '...');
+        },
+        disconnect() {
+          console.log('❌ Disconnected from "' + roomId + '" room at ' + serverUrl);
+        }
+      };
+    }
+<
+
+>
+    label, button { display: block; margin-bottom: 5px; }
+    .dark { background: #222; color: #eee; }
+<
+
+Ваш эффект повторяется, потому что он зависит от объекта `options`. Объекты
+могут быть воссозданы непреднамеренно, вы должны стараться избегать их как
+зависимостей ваших эффектов, когда это возможно.
+
+Your Effect is re-running because it depends on the `options` object.
+Objects can be re-created unintentionally, you should try to avoid them as
+dependencies of your Effects whenever possible.
+
+The least invasive fix is to read `roomId` and `serverUrl` right outside the
+Effect, and then make the Effect depend on those primitive values (which
+can't change unintentionally). Inside the Effect, create an object and pass
+it to `createConnection`:
+
+>
+    import { useState } from 'react';
+    import ChatRoom from './ChatRoom.js';
+    
+    export default function App() {
+      const [isDark, setIsDark] = useState(false);
+      const [roomId, setRoomId] = useState('general');
+      const [serverUrl, setServerUrl] = useState('http://localhost');
+    
+      const options = {
+        serverUrl: serverUrl,
+        roomId: roomId
+      };
+    
+      return (
+        <div className={isDark ? 'dark' : 'light'}>
+          <button onClick={() => setIsDark(!isDark)}>
+            Toggle theme
+          </button>
+          <label>
+            Server URL:{' '}
+            <input
+              value={serverUrl}
+              onChange={e => setServerUrl(e.target.value)}
+            />
+          </label>
+          <label>
+            Choose the chat room:{' '}
+            <select
+              value={roomId}
+              onChange={e => setRoomId(e.target.value)}
+            >
+              <option value="general">general</option>
+              <option value="travel">travel</option>
+              <option value="music">music</option>
+            </select>
+          </label>
+          <hr />
+          <ChatRoom options={options} />
+        </div>
+      );
+    }
+<
+
+>
+    import { useEffect } from 'react';
+    import { createConnection } from './chat.js';
+    
+    export default function ChatRoom({ options }) {
+      const { roomId, serverUrl } = options;
+      useEffect(() => {
+        const connection = createConnection({
+          roomId: roomId,
+          serverUrl: serverUrl
+        });
+        connection.connect();
+        return () => connection.disconnect();
+      }, [roomId, serverUrl]);
+    
+      return <h1>Welcome to the {options.roomId} room!</h1>;
+    }
+<
+
+>
+    export function createConnection({ serverUrl, roomId }) {
+      // A real implementation would actually connect to the server
+      if (typeof serverUrl !== 'string') {
+        throw Error('Expected serverUrl to be a string. Received: ' + serverUrl);
+      }
+      if (typeof roomId !== 'string') {
+        throw Error('Expected roomId to be a string. Received: ' + roomId);
+      }
+      return {
+        connect() {
+          console.log('✅ Connecting to "' + roomId + '" room at ' + serverUrl + '...');
+        },
+        disconnect() {
+          console.log('❌ Disconnected from "' + roomId + '" room at ' + serverUrl);
+        }
+      };
+    }
+<
+
+>
+    label, button { display: block; margin-bottom: 5px; }
+    .dark { background: #222; color: #eee; }
+<
+
+Еще лучше заменить объект `options` реквизитом с более конкретными
+реквизитами `roomId` и `serverUrl`:
+
+It would be even better to replace the object `options` prop with the more
+specific `roomId` and `serverUrl` props:
+
+>
+    import { useState } from 'react';
+    import ChatRoom from './ChatRoom.js';
+    
+    export default function App() {
+      const [isDark, setIsDark] = useState(false);
+      const [roomId, setRoomId] = useState('general');
+      const [serverUrl, setServerUrl] = useState('http://localhost');
+    
+      return (
+        <div className={isDark ? 'dark' : 'light'}>
+          <button onClick={() => setIsDark(!isDark)}>
+            Toggle theme
+          </button>
+          <label>
+            Server URL:{' '}
+            <input
+              value={serverUrl}
+              onChange={e => setServerUrl(e.target.value)}
+            />
+          </label>
+          <label>
+            Choose the chat room:{' '}
+            <select
+              value={roomId}
+              onChange={e => setRoomId(e.target.value)}
+            >
+              <option value="general">general</option>
+              <option value="travel">travel</option>
+              <option value="music">music</option>
+            </select>
+          </label>
+          <hr />
+          <ChatRoom
+            roomId={roomId}
+            serverUrl={serverUrl}
+          />
+        </div>
+      );
+    }
+<
+
+>
+    import { useState, useEffect } from 'react';
+    import { createConnection } from './chat.js';
+    
+    export default function ChatRoom({ roomId, serverUrl }) {
+      useEffect(() => {
+        const connection = createConnection({
+          roomId: roomId,
+          serverUrl: serverUrl
+        });
+        connection.connect();
+        return () => connection.disconnect();
+      }, [roomId, serverUrl]);
+    
+      return <h1>Welcome to the {roomId} room!</h1>;
+    }
+<
+
+>
+    export function createConnection({ serverUrl, roomId }) {
+      // A real implementation would actually connect to the server
+      if (typeof serverUrl !== 'string') {
+        throw Error('Expected serverUrl to be a string. Received: ' + serverUrl);
+      }
+      if (typeof roomId !== 'string') {
+        throw Error('Expected roomId to be a string. Received: ' + roomId);
+      }
+      return {
+        connect() {
+          console.log('✅ Connecting to "' + roomId + '" room at ' + serverUrl + '...');
+        },
+        disconnect() {
+          console.log('❌ Disconnected from "' + roomId + '" room at ' + serverUrl);
+        }
+      };
+    }
+<
+
+>
+    label, button { display: block; margin-bottom: 5px; }
+    .dark { background: #222; color: #eee; }
+<
+
+Придерживаясь примитивных реквизитов, где это возможно, вам будет легче
+оптимизировать свои компоненты.
+
+Sticking to primitive props where possible makes it easier to optimize your
+components later.
+
+Fix a reconnecting chat, again ~
+
+Этот пример подключается к чату с шифрованием или без него. Переключите
+флажок и заметьте различные сообщения в консоли, когда шифрование включено и
+выключено. Попробуйте изменить комнату. Затем попробуйте переключать тему.
+Когда вы подключены к чату, вы будете получать новые сообщения каждые
+несколько секунд. Убедитесь, что их цвет соответствует выбранной вами теме.
+
+This example connects to the chat either with or without encryption. Toggle
+the checkbox and notice the different messages in the console when the
+encryption is on and off. Try changing the room. Then, try toggling the
+theme. When you're connected to a chat room, you will receive new messages
+every few seconds. Verify that their color matches the theme you've picked.
+
+В этом примере чат повторно подключается каждый раз, когда вы пытаетесь
+изменить тему. Исправьте это. После исправления, изменение темы не должно
+повторно подключать чат, но переключение настроек шифрования или изменение
+комнаты должны повторно подключаться.
+
+In this example, the chat re-connects every time you try to change the
+theme. Fix this. After the fix, changing the theme should not re-connect the
+chat, but toggling encryption settings or changing the room should
+re-connect.
+
+Не меняйте код в `chat.js`. Кроме того, вы можете изменить любой код, если
+это приводит к тому же поведению. Например, вы можете найти полезным
+изменить, какой реквизит передается.
+
+Don't change any code in `chat.js`. Other than that, you can change any code
+as long as it results in the same behavior. For example, you may find it
+helpful to change which props are being passed down.
+
+<Hint>
+
+Вы передаете две функции: `onMessage` и `createConnection`. Обе они
+создаются с нуля каждый раз, когда `App` перезаписывается. Они считаются
+новыми значениями каждый раз, поэтому они повторно запускают ваш эффект.
+
+You're passing down two functions: `onMessage` and `createConnection`. Both
+of them are created from scratch every time `App` re-renders. They are
+considered to be new values every time, which is why they re-trigger your
+Effect.
+
+Одна из этих функций - это обработчик событий. Знаете ли вы какой-то способ
+назвать обработчик событий Эффектом, не реагируя на новые значения функции
+обработчика событий?
+
+One of these functions is an event handler. Do you know some way to call an
+event handler an Effect without "reacting" to the new values of the event
+handler function? That would come in handy!
+
+Другая из этих функций существует только для передачи некоторого состояния
+импортируемому методу API. Действительно ли эта функция необходима? Какая
+существенная информация передается? Возможно, вам потребуется перенести
+некоторый импорт из `App.js` в `ChatRoom.js`.
+
+Another of these functions only exists to pass some state to an imported API
+method. Is this function really necessary? What is the essential information
+that's being passed down? You might need to move some imports from `App.js`
+to `ChatRoom.js`.
+
+</Hint>
+
+>
+    {
+      "dependencies": {
+        "react": "latest",
+        "react-dom": "latest",
+        "react-scripts": "latest",
+        "toastify-js": "1.12.0"
+      },
+      "scripts": {
+        "start": "react-scripts start",
+        "build": "react-scripts build",
+        "test": "react-scripts test --env=jsdom",
+        "eject": "react-scripts eject"
+      }
+    }
+<
+
+>
+    import { useState } from 'react';
+    import ChatRoom from './ChatRoom.js';
+    import {
+      createEncryptedConnection,
+      createUnencryptedConnection,
+    } from './chat.js';
+    import { showNotification } from './notifications.js';
+    
+    export default function App() {
+      const [isDark, setIsDark] = useState(false);
+      const [roomId, setRoomId] = useState('general');
+      const [isEncrypted, setIsEncrypted] = useState(false);
+    
+      return (
+        <>
+          <label>
+            <input
+              type="checkbox"
+              checked={isDark}
+              onChange={e => setIsDark(e.target.checked)}
+            />
+            Use dark theme
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={isEncrypted}
+              onChange={e => setIsEncrypted(e.target.checked)}
+            />
+            Enable encryption
+          </label>
+          <label>
+            Choose the chat room:{' '}
+            <select
+              value={roomId}
+              onChange={e => setRoomId(e.target.value)}
+            >
+              <option value="general">general</option>
+              <option value="travel">travel</option>
+              <option value="music">music</option>
+            </select>
+          </label>
+          <hr />
+          <ChatRoom
+            roomId={roomId}
+            onMessage={msg => {
+              showNotification('New message: ' + msg, isDark ? 'dark' : 'light');
+            }}
+            createConnection={() => {
+              const options = {
+                serverUrl: 'http://localhost',
+                roomId: roomId
+              };
+              if (isEncrypted) {
+                return createEncryptedConnection(options);
+              } else {
+                return createUnencryptedConnection(options);
+              }
+            }}
+          />
+        </>
+      );
+    }
+<
+
+>
+    import { useState, useEffect } from 'react';
+    import { useEffectEvent } from 'react';
+    
+    export default function ChatRoom({ roomId, createConnection, onMessage }) {
+      useEffect(() => {
+        const connection = createConnection();
+        connection.on('message', (msg) => onMessage(msg));
+        connection.connect();
+        return () => connection.disconnect();
+      }, [createConnection, onMessage]);
+    
+      return <h1>Welcome to the {roomId} room!</h1>;
+    }
+<
+
+>
+    export function createEncryptedConnection({ serverUrl, roomId }) {
+      // A real implementation would actually connect to the server
+      if (typeof serverUrl !== 'string') {
+        throw Error('Expected serverUrl to be a string. Received: ' + serverUrl);
+      }
+      if (typeof roomId !== 'string') {
+        throw Error('Expected roomId to be a string. Received: ' + roomId);
+      }
+      let intervalId;
+      let messageCallback;
+      return {
+        connect() {
+          console.log('✅ 🔐 Connecting to "' + roomId + '" room... (encrypted)');
+          clearInterval(intervalId);
+          intervalId = setInterval(() => {
+            if (messageCallback) {
+              if (Math.random() > 0.5) {
+                messageCallback('hey')
+              } else {
+                messageCallback('lol');
+              }
+            }
+          }, 3000);
+        },
+        disconnect() {
+          clearInterval(intervalId);
+          messageCallback = null;
+          console.log('❌ 🔐 Disconnected from "' + roomId + '" room (encrypted)');
+        },
+        on(event, callback) {
+          if (messageCallback) {
+            throw Error('Cannot add the handler twice.');
+          }
+          if (event !== 'message') {
+            throw Error('Only "message" event is supported.');
+          }
+          messageCallback = callback;
+        },
+      };
+    }
+    
+    export function createUnencryptedConnection({ serverUrl, roomId }) {
+      // A real implementation would actually connect to the server
+      if (typeof serverUrl !== 'string') {
+        throw Error('Expected serverUrl to be a string. Received: ' + serverUrl);
+      }
+      if (typeof roomId !== 'string') {
+        throw Error('Expected roomId to be a string. Received: ' + roomId);
+      }
+      let intervalId;
+      let messageCallback;
+      return {
+        connect() {
+          console.log('✅ Connecting to "' + roomId + '" room (unencrypted)...');
+          clearInterval(intervalId);
+          intervalId = setInterval(() => {
+            if (messageCallback) {
+              if (Math.random() > 0.5) {
+                messageCallback('hey')
+              } else {
+                messageCallback('lol');
+              }
+            }
+          }, 3000);
+        },
+        disconnect() {
+          clearInterval(intervalId);
+          messageCallback = null;
+          console.log('❌ Disconnected from "' + roomId + '" room (unencrypted)');
+        },
+        on(event, callback) {
+          if (messageCallback) {
+            throw Error('Cannot add the handler twice.');
+          }
+          if (event !== 'message') {
+            throw Error('Only "message" event is supported.');
+          }
+          messageCallback = callback;
+        },
+      };
+    }
+<
+
+>
+    import Toastify from 'toastify-js';
+    import 'toastify-js/src/toastify.css';
+    
+    export function showNotification(message, theme) {
+      Toastify({
+        text: message,
+        duration: 2000,
+        gravity: 'top',
+        position: 'right',
+        style: {
+          background: theme === 'dark' ? 'black' : 'white',
+          color: theme === 'dark' ? 'white' : 'black',
+        },
+      }).showToast();
+    }
+<
+
+>
+    label, button { display: block; margin-bottom: 5px; }
+<
+
+Существует более чем один правильный способ решить эту проблему, но вот одно
+из возможных решений.
+
+There's more than one correct way to solve this, but here is one possible
+solution.
+
+В оригинальном примере переключение темы вызвало создание и передачу
+различных функций `onMessage` и `createConnection`. Поскольку эффект зависел
+от этих функций, чат будет повторно подключаться каждый раз, когда вы
+переключаете тему.
+
+In the original example, toggling the theme caused different `onMessage` and
+`createConnection` functions to be created and passed down. Since the Effect
+depended on these functions, the chat would re-connect every time you toggle
+the theme.
+
+Чтобы решить проблему с `onMessage`, вам нужно было обернуть ее в событие
+эффекта:
+
+To fix the problem with `onMessage`, you needed to wrap it into an Effect
+Event:
+
+>
+    export default function ChatRoom({ roomId, createConnection, onMessage }) {
+      const onReceiveMessage = useEffectEvent(onMessage);
+    
+      useEffect(() => {
+        const connection = createConnection();
+        connection.on('message', (msg) => onReceiveMessage(msg));
+        // ...
+<
+
+В отличие от пропаганды `onMessage`, `onReceiveMessage` Effect Event не
+является реактивным. Вот почему он не должен быть зависимым от вашего
+Эффекта. В результате изменения в `onMessage` не вызовут повторное
+соединение чата.
+
+Unlike the `onMessage` prop, the `onReceiveMessage` Effect Event is not
+reactive. This is why it doesn't need to be a dependency of your Effect. As
+a result, changes to `onMessage` won't cause the chat to re-connect.
+
+You can't do the same with `createConnection` because it should be reactive.
+You want the Effect to re-trigger if the user switches between an encrypted
+and an unencryption connection, or if the user switches the current room.
+However, because `createConnection` is a function, you can't check whether
+the information it reads has actually changed or not. To solve this, instead
+of passing `createConnection` down from the `App` component, pass the raw
+`roomId` and `isEncrypted` values:
+
+>
+    <ChatRoom
+      roomId={roomId}
+      isEncrypted={isEncrypted}
+      onMessage={msg => {
+        showNotification('New message: ' + msg, isDark ? 'dark' : 'light');
+      }}
+    />
+<
+
+Теперь вы можете переместить функцию `createConnection` в Эффекте, а не
+передавать ее из `App`:
+
+Now you can move the `createConnection` function inside the Effect instead
+of passing it down from the `App`:
+
+>
+    import {
+      createEncryptedConnection,
+      createUnencryptedConnection,
+    } from './chat.js';
+    
+    export default function ChatRoom({ roomId, isEncrypted, onMessage }) {
+      const onReceiveMessage = useEffectEvent(onMessage);
+    
+      useEffect(() => {
+        function createConnection() {
+          const options = {
+            serverUrl: 'http://localhost',
+            roomId: roomId
+          };
+          if (isEncrypted) {
+            return createEncryptedConnection(options);
+          } else {
+            return createUnencryptedConnection(options);
+          }
+        }
+        // ...
+<
+
+После этих двух изменений ваш эффект больше не зависит от каких-либо
+значений функции:
+
+After these two changes, your Effect no longer depends on any function
+values:
+
+>
+    export default function ChatRoom({ roomId, isEncrypted, onMessage }) { // Reactive values
+      const onReceiveMessage = useEffectEvent(onMessage); // Not reactive
+    
+      useEffect(() => {
+        function createConnection() {
+          const options = {
+            serverUrl: 'http://localhost',
+            roomId: roomId // Reading a reactive value
+          };
+          if (isEncrypted) { // Reading a reactive value
+            return createEncryptedConnection(options);
+          } else {
+            return createUnencryptedConnection(options);
+          }
+        }
+    
+        const connection = createConnection();
+        connection.on('message', (msg) => onReceiveMessage(msg));
+        connection.connect();
+        return () => connection.disconnect();
+      }, [roomId, isEncrypted]); // ✅ All dependencies declared
+<
+
+В результате чат пересоединяется только тогда, когда что-то значимое
+(`roomId` или `isEncrypted`) изменяется:
+
+As a result, the chat re-connects only when something meaningful (`roomId`
+or `isEncrypted`) changes:
+
+>
+    {
+      "dependencies": {
+        "react": "latest",
+        "react-dom": "latest",
+        "react-scripts": "latest",
+        "toastify-js": "1.12.0"
+      },
+      "scripts": {
+        "start": "react-scripts start",
+        "build": "react-scripts build",
+        "test": "react-scripts test --env=jsdom",
+        "eject": "react-scripts eject"
+      }
+    }
+<
+
+>
+    import { useState } from 'react';
+    import ChatRoom from './ChatRoom.js';
+    
+    import { showNotification } from './notifications.js';
+    
+    export default function App() {
+      const [isDark, setIsDark] = useState(false);
+      const [roomId, setRoomId] = useState('general');
+      const [isEncrypted, setIsEncrypted] = useState(false);
+    
+      return (
+        <>
+          <label>
+            <input
+              type="checkbox"
+              checked={isDark}
+              onChange={e => setIsDark(e.target.checked)}
+            />
+            Use dark theme
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={isEncrypted}
+              onChange={e => setIsEncrypted(e.target.checked)}
+            />
+            Enable encryption
+          </label>
+          <label>
+            Choose the chat room:{' '}
+            <select
+              value={roomId}
+              onChange={e => setRoomId(e.target.value)}
+            >
+              <option value="general">general</option>
+              <option value="travel">travel</option>
+              <option value="music">music</option>
+            </select>
+          </label>
+          <hr />
+          <ChatRoom
+            roomId={roomId}
+            isEncrypted={isEncrypted}
+            onMessage={msg => {
+              showNotification('New message: ' + msg, isDark ? 'dark' : 'light');
+            }}
+          />
+        </>
+      );
+    }
+<
+
+>
+    import { useState, useEffect } from 'react';
+    import { useEffectEvent } from 'react';
+    import {
+      createEncryptedConnection,
+      createUnencryptedConnection,
+    } from './chat.js';
+    
+    export default function ChatRoom({ roomId, isEncrypted, onMessage }) {
+      const onReceiveMessage = useEffectEvent(onMessage);
+    
+      useEffect(() => {
+        function createConnection() {
+          const options = {
+            serverUrl: 'http://localhost',
+            roomId: roomId
+          };
+          if (isEncrypted) {
+            return createEncryptedConnection(options);
+          } else {
+            return createUnencryptedConnection(options);
+          }
+        }
+    
+        const connection = createConnection();
+        connection.on('message', (msg) => onReceiveMessage(msg));
+        connection.connect();
+        return () => connection.disconnect();
+      }, [roomId, isEncrypted]);
+    
+      return <h1>Welcome to the {roomId} room!</h1>;
+    }
+<
+
+>
+    export function createEncryptedConnection({ serverUrl, roomId }) {
+      // A real implementation would actually connect to the server
+      if (typeof serverUrl !== 'string') {
+        throw Error('Expected serverUrl to be a string. Received: ' + serverUrl);
+      }
+      if (typeof roomId !== 'string') {
+        throw Error('Expected roomId to be a string. Received: ' + roomId);
+      }
+      let intervalId;
+      let messageCallback;
+      return {
+        connect() {
+          console.log('✅ 🔐 Connecting to "' + roomId + '" room... (encrypted)');
+          clearInterval(intervalId);
+          intervalId = setInterval(() => {
+            if (messageCallback) {
+              if (Math.random() > 0.5) {
+                messageCallback('hey')
+              } else {
+                messageCallback('lol');
+              }
+            }
+          }, 3000);
+        },
+        disconnect() {
+          clearInterval(intervalId);
+          messageCallback = null;
+          console.log('❌ 🔐 Disconnected from "' + roomId + '" room (encrypted)');
+        },
+        on(event, callback) {
+          if (messageCallback) {
+            throw Error('Cannot add the handler twice.');
+          }
+          if (event !== 'message') {
+            throw Error('Only "message" event is supported.');
+          }
+          messageCallback = callback;
+        },
+      };
+    }
+    
+    export function createUnencryptedConnection({ serverUrl, roomId }) {
+      // A real implementation would actually connect to the server
+      if (typeof serverUrl !== 'string') {
+        throw Error('Expected serverUrl to be a string. Received: ' + serverUrl);
+      }
+      if (typeof roomId !== 'string') {
+        throw Error('Expected roomId to be a string. Received: ' + roomId);
+      }
+      let intervalId;
+      let messageCallback;
+      return {
+        connect() {
+          console.log('✅ Connecting to "' + roomId + '" room (unencrypted)...');
+          clearInterval(intervalId);
+          intervalId = setInterval(() => {
+            if (messageCallback) {
+              if (Math.random() > 0.5) {
+                messageCallback('hey')
+              } else {
+                messageCallback('lol');
+              }
+            }
+          }, 3000);
+        },
+        disconnect() {
+          clearInterval(intervalId);
+          messageCallback = null;
+          console.log('❌ Disconnected from "' + roomId + '" room (unencrypted)');
+        },
+        on(event, callback) {
+          if (messageCallback) {
+            throw Error('Cannot add the handler twice.');
+          }
+          if (event !== 'message') {
+            throw Error('Only "message" event is supported.');
+          }
+          messageCallback = callback;
+        },
+      };
+    }
+<
+
+>
+    import Toastify from 'toastify-js';
+    import 'toastify-js/src/toastify.css';
+    
+    export function showNotification(message, theme) {
+      Toastify({
+        text: message,
+        duration: 2000,
+        gravity: 'top',
+        position: 'right',
+        style: {
+          background: theme === 'dark' ? 'black' : 'white',
+          color: theme === 'dark' ? 'white' : 'black',
+        },
+      }).showToast();
+    }
+<
+
+>
+    label, button { display: block; margin-bottom: 5px; }
+<
+
+vim:tw=78:ft=help:norl:

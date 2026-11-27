@@ -1,0 +1,229 @@
+*swift-concurrency.txt*        Swift — владение, память и параллелизм
+Оглавление |swift-help|. Ошибки |swift-errors|.
+
+==============================================================================
+ARC, ВЛАДЕНИЕ И ПАМЯТЬ                              *swift-memory* *swift-память*
+
+ARC удерживает экземпляр класса, пока существуют сильные ссылки.
+weak не удерживает объект и при его уничтожении становится nil.
+unowned также не удерживает объект, но безопасный unowned требует
+живого адресата при обращении. Сильный цикл нужно разорвать на стороне,
+которая не владеет ссылкой. Захват [weak self] нужен, когда объект
+владеет замыканием и замыкание обращается к нему долго.
+
+>swift
+    final class Owner {
+        var child: Child?
+        deinit { print("owner freed") }
+    }
+
+    final class Child {
+        weak var owner: Owner?
+        deinit { print("child freed") }
+    }
+
+    do {
+        var owner: Owner? = Owner()
+        let child = Child()
+        owner?.child = child
+        child.owner = owner
+        print(child.owner != nil)
+        owner = nil
+        print(child.owner == nil)
+        withExtendedLifetime(child) {}
+    }
+<
+Ожидаются true, owner freed, true и child freed на отдельных строках.
+С получением nil слабая ссылка child.owner обнуляется.
+withExtendedLifetime гарантирует,
+что child жив хотя бы до окончания переданного тела. Для ресурсов
+вроде файла применяйте явное закрытие с defer, см. |swift-files|.
+
+Структуры обычно копируемы. struct Handle: ~Copyable запрещает
+обычное копирование значения. borrowing даёт доступ к значению
+без передачи владения, consuming передаёт владение. Для копируемого
+значения компилятор может сохранить независимую копию. inout даёт
+эксклюзивный изменяемый доступ с writeback. deinit у noncopyable
+структуры полезен для ресурса с одним владельцем.
+Span представляет заимствованный непрерывный диапазон и связывает
+его срок жизни с исходным хранилищем. Для новинок 6.4 см. |swift-changes|.
+
+UnsafePointer/Pointee, UnsafeMutablePointer и буферные варианты
+используйте на границе с C. Адрес, срок жизни, привязка типа,
+инициализация, выравнивание и диапазон становятся вашим контрактом.
+Указатель, выданный withUnsafeBytes, действует внутри замыкания.
+При ручном выделении инициализируйте память перед чтением и
+деинициализируйте значения перед deallocate.
+
+>swift
+    let p = UnsafeMutablePointer<Int>.allocate(capacity: 2)
+    p.initialize(repeating: 7, count: 2)
+    defer {
+        p.deinitialize(count: 2)
+        p.deallocate()
+    }
+    p[1] = 35
+    print(p[0] + p[1])
+<
+Ожидается 42. Для массива используйте withUnsafeBufferPointer,
+чтобы работать с существующим буфером. В большинстве задач Array
+или Data выражают владение без ручной очистки. При ручном чтении
+bytes разного типа учитывайте порядок байтов. См. |swift-sockets|.
+
+==============================================================================
+ASYNC, TASK GROUPS И ACTORS                   *swift-concurrency* *swift-задачи*
+
+async разрешает приостановку. await отмечает потенциальную точку
+приостановки, а не создание нового потока. async let запускает
+дочернюю задачу с ограничением области. withThrowingTaskGroup создаёт
+динамическое число дочерних задач и ждёт их завершения. Порядок
+результатов for await соответствует готовности, а не порядку запуска.
+Для указанного порядка добавьте индекс и отсортируйте результат.
+
+Task { … } создаёт неструктурированную задачу и обычно наследует
+actor isolation, приоритет и task-local контекст создателя.
+Task.detached не наследует изоляцию и task-local значения. Не
+используйте его для обхода проверок Sendable. Task.value выдаёт
+результат или ошибку. Для явного завершения вызывайте task.cancel(),
+проверяйте Task.isCancelled или try Task.checkCancellation().
+Отмена кооперативна. На границе вывода проверяйте, что лишний
+результат после отмены не применяется.
+
+actor изолирует изменяемые поля. Между await другая задача может
+изменить состояние, потому проверяйте инварианты после приостановки.
+Sendable гарантирует допустимость передачи значения между областями
+изоляции. @Sendable отмечает переносимое замыкание и проверяет захват.
+@MainActor задаёт изоляцию для кода пользовательского интерфейса.
+nonisolated делает член доступным вне изоляции, без свободной записи
+в поля actor. Swift 6 проверяет гонки на границе этих областей.
+
+>swift
+    actor Counter {
+        private var n = 0
+
+        func add(_ value: Int) { n += value }
+        func total() -> Int { n }
+    }
+
+    let counter = Counter()
+    try await withThrowingTaskGroup(of: Void.self) { group in
+        for value in [2, 3, 5] {
+            group.addTask {
+                try Task.checkCancellation()
+                await counter.add(value)
+            }
+        }
+        try await group.waitForAll()
+    }
+    print(await counter.total())
+<
+Вывод 10. Один Counter сериализует доступ к n. Если нужна общая
+блокировка для короткой синхронной секции, Synchronization.Mutex
+защищает значение, а withLock выдаёт изменяемый доступ в области
+замыкания. Не делайте await внутри обычной блокировки.
+Проверьте доступность модуля на целевой ОС.
+
+Поток значений можно адаптировать через AsyncStream. Вызовы yield
+кладут значения в буфер, finish закрывает поток. Для бесконечного
+источника настройте onTermination и политику буфера.
+>swift
+    let (stream, channel) = AsyncStream.makeStream(of: Int.self)
+    channel.yield(7)
+    channel.yield(8)
+    channel.finish()
+
+    var received: [Int] = []
+    for await value in stream {
+        received.append(value)
+    }
+    print(received)
+<
+Результат [7, 8]. Для задач, которые могут ошибаться, подходит
+AsyncThrowingStream. Синтаксис for try await требует обработки
+ошибки итератора.
+
+==============================================================================
+НОВОЕ В SWIFT 6.4                                        *swift-changes* *swift-6.4*
+
+Синтаксические и библиотечные изменения 6.4 важны при сборке старым
+инструментарием. #if compiler(>=6.4) проверяет версию компилятора.
+#available проверяет доступность API во время запуска на заданной ОС.
+
+  • Optional existential и opaque type допускают any P? и some P?.
+  • Селектор Module::Name различает одноимённые объявления модулей.
+  • @diagnose настраивает диагностику внутри исходного кода.
+  • В асинхронном контексте defer разрешает await.
+  • withTaskCancellationShield помогает завершить операции очистки,
+    когда исходная задача уже отменена.
+  • UniqueArray хранит элементы с одним владельцем, в том числе
+    noncopyable. UniqueBox владеет выделенным значением.
+  • Ref/MutableRef дают ограниченные временем жизни ссылки на
+    заимствованное значение. Iterable описывает обход без копирования.
+  • Свойства могут использовать заимствующие borrow/mutate accessors.
+    withTemporaryAllocation предоставляет временный буфер с очисткой.
+  • @c и @implementation расширяют двустороннее взаимодействие с C.
+    Swift Span может связываться с C++20 std::span при включённом
+    режиме C++ interop и поддерживаемом API.
+  • Subprocess 1.0 ставится отдельно от Swift. Для базового macOS
+    примера Foundation.Process см. |swift-process|.
+
+Сохраните defer64.swift. Этот пример требует компилятор Swift 6.4.
+>swift
+    func cleanup() async {
+        print("cleanup")
+    }
+
+    func work() async -> Int {
+        defer { await cleanup() }
+        print("work")
+        return 42
+    }
+
+    print(await work())
+<
+Ожидаются work, cleanup и 42 на отдельных строках. Отложенная очистка
+завершается прежде, чем результат выдаётся вызывающему коду. Для
+исключений и порядка нескольких defer см. |swift-errors|.
+
+Следующий пример использует новые аксессоры и Iterable. Ветка с
+UniqueArray требует macOS 27, как указано в |swift-api-UniqueArray|.
+Обычный for-in для UniqueArray использует заимствующий обход.
+>swift
+    struct State {
+        var stored = 40
+
+        var value: Int {
+            borrow { return stored }
+            mutate { return &stored }
+        }
+    }
+
+    protocol Labeled {}
+    let current: any Labeled? = nil
+    var state = State()
+    state.value += 2
+    print(state.value, current == nil)
+
+    @available(macOS 27.0, *)
+    func sumBorrowed() -> Int {
+        var values = UniqueArray<Int>()
+        values.append(20)
+        values.append(22)
+        var sum = 0
+        for value in values {
+            sum += value
+        }
+        return sum
+    }
+
+    if #available(macOS 27.0, *) {
+        print(sumBorrowed())
+    } else {
+        print("требуется macOS 27")
+    }
+<
+На macOS 26 результат 42 true, затем требуется macOS 27. На macOS 27
+вторая строка ожидается 42. Для каждого метода проверьте доступность
+по |swift-api-UniqueArray.append| и |swift-api-Iterable|.
+
+vim:tw=78:ft=help:norl:

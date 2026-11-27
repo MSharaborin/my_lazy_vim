@@ -1,0 +1,159 @@
+СОКЕТЫ POSIX                                         *c-sockets* *c-сокеты*
+
+Сетевые функции ниже входят в POSIX, подходят для macOS и Linux.
+На Windows применяется Winsock с другими заголовками и закрытием сокета.
+
+  |c-tcp|  Соединение и чтение потока
+  |c-udp|  Отдельная датаграмма
+
+TCP: СЕРВЕР И КЛИЕНТ                                            *c-tcp*
+
+  socket(AF_INET, SOCK_STREAM, 0) — создать сокет IPv4.
+  bind(fd, addr, len) — привязать локальный адрес. Порт 0 выбирает ОС.
+  listen(fd, backlog) — начать принимать входящие соединения.
+  connect — подключить клиент, accept — получить серверный сокет пары.
+  send(fd, buf, len, flags) — отправить часть данных, при ошибке -1.
+  recv(fd, buf, len, flags) — прочитать доступные байты. 0 после
+      исчерпания данных означает завершение передачи.
+
+Программа создаёт обе стороны в одном процессе на 127.0.0.1, отправляет
+три байта и читает порциями до двух байтов. Вывод — «TCP».
+>
+    #define _POSIX_C_SOURCE 200809L
+    #include <arpa/inet.h>
+    #include <errno.h>
+    #include <netinet/in.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+    #include <sys/socket.h>
+    #include <unistd.h>
+
+    static int send_all(int fd, const char *p, size_t left)
+    {
+        while (left) {
+            ssize_t n = send(fd, p, left, 0);
+            if (n < 0 && errno == EINTR)
+                continue;
+            if (n < 0)
+                return -1;
+            if (n == 0) {
+                errno = EIO;
+                return -1;
+            }
+            p += n;
+            left -= (size_t)n;
+        }
+        return 0;
+    }
+
+    int main(void)
+    {
+        int listener = -1, client = -1, peer = -1;
+        int status = EXIT_FAILURE;
+        struct sockaddr_in address = {.sin_family = AF_INET};
+        if (inet_pton(AF_INET, "127.0.0.1", &address.sin_addr) != 1)
+            return EXIT_FAILURE;
+        socklen_t size = sizeof address;
+        listener = socket(AF_INET, SOCK_STREAM, 0);
+        if (listener < 0 ||
+            bind(listener, (const struct sockaddr *)&address, size) < 0 ||
+            listen(listener, 1) < 0 ||
+            getsockname(listener, (struct sockaddr *)&address, &size) < 0)
+            goto cleanup;
+
+        client = socket(AF_INET, SOCK_STREAM, 0);
+        if (client < 0 ||
+            connect(client, (const struct sockaddr *)&address, size) < 0)
+            goto cleanup;
+        peer = accept(listener, NULL, NULL);
+        if (peer < 0 || send_all(client, "TCP", 3) < 0 ||
+            shutdown(client, SHUT_WR) < 0)
+            goto cleanup;
+
+        for (;;) {
+            char bytes[2];
+            ssize_t n = recv(peer, bytes, sizeof bytes, 0);
+            if (n < 0 && errno == EINTR)
+                continue;
+            if (n < 0)
+                goto cleanup;
+            if (n == 0)
+                break;
+            if (fwrite(bytes, 1, (size_t)n, stdout) != (size_t)n)
+                goto cleanup;
+        }
+        if (putchar('\n') != EOF)
+            status = EXIT_SUCCESS;
+
+    cleanup:
+        if (status != EXIT_SUCCESS)
+            perror("TCP");
+        if (peer >= 0) close(peer);
+        if (client >= 0) close(client);
+        if (listener >= 0) close(listener);
+        return status;
+    }
+<
+TCP сохраняет порядок байтов, но границы send в recv не сохранены.
+shutdown(SHUT_WR) завершает отправку, не закрывая приём. Для протокола с
+несколькими сообщениями определите длину или разделитель. Для длительных
+сетевых операций настройте тайм-ауты и обработку SIGPIPE при разрыве
+соединения. Пример рассчитан на короткий локальный обмен.
+
+UDP: ОТПРАВКА И ПРИЁМ                                           *c-udp*
+
+  socket(AF_INET, SOCK_DGRAM, 0) — сокет датаграмм.
+  sendto(fd, buf, len, flags, addr, addrlen) — отправить датаграмму.
+  recvfrom(fd, buf, len, flags, addr, &addrlen) — получить сообщение
+      и адрес отправителя. Размер возвращается в байтах.
+
+Программа получает одну локальную датаграмму. Вывод — «PING».
+>
+    #define _POSIX_C_SOURCE 200809L
+    #include <arpa/inet.h>
+    #include <netinet/in.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+    #include <sys/socket.h>
+    #include <sys/time.h>
+    #include <unistd.h>
+
+    int main(void)
+    {
+        struct sockaddr_in address = {.sin_family = AF_INET};
+        if (inet_pton(AF_INET, "127.0.0.1", &address.sin_addr) != 1)
+            return EXIT_FAILURE;
+        int server = socket(AF_INET, SOCK_DGRAM, 0);
+        int client = socket(AF_INET, SOCK_DGRAM, 0);
+        int status = EXIT_FAILURE;
+        const struct timeval timeout = {.tv_sec = 2};
+        socklen_t size = sizeof address;
+        if (server < 0 || client < 0 ||
+            setsockopt(server, SOL_SOCKET, SO_RCVTIMEO,
+                       &timeout, sizeof timeout) < 0 ||
+            bind(server, (const struct sockaddr *)&address, size) < 0 ||
+            getsockname(server, (struct sockaddr *)&address, &size) < 0 ||
+            sendto(client, "PING", 4, 0,
+                   (const struct sockaddr *)&address, size) != 4)
+            goto cleanup;
+        char data[32];
+        ssize_t n = recvfrom(server, data, sizeof data, 0, NULL, NULL);
+        if (n < 0)
+            goto cleanup;
+        printf("%.*s\n", (int)n, data);
+        status = EXIT_SUCCESS;
+
+    cleanup:
+        if (status != EXIT_SUCCESS)
+            perror("UDP");
+        if (server >= 0) close(server);
+        if (client >= 0) close(client);
+        return status;
+    }
+<
+UDP может терять, дублировать и переставлять датаграммы. Пустая
+датаграмма допустима. Буфер должен вмещать ожидаемое сообщение, иначе
+часть может быть отброшена. Для имён узлов и IPv6 используйте
+getaddrinfo. htons и htonl переводят числа в сетевой порядок байтов.
+
+vim:tw=78:ft=help:norl:

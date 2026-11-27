@@ -1,0 +1,147 @@
+*react-api-eslint-plugin-react-hooks-lints-set-state-in-render*
+set-state-in-render
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+Проверки против безусловного установления состояния во время рендеринга,
+которое может вызвать дополнительные рендеры и потенциальные бесконечные
+петли рендеринга.
+
+Validates against unconditionally setting state during render, which can
+trigger additional renders and potential infinite render loops.
+
+Rule Details ~
+
+Вызов `setState` во время рендеринга безусловно запускает другой рендер
+перед тем, как текущий завершится. Это создает бесконечный цикл, который
+сбивает ваше приложение.
+
+Calling `setState` during render unconditionally triggers another render
+before the current one finishes. This creates an infinite loop that crashes
+your app.
+
+Common Violations ~
+
+Invalid ~
+
+>
+    // ❌ Unconditional setState directly in render
+    function Component({value}) {
+      const [count, setCount] = useState(0);
+      setCount(value); // Infinite loop!
+      return <div>{count}</div>;
+    }
+<
+
+Valid ~
+
+>
+    // ✅ Derive during render
+    function Component({items}) {
+      const sorted = [...items].sort(); // Just calculate it in render
+      return <ul>{sorted.map(/*...*/)}</ul>;
+    }
+    
+    // ✅ Set state in event handler
+    function Component() {
+      const [count, setCount] = useState(0);
+      return (
+        <button onClick={() => setCount(count + 1)}>
+          {count}
+        </button>
+      );
+    }
+    
+    // ✅ Derive from props instead of setting state
+    function Component({user}) {
+      const name = user?.name || '';
+      const email = user?.email || '';
+      return <div>{name}</div>;
+    }
+    
+    // ✅ Conditionally derive state from props and state from previous renders
+    function Component({ items }) {
+      const [isReverse, setIsReverse] = useState(false);
+      const [selection, setSelection] = useState(null);
+    
+      const [prevItems, setPrevItems] = useState(items);
+      if (items !== prevItems) { // This condition makes it valid
+        setPrevItems(items);
+        setSelection(null);
+      }
+      // ...
+    }
+<
+
+Разбор ошибок ~
+
+I want to sync state to a prop ~
+
+Распространенная проблема заключается в попытке "исправить" состояние после
+его рендеринга. Предположим, вы хотите, чтобы счетчик не превышал `max`:
+
+A common problem is trying to "fix" state after it renders. Suppose you want
+to keep a counter from exceeding a `max` prop:
+
+>
+    // ❌ Wrong: clamps during render
+    function Counter({max}) {
+      const [count, setCount] = useState(0);
+    
+      if (count > max) {
+        setCount(max);
+      }
+    
+      return (
+        <button onClick={() => setCount(count + 1)}>
+          {count}
+        </button>
+      );
+    }
+<
+
+Как только `count` превышает `max`, запускается бесконечный цикл.
+
+As soon as `count` exceeds `max`, an infinite loop is triggered.
+
+Вместо этого часто лучше перенести эту логику на событие (место, где
+состояние впервые установлено). Например, вы можете нажать максимум в момент
+обновления состояния:
+
+Instead, it's often better to move this logic to the event (the place where
+the state is first set). For example, you can enforce the maximum at the
+moment you update state:
+
+>
+    // ✅ Clamp when updating
+    function Counter({max}) {
+      const [count, setCount] = useState(0);
+    
+      const increment = () => {
+        setCount(current => Math.min(current + 1, max));
+      };
+    
+      return <button onClick={increment}>{count}</button>;
+    }
+<
+
+Теперь сеттер работает только в ответ на щелчок, React обычно завершает
+рендеринг, а `count` никогда не пересекает `max`.
+
+Now the setter only runs in response to the click, React finishes the render
+normally, and `count` never crosses `max`.
+
+В редких случаях может потребоваться корректировка состояния на основе
+информации из предыдущих рендеров. Для тех, кто следует этой схеме установки
+состояния условно.
+
+In rare cases, you may need to adjust state based on information from
+previous renders. For those, follow this pattern of setting state
+conditionally.
+
+|react-api-useState|
+
+vim:tw=78:ft=help:norl:

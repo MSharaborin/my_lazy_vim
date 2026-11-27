@@ -1,0 +1,4376 @@
+*go-api-module-encoding/json*
+Пакет encoding/json · Go 1.27.4
+
+|go-help|  |go-api-index|
+
+Мигрировать в v2
+
+Migrating to v2
+
+Этот пакет (т.е. кодирование/json) теперь официально известен как пакет v1,
+поскольку пакет v2 теперь существует при кодировании/json/v2. Все поведение
+пакета v1 реализовано с точки зрения пакета v2 с соответствующим набором
+опций, указанных, чтобы сохранить историческое поведение v1.
+
+This package (i.e., encoding/json) is now formally known as the v1 package
+since a v2 package now exists at encoding/json/v2. All the behavior of the
+v1 package is implemented in terms of the v2 package with the appropriate
+set of options specified that preserve the historical behavior of v1.
+
+|go-api-module-encoding/json|  |go-api-module-encoding/json/v2|
+
+Функция [jsonv2.Marshal] является новым эквивалентом v1 Маршал. Функция
+[jsonv2.Unmarshal] является новым эквивалентом v1 Унмаршал. Функции v2 имеют
+ту же вызывающую подпись, что и эквивалент v1, за исключением того, что они
+принимают вариативные аргументы опционов, которые могут быть указаны для
+изменения поведения маршала или унмаршала. Как v1, так и v2 обычно ведут
+себя аналогичным образом, но есть некоторые заметные различия.
+
+The [jsonv2.Marshal] function is the newer equivalent of v1 Marshal. The
+[jsonv2.Unmarshal] function is the newer equivalent of v1 Unmarshal. The v2
+functions have the same calling signature as the v1 equivalent except that
+they take in variadic Options arguments that can be specified to alter the
+behavior of marshal or unmarshal. Both v1 and v2 generally behave in similar
+ways, but there are some notable differences.
+
+|go-api-encoding/json.Marshal|  |go-api-encoding/json.Unmarshal|
+|go-api-encoding/json.Options|
+
+Ниже приведен список различий между v1 и v2:
+
+The following is a list of differences between v1 and v2:
+
+>
+    - In v1, JSON object members are unmarshaled into a Go struct using a
+      case-insensitive name match with the JSON name of the fields.
+      In contrast, v2 matches fields using an exact, case-sensitive match.
+      The [jsonv2.MatchCaseInsensitiveNames] and [MatchCaseSensitiveDelimiter]
+      options control this behavior difference. To explicitly specify a Go struct
+      field to use a particular name matching scheme, either the `case:ignore`
+      or the `case:strict` field option can be specified.
+      Field-specified options take precedence over caller-specified options.
+<
+
+>
+    - In v1, when marshaling a Go struct, a field marked as `omitempty`
+      is omitted if the field value is an "empty" Go value, which is defined as
+      false, 0, a nil pointer, a nil interface value, and
+      any empty array, slice, map, or string. In contrast, v2 redefines
+      `omitempty` to omit a field if it encodes as an "empty" JSON value,
+      which is defined as a JSON null, or an empty JSON string, object, or array.
+      The [OmitEmptyWithLegacySemantics] option controls this behavior difference.
+      Note that `omitempty` behaves identically in both v1 and v2 for a
+      Go array, slice, map, or string (assuming no user-defined MarshalJSON method
+      overrides the default representation). Existing usages of `omitempty` on a
+      Go bool, number, pointer, or interface value should migrate to specifying
+      `omitzero` instead (which is identically supported in both v1 and v2).
+<
+
+>
+    - In v1, a Go struct field marked as `string` can be used to quote a
+      Go string, bool, number, or pointer to such as a JSON string.
+      In contrast, v2 restricts the `string` option to only quote a value
+      that would normally be represented as a JSON number,
+      but also expands support for it to operate with any Go type
+      that would normally be represented as a JSON number.
+      The [StringifyWithLegacySemantics] option controls this behavior difference.
+<
+
+>
+    - In v1, a nil Go slice or Go map is marshaled as a JSON null.
+      In contrast, v2 marshals a nil Go slice or Go map as
+      an empty JSON array or JSON object, respectively.
+      The [jsonv2.FormatNilSliceAsNull] and [jsonv2.FormatNilMapAsNull] options
+      control this behavior difference.
+<
+
+>
+    - In v1, a Go array may be unmarshaled from a JSON array of any length.
+      In contrast, in v2 a Go array must be unmarshaled from a JSON array
+      of the same length, otherwise it results in an error.
+      The [UnmarshalArrayFromAnyLength] option controls this behavior difference.
+<
+
+>
+    - In v1, a Go byte array is represented as a JSON array of JSON numbers.
+      In contrast, in v2 a Go byte array is represented as a Base64-encoded JSON string.
+      The [FormatByteArrayAsArray] option controls this behavior difference.
+<
+
+>
+    - In v1, MarshalJSON methods declared on a pointer receiver are only called
+      if the Go value is addressable. In contrast, in v2 a MarshalJSON method
+      is always callable regardless of addressability.
+      The [CallMethodsWithLegacySemantics] option controls this behavior difference.
+<
+
+>
+    - In v1, MarshalJSON and UnmarshalJSON methods are never called for Go map keys.
+      In contrast, in v2 a MarshalJSON or UnmarshalJSON method is eligible for
+      being called for Go map keys.
+      The [CallMethodsWithLegacySemantics] option controls this behavior difference.
+<
+
+>
+    - In v1, a Go map is marshaled in a deterministic order.
+      In contrast, in v2 a Go map is marshaled in a non-deterministic order.
+      The [jsonv2.Deterministic] option controls this behavior difference.
+<
+
+>
+    - In v1, JSON strings are encoded with HTML-specific or JavaScript-specific
+      characters being escaped. In contrast, in v2 JSON strings use the minimal
+      encoding and only escape if required by the JSON grammar.
+      The [jsontext.EscapeForHTML] and [jsontext.EscapeForJS] options
+      control this behavior difference.
+<
+
+>
+    - In v1, bytes of invalid UTF-8 within a string are silently replaced with
+      the Unicode replacement character. In contrast, in v2 the presence of
+      invalid UTF-8 results in an error. The [jsontext.AllowInvalidUTF8] option
+      controls this behavior difference.
+<
+
+>
+    - In v1, a JSON object with duplicate names is permitted.
+      In contrast, in v2 a JSON object with duplicate names results in an error.
+      The [jsontext.AllowDuplicateNames] option controls this behavior difference.
+<
+
+>
+    - In v1, when unmarshaling a JSON null into a non-empty Go value it will
+      inconsistently either zero out the value or do nothing.
+      In contrast, in v2 unmarshaling a JSON null will consistently and always
+      zero out the underlying Go value. The [MergeWithLegacySemantics] option
+      controls this behavior difference.
+<
+
+>
+    - In v1, when unmarshaling a JSON value into a non-zero Go value,
+      it merges into the original Go value for array elements, slice elements,
+      struct fields (but not map values),
+      pointer values, and interface values (only if a non-nil pointer).
+      In contrast, in v2 unmarshal merges into the Go value
+      for struct fields, map values, pointer values, and interface values.
+      In general, the v2 semantic merges when unmarshaling a JSON object,
+      otherwise it replaces the value. The [MergeWithLegacySemantics] option
+      controls this behavior difference.
+<
+
+>
+    - In v1, a [time.Duration] is represented as a JSON number containing
+      the decimal number of nanoseconds. In contrast, in v2 a [time.Duration]
+      has no default representation and results in a runtime error.
+      The [FormatDurationAsNano] option controls this behavior difference.
+<
+
+>
+    - In v1, errors are never reported at runtime for Go struct types
+      that have some form of structural error (e.g., a malformed tag option).
+      In contrast, v2 reports a runtime error for Go types that are invalid
+      as they relate to JSON serialization. For example, a Go struct
+      with only unexported fields cannot be serialized.
+      The [ReportErrorsWithLegacySemantics] option controls this behavior difference.
+<
+
+Как уже упоминалось, вся v1 реализована в терминах v2, где опции неявно
+указаны для выбора в унаследованное поведение. Например, маршал напрямую
+звонит [jsonv2.Marshal] с DefaultOptionsV1. Аналогично, Unmarshal напрямую
+звонит [jsonv2.Unmarshal] с DefaultOptionsV1. Опция DefaultOptionsV1
+представляет собой набор всех опций, которые определяют поведение по
+умолчанию v1.
+
+As mentioned, the entirety of v1 is implemented in terms of v2, where
+options are implicitly specified to opt into legacy behavior. For example,
+Marshal directly calls [jsonv2.Marshal] with DefaultOptionsV1. Similarly,
+Unmarshal directly calls [jsonv2.Unmarshal] with DefaultOptionsV1. The
+DefaultOptionsV1 option represents the set of all options that specify
+default v1 behavior.
+
+|go-api-encoding/json.Marshal|  |go-api-encoding/json.DefaultOptionsV1|
+|go-api-encoding/json.Unmarshal|
+
+Для многих различий в поведении существуют варианты поля структуры Go,
+которые автор типа Go может указать для управления поведением таким образом,
+что тип представлен одинаково в JSON под семантикой v1 или v2.
+
+For many of the behavior differences, there are Go struct field options that
+the author of a Go type can specify to control the behavior such that the
+type is represented identically in JSON under either v1 or v2 semantics.
+
+Доступность DefaultOptionsV1 и [jsonv2.DefaultOptionsV2], где более поздние
+варианты имеют приоритет над прежними, позволяет постепенно перемещаться от
+v1 к v2.
+
+The availability of DefaultOptionsV1 and [jsonv2.DefaultOptionsV2], where
+later options take precedence over former options allows for a gradual
+migration from v1 to v2. For example:
+
+|go-api-encoding/json.DefaultOptionsV1|
+
+>
+    - jsonv1.Marshal(v)
+      uses default v1 semantics.
+<
+
+>
+    - jsonv2.Marshal(v, jsonv1.DefaultOptionsV1())
+      is semantically equivalent to jsonv1.Marshal
+      and thus uses default v1 semantics.
+<
+
+>
+    - jsonv2.Marshal(v, jsonv1.DefaultOptionsV1(), jsontext.AllowDuplicateNames(false))
+      uses mostly v1 semantics, but opts into one particular v2-specific behavior.
+<
+
+>
+    - jsonv2.Marshal(v, jsonv1.CallMethodsWithLegacySemantics(true))
+      uses mostly v2 semantics, but opts into one particular v1-specific behavior.
+<
+
+>
+    - jsonv2.Marshal(v, ..., jsonv2.DefaultOptionsV2())
+      is semantically equivalent to jsonv2.Marshal since
+      jsonv2.DefaultOptionsV2 overrides any options specified earlier
+      and thus uses default v2 semantics.
+<
+
+>
+    - jsonv2.Marshal(v)
+      uses default v2 semantics.
+<
+
+Все новые варианты использования «json» в Go должны использовать пакет v2,
+но пакет v1 всегда будет поддерживаться.
+
+All new usages of "json" in Go should use the v2 package, but the v1 package
+will forever remain supported.
+
+См. [encoding/json/v2 Migration Guide] для получения дополнительной
+информации о подходах к миграции.
+
+See the [encoding/json/v2 Migration Guide] for additional detail on
+migration approaches.
+
+[encoding/json/v2 Migration Guide]:
+
+Пакет json реализует кодирование и декодирование JSON, как определено в RFC
+7159.Картирование между значениями JSON и Go описано в документации для
+функций Маршала и Унмаршала.
+
+Package json implements encoding and decoding of JSON as defined in RFC
+7159. The mapping between JSON and Go values is described in the
+documentation for the Marshal and Unmarshal functions.
+
+См. раздел "JSON and Go" для ознакомления с этим пакетом:
+
+See "JSON and Go" for an introduction to this package:
+
+# соображения безопасности
+
+# Security Considerations
+
+Стандарт JSON (RFC 7159) является слабым в определении ряда парсерных
+поведений. Таким образом, многие парсеры JSON ведут себя по-разному в
+различных сценариях. Эти различия в парсерах означают, что системы,
+использующие несколько независимых реализаций парсера JSON, могут различать
+один и тот же объект JSON по-разному.
+
+The JSON standard (RFC 7159) is lax in its definition of a number of parser
+behaviors. As such, many JSON parsers behave differently in various
+scenarios. These differences in parsers mean that systems that use multiple
+independent JSON parser implementations may parse the same JSON object in
+differing ways.
+
+Системы, которые полагаются на объект JSON, который последовательно
+анализируется в целях безопасности, должны быть осторожны, чтобы понять
+поведение этого парсера, а также то, как это поведение может вызвать
+проблемы с совместимостью с другими реализациями парсера.
+
+Systems that rely on a JSON object being parsed consistently for security
+purposes should be careful to understand the behaviors of this parser, as
+well as how these behaviors may cause interoperability issues with other
+parser implementations.
+
+В связи с обещанием совместимости с Go Backwards (существует ряд моделей
+поведения, которые могут вызывать проблемы с совместимостью, но не могут
+быть изменены. В частности, следующие модели поведения при анализе могут
+вызывать проблемы:
+
+Due to the Go Backwards Compatibility promise ( there are a number of
+behaviors this package exhibits that may cause interoperability issues, but
+cannot be changed. In particular the following parsing behaviors may cause
+issues:
+
+>
+    - If a JSON object contains duplicate keys, keys are processed in the order
+      they are observed, meaning later values will replace or be merged into
+      prior values, depending on the field type (in particular maps and structs
+      will have values merged, while other types have values replaced).
+    - When parsing a JSON object into a Go struct, keys are considered in a
+      case-insensitive fashion.
+    - When parsing a JSON object into a Go struct, unknown keys in the JSON
+      object are ignored (unless a [Decoder] is used and
+      [Decoder.DisallowUnknownFields] has been called).
+    - Invalid UTF-8 bytes in JSON strings are replaced by the Unicode
+      replacement character.
+    - Large JSON number integers will lose precision when unmarshaled into
+      floating-point types.
+<
+
+Пакет json реализует кодирование и декодирование JSON, как определено в RFC
+7159.Картирование между значениями JSON и Go описано в документации для
+функций Маршала и Унмаршала.
+
+Package json implements encoding and decoding of JSON as defined in RFC
+7159. The mapping between JSON and Go values is described in the
+documentation for the Marshal and Unmarshal functions.
+
+[JSON и Go] для ознакомления с этим пакетом.
+
+See [JSON and Go] for an introduction to this package.
+
+# соображения безопасности
+
+# Security Considerations
+
+См. раздел "Обеспечение безопасности" в кодировке/json/v2.
+
+See the "Security Considerations" section in encoding/json/v2.
+
+|go-api-module-encoding/json/v2|
+
+По историческим причинам поведение по умолчанию кодирования v1/json, к
+сожалению, работает с менее безопасными по умолчанию.Вместо этого
+рекомендуется использовать кодирование/json/v2 для новых применений JSON в
+Go.
+
+For historical reasons, the default behavior of v1 encoding/json
+unfortunately operates with less secure defaults. New usages of JSON in Go
+are encouraged to use encoding/json/v2 instead.
+
+|go-api-module-encoding/json|  |go-api-module-encoding/json/v2|
+
+[JSON и Go]:
+
+[JSON and Go]:
+
+СОСТАВ ПАКЕТА ~
+
+  |go-api-encoding/json.CallMethodsWithLegacySemantics|  функция
+  |go-api-encoding/json.Compact|  функция
+  |go-api-encoding/json.Decoder|  тип
+  |go-api-encoding/json.DefaultOptionsV1|  функция
+  |go-api-encoding/json.Delim|  тип
+  |go-api-encoding/json.Encoder|  тип
+  |go-api-encoding/json.FormatByteArrayAsArray|  функция
+  |go-api-encoding/json.FormatBytesWithLegacySemantics|  функция
+  |go-api-encoding/json.FormatDurationAsNano|  функция
+  |go-api-encoding/json.HTMLEscape|  функция
+  |go-api-encoding/json.Indent|  функция
+  |go-api-encoding/json.InvalidUTF8Error|  тип
+  |go-api-encoding/json.InvalidUnmarshalError|  тип
+  |go-api-encoding/json.Marshal|  функция
+  |go-api-encoding/json.MarshalIndent|  функция
+  |go-api-encoding/json.Marshaler|  тип
+  |go-api-encoding/json.MarshalerError|  тип
+  |go-api-encoding/json.MatchCaseSensitiveDelimiter|  функция
+  |go-api-encoding/json.MergeWithLegacySemantics|  функция
+  |go-api-encoding/json.NewDecoder|  функция
+  |go-api-encoding/json.NewEncoder|  функция
+  |go-api-encoding/json.Number|  тип
+  |go-api-encoding/json.OmitEmptyWithLegacySemantics|  функция
+  |go-api-encoding/json.Options|  тип
+  |go-api-encoding/json.ParseBytesWithLooseRFC4648|  функция
+  |go-api-encoding/json.ParseTimeWithLooseRFC3339|  функция
+  |go-api-encoding/json.RawMessage|  тип
+  |go-api-encoding/json.ReportErrorsWithLegacySemantics|  функция
+  |go-api-encoding/json.StringifyWithLegacySemantics|  функция
+  |go-api-encoding/json.SyntaxError|  тип
+  |go-api-encoding/json.Token|  тип
+  |go-api-encoding/json.Unmarshal|  функция
+  |go-api-encoding/json.UnmarshalArrayFromAnyLength|  функция
+  |go-api-encoding/json.UnmarshalFieldError|  тип
+  |go-api-encoding/json.UnmarshalTypeError|  тип
+  |go-api-encoding/json.Unmarshaler|  тип
+  |go-api-encoding/json.UnsupportedTypeError|  тип
+  |go-api-encoding/json.UnsupportedValueError|  тип
+  |go-api-encoding/json.Valid|  функция
+
+============================================================================
+*go-api-encoding/json.CallMethodsWithLegacySemantics*
+encoding/json.CallMethodsWithLegacySemantics
+
+В перечне API с Go 1.27.
+
+>
+    func CallMethodsWithLegacySemantics(v bool) Options
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+CallMethodsWithLegacySemantics указывает, что вызов типовых и немаршалных
+методов следует за унаследованной семантикой:
+
+CallMethodsWithLegacySemantics specifies that calling of type-provided
+marshal and unmarshal methods follow legacy semantics:
+
+>
+    - When marshaling, a marshal method declared on a pointer receiver
+      is only called if the Go value is addressable.
+      Values obtained from an interface or map element are not addressable.
+      Values obtained from a pointer or slice element are addressable.
+      Values obtained from an array element or struct field inherit
+      the addressability of the parent. In contrast, the v2 semantic
+      is to always call marshal methods regardless of addressability.
+<
+
+>
+    - When marshaling or unmarshaling, the [Marshaler] or [Unmarshaler]
+      methods are ignored for map keys. However, [encoding.TextMarshaler]
+      or [encoding.TextUnmarshaler] are still callable.
+      In contrast, the v2 semantic is to serialize map keys
+      like any other value (with regard to calling methods),
+      which may include calling [Marshaler] or [Unmarshaler] methods,
+      where it is the implementation's responsibility to represent the
+      Go value as a JSON string (as required for JSON object names).
+<
+
+>
+    - When marshaling, if a map key value implements a marshal method
+      and is a nil pointer, then it is serialized as an empty JSON string.
+      In contrast, the v2 semantic is to report an error.
+<
+
+>
+    - When marshaling, if an interface type implements a marshal method
+      and the interface value is a nil pointer to a concrete type,
+      then the marshal method is always called.
+      In contrast, the v2 semantic is to never directly call methods
+      on interface values and to instead defer evaluation based upon
+      the underlying concrete value. Similar to non-interface values,
+      marshal methods are not called on nil pointers and
+      are instead serialized as a JSON null.
+<
+
+Это влияет на маршалинг или на unmarshaling. По умолчанию v1 - true.
+
+This affects either marshaling or unmarshaling. The v1 default is true.
+
+Исходник: src/encoding/json/v2_options.go
+
+============================================================================
+*go-api-encoding/json.Compact*
+encoding/json.Compact
+
+>
+    func Compact(dst *bytes.Buffer, src []byte) error
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Компактные приложения к JSON -кодируемой src с незначительными
+пространственными символами ускользают.
+
+Compact appends to dst the JSON-encoded src with insignificant space
+characters elided.
+
+Исходник: src/encoding/json/indent.go, src/encoding/json/v2_indent.go
+
+============================================================================
+*go-api-encoding/json.Decoder*
+encoding/json.Decoder
+
+Поля и методы ~
+
+|go-api-encoding/json.Decoder.Buffered|
+|go-api-encoding/json.Decoder.Decode|
+|go-api-encoding/json.Decoder.DisallowUnknownFields|
+|go-api-encoding/json.Decoder.InputOffset|
+|go-api-encoding/json.Decoder.More|  |go-api-encoding/json.Decoder.Token|
+|go-api-encoding/json.Decoder.UseNumber|
+
+>
+    type Decoder struct {
+    }
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Декодер считывает и декодирует значения JSON из входного потока.
+
+A Decoder reads and decodes JSON values from an input stream.
+
+Исходник: src/encoding/json/stream.go, src/encoding/json/v2_stream.go
+
+Пример из исходников Go ~
+
+This example uses a Decoder to decode a stream of distinct JSON values.
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "io"
+        "log"
+        "strings"
+    
+        "encoding/json"
+    )
+    
+    func main() {
+        const jsonStream = `
+        {"Name": "Ed", "Text": "Knock knock."}
+        {"Name": "Sam", "Text": "Who's there?"}
+        {"Name": "Ed", "Text": "Go fmt."}
+        {"Name": "Sam", "Text": "Go fmt who?"}
+        {"Name": "Ed", "Text": "Go fmt yourself!"}
+    `
+        type Message struct {
+            Name, Text string
+        }
+        dec := json.NewDecoder(strings.NewReader(jsonStream))
+        for {
+            var m Message
+            if err := dec.Decode(&m); err == io.EOF {
+                break
+            } else if err != nil {
+                log.Fatal(err)
+            }
+            fmt.Printf("%s: %s\n", m.Name, m.Text)
+        }
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    Ed: Knock knock.
+    Sam: Who's there?
+    Ed: Go fmt.
+    Sam: Go fmt who?
+    Ed: Go fmt yourself!
+<
+
+Пример из исходников Go ~
+
+This example uses a Decoder to decode a stream of distinct JSON values.
+
+>
+    package main
+    
+    import (
+        "encoding/json"
+        "fmt"
+        "io"
+        "log"
+        "strings"
+    )
+    
+    func main() {
+        const jsonStream = `
+        {"Name": "Ed", "Text": "Knock knock."}
+        {"Name": "Sam", "Text": "Who's there?"}
+        {"Name": "Ed", "Text": "Go fmt."}
+        {"Name": "Sam", "Text": "Go fmt who?"}
+        {"Name": "Ed", "Text": "Go fmt yourself!"}
+    `
+        type Message struct {
+            Name, Text string
+        }
+        dec := json.NewDecoder(strings.NewReader(jsonStream))
+        for {
+            var m Message
+            if err := dec.Decode(&m); err == io.EOF {
+                break
+            } else if err != nil {
+                log.Fatal(err)
+            }
+            fmt.Printf("%s: %s\n", m.Name, m.Text)
+        }
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    Ed: Knock knock.
+    Sam: Who's there?
+    Ed: Go fmt.
+    Sam: Go fmt who?
+    Ed: Go fmt yourself!
+<
+
+============================================================================
+*go-api-encoding/json.Decoder.Buffered*
+encoding/json.Decoder.Buffered
+
+В перечне API с Go 1.1.
+
+>
+    func (dec *Decoder) Buffered() io.Reader
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Буферизованный возвращает считывателю данные, оставшиеся в непрочитанном
+буфере, которые могут содержать ноль или более байтов. Это данные, уже
+потребленные из входного io.Reader, но еще не прочитанные вызовом
+Decoder.Decode или Decoder.Token. Он может содержать байты, которые не
+образуют действительный JSON, поскольку он еще не был проверен в
+соответствии с грамматикой JSON. Точное количество буферизованных данных
+является деталью реализации декодера и может меняться с течением времени.
+
+Buffered returns a reader of the data remaining in the unread buffer, which
+may contain zero or more bytes. This is the data already consumed from the
+input io.Reader, but not yet read by a Decoder.Decode or Decoder.Token call.
+It may contain bytes that do not form valid JSON as it has not yet been
+validated according to the JSON grammar. The exact amount of buffered data
+is an implementation detail of the Decoder and may change over time.
+
+|go-api-io.Reader|  |go-api-encoding/json.Decoder.Decode|
+|go-api-encoding/json.Decoder.Token|
+
+Ответственность абонента заключается в том, чтобы соединить этот буфер с
+остальной частью входного считывателя для получения полной
+последовательности байтов после последнего декодированного значения JSON.
+
+It is the caller's responsibility to concatenate this buffer with the
+remainder of the input Reader to obtain the full sequence of bytes after the
+last decoded JSON value.
+
+Читатель действителен до следующего звонка в Decoder.Decode или
+Decoder.Token.
+
+The reader is valid until the next call to Decoder.Decode or Decoder.Token.
+
+|go-api-encoding/json.Decoder.Decode|  |go-api-encoding/json.Decoder.Token|
+
+Исходник: src/encoding/json/stream.go, src/encoding/json/v2_stream.go
+
+============================================================================
+*go-api-encoding/json.Decoder.Decode*
+encoding/json.Decoder.Decode
+
+>
+    func (dec *Decoder) Decode(v any) error
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Декодирует следующее значение JSON -кодируется от его входа и сохраняет его
+в значении, указанном v.
+
+Decode reads the next JSON-encoded value from its input and stores it in the
+value pointed to by v.
+
+См. документацию для Unmarshal для подробной информации о преобразовании
+JSON в значение Go.
+
+See the documentation for Unmarshal for details about the conversion of JSON
+into a Go value.
+
+|go-api-encoding/json.Unmarshal|
+
+Исходник: src/encoding/json/stream.go, src/encoding/json/v2_stream.go
+
+Пример из исходников Go ~
+
+This example uses a Decoder to decode a streaming array of JSON objects.
+
+>
+    package main
+    
+    import (
+        "encoding/json"
+        "fmt"
+        "log"
+        "strings"
+    )
+    
+    func main() {
+        const jsonStream = `
+        [
+            {"Name": "Ed", "Text": "Knock knock."},
+            {"Name": "Sam", "Text": "Who's there?"},
+            {"Name": "Ed", "Text": "Go fmt."},
+            {"Name": "Sam", "Text": "Go fmt who?"},
+            {"Name": "Ed", "Text": "Go fmt yourself!"}
+        ]
+    `
+        type Message struct {
+            Name, Text string
+        }
+        dec := json.NewDecoder(strings.NewReader(jsonStream))
+    
+        // read open bracket
+        t, err := dec.Token()
+        if err != nil {
+            log.Fatal(err)
+        }
+        fmt.Printf("%T: %v\n", t, t)
+    
+        // while the array contains values
+        for dec.More() {
+            var m Message
+            // decode an array value (Message)
+            err := dec.Decode(&m)
+            if err != nil {
+                log.Fatal(err)
+            }
+    
+            fmt.Printf("%v: %v\n", m.Name, m.Text)
+        }
+    
+        // read closing bracket
+        t, err = dec.Token()
+        if err != nil {
+            log.Fatal(err)
+        }
+        fmt.Printf("%T: %v\n", t, t)
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    json.Delim: [
+    Ed: Knock knock.
+    Sam: Who's there?
+    Ed: Go fmt.
+    Sam: Go fmt who?
+    Ed: Go fmt yourself!
+    json.Delim: ]
+<
+
+Пример из исходников Go ~
+
+This example uses a Decoder to decode a streaming array of JSON objects.
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "log"
+        "strings"
+    
+        "encoding/json"
+    )
+    
+    func main() {
+        const jsonStream = `
+        [
+            {"Name": "Ed", "Text": "Knock knock."},
+            {"Name": "Sam", "Text": "Who's there?"},
+            {"Name": "Ed", "Text": "Go fmt."},
+            {"Name": "Sam", "Text": "Go fmt who?"},
+            {"Name": "Ed", "Text": "Go fmt yourself!"}
+        ]
+    `
+        type Message struct {
+            Name, Text string
+        }
+        dec := json.NewDecoder(strings.NewReader(jsonStream))
+    
+        // read open bracket
+        t, err := dec.Token()
+        if err != nil {
+            log.Fatal(err)
+        }
+        fmt.Printf("%T: %v\n", t, t)
+    
+        // while the array contains values
+        for dec.More() {
+            var m Message
+            // decode an array value (Message)
+            err := dec.Decode(&m)
+            if err != nil {
+                log.Fatal(err)
+            }
+    
+            fmt.Printf("%v: %v\n", m.Name, m.Text)
+        }
+    
+        // read closing bracket
+        t, err = dec.Token()
+        if err != nil {
+            log.Fatal(err)
+        }
+        fmt.Printf("%T: %v\n", t, t)
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    json.Delim: [
+    Ed: Knock knock.
+    Sam: Who's there?
+    Ed: Go fmt.
+    Sam: Go fmt who?
+    Ed: Go fmt yourself!
+    json.Delim: ]
+<
+
+============================================================================
+*go-api-encoding/json.Decoder.DisallowUnknownFields*
+encoding/json.Decoder.DisallowUnknownFields
+
+В перечне API с Go 1.10.
+
+>
+    func (dec *Decoder) DisallowUnknownFields()
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+DisallowUnknownFields заставляет декодер возвращать ошибку, когда пункт
+назначения является структурой, а вход содержит ключи объекта, которые не
+соответствуют каким-либо неигнорированным экспортируемым полям в пункте
+назначения.
+
+DisallowUnknownFields causes the Decoder to return an error when the
+destination is a struct and the input contains object keys which do not
+match any non-ignored, exported fields in the destination.
+
+Исходник: src/encoding/json/stream.go, src/encoding/json/v2_stream.go
+
+============================================================================
+*go-api-encoding/json.Decoder.InputOffset*
+encoding/json.Decoder.InputOffset
+
+В перечне API с Go 1.14.
+
+>
+    func (dec *Decoder) InputOffset() int64
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+InputOffset возвращает смещение байта входного потока текущего положения
+декодера. Смещение дает местоположение конца последнего возвращенного токена
+и начала следующего токена.
+
+InputOffset returns the input stream byte offset of the current decoder
+position. The offset gives the location of the end of the most recently
+returned token and the beginning of the next token.
+
+Исходник: src/encoding/json/stream.go, src/encoding/json/v2_stream.go
+
+============================================================================
+*go-api-encoding/json.Decoder.More*
+encoding/json.Decoder.More
+
+В перечне API с Go 1.5.
+
+>
+    func (dec *Decoder) More() bool
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Больше сообщений о том, есть ли еще один элемент в текущем массиве или
+объект, который анализируется.
+
+More reports whether there is another element in the current array or object
+being parsed.
+
+Исходник: src/encoding/json/stream.go, src/encoding/json/v2_stream.go
+
+============================================================================
+*go-api-encoding/json.Decoder.Token*
+encoding/json.Decoder.Token
+
+В перечне API с Go 1.5.
+
+>
+    func (dec *Decoder) Token() (Token, error)
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Токен возвращает следующий токен JSON во входном потоке.В конце входного
+потока Токен возвращает nil, io.EOF.
+
+Token returns the next JSON token in the input stream. At the end of the
+input stream, Token returns nil, io.EOF.
+
+|go-api-io.EOF|
+
+Токен гарантирует, что разграничители, которые он возвращает, правильно
+вложены и подобраны: если Токен столкнется с неожиданным разграничителем во
+входе, он вернет ошибку.
+
+Token guarantees that the delimiters [ ] { } it returns are properly nested
+and matched: if Token encounters an unexpected delimiter in the input, it
+will return an error.
+
+Входной поток состоит из основных значений JSON — бол, строка, число и нуль
+— наряду с делимитерами [ ] { } типа Delim для обозначения начала и конца
+массивов и объектов.
+
+The input stream consists of basic JSON values—bool, string, number, and
+null—along with delimiters [ ] { } of type Delim to mark the start and end
+of arrays and objects. Commas and colons are elided.
+
+|go-api-encoding/json.Delim|
+
+Исходник: src/encoding/json/stream.go, src/encoding/json/v2_stream.go
+
+Пример из исходников Go ~
+
+This example uses a Decoder to decode a stream of distinct JSON values.
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "io"
+        "log"
+        "strings"
+    
+        "encoding/json"
+    )
+    
+    func main() {
+        const jsonStream = `
+        {"Message": "Hello", "Array": [1, 2, 3], "Null": null, "Number": 1.234}
+    `
+        dec := json.NewDecoder(strings.NewReader(jsonStream))
+        for {
+            t, err := dec.Token()
+            if err == io.EOF {
+                break
+            }
+            if err != nil {
+                log.Fatal(err)
+            }
+            fmt.Printf("%T: %v", t, t)
+            if dec.More() {
+                fmt.Printf(" (more)")
+            }
+            fmt.Printf("\n")
+        }
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    json.Delim: { (more)
+    string: Message (more)
+    string: Hello (more)
+    string: Array (more)
+    json.Delim: [ (more)
+    float64: 1 (more)
+    float64: 2 (more)
+    float64: 3
+    json.Delim: ] (more)
+    string: Null (more)
+    <nil>: <nil> (more)
+    string: Number (more)
+    float64: 1.234
+    json.Delim: }
+<
+
+Пример из исходников Go ~
+
+This example uses a Decoder to decode a stream of distinct JSON values.
+
+>
+    package main
+    
+    import (
+        "encoding/json"
+        "fmt"
+        "io"
+        "log"
+        "strings"
+    )
+    
+    func main() {
+        const jsonStream = `
+        {"Message": "Hello", "Array": [1, 2, 3], "Null": null, "Number": 1.234}
+    `
+        dec := json.NewDecoder(strings.NewReader(jsonStream))
+        for {
+            t, err := dec.Token()
+            if err == io.EOF {
+                break
+            }
+            if err != nil {
+                log.Fatal(err)
+            }
+            fmt.Printf("%T: %v", t, t)
+            if dec.More() {
+                fmt.Printf(" (more)")
+            }
+            fmt.Printf("\n")
+        }
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    json.Delim: { (more)
+    string: Message (more)
+    string: Hello (more)
+    string: Array (more)
+    json.Delim: [ (more)
+    float64: 1 (more)
+    float64: 2 (more)
+    float64: 3
+    json.Delim: ] (more)
+    string: Null (more)
+    <nil>: <nil> (more)
+    string: Number (more)
+    float64: 1.234
+    json.Delim: }
+<
+
+============================================================================
+*go-api-encoding/json.Decoder.UseNumber*
+encoding/json.Decoder.UseNumber
+
+В перечне API с Go 1.1.
+
+>
+    func (dec *Decoder) UseNumber()
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+UseNumber заставляет декодер разбивать число на значение интерфейса как
+число, а не как float64.
+
+UseNumber causes the Decoder to unmarshal a number into an interface value
+as a Number instead of as a float64.
+
+|go-api-encoding/json.Number|
+
+Исходник: src/encoding/json/stream.go, src/encoding/json/v2_stream.go
+
+============================================================================
+*go-api-encoding/json.DefaultOptionsV1*
+encoding/json.DefaultOptionsV1
+
+В перечне API с Go 1.27.
+
+>
+    func DefaultOptionsV1() Options
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+DefaultOptionsV1 - полный набор всех опций, которые определяют семантику v1.
+Это эквивалентно следующим опциям булева, устанавливаемым на true:
+
+DefaultOptionsV1 is the full set of all options that define v1 semantics. It
+is equivalent to the following boolean options being set to true:
+
+>
+    - [CallMethodsWithLegacySemantics]
+    - [FormatByteArrayAsArray]
+    - [FormatBytesWithLegacySemantics]
+    - [FormatDurationAsNano]
+    - [MatchCaseSensitiveDelimiter]
+    - [MergeWithLegacySemantics]
+    - [OmitEmptyWithLegacySemantics]
+    - [ParseBytesWithLooseRFC4648]
+    - [ParseTimeWithLooseRFC3339]
+    - [ReportErrorsWithLegacySemantics]
+    - [StringifyWithLegacySemantics]
+    - [UnmarshalArrayFromAnyLength]
+    - [jsonv2.Deterministic]
+    - [jsonv2.FormatNilMapAsNull]
+    - [jsonv2.FormatNilSliceAsNull]
+    - [jsonv2.MatchCaseInsensitiveNames]
+    - [jsontext.AllowDuplicateNames]
+    - [jsontext.AllowInvalidUTF8]
+    - [jsontext.EscapeForHTML]
+    - [jsontext.EscapeForJS]
+    - [jsontext.PreserveRawStrings]
+<
+
+Все остальные варианты отсутствуют.
+
+All other options are not present.
+
+Функции Маршала и Унмаршала в этом пакете семантически идентичны вызову
+эквивалентов v2 с этим вариантом:
+
+The Marshal and Unmarshal functions in this package are semantically
+identical to calling the v2 equivalents with this option:
+
+|go-api-encoding/json.Marshal|  |go-api-encoding/json.Unmarshal|
+
+>
+    jsonv2.Marshal(v, jsonv1.DefaultOptionsV1())
+    jsonv2.Unmarshal(b, v, jsonv1.DefaultOptionsV1())
+<
+
+Исходник: src/encoding/json/v2_options.go
+
+============================================================================
+*go-api-encoding/json.Delim*
+encoding/json.Delim
+
+Поля и методы ~
+
+|go-api-encoding/json.Delim.String|
+
+В перечне API с Go 1.5.
+
+>
+    type Delim rune
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Делим — это массив JSON или объектный делимитер, один из [ ] { или } .
+
+A Delim is a JSON array or object delimiter, one of [ ] { or }.
+
+Исходник: src/encoding/json/stream.go, src/encoding/json/v2_stream.go
+
+============================================================================
+*go-api-encoding/json.Delim.String*
+encoding/json.Delim.String
+
+В перечне API с Go 1.5.
+
+>
+    func (d Delim) String() string
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Исходник: src/encoding/json/stream.go, src/encoding/json/v2_stream.go
+
+============================================================================
+*go-api-encoding/json.Encoder*
+encoding/json.Encoder
+
+Поля и методы ~
+
+|go-api-encoding/json.Encoder.Encode|
+|go-api-encoding/json.Encoder.SetEscapeHTML|
+|go-api-encoding/json.Encoder.SetIndent|
+
+>
+    type Encoder struct {
+    }
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Энкодер записывает значения JSON в выходной поток.
+
+An Encoder writes JSON values to an output stream.
+
+Исходник: src/encoding/json/stream.go, src/encoding/json/v2_stream.go
+
+============================================================================
+*go-api-encoding/json.Encoder.Encode*
+encoding/json.Encoder.Encode
+
+>
+    func (enc *Encoder) Encode(v any) error
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Encode пишет кодировку JSON v в поток, с незначительными пространственными
+символами, а затем новым персонажем.
+
+Encode writes the JSON encoding of v to the stream, with insignificant space
+characters elided, followed by a newline character.
+
+См. документацию для Маршала для подробностей о преобразовании значений Go в
+JSON.
+
+See the documentation for Marshal for details about the conversion of Go
+values to JSON.
+
+|go-api-encoding/json.Marshal|
+
+Encode пишет кодировку JSON v в поток, за которой следует символ новой
+строки.
+
+Encode writes the JSON encoding of v to the stream, followed by a newline
+character.
+
+См. документацию для Маршала для подробностей о преобразовании значений Go в
+JSON.
+
+See the documentation for Marshal for details about the conversion of Go
+values to JSON.
+
+|go-api-encoding/json.Marshal|
+
+Исходник: src/encoding/json/stream.go, src/encoding/json/v2_stream.go
+
+============================================================================
+*go-api-encoding/json.Encoder.SetEscapeHTML*
+encoding/json.Encoder.SetEscapeHTML
+
+В перечне API с Go 1.7.
+
+>
+    func (enc *Encoder) SetEscapeHTML(on bool)
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+SetEscapeHTML определяет, следует ли избегать проблемных символов HTML
+внутри цитируемых строк JSON. По умолчанию поведение состоит в том, чтобы
+убежать &, < и > в \u0026, \u003c и \u003e, чтобы избежать определенных
+проблем безопасности, которые могут возникнуть при встраивании JSON в HTML.
+
+SetEscapeHTML specifies whether problematic HTML characters should be
+escaped inside JSON quoted strings. The default behavior is to escape &, <,
+and > to \u0026, \u003c, and \u003e to avoid certain safety problems that
+can arise when embedding JSON in HTML.
+
+В настройках, не относящихся к HTML, где ускользание мешает читаемости
+вывода, SetEscapeHTML (false) отключает это поведение.
+
+In non-HTML settings where the escaping interferes with the readability of
+the output, SetEscapeHTML(false) disables this behavior.
+
+Исходник: src/encoding/json/stream.go, src/encoding/json/v2_stream.go
+
+============================================================================
+*go-api-encoding/json.Encoder.SetIndent*
+encoding/json.Encoder.SetIndent
+
+В перечне API с Go 1.7.
+
+>
+    func (enc *Encoder) SetIndent(prefix, indent string)
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+SetIndent инструктирует кодировщик форматировать каждое последующее
+закодированное значение так, как если бы оно было вырезано функцией уровня
+пакета Indent (dst, src, prefix, indent).
+
+SetIndent instructs the encoder to format each subsequent encoded value as
+if indented by the package-level function Indent(dst, src, prefix, indent).
+Calling SetIndent("", "") disables indentation.
+
+Исходник: src/encoding/json/stream.go, src/encoding/json/v2_stream.go
+
+============================================================================
+*go-api-encoding/json.FormatByteArrayAsArray*
+encoding/json.FormatByteArrayAsArray
+
+В перечне API с Go 1.27.
+
+>
+    func FormatByteArrayAsArray(v bool) Options
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+FormatByteArrayAsArray указывает, что Go [N]byte форматируется как обычный
+Go массив в отличие от v2 по умолчанию форматирования [N]byte как с
+использованием двоичного кодирования данных (RFC 4648).
+
+FormatByteArrayAsArray specifies that a Go [N]byte is formatted as a normal
+Go array in contrast to the v2 default of formatting [N]byte as using binary
+data encoding (RFC 4648).
+
+Это влияет на маршалинг или на unmarshaling. По умолчанию v1 - true.
+
+This affects either marshaling or unmarshaling. The v1 default is true.
+
+Исходник: src/encoding/json/v2_options.go
+
+============================================================================
+*go-api-encoding/json.FormatBytesWithLegacySemantics*
+encoding/json.FormatBytesWithLegacySemantics
+
+В перечне API с Go 1.27.
+
+>
+    func FormatBytesWithLegacySemantics(v bool) Options
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+FormatBytesWithLegacySemantics определяет, что обработка []~байт и [N]~байт
+типов следует за унаследованной семантикой:
+
+FormatBytesWithLegacySemantics specifies that handling of []~byte and
+[N]~byte types follow legacy semantics:
+
+>
+    - A Go []~byte is to be treated as using some form of
+      binary data encoding (RFC 4648) in contrast to the v2 default
+      of only treating []byte as such. In particular, v2 does not
+      treat slices of named byte types as representing binary data.
+<
+
+>
+    - When marshaling, if a named byte implements a marshal method,
+      then the slice is serialized as a JSON array of elements,
+      each of which call the marshal method.
+<
+
+>
+    - When unmarshaling, if the input is a JSON array,
+      then unmarshal into the []~byte as if it were a normal Go slice.
+      In contrast, the v2 default is to report an error unmarshaling
+      a JSON array when expecting some form of binary data encoding.
+<
+
+Это влияет на маршалинг или на unmarshaling. По умолчанию v1 - true.
+
+This affects either marshaling or unmarshaling. The v1 default is true.
+
+Исходник: src/encoding/json/v2_options.go
+
+============================================================================
+*go-api-encoding/json.FormatDurationAsNano*
+encoding/json.FormatDurationAsNano
+
+В перечне API с Go 1.27.
+
+>
+    func FormatDurationAsNano(v bool) Options
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+FormatDurationAsNano указывает, что time.Duration форматируется как число
+JSON, представляющее количество наносекунд в отличие от по умолчанию v2,
+сообщающего об ошибке.
+
+FormatDurationAsNano specifies that a time.Duration is formatted as a JSON
+number representing the number of nanoseconds in contrast to the v2 default
+of reporting an error.
+
+|go-api-time.Duration|
+
+Это влияет на маршалинг или на unmarshaling. По умолчанию v1 - true.
+
+This affects either marshaling or unmarshaling. The v1 default is true.
+
+Исходник: src/encoding/json/v2_options.go
+
+============================================================================
+*go-api-encoding/json.HTMLEscape*
+encoding/json.HTMLEscape
+
+>
+    func HTMLEscape(dst *bytes.Buffer, src []byte)
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+HTMLEscape добавляет к JSON -кодированный src с символами <, >, &, U+ 2028 и
+U+ 2029 внутри строковых буквальных букв, измененных на \u003c, \u003e,
+\u0026, \u2028, \u2029, так что JSON будет безопасен для встраивания в теги
+HTML <script>.
+
+HTMLEscape appends to dst the JSON-encoded src with <, >, &, U+2028 and
+U+2029 characters inside string literals changed to \u003c, \u003e, \u0026,
+\u2028, \u2029 so that the JSON will be safe to embed inside HTML <script>
+tags. For historical reasons, web browsers don't honor standard HTML
+escaping within <script> tags, so an alternative JSON encoding must be used.
+
+Исходник: src/encoding/json/indent.go, src/encoding/json/v2_indent.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "bytes"
+        "os"
+    
+        "encoding/json"
+    )
+    
+    func main() {
+        var out bytes.Buffer
+        json.HTMLEscape(&out, []byte(`{"Name":"<b>HTML content</b>"}`))
+        out.WriteTo(os.Stdout)
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    {"Name":"\u003cb\u003eHTML content\u003c/b\u003e"}
+<
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "bytes"
+        "encoding/json"
+        "os"
+    )
+    
+    func main() {
+        var out bytes.Buffer
+        json.HTMLEscape(&out, []byte(`{"Name":"<b>HTML content</b>"}`))
+        out.WriteTo(os.Stdout)
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    {"Name":"\u003cb\u003eHTML content\u003c/b\u003e"}
+<
+
+============================================================================
+*go-api-encoding/json.Indent*
+encoding/json.Indent
+
+>
+    func Indent(dst *bytes.Buffer, src []byte, prefix, indent string) error
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Indent appends to dst an indented form of the JSON-encoded src. Each element
+in a JSON object or array begins on a new, indented line beginning with
+prefix followed by one or more copies of indent according to the indentation
+nesting. The data appended to dst does not begin with the prefix nor any
+indentation, to make it easier to embed inside other formatted JSON data.
+Although leading space characters (space, tab, carriage return, newline) at
+the beginning of src are dropped, trailing space characters at the end of
+src are preserved and copied to dst. For example, if src has no trailing
+spaces, neither will dst; if src ends in a trailing newline, so will dst.
+
+Исходник: src/encoding/json/indent.go, src/encoding/json/v2_indent.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "bytes"
+        "encoding/json"
+        "log"
+        "os"
+    )
+    
+    func main() {
+        type Road struct {
+            Name   string
+            Number int
+        }
+        roads := []Road{
+            {"Diamond Fork", 29},
+            {"Sheep Creek", 51},
+        }
+    
+        b, err := json.Marshal(roads)
+        if err != nil {
+            log.Fatal(err)
+        }
+    
+        var out bytes.Buffer
+        json.Indent(&out, b, "=", "\t")
+        out.WriteTo(os.Stdout)
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    [
+    =   {
+    =       "Name": "Diamond Fork",
+    =       "Number": 29
+    =   },
+    =   {
+    =       "Name": "Sheep Creek",
+    =       "Number": 51
+    =   }
+    =]
+<
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "bytes"
+        "log"
+        "os"
+    
+        "encoding/json"
+    )
+    
+    func main() {
+        type Road struct {
+            Name   string
+            Number int
+        }
+        roads := []Road{
+            {"Diamond Fork", 29},
+            {"Sheep Creek", 51},
+        }
+    
+        b, err := json.Marshal(roads)
+        if err != nil {
+            log.Fatal(err)
+        }
+    
+        var out bytes.Buffer
+        json.Indent(&out, b, "=", "\t")
+        out.WriteTo(os.Stdout)
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    [
+    =   {
+    =       "Name": "Diamond Fork",
+    =       "Number": 29
+    =   },
+    =   {
+    =       "Name": "Sheep Creek",
+    =       "Number": 51
+    =   }
+    =]
+<
+
+============================================================================
+*go-api-encoding/json.InvalidUTF8Error*
+encoding/json.InvalidUTF8Error
+
+Поля и методы ~
+
+|go-api-encoding/json.InvalidUTF8Error.Error|
+|go-api-encoding/json.InvalidUTF8Error.S|
+
+>
+    type InvalidUTF8Error struct {
+        S string
+    }
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Перед Go 1.2 маршал возвращал InvalidUTF8Error при попытке кодировать
+значение строки с недействительными последовательностями UTF-8.По состоянию
+на Go 1.2 маршал вместо этого принуждает строку к действительному UTF-8,
+заменяя недействительные байты руной замены Unicode U+ FFFD.
+
+Before Go 1.2, an InvalidUTF8Error was returned by Marshal when attempting
+to encode a string value with invalid UTF-8 sequences. As of Go 1.2, Marshal
+instead coerces the string to valid UTF-8 by replacing invalid bytes with
+the Unicode replacement rune U+FFFD.
+
+|go-api-encoding/json.Marshal|
+
+Не используется; сохраняется для совместимости.
+
+Deprecated: No longer used; kept for compatibility.
+
+Исходник: src/encoding/json/encode.go, src/encoding/json/v2_encode.go
+
+============================================================================
+*go-api-encoding/json.InvalidUTF8Error.Error*
+encoding/json.InvalidUTF8Error.Error
+
+>
+    func (e *InvalidUTF8Error) Error() string
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Исходник: src/encoding/json/encode.go, src/encoding/json/v2_encode.go
+
+============================================================================
+*go-api-encoding/json.InvalidUTF8Error.S*
+encoding/json.InvalidUTF8Error.S
+
+>
+    S string
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Целое значение строки, которое вызвало ошибку
+
+the whole string value that caused the error
+
+Исходник: src/encoding/json/encode.go, src/encoding/json/v2_encode.go
+
+============================================================================
+*go-api-encoding/json.InvalidUnmarshalError*
+encoding/json.InvalidUnmarshalError
+
+Поля и методы ~
+
+|go-api-encoding/json.InvalidUnmarshalError.Error|
+|go-api-encoding/json.InvalidUnmarshalError.Type|
+
+>
+    type InvalidUnmarshalError struct {
+        Type reflect.Type
+    }
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+InvalidUnmarshalError описывает недействительный аргумент, переданный
+Unmarshal. (аргумент Unmarshal должен быть указателем не nil.)
+
+An InvalidUnmarshalError describes an invalid argument passed to Unmarshal.
+(The argument to Unmarshal must be a non-nil pointer.)
+
+|go-api-encoding/json.Unmarshal|
+
+Исходник: src/encoding/json/decode.go, src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.InvalidUnmarshalError.Error*
+encoding/json.InvalidUnmarshalError.Error
+
+>
+    func (e *InvalidUnmarshalError) Error() string
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Исходник: src/encoding/json/decode.go, src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.InvalidUnmarshalError.Type*
+encoding/json.InvalidUnmarshalError.Type
+
+>
+    Type reflect.Type
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Исходник: src/encoding/json/decode.go, src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.Marshal*
+encoding/json.Marshal
+
+JSON из структуры и обратно: |go-json|.
+
+>
+    func Marshal(v any) ([]byte, error)
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Маршал возвращает код JSON v.
+
+Marshal returns the JSON encoding of v.
+
+Маршал пересекает значение v рекурсивно. Если встречающееся значение
+реализует Marshaler и не является указателем nil, маршал вызывает
+Marshaler.MarshalJSON для получения JSON. Если метод Marshaler.MarshalJSON
+отсутствует, но вместо этого значение реализует encoding.TextMarshaler,
+маршал вызывает encoding.TextMarshaler.MarshalText и кодирует результат как
+строку JSON. Исключение указателя nil не является строго необходимым, но
+имитирует аналогичное необходимое исключение в поведении
+Unmarshaler.UnmarshalJSON.
+
+Marshal traverses the value v recursively. If an encountered value
+implements Marshaler and is not a nil pointer, Marshal calls
+Marshaler.MarshalJSON to produce JSON. If no Marshaler.MarshalJSON method is
+present but the value implements encoding.TextMarshaler instead, Marshal
+calls encoding.TextMarshaler.MarshalText and encodes the result as a JSON
+string. The nil pointer exception is not strictly necessary but mimics a
+similar, necessary exception in the behavior of Unmarshaler.UnmarshalJSON.
+
+|go-api-encoding/json.Marshaler|
+|go-api-encoding/json.Marshaler.MarshalJSON|
+|go-api-encoding.TextMarshaler|  |go-api-encoding.TextMarshaler.MarshalText|
+|go-api-encoding/json.Unmarshaler.UnmarshalJSON|
+
+В противном случае Маршал использует следующие коды по умолчанию, зависящие
+от типа:
+
+Otherwise, Marshal uses the following type-dependent default encodings:
+
+Булевы значения кодируются как JSON булевы.
+
+Boolean values encode as JSON booleans.
+
+Значения плавающей точки, целого числа и числа кодируются как номера JSON.
+Значения NaN и +/-Inf возвращают UnsupportedValueError.
+
+Floating point, integer, and Number values encode as JSON numbers. NaN and
++/-Inf values will return an UnsupportedValueError.
+
+|go-api-encoding/json.Number|  |go-api-encoding/json.UnsupportedValueError|
+
+Значения строк кодируются как JSON строки, принудительные к действительным
+UTF -8, заменяя недействительные байты руной замены Unicode.Так что JSON
+будет безопасен для встраивания внутри HTML <script> тегов, строка
+кодируется с помощью HTMLEscape, который заменяет "<", ">", "&", U+ 2028, а
+U+ 2029 ускользает в "\u003c", "\u003e", "\u0026", "\u2028", и "\u2029". Эта
+замена может быть отключена при использовании Encoder, позвонив
+Encoder.SetEscapeHTML ( false).
+
+String values encode as JSON strings coerced to valid UTF-8, replacing
+invalid bytes with the Unicode replacement rune. So that the JSON will be
+safe to embed inside HTML <script> tags, the string is encoded using
+HTMLEscape, which replaces "<", ">", "&", U+2028, and U+2029 are escaped to
+"\u003c","\u003e", "\u0026", "\u2028", and "\u2029". This replacement can be
+disabled when using an Encoder, by calling Encoder.SetEscapeHTML(false).
+
+|go-api-encoding/json.HTMLEscape|  |go-api-encoding/json.Encoder|
+|go-api-encoding/json.Encoder.SetEscapeHTML|
+
+Значения массива и среза кодируют как JSON-массивы, за исключением того, что
+[]байт кодирует как строка с кодом base64, а срез nil кодирует как нулевое
+значение JSON.
+
+Array and slice values encode as JSON arrays, except that []byte encodes as
+a base64-encoded string, and a nil slice encodes as the null JSON value.
+
+Значения структуры кодируют как объекты JSON. Каждое экспортируемое поле
+структуры становится членом объекта, используя имя поля в качестве ключа
+объекта, если поле не опущено по одной из причин, приведенных ниже.
+
+Struct values encode as JSON objects. Each exported struct field becomes a
+member of the object, using the field name as the object key, unless the
+field is omitted for one of the reasons given below.
+
+Кодирование каждого поля строчки может быть настроено строкой формата,
+хранящейся под ключом «json» в теге поля строчки. Струна формата дает имя
+поля, возможно, сопровождаемое разделенным запятой списком опций. Имя может
+быть пустым, чтобы указать опции, не переопределяя имя поля по умолчанию.
+
+The encoding of each struct field can be customized by the format string
+stored under the "json" key in the struct field's tag. The format string
+gives the name of the field, possibly followed by a comma-separated list of
+options. The name may be empty in order to specify options without
+overriding the default field name.
+
+Опция «пустая» указывает, что поле должно быть исключено из кодирования,
+если поле имеет пустое значение, определяемое как false, 0, указатель nil,
+значение интерфейса nil и любой массив, срез, карту или строку нулевой
+длины.
+
+The "omitempty" option specifies that the field should be omitted from the
+encoding if the field has an empty value, defined as false, 0, a nil
+pointer, a nil interface value, and any array, slice, map, or string of
+length zero.
+
+В особом случае, если поле тега "-", поле всегда опускается. Обратите
+внимание, что поле с именем "-" все еще может быть сформировано с помощью
+тега "-,".
+
+As a special case, if the field tag is "-", the field is always omitted.
+Note that a field with name "-" can still be generated using the tag "-,".
+
+Примеры тегов поля структурирования и их значения:
+
+Examples of struct field tags and their meanings:
+
+>
+    // Field appears in JSON as key "myName".
+    Field int `json:"myName"`
+<
+
+>
+    // Field appears in JSON as key "myName" and
+    // the field is omitted from the object if its value is empty,
+    // as defined above.
+    Field int `json:"myName,omitempty"`
+<
+
+>
+    // Field appears in JSON as key "Field" (the default), but
+    // the field is skipped if empty.
+    // Note the leading comma.
+    Field int `json:",omitempty"`
+<
+
+>
+    // Field is ignored by this package.
+    Field int `json:"-"`
+<
+
+>
+    // Field appears in JSON as key "-".
+    Field int `json:"-,"`
+<
+
+Опция «омицеро» указывает, что поле должно быть исключено из кодирования,
+если поле имеет нулевое значение, согласно правилам:
+
+The "omitzero" option specifies that the field should be omitted from the
+encoding if the field has a zero value, according to rules:
+
+1) Если тип поля имеет метод "IsZero () bool", то он будет использоваться
+для определения того, является ли значение нулевым.
+
+1) If the field type has an "IsZero() bool" method, that will be used to
+determine whether the value is zero.
+
+2) В противном случае значение равно нулю, если оно равно нулю для его типа.
+
+2) Otherwise, the value is zero if it is the zero value for its type.
+
+Если указаны оба «пустых» и «омицеро», поле будет опущено, если значение
+либо пустое, либо нулевое (или оба).
+
+If both "omitempty" and "omitzero" are specified, the field will be omitted
+if the value is either empty or zero (or both).
+
+Опция «струна» сигнализирует о том, что поле хранится как JSON внутри
+кодируемой строки JSON. Она применяется только к полям строк, плавающей
+точки, целого или булевого типов. Этот дополнительный уровень кодирования
+иногда используется при общении с программами JavaScript:
+
+The "string" option signals that a field is stored as JSON inside a
+JSON-encoded string. It applies only to fields of string, floating point,
+integer, or boolean types. This extra level of encoding is sometimes used
+when communicating with JavaScript programs:
+
+>
+    Int64String int64 `json:",string"`
+<
+
+Ключевое имя будет использоваться, если это не пустая строка, состоящая
+только из букв Unicode, цифр и пунктуации ASCII, за исключением кавычек,
+обратной слэш и запятой.
+
+The key name will be used if it's a non-empty string consisting of only
+Unicode letters, digits, and ASCII punctuation except quotation marks,
+backslash, and comma.
+
+Встроенные поля строчки обычно маркируются так, как если бы их внутренние
+экспортируемые поля были полями во внешней структуре, при условии соблюдения
+обычных правил видимости Go, измененных, как описано в следующем пункте.
+Анонимное поле строчки с именем, указанным в его теге JSON, рассматривается
+как имеющее это имя, а не как анонимное. Анонимное поле строчки типа
+интерфейса рассматривается так же, как наличие этого типа как его имя, а не
+как анонимное.
+
+Embedded struct fields are usually marshaled as if their inner exported
+fields were fields in the outer struct, subject to the usual Go visibility
+rules amended as described in the next paragraph. An anonymous struct field
+with a name given in its JSON tag is treated as having that name, rather
+than being anonymous. An anonymous struct field of interface type is treated
+the same as having that type as its name, rather than being anonymous.
+
+Правила видимости Go для структурных полей изменяются для JSON при принятии
+решения о том, какое поле использовать для маршала или унмаршала. Если на
+одном уровне есть несколько полей, и этот уровень является наименее
+вложенным (и, следовательно, будет выбран уровень гнездования по обычным
+правилам Go), применяются следующие дополнительные правила:
+
+The Go visibility rules for struct fields are amended for JSON when deciding
+which field to marshal or unmarshal. If there are multiple fields at the
+same level, and that level is the least nested (and would therefore be the
+nesting level selected by the usual Go rules), the following extra rules
+apply:
+
+1) Of those fields, if any are JSON-tagged, only tagged fields are
+considered, even if there are multiple untagged fields that would otherwise
+conflict.
+
+2) Если имеется ровно одно поле (помеченное или не помеченное согласно
+первому правилу), то оно выбирается.
+
+2) If there is exactly one field (tagged or not according to the first
+rule), that is selected.
+
+3) В противном случае существует множество полей, и все они игнорируются;
+ошибки не происходит.
+
+3) Otherwise there are multiple fields, and all are ignored; no error
+occurs.
+
+Обработка анонимных структурных полей является новой в Go 1.1. До Go 1.1
+анонимные структурные поля игнорировались. Чтобы заставить игнорировать
+анонимное структурное поле как в текущей, так и в более ранней версиях,
+придайте полю тег JSON «-».
+
+Handling of anonymous struct fields is new in Go 1.1. Prior to Go 1.1,
+anonymous struct fields were ignored. To force ignoring of an anonymous
+struct field in both current and earlier versions, give the field a JSON tag
+of "-".
+
+Значения карты кодируются как объекты JSON. Тип ключа карты должен быть либо
+строкой, либо целым типом, либо реализовывать encoding.TextMarshaler. Ключи
+карты сортируются и используются в качестве ключей объекта JSON путем
+применения следующих правил, с учетом принуждения UTF -8, описанного для
+значений строк выше:
+
+Map values encode as JSON objects. The map's key type must either be a
+string, an integer type, or implement encoding.TextMarshaler. The map keys
+are sorted and used as JSON object keys by applying the following rules,
+subject to the UTF-8 coercion described for string values above:
+
+|go-api-encoding.TextMarshaler|
+
+>
+    - keys of any string type are used directly
+    - keys that implement [encoding.TextMarshaler] are marshaled
+    - integer keys are converted to strings
+<
+
+Значения указателей кодируют как указанное значение. Указатель nil кодирует
+как нулевое значение JSON.
+
+Pointer values encode as the value pointed to. A nil pointer encodes as the
+null JSON value.
+
+Значения интерфейса кодируют как значение, содержащееся в интерфейсе.
+Значение интерфейса nil кодирует как нулевое значение JSON.
+
+Interface values encode as the value contained in the interface. A nil
+interface value encodes as the null JSON value.
+
+Значения канала, комплекса и функции не могут быть закодированы в
+JSON.Попытка закодировать такое значение заставляет маршала вернуть
+UnsupportedTypeError.
+
+Channel, complex, and function values cannot be encoded in JSON. Attempting
+to encode such a value causes Marshal to return an UnsupportedTypeError.
+
+|go-api-encoding/json.UnsupportedTypeError|
+
+JSON не может представлять циклические структуры данных и маршал не
+обрабатывает их.Передача циклических структур маршалу приведет к ошибке.
+
+JSON cannot represent cyclic data structures and Marshal does not handle
+them. Passing cyclic structures to Marshal will result in an error.
+
+Маршал возвращает код JSON v.
+
+Marshal returns the JSON encoding of v.
+
+Маршал пересекает значение v рекурсивно.
+
+Marshal traverses the value v recursively.
+
+Входные значения кодируются как JSON по следующим правилам:
+
+The input value is encoded as JSON according the following rules:
+
+>
+    - If the value type implements [jsonv2.MarshalerTo],
+      then the MarshalJSONTo method is called to encode the value.
+      If the method returns [errors.ErrUnsupported],
+      then the input is encoded according to subsequent rules.
+<
+
+>
+    - If the value type implements [Marshaler],
+      then the MarshalJSON method is called to encode the value.
+<
+
+>
+    - If the value type implements [encoding.TextAppender],
+      then the AppendText method is called to encode the value and
+      subsequently encode its result as a JSON string.
+<
+
+>
+    - If the value type implements [encoding.TextMarshaler],
+      then the MarshalText method is called to encode the value and
+      subsequently encode its result as a JSON string.
+<
+
+В противном случае Маршал использует следующие коды по умолчанию, зависящие
+от типа:
+
+Otherwise, Marshal uses the following type-dependent default encodings:
+
+Булевы значения кодируются как JSON булевы.
+
+Boolean values encode as JSON booleans.
+
+Значения плавающей точки, целого числа и числа кодируются как номера JSON.
+Значения NaN и +/-Inf возвращают UnsupportedValueError.
+
+Floating point, integer, and Number values encode as JSON numbers. NaN and
++/-Inf values will return an UnsupportedValueError.
+
+|go-api-encoding/json.Number|  |go-api-encoding/json.UnsupportedValueError|
+
+Значения строк кодируются как JSON строки, принудительные к действительным
+UTF -8, заменяя недействительные байты руной замены Unicode.Так что JSON
+будет безопасен для встраивания внутри HTML <script> тегов, строка
+кодируется с помощью HTMLEscape, который заменяет "<", ">", "&", U+ 2028, а
+U+ 2029 ускользает в "\u003c", "\u003e", "\u0026", "\u2028", и "\u2029". Эта
+замена может быть отключена при использовании Encoder, позвонив
+Encoder.SetEscapeHTML ( false).
+
+String values encode as JSON strings coerced to valid UTF-8, replacing
+invalid bytes with the Unicode replacement rune. So that the JSON will be
+safe to embed inside HTML <script> tags, the string is encoded using
+HTMLEscape, which replaces "<", ">", "&", U+2028, and U+2029 are escaped to
+"\u003c","\u003e", "\u0026", "\u2028", and "\u2029". This replacement can be
+disabled when using an Encoder, by calling Encoder.SetEscapeHTML(false).
+
+|go-api-encoding/json.HTMLEscape|  |go-api-encoding/json.Encoder|
+|go-api-encoding/json.Encoder.SetEscapeHTML|
+
+Значения массива и среза кодируют как JSON-массивы, за исключением того, что
+[]байт кодирует как строка с кодом base64, а срез nil кодирует как нулевое
+значение JSON.
+
+Array and slice values encode as JSON arrays, except that []byte encodes as
+a base64-encoded string, and a nil slice encodes as the null JSON value.
+
+Значения структуры кодируют как объекты JSON. Каждое экспортируемое поле
+структуры становится членом объекта, используя имя поля в качестве ключа
+объекта, если поле не опущено по одной из причин, приведенных ниже.
+
+Struct values encode as JSON objects. Each exported struct field becomes a
+member of the object, using the field name as the object key, unless the
+field is omitted for one of the reasons given below.
+
+Кодирование каждого поля строчки может быть настроено строкой формата,
+хранящейся под ключом «json» в теге поля строчки. Струна формата дает имя
+поля, возможно, сопровождаемое разделенным запятой списком опций. Имя может
+быть пустым, чтобы указать опции, не переопределяя имя поля по умолчанию.
+
+The encoding of each struct field can be customized by the format string
+stored under the "json" key in the struct field's tag. The format string
+gives the name of the field, possibly followed by a comma-separated list of
+options. The name may be empty in order to specify options without
+overriding the default field name.
+
+Опция «пустая» указывает, что поле должно быть исключено из кодирования,
+если поле имеет пустое значение, определяемое как false, 0, указатель nil,
+значение интерфейса nil и любой массив, срез, карту или строку нулевой
+длины.
+
+The "omitempty" option specifies that the field should be omitted from the
+encoding if the field has an empty value, defined as false, 0, a nil
+pointer, a nil interface value, and any array, slice, map, or string of
+length zero.
+
+В особом случае, если тег поля «-», поле всегда опускается. JSON имена,
+содержащие запятые или цитаты, или имена, идентичные «» или «-», могут быть
+указаны с использованием одноцитируемой строки буквально, где синтаксис
+идентичен грамматике Go для двухцитируемой строки буквально, но вместо этого
+использует одиночные цитаты в качестве делимитеров.
+
+As a special case, if the field tag is "-", the field is always omitted.
+JSON names containing commas or quotes, or names identical to "" or "-", can
+be specified using a single-quoted string literal, where the syntax is
+identical to the Go grammar for a double-quoted string literal, but instead
+uses single quotes as the delimiters.
+
+Примеры тегов поля структурирования и их значения:
+
+Examples of struct field tags and their meanings:
+
+>
+    // Field appears in JSON as key "myName".
+    Field int `json:"myName"`
+<
+
+>
+    // Field appears in JSON as key "myName" and
+    // the field is omitted from the object if its value is empty,
+    // as defined above.
+    Field int `json:"myName,omitempty"`
+<
+
+>
+    // Field appears in JSON as key "Field" (the default), but
+    // the field is skipped if empty.
+    // Note the leading comma.
+    Field int `json:",omitempty"`
+<
+
+>
+    // Field is ignored by this package.
+    Field int `json:"-"`
+<
+
+>
+    // Field appears in JSON as key "-".
+    Field int `json:"'-'"`
+<
+
+Опция «омицеро» указывает, что поле должно быть исключено из кодирования,
+если поле имеет нулевое значение, согласно правилам:
+
+The "omitzero" option specifies that the field should be omitted from the
+encoding if the field has a zero value, according to rules:
+
+1) Если тип поля имеет метод "IsZero () bool", то он будет использоваться
+для определения того, является ли значение нулевым.
+
+1) If the field type has an "IsZero() bool" method, that will be used to
+determine whether the value is zero.
+
+2) В противном случае значение равно нулю, если оно равно нулю для его типа.
+
+2) Otherwise, the value is zero if it is the zero value for its type.
+
+Если указаны оба «пустых» и «омицеро», поле будет опущено, если значение
+либо пустое, либо нулевое (или оба).
+
+If both "omitempty" and "omitzero" are specified, the field will be omitted
+if the value is either empty or zero (or both).
+
+Опция «струна» сигнализирует о том, что поле хранится как JSON внутри
+кодируемой строки JSON. Она применяется только к полям строк, плавающей
+точки, целого или булевого типов. Этот дополнительный уровень кодирования
+иногда используется при общении с программами JavaScript:
+
+The "string" option signals that a field is stored as JSON inside a
+JSON-encoded string. It applies only to fields of string, floating point,
+integer, or boolean types. This extra level of encoding is sometimes used
+when communicating with JavaScript programs:
+
+>
+    Int64String int64 `json:",string"`
+<
+
+Ключевое имя будет использоваться, если это не пустая строка, состоящая
+только из букв Unicode, цифр и пунктуации ASCII, за исключением кавычек,
+обратной слэш и запятой.
+
+The key name will be used if it's a non-empty string consisting of only
+Unicode letters, digits, and ASCII punctuation except quotation marks,
+backslash, and comma.
+
+Встроенные поля строчки обычно маркируются так, как если бы их внутренние
+экспортируемые поля были полями во внешней структуре, при условии соблюдения
+обычных правил видимости Go, измененных, как описано в следующем пункте.
+Анонимное поле строчки с именем, указанным в его теге JSON, рассматривается
+как имеющее это имя, а не как анонимное. Анонимное поле строчки типа
+интерфейса рассматривается так же, как наличие этого типа как его имя, а не
+как анонимное.
+
+Embedded struct fields are usually marshaled as if their inner exported
+fields were fields in the outer struct, subject to the usual Go visibility
+rules amended as described in the next paragraph. An anonymous struct field
+with a name given in its JSON tag is treated as having that name, rather
+than being anonymous. An anonymous struct field of interface type is treated
+the same as having that type as its name, rather than being anonymous.
+
+Правила видимости Go для структурных полей изменяются для JSON при принятии
+решения о том, какое поле использовать для маршала или унмаршала. Если на
+одном уровне есть несколько полей, и этот уровень является наименее
+вложенным (и, следовательно, будет выбран уровень гнездования по обычным
+правилам Go), применяются следующие дополнительные правила:
+
+The Go visibility rules for struct fields are amended for JSON when deciding
+which field to marshal or unmarshal. If there are multiple fields at the
+same level, and that level is the least nested (and would therefore be the
+nesting level selected by the usual Go rules), the following extra rules
+apply:
+
+1) Of those fields, if any are JSON-tagged, only tagged fields are
+considered, even if there are multiple untagged fields that would otherwise
+conflict.
+
+2) Если имеется ровно одно поле (помеченное или не помеченное согласно
+первому правилу), то оно выбирается.
+
+2) If there is exactly one field (tagged or not according to the first
+rule), that is selected.
+
+3) В противном случае существует множество полей, и все они игнорируются;
+ошибки не происходит.
+
+3) Otherwise there are multiple fields, and all are ignored; no error
+occurs.
+
+Обработка анонимных структурных полей является новой в Go 1.1. До Go 1.1
+анонимные структурные поля игнорировались. Чтобы заставить игнорировать
+анонимное структурное поле как в текущей, так и в более ранней версиях,
+придайте полю тег JSON «-».
+
+Handling of anonymous struct fields is new in Go 1.1. Prior to Go 1.1,
+anonymous struct fields were ignored. To force ignoring of an anonymous
+struct field in both current and earlier versions, give the field a JSON tag
+of "-".
+
+Значения карты кодируются как объекты JSON. Тип ключа карты должен быть либо
+строкой, либо целым типом, либо реализовывать encoding.TextMarshaler. Ключи
+карты сортируются и используются в качестве ключей объекта JSON путем
+применения следующих правил, с учетом принуждения UTF -8, описанного для
+значений строк выше:
+
+Map values encode as JSON objects. The map's key type must either be a
+string, an integer type, or implement encoding.TextMarshaler. The map keys
+are sorted and used as JSON object keys by applying the following rules,
+subject to the UTF-8 coercion described for string values above:
+
+|go-api-encoding.TextMarshaler|
+
+>
+    - keys of any string type are used directly
+    - keys that implement [encoding.TextMarshaler] are marshaled
+    - integer keys are converted to strings
+<
+
+Значения указателей кодируют как указанное значение. Указатель nil кодирует
+как нулевое значение JSON.
+
+Pointer values encode as the value pointed to. A nil pointer encodes as the
+null JSON value.
+
+Значения интерфейса кодируют как значение, содержащееся в интерфейсе.
+Значение интерфейса nil кодирует как нулевое значение JSON.
+
+Interface values encode as the value contained in the interface. A nil
+interface value encodes as the null JSON value.
+
+Значения канала, комплекса и функции не могут быть закодированы в
+JSON.Попытка закодировать такое значение заставляет маршала вернуть
+UnsupportedTypeError.
+
+Channel, complex, and function values cannot be encoded in JSON. Attempting
+to encode such a value causes Marshal to return an UnsupportedTypeError.
+
+|go-api-encoding/json.UnsupportedTypeError|
+
+JSON не может представлять циклические структуры данных и маршал не
+обрабатывает их.Передача циклических структур маршалу приведет к ошибке.
+
+JSON cannot represent cyclic data structures and Marshal does not handle
+them. Passing cyclic structures to Marshal will result in an error.
+
+Исходник: src/encoding/json/encode.go, src/encoding/json/v2_encode.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "os"
+    
+        "encoding/json"
+    )
+    
+    func main() {
+        type ColorGroup struct {
+            ID     int
+            Name   string
+            Colors []string
+        }
+        group := ColorGroup{
+            ID:     1,
+            Name:   "Reds",
+            Colors: []string{"Crimson", "Red", "Ruby", "Maroon"},
+        }
+        b, err := json.Marshal(group)
+        if err != nil {
+            fmt.Println("error:", err)
+        }
+        os.Stdout.Write(b)
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    {"ID":1,"Name":"Reds","Colors":["Crimson","Red","Ruby","Maroon"]}
+<
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "encoding/json"
+        "fmt"
+        "os"
+    )
+    
+    func main() {
+        type ColorGroup struct {
+            ID     int
+            Name   string
+            Colors []string
+        }
+        group := ColorGroup{
+            ID:     1,
+            Name:   "Reds",
+            Colors: []string{"Crimson", "Red", "Ruby", "Maroon"},
+        }
+        b, err := json.Marshal(group)
+        if err != nil {
+            fmt.Println("error:", err)
+        }
+        os.Stdout.Write(b)
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    {"ID":1,"Name":"Reds","Colors":["Crimson","Red","Ruby","Maroon"]}
+<
+
+============================================================================
+*go-api-encoding/json.MarshalIndent*
+encoding/json.MarshalIndent
+
+>
+    func MarshalIndent(v any, prefix, indent string) ([]byte, error)
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+MarshalIndent похож на маршала, но применяет Indent для форматирования
+вывода.Каждый элемент JSON на выходе начнется на новой линии, начиная с
+префикса, за которым следует одна или несколько копий отступа в соответствии
+с вложенным в углубление гнездованием.
+
+MarshalIndent is like Marshal but applies Indent to format the output. Each
+JSON element in the output will begin on a new line beginning with prefix
+followed by one or more copies of indent according to the indentation
+nesting.
+
+|go-api-encoding/json.Marshal|  |go-api-encoding/json.Indent|
+
+Исходник: src/encoding/json/encode.go, src/encoding/json/v2_encode.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "encoding/json"
+        "fmt"
+        "log"
+    )
+    
+    func main() {
+        data := map[string]int{
+            "a": 1,
+            "b": 2,
+        }
+    
+        b, err := json.MarshalIndent(data, "<prefix>", "<indent>")
+        if err != nil {
+            log.Fatal(err)
+        }
+    
+        fmt.Println(string(b))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    {
+    <prefix><indent>"a": 1,
+    <prefix><indent>"b": 2
+    <prefix>}
+<
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "log"
+    
+        "encoding/json"
+    )
+    
+    func main() {
+        data := map[string]int{
+            "a": 1,
+            "b": 2,
+        }
+    
+        b, err := json.MarshalIndent(data, "<prefix>", "<indent>")
+        if err != nil {
+            log.Fatal(err)
+        }
+    
+        fmt.Println(string(b))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    {
+    <prefix><indent>"a": 1,
+    <prefix><indent>"b": 2
+    <prefix>}
+<
+
+============================================================================
+*go-api-encoding/json.Marshaler*
+encoding/json.Marshaler
+
+Поля и методы ~
+
+|go-api-encoding/json.Marshaler.MarshalJSON|
+
+Исходный тип: |go-api-encoding/json/v2.Marshaler|.
+
+>
+    type Marshaler = jsonv2.Marshaler
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+Marshaler - это интерфейс, реализованный типами, которые могут
+самостоятельно вводить в действительный JSON.
+
+Marshaler is the interface implemented by types that can marshal themselves
+into valid JSON.
+
+Исходник: src/encoding/json/v2_encode.go
+
+>
+    type Marshaler interface {
+        MarshalJSON() ([]byte, error)
+    }
+<
+
+Условия сборки: (!goexperiment.jsonv2)
+
+Исходник: src/encoding/json/encode.go
+
+============================================================================
+*go-api-encoding/json.Marshaler.MarshalJSON*
+encoding/json.Marshaler.MarshalJSON
+
+>
+    MarshalJSON() ([]byte, error)
+<
+
+Условия сборки: (!goexperiment.jsonv2)
+
+Исходник: src/encoding/json/encode.go
+
+============================================================================
+*go-api-encoding/json.MarshalerError*
+encoding/json.MarshalerError
+
+Поля и методы ~
+
+|go-api-encoding/json.MarshalerError.Err|
+|go-api-encoding/json.MarshalerError.Error|
+|go-api-encoding/json.MarshalerError.Type|
+|go-api-encoding/json.MarshalerError.Unwrap|
+
+>
+    type MarshalerError struct {
+        Type reflect.Type
+        Err  error
+    }
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+MarshalerError представляет собой ошибку при вызове метода
+Marshaler.MarshalJSON или encoding.TextMarshaler.MarshalText.
+
+A MarshalerError represents an error from calling a Marshaler.MarshalJSON or
+encoding.TextMarshaler.MarshalText method.
+
+|go-api-encoding/json.Marshaler.MarshalJSON|
+|go-api-encoding.TextMarshaler.MarshalText|
+
+Исходник: src/encoding/json/encode.go, src/encoding/json/v2_encode.go
+
+============================================================================
+*go-api-encoding/json.MarshalerError.Err*
+encoding/json.MarshalerError.Err
+
+>
+    Err error
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Исходник: src/encoding/json/encode.go, src/encoding/json/v2_encode.go
+
+============================================================================
+*go-api-encoding/json.MarshalerError.Error*
+encoding/json.MarshalerError.Error
+
+>
+    func (e *MarshalerError) Error() string
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Исходник: src/encoding/json/encode.go, src/encoding/json/v2_encode.go
+
+============================================================================
+*go-api-encoding/json.MarshalerError.Type*
+encoding/json.MarshalerError.Type
+
+>
+    Type reflect.Type
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Исходник: src/encoding/json/encode.go, src/encoding/json/v2_encode.go
+
+============================================================================
+*go-api-encoding/json.MarshalerError.Unwrap*
+encoding/json.MarshalerError.Unwrap
+
+В перечне API с Go 1.13.
+
+>
+    func (e *MarshalerError) Unwrap() error
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Unwrap возвращает основную ошибку.
+
+Unwrap returns the underlying error.
+
+Исходник: src/encoding/json/encode.go, src/encoding/json/v2_encode.go
+
+============================================================================
+*go-api-encoding/json.MatchCaseSensitiveDelimiter*
+encoding/json.MatchCaseSensitiveDelimiter
+
+В перечне API с Go 1.27.
+
+>
+    func MatchCaseSensitiveDelimiter(v bool) Options
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+MatchCaseSensitiveDelimiter указывает, что подчеркивания и тире не должны
+игнорироваться при выполнении сопоставления имен, нечувствительных к
+регистру, которое происходит в соответствии с
+[jsonv2.MatchCaseInsensitiveNames] или опцией тега `case:ignore`. Таким
+образом, сопоставление имен, нечувствительных к регистру, идентично
+strings.EqualFold. Использование этой опции уменьшает способность
+сопоставления, нечувствительных к регистру, быть в состоянии соответствовать
+общим вариантам регистра (например, «foo_bar» с «fooBar»).
+
+MatchCaseSensitiveDelimiter specifies that underscores and dashes are not to
+be ignored when performing case-insensitive name matching which occurs under
+[jsonv2.MatchCaseInsensitiveNames] or the `case:ignore` tag option. Thus,
+case-insensitive name matching is identical to strings.EqualFold. Use of
+this option diminishes the ability of case-insensitive matching to be able
+to match common case variants (e.g., "foo_bar" with "fooBar").
+
+|go-api-strings.EqualFold|
+
+Это влияет на маршалинг или на unmarshaling. По умолчанию v1 - true.
+
+This affects either marshaling or unmarshaling. The v1 default is true.
+
+Исходник: src/encoding/json/v2_options.go
+
+============================================================================
+*go-api-encoding/json.MergeWithLegacySemantics*
+encoding/json.MergeWithLegacySemantics
+
+В перечне API с Go 1.27.
+
+>
+    func MergeWithLegacySemantics(v bool) Options
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+MergeWithLegacySemantics указывает, что нерасчленение в ненулевое значение
+Go следует за унаследованной семантикой:
+
+MergeWithLegacySemantics specifies that unmarshaling into a non-zero Go
+value follows legacy semantics:
+
+>
+    - When unmarshaling a JSON null, this preserves the original Go value
+      if the kind is a bool, int, uint, float, string, array, or struct.
+      Otherwise, it zeros the Go value.
+      In contrast, the default v2 behavior is to consistently and always
+      zero the Go value when unmarshaling a JSON null into it.
+<
+
+>
+    - When unmarshaling a JSON value other than null, this merges into
+      the original Go value for array elements, slice elements,
+      struct fields (but not map values),
+      pointer values, and interface values (only if a non-nil pointer).
+      For slices, it will merge into the pre-existing value of slice elements
+      even for those past the slice length. If the original slice length
+      was longer than the JSON array, then it is truncated to match.
+      In contrast, the default v2 behavior is to merge into the Go value
+      for struct fields, map values, pointer values, and interface values.
+      In general, the v2 semantic merges when unmarshaling a JSON object,
+      otherwise it replaces the original value.
+<
+
+Это влияет только на немаршалинг и игнорируется при маршалинге. По умолчанию
+v1 - true.
+
+This only affects unmarshaling and is ignored when marshaling. The v1
+default is true.
+
+Исходник: src/encoding/json/v2_options.go
+
+============================================================================
+*go-api-encoding/json.NewDecoder*
+encoding/json.NewDecoder
+
+>
+    func NewDecoder(r io.Reader) *Decoder
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+NewDecoder возвращает новый декодер, который читается от r.
+
+NewDecoder returns a new decoder that reads from r.
+
+Декодер вводит собственную буферизацию и может считывать данные из r за
+пределы запрашиваемых значений JSON.
+
+The decoder introduces its own buffering and may read data from r beyond the
+JSON values requested.
+
+Исходник: src/encoding/json/stream.go, src/encoding/json/v2_stream.go
+
+============================================================================
+*go-api-encoding/json.NewEncoder*
+encoding/json.NewEncoder
+
+>
+    func NewEncoder(w io.Writer) *Encoder
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+NewEncoder возвращает новый кодер, который пишет на w.
+
+NewEncoder returns a new encoder that writes to w.
+
+Исходник: src/encoding/json/stream.go, src/encoding/json/v2_stream.go
+
+============================================================================
+*go-api-encoding/json.Number*
+encoding/json.Number
+
+Поля и методы ~
+
+|go-api-encoding/json.Number.Float64|  |go-api-encoding/json.Number.Int64|
+|go-api-encoding/json.Number.MarshalJSONTo|
+|go-api-encoding/json.Number.String|
+|go-api-encoding/json.Number.UnmarshalJSONFrom|
+
+В перечне API с Go 1.1.
+
+>
+    type Number string
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Цифра представляет собой буквальное число JSON.
+
+A Number represents a JSON number literal.
+
+Исходник: src/encoding/json/decode.go, src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.Number.Float64*
+encoding/json.Number.Float64
+
+В перечне API с Go 1.1.
+
+>
+    func (n Number) Float64() (float64, error)
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Float64 возвращает номер в виде float64.
+
+Float64 returns the number as a float64.
+
+Исходник: src/encoding/json/decode.go, src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.Number.Int64*
+encoding/json.Number.Int64
+
+В перечне API с Go 1.1.
+
+>
+    func (n Number) Int64() (int64, error)
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Int64 возвращает номер в виде int64.
+
+Int64 returns the number as an int64.
+
+Исходник: src/encoding/json/decode.go, src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.Number.MarshalJSONTo*
+encoding/json.Number.MarshalJSONTo
+
+В перечне API с Go 1.27.
+
+>
+    func (n Number) MarshalJSONTo(enc *jsontext.Encoder) error
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+MarshalJSONTo реализует [jsonv2.MarshalerTo].
+
+MarshalJSONTo implements [jsonv2.MarshalerTo].
+
+Исходник: src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.Number.String*
+encoding/json.Number.String
+
+В перечне API с Go 1.1.
+
+>
+    func (n Number) String() string
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Струна возвращает буквальный текст номера.
+
+String returns the literal text of the number.
+
+Исходник: src/encoding/json/decode.go, src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.Number.UnmarshalJSONFrom*
+encoding/json.Number.UnmarshalJSONFrom
+
+В перечне API с Go 1.27.
+
+>
+    func (n *Number) UnmarshalJSONFrom(dec *jsontext.Decoder) error
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+UnmarshalJSONFrom реализует [jsonv2.UnmarshalerFrom].
+
+UnmarshalJSONFrom implements [jsonv2.UnmarshalerFrom].
+
+Исходник: src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.OmitEmptyWithLegacySemantics*
+encoding/json.OmitEmptyWithLegacySemantics
+
+В перечне API с Go 1.27.
+
+>
+    func OmitEmptyWithLegacySemantics(v bool) Options
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+OmitEmptyWithLegacySemantics указывает, что опция тега `omitempty` следует
+определению пустого, где поле опущено, если значение Go является false, 0,
+указатель nil, значение интерфейса nil или любой пустой массив, срез, карта
+или строка. Это переопределяет семантику v2, где поле пусто, если значение
+маршалы как JSON нуль или пустая строка JSON, объект или массив.
+
+OmitEmptyWithLegacySemantics specifies that the `omitempty` tag option
+follows a definition of empty where a field is omitted if the Go value is
+false, 0, a nil pointer, a nil interface value, or any empty array, slice,
+map, or string. This overrides the v2 semantic where a field is empty if the
+value marshals as a JSON null or an empty JSON string, object, or array.
+
+Определения v1 и v2 `omitempty` практически одинаковы для струн Go, срезов,
+массивов и карт.Использование `omitempty` на Go bools, ints, uints, floats,
+указатели и интерфейсы должны мигрировать, чтобы использовать опцию тега
+`omitzero`, которая опускает поле, если это нулевое значение Go.
+
+The v1 and v2 definitions of `omitempty` are practically the same for Go
+strings, slices, arrays, and maps. Usages of `omitempty` on Go bools, ints,
+uints, floats, pointers, and interfaces should migrate to use the `omitzero`
+tag option, which omits a field if it is the zero Go value.
+
+Это влияет только на маршалинг и игнорируется при размаршалировании. По
+умолчанию v1 - true.
+
+This only affects marshaling and is ignored when unmarshaling. The v1
+default is true.
+
+Исходник: src/encoding/json/v2_options.go
+
+============================================================================
+*go-api-encoding/json.Options*
+encoding/json.Options
+
+В перечне API с Go 1.27.
+
+>
+    type Options = jsonopts.Options
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+Варианты представляют собой набор опций для настройки пакета v2 «json» для
+работы с семантикой v1 для конкретных функций. Значения этого типа могут
+передаваться функциям v2, таким как [jsonv2.Marshal] или [jsonv2.Unmarshal].
+Вместо ссылки на этот тип используйте [jsonv2.Options].
+
+Options are a set of options to configure the v2 "json" package to operate
+with v1 semantics for particular features. Values of this type can be passed
+to v2 functions like [jsonv2.Marshal] or [jsonv2.Unmarshal]. Instead of
+referencing this type, use [jsonv2.Options].
+
+См. раздел «Миграция в v2» для руководства о том, как перенести
+использование «json» из использования v1 в использование v2 вместо этого.
+
+See the "Migrating to v2" section for guidance on how to migrate usage of
+"json" from using v1 to using v2 instead.
+
+Исходник: src/encoding/json/v2_options.go
+
+============================================================================
+*go-api-encoding/json.ParseBytesWithLooseRFC4648*
+encoding/json.ParseBytesWithLooseRFC4648
+
+В перечне API с Go 1.27.
+
+>
+    func ParseBytesWithLooseRFC4648(v bool) Options
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+ParseBytesWithLooseRFC4648 указывает, что при анализе двоичных данных,
+закодированных как «base32» или «base64», игнорировать наличие символов «r»
+и «n». Напротив, по умолчанию v2 должен сообщать об ошибке, чтобы быть
+строго совместимым с RFC 4648, раздел 3.3, который указывает, что символы
+без алфавита должны быть отклонены.
+
+ParseBytesWithLooseRFC4648 specifies that when parsing binary data encoded
+as "base32" or "base64", to ignore the presence of '\r' and '\n' characters.
+In contrast, the v2 default is to report an error in order to be strictly
+compliant with RFC 4648, section 3.3, which specifies that non-alphabet
+characters must be rejected.
+
+Это влияет только на немаршалинг и игнорируется при маршалинге. По умолчанию
+v1 - true.
+
+This only affects unmarshaling and is ignored when marshaling. The v1
+default is true.
+
+Исходник: src/encoding/json/v2_options.go
+
+============================================================================
+*go-api-encoding/json.ParseTimeWithLooseRFC3339*
+encoding/json.ParseTimeWithLooseRFC3339
+
+В перечне API с Go 1.27.
+
+>
+    func ParseTimeWithLooseRFC3339(v bool) Options
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+ParseTimeWithLooseRFC3339 указывает, что time.Time парсирует в соответствии
+с нечетким соблюдением RFC 3339. В частности, он допускает исторически
+некорректные представления, допуская отклонения в формате часов,
+субсекундном сепараторе и представлении часовой зоны. Напротив, поведение v2
+по умолчанию должно строго соответствовать грамматике, указанной в RFC 3339.
+
+ParseTimeWithLooseRFC3339 specifies that a time.Time parses according to
+loose adherence to RFC 3339. In particular, it permits historically
+incorrect representations, allowing for deviations in hour format,
+sub-second separator, and timezone representation. In contrast, the default
+v2 behavior is to strictly comply with the grammar specified in RFC 3339.
+
+|go-api-time.Time|
+
+Это влияет только на немаршалинг и игнорируется при маршалинге. По умолчанию
+v1 - true.
+
+This only affects unmarshaling and is ignored when marshaling. The v1
+default is true.
+
+Исходник: src/encoding/json/v2_options.go
+
+============================================================================
+*go-api-encoding/json.RawMessage*
+encoding/json.RawMessage
+
+Поля и методы ~
+
+|go-api-encoding/json.RawMessage.MarshalJSON|
+|go-api-encoding/json.RawMessage.UnmarshalJSON|
+
+Исходный тип: |go-api-encoding/json/jsontext.Value|.
+
+>
+    type RawMessage = jsontext.Value
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+RawMessage представляет собой необработанное кодируемое значение JSON. Он
+реализует Marshaler и Unmarshaler и может использоваться для задержки
+декодирования JSON или предварительной вычисления кодирования JSON.
+
+RawMessage is a raw encoded JSON value. It implements Marshaler and
+Unmarshaler and can be used to delay JSON decoding or precompute a JSON
+encoding.
+
+|go-api-encoding/json.Marshaler|  |go-api-encoding/json.Unmarshaler|
+
+Исходник: src/encoding/json/v2_stream.go
+
+>
+    type RawMessage []byte
+<
+
+Условия сборки: (!goexperiment.jsonv2)
+
+Исходник: src/encoding/json/stream.go
+
+Пример из исходников Go ~
+
+This example uses RawMessage to use a precomputed JSON during marshal.
+
+>
+    package main
+    
+    import (
+        "encoding/json"
+        "fmt"
+        "os"
+    )
+    
+    func main() {
+        h := json.RawMessage(`{"precomputed": true}`)
+    
+        c := struct {
+            Header *json.RawMessage `json:"header"`
+            Body   string           `json:"body"`
+        }{Header: &h, Body: "Hello Gophers!"}
+    
+        b, err := json.MarshalIndent(&c, "", "\t")
+        if err != nil {
+            fmt.Println("error:", err)
+        }
+        os.Stdout.Write(b)
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    {
+        "header": {
+            "precomputed": true
+        },
+        "body": "Hello Gophers!"
+    }
+<
+
+Пример из исходников Go ~
+
+This example uses RawMessage to use a precomputed JSON during marshal.
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "os"
+    
+        "encoding/json"
+    )
+    
+    func main() {
+        h := json.RawMessage(`{"precomputed": true}`)
+    
+        c := struct {
+            Header *json.RawMessage `json:"header"`
+            Body   string           `json:"body"`
+        }{Header: &h, Body: "Hello Gophers!"}
+    
+        b, err := json.MarshalIndent(&c, "", "\t")
+        if err != nil {
+            fmt.Println("error:", err)
+        }
+        os.Stdout.Write(b)
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    {
+        "header": {
+            "precomputed": true
+        },
+        "body": "Hello Gophers!"
+    }
+<
+
+Пример из исходников Go ~
+
+This example uses RawMessage to delay parsing part of a JSON message.
+
+>
+    package main
+    
+    import (
+        "encoding/json"
+        "fmt"
+        "log"
+    )
+    
+    func main() {
+        type Color struct {
+            Space string
+            Point json.RawMessage // delay parsing until we know the color space
+        }
+        type RGB struct {
+            R uint8
+            G uint8
+            B uint8
+        }
+        type YCbCr struct {
+            Y  uint8
+            Cb int8
+            Cr int8
+        }
+    
+        var j = []byte(`[
+        {"Space": "YCbCr", "Point": {"Y": 255, "Cb": 0, "Cr": -10}},
+        {"Space": "RGB",   "Point": {"R": 98, "G": 218, "B": 255}}
+    ]`)
+        var colors []Color
+        err := json.Unmarshal(j, &colors)
+        if err != nil {
+            log.Fatalln("error:", err)
+        }
+    
+        for _, c := range colors {
+            var dst any
+            switch c.Space {
+            case "RGB":
+                dst = new(RGB)
+            case "YCbCr":
+                dst = new(YCbCr)
+            }
+            err := json.Unmarshal(c.Point, dst)
+            if err != nil {
+                log.Fatalln("error:", err)
+            }
+            fmt.Println(c.Space, dst)
+        }
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    YCbCr &{255 0 -10}
+    RGB &{98 218 255}
+<
+
+Пример из исходников Go ~
+
+This example uses RawMessage to delay parsing part of a JSON message.
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "log"
+    
+        "encoding/json"
+    )
+    
+    func main() {
+        type Color struct {
+            Space string
+            Point json.RawMessage // delay parsing until we know the color space
+        }
+        type RGB struct {
+            R uint8
+            G uint8
+            B uint8
+        }
+        type YCbCr struct {
+            Y  uint8
+            Cb int8
+            Cr int8
+        }
+    
+        var j = []byte(`[
+        {"Space": "YCbCr", "Point": {"Y": 255, "Cb": 0, "Cr": -10}},
+        {"Space": "RGB",   "Point": {"R": 98, "G": 218, "B": 255}}
+    ]`)
+        var colors []Color
+        err := json.Unmarshal(j, &colors)
+        if err != nil {
+            log.Fatalln("error:", err)
+        }
+    
+        for _, c := range colors {
+            var dst any
+            switch c.Space {
+            case "RGB":
+                dst = new(RGB)
+            case "YCbCr":
+                dst = new(YCbCr)
+            }
+            err := json.Unmarshal(c.Point, dst)
+            if err != nil {
+                log.Fatalln("error:", err)
+            }
+            fmt.Println(c.Space, dst)
+        }
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    YCbCr &{255 0 -10}
+    RGB &{98 218 255}
+<
+
+============================================================================
+*go-api-encoding/json.RawMessage.MarshalJSON*
+encoding/json.RawMessage.MarshalJSON
+
+>
+    func (m RawMessage) MarshalJSON() ([]byte, error)
+<
+
+Условия сборки: (!goexperiment.jsonv2)
+
+MarshalJSON возвращает m как кодирование JSON m.
+
+MarshalJSON returns m as the JSON encoding of m.
+
+Исходник: src/encoding/json/stream.go
+
+============================================================================
+*go-api-encoding/json.RawMessage.UnmarshalJSON*
+encoding/json.RawMessage.UnmarshalJSON
+
+>
+    func (m *RawMessage) UnmarshalJSON(data []byte) error
+<
+
+Условия сборки: (!goexperiment.jsonv2)
+
+UnmarshalJSON устанавливает *m на копию данных.
+
+UnmarshalJSON sets *m to a copy of data.
+
+Исходник: src/encoding/json/stream.go
+
+============================================================================
+*go-api-encoding/json.ReportErrorsWithLegacySemantics*
+encoding/json.ReportErrorsWithLegacySemantics
+
+В перечне API с Go 1.27.
+
+>
+    func ReportErrorsWithLegacySemantics(v bool) Options
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+ReportErrorsWithLegacySemantics указывает, что маршал и Унмаршал должны
+сообщать об ошибках с унаследованной семантикой:
+
+ReportErrorsWithLegacySemantics specifies that Marshal and Unmarshal should
+report errors with legacy semantics:
+
+>
+    - When marshaling or unmarshaling, the returned error values are
+      usually of types such as [SyntaxError], [MarshalerError],
+      [UnsupportedTypeError], [UnsupportedValueError],
+      [InvalidUnmarshalError], or [UnmarshalTypeError].
+      In contrast, the v2 semantic is to always return errors as either
+      [jsonv2.SemanticError] or [jsontext.SyntacticError].
+<
+
+>
+    - When marshaling, if a user-defined marshal method reports an error,
+      it is always wrapped in a [MarshalerError], even if the error itself
+      is already a [MarshalerError], which may lead to multiple redundant
+      layers of wrapping. In contrast, the v2 semantic is to
+      always wrap an error within [jsonv2.SemanticError]
+      unless it is already a semantic error.
+<
+
+>
+    - When unmarshaling, if a user-defined unmarshal method reports an error,
+      it is never wrapped and reported verbatim. In contrast, the v2 semantic
+      is to always wrap an error within [jsonv2.SemanticError]
+      unless it is already a semantic error.
+<
+
+>
+    - When marshaling or unmarshaling, if a Go struct contains type errors
+      (e.g., conflicting names or malformed field tags), then such errors
+      are ignored and the Go struct uses a best-effort representation.
+      In contrast, the v2 semantic is to report a runtime error.
+<
+
+>
+    - When unmarshaling with [jsonv2.MatchCaseInsensitiveNames], if a JSON
+      object name has a non-exact match with multiple Go struct fields, then
+      an error is not reported and instead the first declared field is used.
+      In contrast, the v2 semantic is to report a runtime error.
+<
+
+>
+    - When unmarshaling, the syntactic structure of the JSON input
+      is fully validated before performing the semantic unmarshaling
+      of the JSON data into the Go value. Practically speaking,
+      this means that JSON input with syntactic errors do not result
+      in any mutations of the target Go value. In contrast, the v2 semantic
+      is to perform a streaming decode and gradually unmarshal the JSON input
+      into the target Go value, which means that the Go value may be
+      partially mutated when a syntactic error is encountered.
+<
+
+>
+    - When unmarshaling, a semantic error does not immediately terminate the
+      unmarshal procedure, but rather evaluation continues.
+      When unmarshal returns, only the first semantic error is reported.
+      In contrast, the v2 semantic is to terminate unmarshal the moment
+      an error is encountered.
+<
+
+Это влияет на маршалинг или на unmarshaling. По умолчанию v1 - true.
+
+This affects either marshaling or unmarshaling. The v1 default is true.
+
+Исходник: src/encoding/json/v2_options.go
+
+============================================================================
+*go-api-encoding/json.StringifyWithLegacySemantics*
+encoding/json.StringifyWithLegacySemantics
+
+В перечне API с Go 1.27.
+
+>
+    func StringifyWithLegacySemantics(v bool) Options
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+StringifyWithLegacySemantics specifies that the `string` tag option may
+stringify bools and string values. It only takes effect on fields where the
+top-level type is a bool, string, numeric kind, or a pointer to such a kind.
+In contrast, the v2 default only allows the `string` tag option on Go types
+that would have otherwise serialized as a JSON number, and stringifies the
+JSON number within a JSON string. In particular, the v2 default does not
+stringify Go bools and strings. If ReportErrorsWithLegacySemantics is false,
+then incorrect usages of `string` result in a runtime error.
+
+|go-api-encoding/json.ReportErrorsWithLegacySemantics|
+
+When marshaling, such Go values are serialized as their usual JSON
+representation, but quoted within a JSON string. When unmarshaling, such Go
+values must be deserialized from a JSON string containing their usual JSON
+representation or Go number representation for that numeric kind. Note that
+the Go number grammar is a superset of the JSON number grammar. A JSON null
+quoted in a JSON string is a valid substitute for JSON null while
+unmarshaling into a Go value that `string` takes effect on. In contrast, the
+v2 default rejects stringified numbers outside of the grammar for a JSON
+number and also rejects a JSON null quoted in a JSON string.
+
+Это влияет на маршалинг или на unmarshaling. По умолчанию v1 - true.
+
+This affects either marshaling or unmarshaling. The v1 default is true.
+
+Исходник: src/encoding/json/v2_options.go
+
+============================================================================
+*go-api-encoding/json.SyntaxError*
+encoding/json.SyntaxError
+
+Поля и методы ~
+
+|go-api-encoding/json.SyntaxError.Error|
+|go-api-encoding/json.SyntaxError.Offset|
+
+>
+    type SyntaxError struct {
+        Offset int64
+    }
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+SyntaxError — это описание синтаксической ошибки JSON. Unmarshal вернет
+SyntaxError, если JSON не может быть разобран.
+
+A SyntaxError is a description of a JSON syntax error. Unmarshal will return
+a SyntaxError if the JSON can't be parsed.
+
+|go-api-encoding/json.Unmarshal|
+
+Исходник: src/encoding/json/scanner.go, src/encoding/json/v2_scanner.go
+
+============================================================================
+*go-api-encoding/json.SyntaxError.Error*
+encoding/json.SyntaxError.Error
+
+>
+    func (e *SyntaxError) Error() string
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Исходник: src/encoding/json/scanner.go, src/encoding/json/v2_scanner.go
+
+============================================================================
+*go-api-encoding/json.SyntaxError.Offset*
+encoding/json.SyntaxError.Offset
+
+>
+    Offset int64
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Ошибка при чтении Offset-байт
+
+error occurred after reading Offset bytes
+
+Исходник: src/encoding/json/scanner.go, src/encoding/json/v2_scanner.go
+
+============================================================================
+*go-api-encoding/json.Token*
+encoding/json.Token
+
+В перечне API с Go 1.5.
+
+>
+    type Token any
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Токен имеет значение одного из этих типов:
+
+A Token holds a value of one of these types:
+
+>
+    - [Delim], for the four JSON delimiters [ ] { }
+    - bool, for JSON booleans
+    - float64, for JSON numbers
+    - [Number], for JSON numbers
+    - string, for JSON string literals
+    - nil, for JSON null
+<
+
+Исходник: src/encoding/json/stream.go, src/encoding/json/v2_stream.go
+
+============================================================================
+*go-api-encoding/json.Unmarshal*
+encoding/json.Unmarshal
+
+Разбор JSON и обработка ошибок: |go-json|.
+
+>
+    func Unmarshal(data []byte, v any) error
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Unmarshal анализирует данные, закодированные JSON, и сохраняет результат в
+значении, указанном v. Если v - nil или не указатель, Unmarshal возвращает
+InvalidUnmarshalError.
+
+Unmarshal parses the JSON-encoded data and stores the result in the value
+pointed to by v. If v is nil or not a pointer, Unmarshal returns an
+InvalidUnmarshalError.
+
+|go-api-encoding/json.InvalidUnmarshalError|
+
+Унмаршал использует обратную кодировку, которую использует Маршал, выделяя
+карты, ломтики и указатели по мере необходимости, со следующими
+дополнительными правилами:
+
+Unmarshal uses the inverse of the encodings that Marshal uses, allocating
+maps, slices, and pointers as necessary, with the following additional
+rules:
+
+|go-api-encoding/json.Marshal|
+
+Чтобы расположить JSON в указатель, Unmarshal сначала обрабатывает случай
+JSON, являющийся буквальным нулем JSON. В этом случае Unmarshal
+устанавливает указатель на nil. В противном случае Unmarshal распоряжается
+JSON в значение, указанное указателем. Если указатель nil, Unmarshal
+выделяет новое значение для него, чтобы указать на.
+
+To unmarshal JSON into a pointer, Unmarshal first handles the case of the
+JSON being the JSON literal null. In that case, Unmarshal sets the pointer
+to nil. Otherwise, Unmarshal unmarshals the JSON into the value pointed at
+by the pointer. If the pointer is nil, Unmarshal allocates a new value for
+it to point to.
+
+Чтобы разъяснить значение JSON в значении, реализующем Unmarshaler,
+Unmarshal вызывает метод Unmarshaler.UnmarshalJSON этого значения, в том
+числе, когда вход является нулем JSON. В противном случае, если значение
+реализует encoding.TextUnmarshaler, а вход является цитируемой строкой JSON,
+Unmarshal вызывает encoding.TextUnmarshaler.UnmarshalText с нецитируемой
+формой строки.
+
+To unmarshal JSON into a value implementing Unmarshaler, Unmarshal calls
+that value's Unmarshaler.UnmarshalJSON method, including when the input is a
+JSON null. Otherwise, if the value implements encoding.TextUnmarshaler and
+the input is a JSON quoted string, Unmarshal calls
+encoding.TextUnmarshaler.UnmarshalText with the unquoted form of the string.
+
+|go-api-encoding/json.Unmarshaler|
+|go-api-encoding/json.Unmarshaler.UnmarshalJSON|
+|go-api-encoding.TextUnmarshaler|
+|go-api-encoding.TextUnmarshaler.UnmarshalText|
+
+Чтобы разъяснить JSON в структуре, Unmarshal сопоставляет входящие ключи
+объекта с ключами, используемыми маршалом (либо название поля структуры,
+либо его тег), игнорируя случай. Если несколько полей структуры
+соответствуют ключу объекта, то точное совпадение случай предпочтительнее,
+чем случай-нечувствительный.
+
+To unmarshal JSON into a struct, Unmarshal matches incoming object keys to
+the keys used by Marshal (either the struct field name or its tag), ignoring
+case. If multiple struct fields match an object key, an exact case match is
+preferred over a case-insensitive one.
+
+|go-api-encoding/json.Marshal|
+
+Входящие элементы объекта обрабатываются в наблюдаемом порядке.Если объект
+включает дубликаты ключей, то последующие дубликаты заменяются или
+объединяются в предыдущие значения.
+
+Incoming object members are processed in the order observed. If an object
+includes duplicate keys, later duplicates will replace or be merged into
+prior values.
+
+Чтобы разъяснить значение интерфейса JSON, Unmarshal сохраняет одно из них в
+значении интерфейса:
+
+To unmarshal JSON into an interface value, Unmarshal stores one of these in
+the interface value:
+
+>
+    - bool, for JSON booleans
+    - float64, for JSON numbers
+    - string, for JSON strings
+    - []any, for JSON arrays
+    - map[string]any, for JSON objects
+    - nil for JSON null
+<
+
+Чтобы разбить массив JSON на срез, Unmarshal декодирует каждый элемент
+массива JSON в соответствующий элемент среза, повторно используя
+существующие элементы среза на месте. Срез растет, чтобы разместить
+дополнительные элементы, или усечен, если массив JSON короче. В особом
+случае, чтобы разбить пустой массив JSON на срез, Unmarshal заменяет срез
+новым пустым срезом.
+
+To unmarshal a JSON array into a slice, Unmarshal decodes each JSON array
+element into the corresponding slice element, reusing existing slice
+elements in-place. The slice grows to accommodate additional elements, or is
+truncated if the JSON array is shorter. As a special case, to unmarshal an
+empty JSON array into a slice, Unmarshal replaces the slice with a new empty
+slice.
+
+Чтобы разложить массив JSON на массив Go, Unmarshal декодирует элементы
+массива JSON в соответствующие элементы массива Go. Если массив Go меньше
+массива JSON, дополнительные элементы массива JSON отбрасываются. Если
+массив JSON меньше массива Go, дополнительные элементы массива Go
+устанавливаются на нулевые значения.
+
+To unmarshal a JSON array into a Go array, Unmarshal decodes JSON array
+elements into corresponding Go array elements. If the Go array is smaller
+than the JSON array, the additional JSON array elements are discarded. If
+the JSON array is smaller than the Go array, the additional Go array
+elements are set to zero values.
+
+Для того чтобы разбить объект JSON на карту, Унмаршал сначала устанавливает
+карту для использования. Если карта nil, Унмаршал выделяет новую карту. В
+противном случае Унмаршал повторно использует существующую карту, сохраняя
+существующие записи. Унмаршал затем хранит пары ключевых значений от объекта
+JSON на карту. Ключевой тип карты должен быть либо любым типом строки, целым
+числом, либо реализовать encoding.TextUnmarshaler.
+
+To unmarshal a JSON object into a map, Unmarshal first establishes a map to
+use. If the map is nil, Unmarshal allocates a new map. Otherwise Unmarshal
+reuses the existing map, keeping existing entries. Unmarshal then stores
+key-value pairs from the JSON object into the map. The map's key type must
+either be any string type, an integer, or implement
+encoding.TextUnmarshaler.
+
+|go-api-encoding.TextUnmarshaler|
+
+Если кодированные JSON данные содержат синтаксическую ошибку, Unmarshal
+возвращает SyntaxError.
+
+If the JSON-encoded data contain a syntax error, Unmarshal returns a
+SyntaxError.
+
+|go-api-encoding/json.SyntaxError|
+
+Если значение JSON не подходит для данного типа цели, или если число JSON
+переполняет тип цели, Unmarshal пропускает это поле и завершает расшифровку
+как можно лучше. Если больше не встречаются серьезные ошибки, Unmarshal
+возвращает UnmarshalTypeError, описывающий самую раннюю такую ошибку. В
+любом случае, не гарантируется, что все оставшиеся поля после проблемного
+будут нерасчленены в целевой объект.
+
+If a JSON value is not appropriate for a given target type, or if a JSON
+number overflows the target type, Unmarshal skips that field and completes
+the unmarshaling as best it can. If no more serious errors are encountered,
+Unmarshal returns an UnmarshalTypeError describing the earliest such error.
+In any case, it's not guaranteed that all the remaining fields following the
+problematic one will be unmarshaled into the target object.
+
+|go-api-encoding/json.UnmarshalTypeError|
+
+JSON нулевое значение unmarshals в интерфейс, карту, указатель или срез,
+установив, что значение Go к nil. Поскольку нуль часто используется в JSON,
+чтобы означать «не присутствует», расшифровка нуля JSON в любой другой тип
+Go не влияет на значение и не производит ошибок.
+
+The JSON null value unmarshals into an interface, map, pointer, or slice by
+setting that Go value to nil. Because null is often used in JSON to mean
+“not present,” unmarshaling a JSON null into any other Go type has no effect
+on the value and produces no error.
+
+При несортировке цитируемых строк недействительные UTF -8 или
+недействительные UTF - 16 суррогатные пары не рассматриваются как
+ошибка.Вместо этого они заменяются символом замены Unicode U+ FFFD.
+
+When unmarshaling quoted strings, invalid UTF-8 or invalid UTF-16 surrogate
+pairs are not treated as an error. Instead, they are replaced by the Unicode
+replacement character U+FFFD.
+
+Unmarshal анализирует данные, закодированные JSON, и сохраняет результат в
+значении, указанном v. Если v - nil или не указатель, Unmarshal возвращает
+InvalidUnmarshalError.
+
+Unmarshal parses the JSON-encoded data and stores the result in the value
+pointed to by v. If v is nil or not a pointer, Unmarshal returns an
+InvalidUnmarshalError.
+
+|go-api-encoding/json.InvalidUnmarshalError|
+
+Унмаршал использует обратную кодировку, которую использует Маршал, выделяя
+карты, ломтики и указатели по мере необходимости, со следующими
+дополнительными правилами:
+
+Unmarshal uses the inverse of the encodings that Marshal uses, allocating
+maps, slices, and pointers as necessary, with the following additional
+rules:
+
+|go-api-encoding/json.Marshal|
+
+Чтобы расположить JSON в указатель, Unmarshal сначала обрабатывает случай
+JSON, являющийся буквальным нулем JSON. В этом случае Unmarshal
+устанавливает указатель на nil. В противном случае Unmarshal распоряжается
+JSON в значение, указанное указателем. Если указатель nil, Unmarshal
+выделяет новое значение для него, чтобы указать на.
+
+To unmarshal JSON into a pointer, Unmarshal first handles the case of the
+JSON being the JSON literal null. In that case, Unmarshal sets the pointer
+to nil. Otherwise, Unmarshal unmarshals the JSON into the value pointed at
+by the pointer. If the pointer is nil, Unmarshal allocates a new value for
+it to point to.
+
+Ввод JSON декодируется по следующим правилам:
+
+The JSON input is decoded according the following rules:
+
+>
+    - If the value type implements [jsonv2.UnmarshalerFrom],
+      then the UnmarshalJSONFrom method is called to decode the JSON value.
+      If the method returns [errors.ErrUnsupported],
+      then the input is decoded according to subsequent rules.
+<
+
+>
+    - If the value type implements [Unmarshaler],
+      then the UnmarshalJSON method is called to decode the JSON value,
+      including when the input is a JSON null.
+<
+
+>
+    - If the value implements [encoding.TextUnmarshaler] and
+      the input is a JSON string, then the UnmarshalText method
+      is called with the unquoted form of the string.
+<
+
+В противном случае Unmarshal использует следующие типозависимое
+декодирование по умолчанию:
+
+Otherwise, Unmarshal uses the following type-dependent default decodings:
+
+To unmarshal JSON into a struct, Unmarshal matches incoming object keys to
+the keys used by Marshal (either the struct field name or its tag),
+preferring an exact match but also accepting a case-insensitive match. By
+default, object keys which don't have a corresponding struct field are
+ignored (see Decoder.DisallowUnknownFields for an alternative).
+
+|go-api-encoding/json.Marshal|
+|go-api-encoding/json.Decoder.DisallowUnknownFields|
+
+Чтобы разъяснить значение интерфейса JSON, Unmarshal сохраняет одно из них в
+значении интерфейса:
+
+To unmarshal JSON into an interface value, Unmarshal stores one of these in
+the interface value:
+
+>
+    - bool, for JSON booleans
+    - float64, for JSON numbers
+    - string, for JSON strings
+    - []any, for JSON arrays
+    - map[string]any, for JSON objects
+    - nil for JSON null
+<
+
+Чтобы разбить массив JSON на срез, Unmarshal декодирует каждый элемент
+массива JSON в соответствующий элемент среза, повторно используя
+существующие элементы среза на месте. Срез растет, чтобы разместить
+дополнительные элементы, или усечен, если массив JSON короче. В особом
+случае, чтобы разбить пустой массив JSON на срез, Unmarshal заменяет срез
+новым пустым срезом.
+
+To unmarshal a JSON array into a slice, Unmarshal decodes each JSON array
+element into the corresponding slice element, reusing existing slice
+elements in-place. The slice grows to accommodate additional elements, or is
+truncated if the JSON array is shorter. As a special case, to unmarshal an
+empty JSON array into a slice, Unmarshal replaces the slice with a new empty
+slice.
+
+Чтобы разложить массив JSON на массив Go, Unmarshal декодирует элементы
+массива JSON в соответствующие элементы массива Go. Если массив Go меньше
+массива JSON, дополнительные элементы массива JSON отбрасываются. Если
+массив JSON меньше массива Go, дополнительные элементы массива Go
+устанавливаются на нулевые значения.
+
+To unmarshal a JSON array into a Go array, Unmarshal decodes JSON array
+elements into corresponding Go array elements. If the Go array is smaller
+than the JSON array, the additional JSON array elements are discarded. If
+the JSON array is smaller than the Go array, the additional Go array
+elements are set to zero values.
+
+Для того чтобы разбить объект JSON на карту, Унмаршал сначала устанавливает
+карту для использования. Если карта nil, Унмаршал выделяет новую карту. В
+противном случае Унмаршал повторно использует существующую карту, сохраняя
+существующие записи. Унмаршал затем хранит пары ключевых значений от объекта
+JSON на карту. Ключевой тип карты должен быть либо любым типом строки, целым
+числом, либо реализовать encoding.TextUnmarshaler.
+
+To unmarshal a JSON object into a map, Unmarshal first establishes a map to
+use. If the map is nil, Unmarshal allocates a new map. Otherwise Unmarshal
+reuses the existing map, keeping existing entries. Unmarshal then stores
+key-value pairs from the JSON object into the map. The map's key type must
+either be any string type, an integer, or implement
+encoding.TextUnmarshaler.
+
+|go-api-encoding.TextUnmarshaler|
+
+Если кодированные JSON данные содержат синтаксическую ошибку, Unmarshal
+возвращает SyntaxError.
+
+If the JSON-encoded data contain a syntax error, Unmarshal returns a
+SyntaxError.
+
+|go-api-encoding/json.SyntaxError|
+
+Если значение JSON не подходит для данного типа цели, или если число JSON
+переполняет тип цели, Unmarshal пропускает это поле и завершает расшифровку
+как можно лучше. Если больше не встречаются серьезные ошибки, Unmarshal
+возвращает UnmarshalTypeError, описывающий самую раннюю такую ошибку. В
+любом случае, не гарантируется, что все оставшиеся поля после проблемного
+будут нерасчленены в целевой объект.
+
+If a JSON value is not appropriate for a given target type, or if a JSON
+number overflows the target type, Unmarshal skips that field and completes
+the unmarshaling as best it can. If no more serious errors are encountered,
+Unmarshal returns an UnmarshalTypeError describing the earliest such error.
+In any case, it's not guaranteed that all the remaining fields following the
+problematic one will be unmarshaled into the target object.
+
+|go-api-encoding/json.UnmarshalTypeError|
+
+JSON нулевое значение unmarshals в интерфейс, карту, указатель или срез,
+установив, что значение Go к nil. Поскольку нуль часто используется в JSON,
+чтобы означать «не присутствует», расшифровка нуля JSON в любой другой тип
+Go не влияет на значение и не производит ошибок.
+
+The JSON null value unmarshals into an interface, map, pointer, or slice by
+setting that Go value to nil. Because null is often used in JSON to mean
+“not present,” unmarshaling a JSON null into any other Go type has no effect
+on the value and produces no error.
+
+При несортировке цитируемых строк недействительные UTF -8 или
+недействительные UTF - 16 суррогатные пары не рассматриваются как
+ошибка.Вместо этого они заменяются символом замены Unicode U+ FFFD.
+
+When unmarshaling quoted strings, invalid UTF-8 or invalid UTF-16 surrogate
+pairs are not treated as an error. Instead, they are replaced by the Unicode
+replacement character U+FFFD.
+
+Исходник: src/encoding/json/decode.go, src/encoding/json/v2_decode.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+    
+        "encoding/json"
+    )
+    
+    func main() {
+        var jsonBlob = []byte(`[
+        {"Name": "Platypus", "Order": "Monotremata"},
+        {"Name": "Quoll",    "Order": "Dasyuromorphia"}
+    ]`)
+        type Animal struct {
+            Name  string
+            Order string
+        }
+        var animals []Animal
+        err := json.Unmarshal(jsonBlob, &animals)
+        if err != nil {
+            fmt.Println("error:", err)
+        }
+        fmt.Printf("%+v", animals)
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    [{Name:Platypus Order:Monotremata} {Name:Quoll Order:Dasyuromorphia}]
+<
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "encoding/json"
+        "fmt"
+    )
+    
+    func main() {
+        var jsonBlob = []byte(`[
+        {"Name": "Platypus", "Order": "Monotremata"},
+        {"Name": "Quoll",    "Order": "Dasyuromorphia"}
+    ]`)
+        type Animal struct {
+            Name  string
+            Order string
+        }
+        var animals []Animal
+        err := json.Unmarshal(jsonBlob, &animals)
+        if err != nil {
+            fmt.Println("error:", err)
+        }
+        fmt.Printf("%+v", animals)
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    [{Name:Platypus Order:Monotremata} {Name:Quoll Order:Dasyuromorphia}]
+<
+
+============================================================================
+*go-api-encoding/json.UnmarshalArrayFromAnyLength*
+encoding/json.UnmarshalArrayFromAnyLength
+
+В перечне API с Go 1.27.
+
+>
+    func UnmarshalArrayFromAnyLength(v bool) Options
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+UnmarshalArrayFromAnyLength указывает, что массивы Go могут быть
+немаршалированы из входных массивов JSON любой длины. Если массив JSON
+слишком короткий, то остальные элементы массива Go обнуляются. Если массив
+JSON слишком длинный, то избыточные элементы массива JSON пропускаются. В
+отличие от этого, по умолчанию v2 ожидает, что массивы Go будут
+немаршалированы из входных массивов JSON точно такой же длины.
+
+UnmarshalArrayFromAnyLength specifies that Go arrays can be unmarshaled from
+input JSON arrays of any length. If the JSON array is too short, then the
+remaining Go array elements are zeroed. If the JSON array is too long, then
+the excess JSON array elements are skipped over. In contrast, the v2 default
+expects that Go arrays be unmarshaled from input JSON arrays of the exact
+same length.
+
+Это влияет только на немаршалинг и игнорируется при маршалинге. По умолчанию
+v1 - true.
+
+This only affects unmarshaling and is ignored when marshaling. The v1
+default is true.
+
+Исходник: src/encoding/json/v2_options.go
+
+============================================================================
+*go-api-encoding/json.UnmarshalFieldError*
+encoding/json.UnmarshalFieldError
+
+Поля и методы ~
+
+|go-api-encoding/json.UnmarshalFieldError.Error|
+|go-api-encoding/json.UnmarshalFieldError.Field|
+|go-api-encoding/json.UnmarshalFieldError.Key|
+|go-api-encoding/json.UnmarshalFieldError.Type|
+
+>
+    type UnmarshalFieldError struct {
+        Key   string
+        Type  reflect.Type
+        Field reflect.StructField
+    }
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+UnmarshalFieldError описывает объектный ключ JSON, который привел к
+неэкспортируемому (и, следовательно, неписаному) структурному полю.
+
+An UnmarshalFieldError describes a JSON object key that led to an unexported
+(and therefore unwritable) struct field.
+
+Не используется; сохраняется для совместимости.
+
+Deprecated: No longer used; kept for compatibility.
+
+Исходник: src/encoding/json/decode.go, src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.UnmarshalFieldError.Error*
+encoding/json.UnmarshalFieldError.Error
+
+>
+    func (e *UnmarshalFieldError) Error() string
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Исходник: src/encoding/json/decode.go, src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.UnmarshalFieldError.Field*
+encoding/json.UnmarshalFieldError.Field
+
+>
+    Field reflect.StructField
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Исходник: src/encoding/json/decode.go, src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.UnmarshalFieldError.Key*
+encoding/json.UnmarshalFieldError.Key
+
+>
+    Key string
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Исходник: src/encoding/json/decode.go, src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.UnmarshalFieldError.Type*
+encoding/json.UnmarshalFieldError.Type
+
+>
+    Type reflect.Type
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Исходник: src/encoding/json/decode.go, src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.UnmarshalTypeError*
+encoding/json.UnmarshalTypeError
+
+Поля и методы ~
+
+|go-api-encoding/json.UnmarshalTypeError.Err|
+|go-api-encoding/json.UnmarshalTypeError.Error|
+|go-api-encoding/json.UnmarshalTypeError.Field|
+|go-api-encoding/json.UnmarshalTypeError.Offset|
+|go-api-encoding/json.UnmarshalTypeError.Struct|
+|go-api-encoding/json.UnmarshalTypeError.Type|
+|go-api-encoding/json.UnmarshalTypeError.Unwrap|
+|go-api-encoding/json.UnmarshalTypeError.Value|
+
+>
+    type UnmarshalTypeError struct {
+        Value  string
+        Type   reflect.Type
+        Offset int64
+        Struct string
+        Field  string
+        Err    error
+    }
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+UnmarshalTypeError описывает значение JSON, которое не подходит для значения
+определенного типа Go.
+
+An UnmarshalTypeError describes a JSON value that was not appropriate for a
+value of a specific Go type.
+
+Исходник: src/encoding/json/v2_decode.go
+
+>
+    type UnmarshalTypeError struct {
+        Value  string
+        Type   reflect.Type
+        Offset int64
+        Struct string
+        Field  string
+    }
+<
+
+Условия сборки: (!goexperiment.jsonv2)
+
+Исходник: src/encoding/json/decode.go
+
+============================================================================
+*go-api-encoding/json.UnmarshalTypeError.Err*
+encoding/json.UnmarshalTypeError.Err
+
+В перечне API с Go 1.27.
+
+>
+    Err error
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+may be nil
+
+Исходник: src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.UnmarshalTypeError.Error*
+encoding/json.UnmarshalTypeError.Error
+
+>
+    func (e *UnmarshalTypeError) Error() string
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Исходник: src/encoding/json/decode.go, src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.UnmarshalTypeError.Field*
+encoding/json.UnmarshalTypeError.Field
+
+В перечне API с Go 1.8.
+
+>
+    Field string
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+полный путь от корневого узла к полю, включает встроенную структуру
+
+the full path from root node to the field, include embedded struct
+
+Полный путь от корневого узла к значению
+
+the full path from root node to the value
+
+Исходник: src/encoding/json/decode.go, src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.UnmarshalTypeError.Offset*
+encoding/json.UnmarshalTypeError.Offset
+
+В перечне API с Go 1.5.
+
+>
+    Offset int64
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Ошибка при чтении Offset-байт
+
+error occurred after reading Offset bytes
+
+Исходник: src/encoding/json/decode.go, src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.UnmarshalTypeError.Struct*
+encoding/json.UnmarshalTypeError.Struct
+
+В перечне API с Go 1.8.
+
+>
+    Struct string
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+название строения типа, содержащего поле
+
+name of the struct type containing the field
+
+название корневого типа, содержащего поле
+
+name of the root type containing the field
+
+Исходник: src/encoding/json/decode.go, src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.UnmarshalTypeError.Type*
+encoding/json.UnmarshalTypeError.Type
+
+>
+    Type reflect.Type
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+тип го значения, которое не может быть присвоено
+
+type of Go value it could not be assigned to
+
+Исходник: src/encoding/json/decode.go, src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.UnmarshalTypeError.Unwrap*
+encoding/json.UnmarshalTypeError.Unwrap
+
+В перечне API с Go 1.27.
+
+>
+    func (e *UnmarshalTypeError) Unwrap() error
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+Исходник: src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.UnmarshalTypeError.Value*
+encoding/json.UnmarshalTypeError.Value
+
+>
+    Value string
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Описание значения JSON - "бул", "массаж", "число -5"
+
+description of JSON value - "bool", "array", "number -5"
+
+Исходник: src/encoding/json/decode.go, src/encoding/json/v2_decode.go
+
+============================================================================
+*go-api-encoding/json.Unmarshaler*
+encoding/json.Unmarshaler
+
+Поля и методы ~
+
+|go-api-encoding/json.Unmarshaler.UnmarshalJSON|
+
+Исходный тип: |go-api-encoding/json/v2.Unmarshaler|.
+
+>
+    type Unmarshaler = jsonv2.Unmarshaler
+<
+
+Условия сборки: (goexperiment.jsonv2)
+
+Unmarshaler - это интерфейс, реализованный типами, которые могут отменять
+описание JSON. Ввод может быть принято за действительное кодирование
+значения JSON. UnmarshalJSON должен копировать данные JSON, если он хочет
+сохранить данные после возвращения.
+
+Unmarshaler is the interface implemented by types that can unmarshal a JSON
+description of themselves. The input can be assumed to be a valid encoding
+of a JSON value. UnmarshalJSON must copy the JSON data if it wishes to
+retain the data after returning.
+
+Исходник: src/encoding/json/v2_decode.go
+
+>
+    type Unmarshaler interface {
+        UnmarshalJSON([]byte) error
+    }
+<
+
+Условия сборки: (!goexperiment.jsonv2)
+
+Исходник: src/encoding/json/decode.go
+
+============================================================================
+*go-api-encoding/json.Unmarshaler.UnmarshalJSON*
+encoding/json.Unmarshaler.UnmarshalJSON
+
+>
+    UnmarshalJSON([]byte) error
+<
+
+Условия сборки: (!goexperiment.jsonv2)
+
+Исходник: src/encoding/json/decode.go
+
+============================================================================
+*go-api-encoding/json.UnsupportedTypeError*
+encoding/json.UnsupportedTypeError
+
+Поля и методы ~
+
+|go-api-encoding/json.UnsupportedTypeError.Error|
+|go-api-encoding/json.UnsupportedTypeError.Type|
+
+>
+    type UnsupportedTypeError struct {
+        Type reflect.Type
+    }
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+UnsupportedTypeError возвращается маршалом при попытке кодировать
+неподдерживаемый тип значения.
+
+An UnsupportedTypeError is returned by Marshal when attempting to encode an
+unsupported value type.
+
+|go-api-encoding/json.Marshal|
+
+Исходник: src/encoding/json/encode.go, src/encoding/json/v2_encode.go
+
+============================================================================
+*go-api-encoding/json.UnsupportedTypeError.Error*
+encoding/json.UnsupportedTypeError.Error
+
+>
+    func (e *UnsupportedTypeError) Error() string
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Исходник: src/encoding/json/encode.go, src/encoding/json/v2_encode.go
+
+============================================================================
+*go-api-encoding/json.UnsupportedTypeError.Type*
+encoding/json.UnsupportedTypeError.Type
+
+>
+    Type reflect.Type
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Исходник: src/encoding/json/encode.go, src/encoding/json/v2_encode.go
+
+============================================================================
+*go-api-encoding/json.UnsupportedValueError*
+encoding/json.UnsupportedValueError
+
+Поля и методы ~
+
+|go-api-encoding/json.UnsupportedValueError.Error|
+|go-api-encoding/json.UnsupportedValueError.Str|
+|go-api-encoding/json.UnsupportedValueError.Value|
+
+>
+    type UnsupportedValueError struct {
+        Value reflect.Value
+        Str   string
+    }
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+UnsupportedValueError возвращается маршалом при попытке кодировать
+неподдерживаемое значение.
+
+An UnsupportedValueError is returned by Marshal when attempting to encode an
+unsupported value.
+
+|go-api-encoding/json.Marshal|
+
+Исходник: src/encoding/json/encode.go, src/encoding/json/v2_encode.go
+
+============================================================================
+*go-api-encoding/json.UnsupportedValueError.Error*
+encoding/json.UnsupportedValueError.Error
+
+>
+    func (e *UnsupportedValueError) Error() string
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Исходник: src/encoding/json/encode.go, src/encoding/json/v2_encode.go
+
+============================================================================
+*go-api-encoding/json.UnsupportedValueError.Str*
+encoding/json.UnsupportedValueError.Str
+
+>
+    Str string
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Исходник: src/encoding/json/encode.go, src/encoding/json/v2_encode.go
+
+============================================================================
+*go-api-encoding/json.UnsupportedValueError.Value*
+encoding/json.UnsupportedValueError.Value
+
+>
+    Value reflect.Value
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Исходник: src/encoding/json/encode.go, src/encoding/json/v2_encode.go
+
+============================================================================
+*go-api-encoding/json.Valid*
+encoding/json.Valid
+
+В перечне API с Go 1.9.
+
+>
+    func Valid(data []byte) bool
+<
+
+Условия сборки: (!goexperiment.jsonv2) · (goexperiment.jsonv2)
+
+Valid сообщает, являются ли данные действительной кодировкой JSON.
+
+Valid reports whether data is a valid JSON encoding.
+
+Исходник: src/encoding/json/scanner.go, src/encoding/json/v2_scanner.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "encoding/json"
+        "fmt"
+    )
+    
+    func main() {
+        goodJSON := `{"example": 1}`
+        badJSON := `{"example":2:]}}`
+    
+        fmt.Println(json.Valid([]byte(goodJSON)), json.Valid([]byte(badJSON)))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    true false
+<
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+    
+        "encoding/json"
+    )
+    
+    func main() {
+        goodJSON := `{"example": 1}`
+        badJSON := `{"example":2:]}}`
+    
+        fmt.Println(json.Valid([]byte(goodJSON)), json.Valid([]byte(badJSON)))
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    true false
+<
+
+vim:tw=78:ft=help:norl:

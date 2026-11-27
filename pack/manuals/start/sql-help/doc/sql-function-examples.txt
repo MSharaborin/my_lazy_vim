@@ -1,0 +1,778 @@
+*sql-function-examples*                        ФУНКЦИИ С ПРИМЕРАМИ
+
+Выберите имя. Все примеры можно выполнить отдельно от учебной базы.
+
+|sql-api-count|  |sql-api-sum|  |sql-api-avg|  |sql-api-min|  |sql-api-max|
+|sql-api-coalesce|  |sql-api-nullif|  |sql-api-abs|  |sql-api-round|
+|sql-api-power|  |sql-api-sqrt|  |sql-api-length|  |sql-api-lower|
+|sql-api-upper|  |sql-api-trim|  |sql-api-replace|  |sql-api-substr|
+|sql-api-concat|  |sql-api-row_number|  |sql-api-rank|  |sql-api-dense_rank|
+|sql-api-lag|  |sql-api-lead|  |sql-api-first_value|  |sql-api-last_value|
+|sql-api-string_agg|  |sql-api-array_agg|  |sql-api-generate_series|
+|sql-api-unnest|  |sql-api-jsonb_build_object|
+|sql-api-jsonb_extract_path_text|  |sql-api-json_extract|
+|sql-api-json_each|  |sql-api-json_valid|  |sql-api-date_trunc|
+|sql-api-date|  |sql-api-strftime|  |sql-api-to_char|  |sql-api-typeof|
+|sql-api-pg_typeof|
+
+|sql-functions|  |sql-coverage|
+
+============================================================================
+*sql-api-count*
+COUNT · PostgreSQL и SQLite
+
+>
+    COUNT(*) → bigint (PostgreSQL), INTEGER (SQLite)
+    COUNT([DISTINCT] expression) → тип счётчика
+<
+COUNT(*) считает строки группы. COUNT(expr) пропускает NULL, DISTINCT
+учитывает каждое значение один раз. Для пустого набора возвращает 0.
+
+Пример ~
+>
+    WITH t(n) AS (VALUES (42), (42), (NULL))
+    SELECT COUNT(*), COUNT(n), COUNT(DISTINCT n) FROM t;
+<
+Ожидается 3, 2, 1.
+
+|sql-grouping|  |sql-functions|
+
+============================================================================
+*sql-api-sum*
+SUM · PostgreSQL и SQLite
+
+>
+    SUM(expression) → тип суммы, зависит от типа аргумента
+<
+Складывает значения кроме NULL. Без значений даёт NULL. PostgreSQL суммирует
+INTEGER в bigint, bigint в numeric. В SQLite при чисто целочисленном
+переполнении возможна ошибка.
+
+Пример ~
+>
+    WITH t(n) AS (VALUES (20), (22), (NULL)) SELECT SUM(n) FROM t;
+<
+Ожидается 42.
+
+|sql-grouping|  |sql-functions|
+
+============================================================================
+*sql-api-avg*
+AVG · PostgreSQL и SQLite
+
+>
+    AVG(expression) → числовой тип
+<
+Среднее по значениям кроме NULL, без них результат NULL. PostgreSQL для
+целых возвращает numeric. SQLite возвращает REAL и в числовом контексте
+учитывает неподходящий текст как 0.
+
+Пример ~
+>
+    WITH t(n) AS (VALUES (40), (44), (NULL)) SELECT CAST(AVG(n) AS INTEGER) FROM t;
+<
+Ожидается 42.
+
+|sql-grouping|  |sql-functions|
+
+============================================================================
+*sql-api-min*
+MIN · PostgreSQL и SQLite
+
+>
+    MIN(expression) → тип сравниваемого значения
+<
+Агрегат сравнивает непустые значения. NULL при пустой группе. В SQLite min с
+несколькими аргументами является скалярной функцией.
+
+Пример ~
+>
+    WITH t(n) AS (VALUES (44), (42), (NULL)) SELECT MIN(n) FROM t;
+<
+Ожидается 42.
+
+|sql-grouping|  |sql-functions|
+
+============================================================================
+*sql-api-max*
+MAX · PostgreSQL и SQLite
+
+>
+    MAX(expression) → тип сравниваемого значения
+<
+Агрегат возвращает наибольшее непустое значение. SQLite max с несколькими
+аргументами — скалярная форма. Для PostgreSQL несколько значений сравнивает
+GREATEST.
+
+Пример ~
+>
+    WITH t(n) AS (VALUES (40), (42), (NULL)) SELECT MAX(n) FROM t;
+<
+Ожидается 42.
+
+|sql-grouping|  |sql-functions|
+
+============================================================================
+*sql-api-coalesce*
+COALESCE · PostgreSQL и SQLite
+
+>
+    COALESCE(value, fallback [, ...]) → совместимый тип в PostgreSQL
+<
+Первое значение, отличное от NULL. Если все аргументы NULL, результат NULL.
+Подходит для отображения запасного значения, когда бизнес-логика допускает
+замену.
+
+Пример ~
+>
+    SELECT COALESCE(NULL, 42, 0);
+<
+Ожидается 42.
+
+|sql-expressions|  |sql-functions|
+
+============================================================================
+*sql-api-nullif*
+NULLIF · PostgreSQL и SQLite
+
+>
+    NULLIF(first, second) → значение первого аргумента или NULL
+<
+Возвращает NULL, если аргументы равны, иначе first. В PostgreSQL тип
+результата может зависеть от преобразования, необходимого для сравнения.
+
+Пример ~
+>
+    SELECT COALESCE(NULLIF(0, 0), 42);
+<
+Ожидается 42.
+
+|sql-expressions|  |sql-functions|
+
+============================================================================
+*sql-api-abs*
+ABS · PostgreSQL и SQLite
+
+>
+    ABS(number) → абсолютное значение
+<
+Используйте для модуля числа. Для минимального отрицательного значения
+целого того же типа возможна ошибка переполнения. SQLite при нечисловом
+тексте даёт 0.0.
+
+Пример ~
+>
+    SELECT ABS(-42);
+<
+Ожидается 42.
+
+|sql-expressions|  |sql-functions|
+
+============================================================================
+*sql-api-round*
+ROUND · PostgreSQL и SQLite
+
+>
+    ROUND(value [, digits]) → округлённое число
+<
+Округляет до указанного числа дробных знаков. В PostgreSQL форма с двумя
+аргументами требует numeric для первого. При двоичных типах возможны
+пограничные эффекты.
+
+Пример ~
+>
+    SELECT ROUND(4.24, 1);
+<
+Ожидается 4.2.
+
+|sql-expressions|  |sql-functions|
+
+============================================================================
+*sql-api-power*
+POWER · PostgreSQL и SQLite
+
+>
+    POWER(base, exponent) → числовая степень
+<
+Возводит основание в степень. PostgreSQL имеет формы numeric и double
+precision. SQLite требует сборки с математическими функциями. Ошибка
+области, например отрицательная основа и дробная степень, обрабатывается по
+правилам СУБД.
+
+Пример ~
+>
+    SELECT CAST(POWER(2, 5) + 10 AS INTEGER);
+<
+Ожидается 42.
+
+|sql-expressions|  |sql-functions|
+
+============================================================================
+*sql-api-sqrt*
+SQRT · PostgreSQL и SQLite
+
+>
+    SQRT(number) → квадратный корень
+<
+Корень для неотрицательного числа. Для отрицательного аргумента PostgreSQL
+сообщает об ошибке области, SQLite с включёнными math-функциями даёт NULL.
+
+Пример ~
+>
+    SELECT CAST(SQRT(1764) AS INTEGER);
+<
+Ожидается 42.
+
+|sql-expressions|  |sql-functions|
+
+============================================================================
+*sql-api-length*
+LENGTH · PostgreSQL и SQLite
+
+>
+    LENGTH(text) → длина текста
+<
+Для обычного текста считает символы. PostgreSQL принимает отдельный тип
+bytea для количества байтов. SQLite считает байты для BLOB, у TEXT счёт
+останавливается на первом U+0000.
+
+Пример ~
+>
+    SELECT LENGTH('SQL');
+<
+Ожидается 3.
+
+|sql-expressions|  |sql-functions|
+
+============================================================================
+*sql-api-lower*
+LOWER · PostgreSQL и SQLite
+
+>
+    LOWER(text) → текст
+<
+Преобразует регистр. PostgreSQL использует локаль или выбранное правило
+сопоставления. Встроенная реализация SQLite без ICU покрывает ASCII.
+
+Пример ~
+>
+    SELECT LOWER('SQL');
+<
+Ожидается sql.
+
+|sql-expressions|  |sql-functions|
+
+============================================================================
+*sql-api-upper*
+UPPER · PostgreSQL и SQLite
+
+>
+    UPPER(text) → текст
+<
+Верхний регистр. Для текста вне ASCII проверяйте локаль PostgreSQL и наличие
+ICU или иной реализации в SQLite.
+
+Пример ~
+>
+    SELECT UPPER('sql');
+<
+Ожидается SQL.
+
+|sql-expressions|  |sql-functions|
+
+============================================================================
+*sql-api-trim*
+TRIM · PostgreSQL и SQLite
+
+>
+    TRIM(text) → текст
+    PostgreSQL: TRIM([LEADING | TRAILING | BOTH] [characters] FROM text)
+    SQLite: trim(text [, characters])
+<
+Убирает крайние пробелы по умолчанию. При явном наборе символов снимаются
+отдельные символы этого набора, а не целая строка-шаблон.
+
+Пример ~
+>
+    SELECT TRIM('  SQL  ');
+<
+Ожидается SQL.
+
+|sql-expressions|  |sql-functions|
+
+============================================================================
+*sql-api-replace*
+REPLACE · PostgreSQL и SQLite
+
+>
+    REPLACE(text, from_text, to_text) → текст
+<
+Заменяет все вхождения совпавшего фрагмента. Это обычная строка поиска.
+Подходит для простой замены разделителя.
+
+Пример ~
+>
+    SELECT REPLACE('a,b', ',', '|');
+<
+Ожидается a, b.
+
+|sql-expressions|  |sql-functions|
+
+============================================================================
+*sql-api-substr*
+SUBSTR · PostgreSQL и SQLite
+
+>
+    SUBSTR(text, start [, length]) → текст
+<
+Извлекает фрагмент. Положительные позиции начинаются с 1. Правила для
+отрицательного начала и длины различаются между СУБД. Для переносимости
+выберите положительный start и неотрицательную length.
+
+Пример ~
+>
+    SELECT SUBSTR('SQL:2023', 1, 3);
+<
+Ожидается SQL.
+
+|sql-expressions|  |sql-functions|
+
+============================================================================
+*sql-api-concat*
+CONCAT · PostgreSQL и SQLite
+
+>
+    CONCAT(arg [, ...]) → текст
+<
+Объединяет текстовые представления аргументов. NULL пропускается в обеих
+реализациях. В SQLite имя доступно с 3.44, поведение конкатенации оператором
+отличается.
+
+Пример ~
+>
+    SELECT CONCAT('SQL', NULL, ':2023');
+<
+Ожидается SQL:2023.
+
+|sql-expressions|  |sql-functions|
+
+============================================================================
+*sql-api-row_number*
+ROW_NUMBER · PostgreSQL и SQLite
+
+>
+    ROW_NUMBER() OVER ([PARTITION BY ...] ORDER BY ...) → целое
+<
+Нумерует строки внутри части с единицы. Для повторяемости используйте
+уникальный порядок. Без OVER обычного скалярного вызова нет.
+
+Пример ~
+>
+    WITH t(n) AS (VALUES (10), (20))
+    SELECT n, ROW_NUMBER() OVER (ORDER BY n) FROM t ORDER BY n;
+<
+Ожидается 10, 1 / 20, 2.
+
+|sql-window|  |sql-functions|
+
+============================================================================
+*sql-api-rank*
+RANK · PostgreSQL и SQLite
+
+>
+    RANK() OVER ([PARTITION BY ...] ORDER BY ...) → целое
+<
+Даёт одинаковый ранг равным ключам. Следующему ключу присваивается позиция с
+пропуском.
+
+Пример ~
+>
+    WITH t(n) AS (VALUES (10), (10), (20))
+    SELECT n, RANK() OVER (ORDER BY n) FROM t ORDER BY n;
+<
+Ожидается 10, 1 / 10, 1 / 20, 3.
+
+|sql-window|  |sql-functions|
+
+============================================================================
+*sql-api-dense_rank*
+DENSE_RANK · PostgreSQL и SQLite
+
+>
+    DENSE_RANK() OVER ([PARTITION BY ...] ORDER BY ...) → целое
+<
+Даёт одинаковый ранг равным и последовательный номер следующей группе.
+Результат зависит от ключей ORDER BY внутри окна.
+
+Пример ~
+>
+    WITH t(n) AS (VALUES (10), (10), (20))
+    SELECT n, DENSE_RANK() OVER (ORDER BY n) FROM t ORDER BY n;
+<
+Ожидается 10, 1 / 10, 1 / 20, 2.
+
+|sql-window|  |sql-functions|
+
+============================================================================
+*sql-api-lag*
+LAG · PostgreSQL и SQLite
+
+>
+    LAG(value [, offset [, default]]) OVER (...) → тип значения
+<
+Читает предыдущую строку в части на offset позиций. По умолчанию offset = 1,
+default = NULL. default используется при отсутствии строки, а не для NULL
+внутри найденной строки.
+
+Пример ~
+>
+    WITH t(n) AS (VALUES (10), (20))
+    SELECT n, LAG(n, 1, 0) OVER (ORDER BY n) FROM t ORDER BY n;
+<
+Ожидается 10, 0 / 20, 10.
+
+|sql-window|  |sql-functions|
+
+============================================================================
+*sql-api-lead*
+LEAD · PostgreSQL и SQLite
+
+>
+    LEAD(value [, offset [, default]]) OVER (...) → тип значения
+<
+Читает следующую строку. offset по умолчанию 1, default обычно NULL. Укажите
+порядок обработки внутри окна.
+
+Пример ~
+>
+    WITH t(n) AS (VALUES (10), (20))
+    SELECT n, LEAD(n, 1, 0) OVER (ORDER BY n) FROM t ORDER BY n;
+<
+Ожидается 10, 20 / 20, 0.
+
+|sql-window|  |sql-functions|
+
+============================================================================
+*sql-api-first_value*
+FIRST_VALUE · PostgreSQL и SQLite
+
+>
+    FIRST_VALUE(value) OVER (...) → тип значения
+<
+Возвращает value из первой строки текущей рамки. Укажите ORDER BY и
+подходящий диапазон ROWS, RANGE или GROUPS.
+
+Пример ~
+>
+    WITH t(n) AS (VALUES (4), (2))
+    SELECT FIRST_VALUE(n) OVER (ORDER BY n) FROM t ORDER BY n;
+<
+Ожидается 2 / 2.
+
+|sql-window|  |sql-functions|
+
+============================================================================
+*sql-api-last_value*
+LAST_VALUE · PostgreSQL и SQLite
+
+>
+    LAST_VALUE(value) OVER (...) → тип значения
+<
+Берёт значение последней строки рамки. Чтобы вся часть имела одно последнее
+значение, явно расширьте рамку до UNBOUNDED FOLLOWING.
+
+Пример ~
+>
+    WITH t(n) AS (VALUES (4), (2))
+    SELECT LAST_VALUE(n) OVER (
+      ORDER BY n ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+    ) FROM t ORDER BY n;
+<
+Ожидается 4 / 4.
+
+|sql-window|  |sql-functions|
+
+============================================================================
+*sql-api-string_agg*
+STRING_AGG · PostgreSQL и SQLite
+
+>
+    STRING_AGG(value, separator [ORDER BY ...]) → строка
+<
+Склеивает непустые значения в заданном порядке. PostgreSQL имеет также
+байтовый вариант. SQLite с 3.44 предоставляет имя string_agg как аналог
+group_concat с двумя параметрами.
+
+Пример ~
+>
+    WITH t(n) AS (VALUES ('b'), ('a'), (NULL))
+    SELECT STRING_AGG(n, ', ' ORDER BY n) FROM t;
+<
+Ожидается a, b.
+
+|sql-grouping|  |sql-functions|
+
+============================================================================
+*sql-api-array_agg*
+ARRAY_AGG · PostgreSQL
+
+>
+    ARRAY_AGG(value [ORDER BY ...]) → массив PostgreSQL
+<
+Собирает значения группы, включая NULL, в массив. При отсутствии строк даёт
+NULL. При схеме с входными массивами применяются отдельные ограничения
+размерности.
+
+Пример ~
+>
+    WITH t(n) AS (VALUES (22), (20)) SELECT ARRAY_AGG(n ORDER BY n) FROM t;
+<
+Ожидается {20,22}.
+
+|sql-grouping|  |sql-functions|
+
+============================================================================
+*sql-api-generate_series*
+GENERATE_SERIES · PostgreSQL
+
+>
+    GENERATE_SERIES(start, stop [, step]) → SETOF
+<
+Возвращает ряд включая достижимую границу stop. Шаг для числовых форм по
+умолчанию 1. При нулевом шаге возникает ошибка, NULL в аргументе даёт пустой
+ряд. Временные формы принимают interval.
+
+Пример ~
+>
+    SELECT n FROM GENERATE_SERIES(40, 42) AS series(n) ORDER BY n;
+<
+Ожидается 40 / 41 / 42.
+
+|sql-cte|  |sql-functions|
+
+============================================================================
+*sql-api-unnest*
+UNNEST · PostgreSQL
+
+>
+    UNNEST(array) → SETOF element_type
+<
+Раскрывает элементы массива по порядку хранения. WITH ORDINALITY добавляет
+номер. При объединении нескольких массивов в FROM более короткие входы
+дополняются NULL.
+
+Пример ~
+>
+    SELECT element, n
+    FROM UNNEST(ARRAY[20,22]) WITH ORDINALITY AS t(element, n)
+    ORDER BY n;
+<
+Ожидается 20, 1 / 22, 2.
+
+|sql-cte|  |sql-functions|
+
+============================================================================
+*sql-api-jsonb_build_object*
+JSONB_BUILD_OBJECT · PostgreSQL
+
+>
+    JSONB_BUILD_OBJECT(key, value [, key, value ...]) → jsonb
+<
+Строит объект из пар. Ключ приводится к тексту и не может быть NULL.
+Нечётное число аргументов — ошибка.
+
+Пример ~
+>
+    SELECT JSONB_BUILD_OBJECT('n', 42) ->> 'n';
+<
+Ожидается 42.
+
+|sql-json|  |sql-functions|
+
+============================================================================
+*sql-api-jsonb_extract_path_text*
+JSONB_EXTRACT_PATH_TEXT · PostgreSQL
+
+>
+    JSONB_EXTRACT_PATH_TEXT(from_json jsonb, VARIADIC path_elems text[]) → text
+<
+Извлекает текст по последовательности ключей или индексов. При отсутствующем
+пути результат SQL NULL.
+
+Пример ~
+>
+    SELECT JSONB_EXTRACT_PATH_TEXT('{"a":{"n":42}}', 'a', 'n');
+<
+Ожидается 42.
+
+|sql-json|  |sql-functions|
+
+============================================================================
+*sql-api-json_extract*
+JSON_EXTRACT · SQLite
+
+>
+    JSON_EXTRACT(json, path [, ...]) → скаляр SQL или текст JSON
+<
+При единственном пути к строке, числу или null результат имеет SQL-тип.
+Несколько путей дают JSON-массив. Неверный JSON или синтаксис пути может
+дать ошибку.
+
+Пример ~
+>
+    SELECT JSON_EXTRACT('{"n":42}', '$.n');
+<
+Ожидается 42.
+
+|sql-json|  |sql-functions|
+
+============================================================================
+*sql-api-json_each*
+JSON_EACH · SQLite
+
+>
+    JSON_EACH(json [, path]) → таблица
+<
+Перечисляет непосредственных детей массива или поля объекта по пути. У
+результата есть key, value, type и другие колонки. Для глубокого обхода
+используйте json_tree.
+
+Пример ~
+>
+    SELECT key, value FROM JSON_EACH('[20,22]') ORDER BY key;
+<
+Ожидается 0, 20 / 1, 22.
+
+|sql-json|  |sql-functions|
+
+============================================================================
+*sql-api-json_valid*
+JSON_VALID · SQLite
+
+>
+    JSON_VALID(value [, flags]) → INTEGER или NULL
+<
+Проверяет допустимость входа. По умолчанию проверяется строгий текстовый
+JSON. Флаги новых версий определяют допуск JSON5 и JSONB. Для отсутствующего
+значения возвращает NULL.
+
+Пример ~
+>
+    SELECT JSON_VALID('{"n":42}'), JSON_VALID('{bad');
+<
+Ожидается 1, 0.
+
+|sql-json|  |sql-functions|
+
+============================================================================
+*sql-api-date_trunc*
+DATE_TRUNC · PostgreSQL
+
+>
+    DATE_TRUNC(field text, source timestamp) → timestamp
+    Есть перегрузки для timestamptz и interval.
+<
+Округляет время вниз до указанной единицы, например month. Для timestamptz
+учитывается часовой пояс, в соответствующей форме его можно передать
+отдельным аргументом.
+
+Пример ~
+>
+    SELECT CAST(DATE_TRUNC('month', TIMESTAMP '2026-11-26 10:20:00') AS DATE);
+<
+Ожидается 2026-11-01.
+
+|sql-json|  |sql-functions|
+
+============================================================================
+*sql-api-date*
+DATE · SQLite
+
+>
+    DATE([time_value [, modifier ...]]) → текст YYYY-MM-DD
+<
+Форматирует дату и последовательно применяет модификаторы. Без аргумента
+использует now. При неподдерживаемом входе обычно даёт NULL.
+
+Пример ~
+>
+    SELECT DATE('2026-11-26', '+1 day');
+<
+Ожидается 2026-11-27.
+
+|sql-json|  |sql-functions|
+
+============================================================================
+*sql-api-strftime*
+STRFTIME · SQLite
+
+>
+    STRFTIME(format [, time_value [, modifier ...]]) → текст
+<
+Форматирует время по шаблону, например %Y-%m. Неподдерживаемая
+последовательность формата может дать NULL. Это имя и его параметры
+отличаются от PostgreSQL to_char.
+
+Пример ~
+>
+    SELECT STRFTIME('%Y-%m', '2026-11-26');
+<
+Ожидается 2026-11.
+
+|sql-json|  |sql-functions|
+
+============================================================================
+*sql-api-to_char*
+TO_CHAR · PostgreSQL
+
+>
+    TO_CHAR(timestamp | interval | number, template text) → text
+<
+Использует шаблон PostgreSQL для даты или числа. Символы шаблона различаются
+по типу. Для времени с часовым поясом учитывается TimeZone.
+
+Пример ~
+>
+    SELECT TO_CHAR(DATE '2026-11-26', 'YYYY-MM');
+<
+Ожидается 2026-11.
+
+|sql-json|  |sql-functions|
+
+============================================================================
+*sql-api-typeof*
+TYPEOF · SQLite
+
+>
+    TYPEOF(value) → text
+<
+Сообщает класс хранения самого значения. Результаты: null, integer, real,
+text и blob. Объявленная строка типа колонки может отличаться.
+
+Пример ~
+>
+    SELECT TYPEOF(42), TYPEOF('42');
+<
+Ожидается integer, text.
+
+|sql-types|  |sql-functions|
+
+============================================================================
+*sql-api-pg_typeof*
+PG_TYPEOF · PostgreSQL
+
+>
+    PG_TYPEOF(value any) → regtype
+<
+Сообщает определённый PostgreSQL тип выражения. При приведении к тексту
+представляет тип его именем.
+
+Пример ~
+>
+    SELECT PG_TYPEOF(CAST(42 AS BIGINT))::text;
+<
+Ожидается bigint.
+
+|sql-types|  |sql-functions|
+
+vim:tw=78:ft=help:norl:

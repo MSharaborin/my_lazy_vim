@@ -1,0 +1,388 @@
+*go-api-module-embed*
+Пакет embed · Go 1.27.4
+
+|go-help|  |go-api-index|
+
+Встроенный пакет обеспечивает доступ к файлам, встроенным в запущенную
+программу Go.
+
+Package embed provides access to files embedded in the running Go program.
+
+Файлы исходного кода Go, импортирующие «embed», могут использовать директиву
+//go:embed для инициализации переменной строки типа, []byte или FS с
+содержимым файлов, считываемых из каталога пакетов или подкаталогов во время
+компиляции.
+
+Go source files that import "embed" can use the //go:embed directive to
+initialize a variable of type string, []byte, or FS with the contents of
+files read from the package directory or subdirectories at compile time.
+
+|go-api-embed.FS|
+
+Например, вот три способа встроить файл под названием hello.txt, а затем
+распечатать его содержимое во время выполнения.
+
+For example, here are three ways to embed a file named hello.txt and then
+print its contents at run time.
+
+Встраивание одного файла в строку:
+
+Embedding one file into a string:
+
+>
+    import _ "embed"
+<
+
+>
+    //go:embed hello.txt
+    var s string
+    print(s)
+<
+
+Встраивание одного файла в кусочек байтов:
+
+Embedding one file into a slice of bytes:
+
+>
+    import _ "embed"
+<
+
+>
+    //go:embed hello.txt
+    var b []byte
+    print(string(b))
+<
+
+Встроенный один или несколько файлов в файловую систему:
+
+Embedded one or more files into a file system:
+
+>
+    import "embed"
+<
+
+>
+    //go:embed hello.txt
+    var f embed.FS
+    data, _ := f.ReadFile("hello.txt")
+    print(string(data))
+<
+
+# Directives
+
+A //go: директива встраивания выше переменной декларации определяет, какие
+файлы встраивать, используя один или несколько шаблонов path.Match.
+
+A //go:embed directive above a variable declaration specifies which files to
+embed, using one or more path.Match patterns.
+
+Директива должна непосредственно предшествовать строке, содержащей
+объявление одной переменной. Между директивой и декларацией допускаются
+только пустые строки и комментарии "//" строки.
+
+The directive must immediately precede a line containing the declaration of
+a single variable. Only blank lines and ‘//’ line comments are permitted
+between the directive and the declaration.
+
+Тип переменной должен быть типом строки или срезом байтового типа, или FS
+(или псевдонимом FS).
+
+The type of the variable must be a string type, or a slice of a byte type,
+or FS (or an alias of FS).
+
+|go-api-embed.FS|
+
+For example:
+
+>
+    package server
+<
+
+>
+    import "embed"
+<
+
+>
+    // content holds our static web server content.
+    //go:embed image/* template/*
+    //go:embed html/index.html
+    var content embed.FS
+<
+
+Система Go build распознает директивы и организует заполнение объявленной
+переменной (в приведенном выше примере, содержимого) соответствующими
+файлами из файловой системы.
+
+The Go build system will recognize the directives and arrange for the
+declared variable (in the example above, content) to be populated with the
+matching files from the file system.
+
+The //go:embed directive accepts multiple space-separated patterns for
+brevity, but it can also be repeated, to avoid very long lines when there
+are many patterns. The patterns are interpreted relative to the package
+directory containing the source file. The path separator is a forward slash,
+even on Windows systems. Patterns may not contain ‘.’ or ‘..’ or empty path
+elements, nor may they begin or end with a slash. To match everything in the
+current directory, use ‘*’ instead of ‘.’. To allow for naming files with
+spaces in their names, patterns can be written as Go double-quoted or
+back-quoted string literals.
+
+Если шаблон именует каталог, все файлы в поддреве, коренящемся в этом
+каталоге, встроены (рекурсивно), за исключением того, что файлы с именами,
+начинающимися с «.» или «_», исключены.
+
+If a pattern names a directory, all files in the subtree rooted at that
+directory are embedded (recursively), except that files with names beginning
+with ‘.’ or ‘_’ are excluded. So the variable in the above example is almost
+equivalent to:
+
+>
+    // content is our static web server content.
+    //go:embed image template html/index.html
+    var content embed.FS
+<
+
+Разница в том, что «image/*» встраивает «image/.tempfile», а «image» — нет.
+
+The difference is that ‘image/*’ embeds ‘image/.tempfile’ while ‘image’ does
+not. Neither embeds ‘image/dir/.tempfile’.
+
+Если шаблон начинается с приставки «все:», то правило для каталогов ходьбы
+изменяется на включение этих файлов, начинающихся с «.» или «_». Например,
+«все:изображение» встраивает как «изображение/.tempfile», так и
+«изображение/dir/.tempfile».
+
+If a pattern begins with the prefix ‘all:’, then the rule for walking
+directories is changed to include those files beginning with ‘.’ or ‘_’. For
+example, ‘all:image’ embeds both ‘image/.tempfile’ and
+‘image/dir/.tempfile’.
+
+Директива //go:embed может использоваться как с экспортируемыми, так и с
+неэкспортируемыми переменными, в зависимости от того, хочет ли пакет сделать
+данные доступными для других пакетов.
+
+The //go:embed directive can be used with both exported and unexported
+variables, depending on whether the package wants to make the data available
+to other packages. It can only be used with variables at package scope, not
+with local variables.
+
+Паттерны не должны совпадать с файлами вне модуля пакета, такими как
+«.git/*», символические ссылки, «vendor/» или любые каталоги, содержащие
+go.mod (это отдельные модули). Паттерны не должны совпадать с файлами, имена
+которых включают специальные знаки препинания «* < > ? ' | / \» и :. Матчи
+для пустых каталогов игнорируются. После этого каждый шаблон в строке
+//go:embed должен соответствовать по крайней мере одному файлу или непустому
+каталогу.
+
+Patterns must not match files outside the package's module, such as
+‘.git/*’, symbolic links, 'vendor/', or any directories containing go.mod
+(these are separate modules). Patterns must not match files whose names
+include the special punctuation characters " * < > ? ` ' | / \ and :.
+Matches for empty directories are ignored. After that, each pattern in a
+//go:embed line must match at least one file or non-empty directory.
+
+Если какие-либо шаблоны недействительны или имеют недействительные
+совпадения, сборка потерпит неудачу.
+
+If any patterns are invalid or have invalid matches, the build will fail.
+
+#струны и байты
+
+# Strings and Bytes
+
+Линия //go:embed для переменной строки типа или []byte может иметь только
+один шаблон, и этот шаблон может соответствовать только одному файлу.
+
+The //go:embed line for a variable of type string or []byte can have only a
+single pattern, and that pattern can match only a single file. The string or
+[]byte is initialized with the contents of that file.
+
+Директива //go:embed требует импорта «embed», даже при использовании строки
+или []byte.В исходных файлах, которые не относятся к embed.FS, используйте
+пустой импорт (import _ «embed»).
+
+The //go:embed directive requires importing "embed", even when using a
+string or []byte. In source files that don't refer to embed.FS, use a blank
+import (import _ "embed").
+
+|go-api-embed.FS|
+
+#Файловые системы
+
+# File Systems
+
+Для встраивания одного файла часто лучше всего подходит переменная строки
+типа или []байт. Тип FS позволяет встраивать дерево файлов, например каталог
+статического содержимого веб-сервера, как в примере выше.
+
+For embedding a single file, a variable of type string or []byte is often
+best. The FS type enables embedding a tree of files, such as a directory of
+static web server content, as in the example above.
+
+|go-api-embed.FS|
+
+FS реализует интерфейс FS пакета io/fs, поэтому его можно использовать с
+любым пакетом, который понимает файловые системы, включая net/http,
+text/template и html/template.
+
+FS implements the io/fs package's FS interface, so it can be used with any
+package that understands file systems, including net/http, text/template,
+and html/template.
+
+|go-api-module-io/fs|  |go-api-embed.FS|  |go-api-module-net/http|
+|go-api-module-text/template|  |go-api-module-html/template|
+
+Например, учитывая переменную содержания в примере выше, мы можем написать:
+
+For example, given the content variable in the example above, we can write:
+
+>
+    http.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.FS(content))))
+<
+
+>
+    template.ParseFS(content, "*.tmpl")
+<
+
+# Tools
+
+Для поддержки инструментов, анализирующих пакеты Go, шаблоны, найденные в
+строках //go:embed, доступны в выходе «список хода». См. поля EmbedPatterns,
+TestEmbedPatterns и XTestEmbedPatterns в выходе «список помощи хода».
+
+To support tools that analyze Go packages, the patterns found in //go:embed
+lines are available in “go list” output. See the EmbedPatterns,
+TestEmbedPatterns, and XTestEmbedPatterns fields in the “go help list”
+output.
+
+СОСТАВ ПАКЕТА ~
+
+  |go-api-embed.FS|  тип
+
+Пример пакета ~
+
+>
+    package main
+    
+    import (
+        "embed"
+        "log"
+        "net/http"
+    )
+    
+    //go:embed internal/embedtest/testdata/*.txt
+    var content embed.FS
+    
+    func main() {
+        mux := http.NewServeMux()
+        mux.Handle("/", http.FileServer(http.FS(content)))
+        err := http.ListenAndServe(":8080", mux)
+        if err != nil {
+            log.Fatal(err)
+        }
+    }
+<
+
+============================================================================
+*go-api-embed.FS*
+embed.FS
+
+Поля и методы ~
+
+|go-api-embed.FS.Open|  |go-api-embed.FS.ReadDir|
+|go-api-embed.FS.ReadFile|
+
+В перечне API с Go 1.16.
+
+>
+    type FS struct {
+    }
+<
+
+FS представляет собой набор файлов только для чтения, обычно
+инициализируемых с помощью директивы //go:embed.При объявлении без директивы
+//go:embed FS представляет собой пустую файловую систему.
+
+An FS is a read-only collection of files, usually initialized with a
+//go:embed directive. When declared without a //go:embed directive, an FS is
+an empty file system.
+
+FS является значением только для чтения, поэтому его безопасно использовать
+из нескольких горутин одновременно, а также безопасно назначать значения
+типа FS друг другу.
+
+An FS is a read-only value, so it is safe to use from multiple goroutines
+simultaneously and also safe to assign values of type FS to each other.
+
+FS реализует fs.FS, поэтому его можно использовать с любым пакетом, который
+понимает интерфейсы файловой системы, включая net/http, text/template и
+html/template.
+
+FS implements fs.FS, so it can be used with any package that understands
+file system interfaces, including net/http, text/template, and
+html/template.
+
+Смотрите документацию пакета для получения более подробной информации о
+инициализации FS.
+
+See the package documentation for more details about initializing an FS.
+
+Исходник: src/embed/embed.go
+
+============================================================================
+*go-api-embed.FS.Open*
+embed.FS.Open
+
+В перечне API с Go 1.16.
+
+>
+    func (f FS) Open(name string) (fs.File, error)
+<
+
+Откройте файл для чтения и верните его как fs.File.
+
+Open opens the named file for reading and returns it as an [fs.File].
+
+Возвращаемый файл реализует io.Seeker и io.ReaderAt, когда файл не является
+каталогом.
+
+The returned file implements io.Seeker and io.ReaderAt when the file is not
+a directory.
+
+|go-api-io.Seeker|  |go-api-io.ReaderAt|
+
+Исходник: src/embed/embed.go
+
+============================================================================
+*go-api-embed.FS.ReadDir*
+embed.FS.ReadDir
+
+В перечне API с Go 1.16.
+
+>
+    func (f FS) ReadDir(name string) ([]fs.DirEntry, error)
+<
+
+ReadDir считывает и возвращает весь каталог.
+
+ReadDir reads and returns the entire named directory.
+
+Исходник: src/embed/embed.go
+
+============================================================================
+*go-api-embed.FS.ReadFile*
+embed.FS.ReadFile
+
+В перечне API с Go 1.16.
+
+>
+    func (f FS) ReadFile(name string) ([]byte, error)
+<
+
+ReadFile считывает и возвращает содержимое файла.
+
+ReadFile reads and returns the content of the named file.
+
+Исходник: src/embed/embed.go
+
+vim:tw=78:ft=help:norl:

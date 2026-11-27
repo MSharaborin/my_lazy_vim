@@ -1,0 +1,665 @@
+*go-api-module-runtime/trace*
+Пакет runtime/trace · Go 1.27.4
+
+|go-help|  |go-api-index|
+
+След пакета содержит средства для программ генерации следов для
+трассировщика выполнения Go.
+
+Package trace contains facilities for programs to generate traces for the Go
+execution tracer.
+
+# Tracing runtime activities
+
+The execution trace captures a wide range of execution events such as
+goroutine creation/blocking/unblocking, syscall enter/exit/block, GC-related
+events, changes of heap size, processor start/stop, etc. When CPU profiling
+is active, the execution tracer makes an effort to include those samples as
+well. A precise nanosecond-precision timestamp and a stack trace is captured
+for most events. The generated trace can be interpreted using `go tool
+trace`.
+
+Support for tracing tests and benchmarks built with the standard testing
+package is built into `go test`. For example, the following command runs the
+test in the current directory and writes the trace file (trace.out).
+
+>
+    go test -trace=trace.out
+<
+
+This runtime/trace package provides APIs to add equivalent tracing support
+to a standalone program. See the Example that demonstrates how to use this
+API to enable tracing.
+
+There is also a standard HTTP interface to trace data. Adding the following
+line will install a handler under the /debug/pprof/trace URL to download a
+live trace:
+
+>
+    import _ "net/http/pprof"
+<
+
+See the net/http/pprof package for more details about all of the debug
+endpoints installed by this import.
+
+|go-api-module-net/http/pprof|
+
+# User annotation
+
+Package trace provides user annotation APIs that can be used to log
+interesting events during execution.
+
+There are three types of user annotations: log messages, regions, and tasks.
+
+Log emits a timestamped message to the execution trace along with additional
+information such as the category of the message and which goroutine called
+Log. The execution tracer provides UIs to filter and group goroutines using
+the log category and the message supplied in Log.
+
+|go-api-runtime/trace.Log|
+
+A region is for logging a time interval during a goroutine's execution. By
+definition, a region starts and ends in the same goroutine. Regions can be
+nested to represent subintervals. For example, the following code records
+four regions in the execution trace to trace the durations of sequential
+steps in a cappuccino making operation.
+
+>
+    trace.WithRegion(ctx, "makeCappuccino", func() {
+<
+
+>
+    // orderID allows to identify a specific order
+    // among many cappuccino order region records.
+    trace.Log(ctx, "orderID", orderID)
+<
+
+>
+       trace.WithRegion(ctx, "steamMilk", steamMilk)
+       trace.WithRegion(ctx, "extractCoffee", extractCoffee)
+       trace.WithRegion(ctx, "mixMilkCoffee", mixMilkCoffee)
+    })
+<
+
+A task is a higher-level component that aids tracing of logical operations
+such as an RPC request, an HTTP request, or an interesting local operation
+which may require multiple goroutines working together. Since tasks can
+involve multiple goroutines, they are tracked via a context.Context object.
+NewTask creates a new task and embeds it in the returned context.Context
+object. Log messages and regions are attached to the task, if any, in the
+Context passed to Log and WithRegion.
+
+|go-api-context.Context|  |go-api-runtime/trace.NewTask|
+|go-api-runtime/trace.Log|  |go-api-runtime/trace.WithRegion|
+
+For example, assume that we decided to froth milk, extract coffee, and mix
+milk and coffee in separate goroutines. With a task, the trace tool can
+identify the goroutines involved in a specific cappuccino order.
+
+>
+    ctx, task := trace.NewTask(ctx, "makeCappuccino")
+    trace.Log(ctx, "orderID", orderID)
+<
+
+>
+    milk := make(chan bool)
+    espresso := make(chan bool)
+<
+
+>
+    go func() {
+            trace.WithRegion(ctx, "steamMilk", steamMilk)
+            milk <- true
+    }()
+    go func() {
+            trace.WithRegion(ctx, "extractCoffee", extractCoffee)
+            espresso <- true
+    }()
+    go func() {
+            defer task.End() // When assemble is done, the order is complete.
+            <-espresso
+            <-milk
+            trace.WithRegion(ctx, "mixMilkCoffee", mixMilkCoffee)
+    }()
+<
+
+The trace tool computes the latency of a task by measuring the time between
+the task creation and the task end and provides latency distributions for
+each task type found in the trace.
+
+СОСТАВ ПАКЕТА ~
+
+  |go-api-runtime/trace.FlightRecorder|  тип
+  |go-api-runtime/trace.FlightRecorderConfig|  тип
+  |go-api-runtime/trace.IsEnabled|  функция
+  |go-api-runtime/trace.Log|  функция
+  |go-api-runtime/trace.Logf|  функция
+  |go-api-runtime/trace.NewFlightRecorder|  функция
+  |go-api-runtime/trace.NewTask|  функция
+  |go-api-runtime/trace.Region|  тип
+  |go-api-runtime/trace.Start|  функция
+  |go-api-runtime/trace.StartRegion|  функция
+  |go-api-runtime/trace.Stop|  функция
+  |go-api-runtime/trace.Task|  тип
+  |go-api-runtime/trace.WithRegion|  функция
+
+Пример пакета ~
+
+Example demonstrates the use of the trace package to trace the execution of
+a Go program. The trace output will be written to the file trace.out
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "log"
+        "os"
+        "runtime/trace"
+    )
+    
+    // Example demonstrates the use of the trace package to trace
+    // the execution of a Go program. The trace output will be
+    // written to the file trace.out
+    func main() {
+        f, err := os.Create("trace.out")
+        if err != nil {
+            log.Fatalf("failed to create trace output file: %v", err)
+        }
+        defer func() {
+            if err := f.Close(); err != nil {
+                log.Fatalf("failed to close trace file: %v", err)
+            }
+        }()
+    
+        if err := trace.Start(f); err != nil {
+            log.Fatalf("failed to start trace: %v", err)
+        }
+        defer trace.Stop()
+    
+        // your program here
+        RunMyProgram()
+    }
+    
+    func RunMyProgram() {
+        fmt.Printf("this function will be traced")
+    }
+<
+
+============================================================================
+*go-api-runtime/trace.FlightRecorder*
+runtime/trace.FlightRecorder
+
+Поля и методы ~
+
+|go-api-runtime/trace.FlightRecorder.Enabled|
+|go-api-runtime/trace.FlightRecorder.Start|
+|go-api-runtime/trace.FlightRecorder.Stop|
+|go-api-runtime/trace.FlightRecorder.WriteTo|
+
+В перечне API с Go 1.25.
+
+>
+    type FlightRecorder struct {
+    }
+<
+
+FlightRecorder представляет собой одного потребителя следа выполнения Go. Он
+отслеживает движущееся окно по следу выполнения, создаваемому временем
+выполнения, всегда содержащему самые последние данные трассировки.
+
+FlightRecorder represents a single consumer of a Go execution trace. It
+tracks a moving window over the execution trace produced by the runtime,
+always containing the most recent trace data.
+
+At most one flight recorder may be active at any given time, though flight
+recording is allowed to be concurrently active with a trace consumer using
+trace.Start. This restriction of only a single flight recorder may be
+removed in the future.
+
+Исходник: src/runtime/trace/flightrecorder.go
+
+============================================================================
+*go-api-runtime/trace.FlightRecorder.Enabled*
+runtime/trace.FlightRecorder.Enabled
+
+В перечне API с Go 1.25.
+
+>
+    func (fr *FlightRecorder) Enabled() bool
+<
+
+Включено возвращение true, если бортовой самописец активен. В частности, он
+вернет true, если Старт не вернул ошибку, а Стоп еще не был вызван.
+Безопасно звонить из нескольких горутин одновременно.
+
+Enabled returns true if the flight recorder is active. Specifically, it will
+return true if Start did not return an error, and Stop has not yet been
+called. It is safe to call from multiple goroutines simultaneously.
+
+Исходник: src/runtime/trace/flightrecorder.go
+
+============================================================================
+*go-api-runtime/trace.FlightRecorder.Start*
+runtime/trace.FlightRecorder.Start
+
+В перечне API с Go 1.25.
+
+>
+    func (fr *FlightRecorder) Start() error
+<
+
+Старт активирует бортовой самописец и начинает запись следовых данных.
+Активным в любой момент времени может быть только один звонок в trace.Start.
+Кроме того, в настоящее время в программе может быть активен только один
+бортовой самописец. Возвращает ошибку, если бортовой самописец не может быть
+запущен или уже запущен.
+
+Start activates the flight recorder and begins recording trace data. Only
+one call to trace.Start may be active at any given time. In addition,
+currently only one flight recorder may be active in the program. Returns an
+error if the flight recorder cannot be started or is already started.
+
+Исходник: src/runtime/trace/flightrecorder.go
+
+============================================================================
+*go-api-runtime/trace.FlightRecorder.Stop*
+runtime/trace.FlightRecorder.Stop
+
+В перечне API с Go 1.25.
+
+>
+    func (fr *FlightRecorder) Stop()
+<
+
+Остановка прекращает запись следовых данных. Она блокируется до тех пор,
+пока не завершится любой одновременный вызов WriteTo.
+
+Stop ends recording of trace data. It blocks until any concurrent WriteTo
+calls complete.
+
+Исходник: src/runtime/trace/flightrecorder.go
+
+============================================================================
+*go-api-runtime/trace.FlightRecorder.WriteTo*
+runtime/trace.FlightRecorder.WriteTo
+
+В перечне API с Go 1.25.
+
+>
+    func (fr *FlightRecorder) WriteTo(w io.Writer) (n int64, err error)
+<
+
+WriteTo делает снимки движущегося окна, отслеживаемого бортовым самописцем.
+Ожидается, что снимок будет содержать данные, которые актуальны по состоянию
+на момент вызова WriteTo, хотя это не является жесткой гарантией. Только
+один алгоритм может выполнять WriteTo за один раз. Ошибка возвращается при
+неспособности написать в w, если другой вызов WriteTo уже находится в стадии
+разработки, или если бортовой самописец неактивен.
+
+WriteTo snapshots the moving window tracked by the flight recorder. The
+snapshot is expected to contain data that is up-to-date as of when WriteTo
+is called, though this is not a hard guarantee. Only one goroutine may
+execute WriteTo at a time. An error is returned upon failure to write to w,
+if another WriteTo call is already in-progress, or if the flight recorder is
+inactive.
+
+Исходник: src/runtime/trace/flightrecorder.go
+
+============================================================================
+*go-api-runtime/trace.FlightRecorderConfig*
+runtime/trace.FlightRecorderConfig
+
+Поля и методы ~
+
+|go-api-runtime/trace.FlightRecorderConfig.MaxBytes|
+|go-api-runtime/trace.FlightRecorderConfig.MinAge|
+
+В перечне API с Go 1.25.
+
+>
+    type FlightRecorderConfig struct {
+        MinAge time.Duration
+    
+        MaxBytes uint64
+    }
+<
+
+Исходник: src/runtime/trace/flightrecorder.go
+
+============================================================================
+*go-api-runtime/trace.FlightRecorderConfig.MaxBytes*
+runtime/trace.FlightRecorderConfig.MaxBytes
+
+В перечне API с Go 1.25.
+
+>
+    MaxBytes uint64
+<
+
+MaxBytes — верхняя граница на размер окна в байтах.
+
+MaxBytes is an upper bound on the size of the window in bytes.
+
+This setting takes precedence over MinAge. However, it does not make any
+guarantees on the size of the data WriteTo will write, nor does it guarantee
+memory overheads will always stay below MaxBytes. Treat it as a hint.
+
+If this is 0, the maximum size is implementation defined.
+
+Исходник: src/runtime/trace/flightrecorder.go
+
+============================================================================
+*go-api-runtime/trace.FlightRecorderConfig.MinAge*
+runtime/trace.FlightRecorderConfig.MinAge
+
+В перечне API с Go 1.25.
+
+>
+    MinAge time.Duration
+<
+
+MinAge - нижняя граница возраста события в окне бортового самописца.
+
+MinAge is a lower bound on the age of an event in the flight recorder's
+window.
+
+The flight recorder will strive to promptly discard events older than the
+minimum age, but older events may appear in the window snapshot. The age
+setting will always be overridden by MaxBytes.
+
+If this is 0, the minimum age is implementation defined, but can be assumed
+to be on the order of seconds.
+
+Исходник: src/runtime/trace/flightrecorder.go
+
+============================================================================
+*go-api-runtime/trace.IsEnabled*
+runtime/trace.IsEnabled
+
+В перечне API с Go 1.11.
+
+>
+    func IsEnabled() bool
+<
+
+IsEnabled сообщает, включена ли трассировка. Информация носит
+рекомендательный характер. Статус трассировки может измениться к тому
+времени, когда эта функция вернется.
+
+IsEnabled reports whether tracing is enabled. The information is advisory
+only. The tracing status may have changed by the time this function returns.
+
+Исходник: src/runtime/trace/annotation.go
+
+============================================================================
+*go-api-runtime/trace.Log*
+runtime/trace.Log
+
+В перечне API с Go 1.11.
+
+>
+    func Log(ctx context.Context, category, message string)
+<
+
+Журнал испускает разовое событие с заданной категорией и сообщением.
+Категория может быть пустой, а API предполагает, что в системе есть только
+несколько уникальных категорий.
+
+Log emits a one-off event with the given category and message. Category can
+be empty and the API assumes there are only a handful of unique categories
+in the system.
+
+Исходник: src/runtime/trace/annotation.go
+
+============================================================================
+*go-api-runtime/trace.Logf*
+runtime/trace.Logf
+
+В перечне API с Go 1.11.
+
+>
+    func Logf(ctx context.Context, category, format string, args ...any)
+<
+
+Logf похож на Log, но значение форматируется с использованием указанного
+спецификации формата.
+
+Logf is like Log, but the value is formatted using the specified format
+spec.
+
+|go-api-runtime/trace.Log|
+
+Исходник: src/runtime/trace/annotation.go
+
+============================================================================
+*go-api-runtime/trace.NewFlightRecorder*
+runtime/trace.NewFlightRecorder
+
+В перечне API с Go 1.25.
+
+>
+    func NewFlightRecorder(cfg FlightRecorderConfig) *FlightRecorder
+<
+
+NewFlightRecorder создает новый бортовой самописец из предоставленной
+конфигурации.
+
+NewFlightRecorder creates a new flight recorder from the provided
+configuration.
+
+Исходник: src/runtime/trace/flightrecorder.go
+
+============================================================================
+*go-api-runtime/trace.NewTask*
+runtime/trace.NewTask
+
+В перечне API с Go 1.11.
+
+>
+    func NewTask(pctx context.Context, taskType string) (ctx context.Context, task *Task)
+<
+
+NewTask создает экземпляр задачи с типом taskType и возвращает его вместе с
+Контекстом, который несет задачу.Если вводный контекст содержит задачу, то
+новая задача является ее подзадачей.
+
+NewTask creates a task instance with the type taskType and returns it along
+with a Context that carries the task. If the input context contains a task,
+the new task is its subtask.
+
+The taskType is used to classify task instances. Analysis tools like the Go
+execution tracer may assume there are only a bounded number of unique task
+types in the system.
+
+The returned Task's Task.End method is used to mark the task's end. The
+trace tool measures task latency as the time between task creation and when
+the End method is called, and provides the latency distribution per task
+type. If the End method is called multiple times, only the first call is
+used in the latency measurement.
+
+|go-api-runtime/trace.Task.End|
+
+>
+    ctx, task := trace.NewTask(ctx, "awesomeTask")
+    trace.WithRegion(ctx, "preparation", prepWork)
+    // preparation of the task
+    go func() {  // continue processing the task in a separate goroutine.
+        defer task.End()
+        trace.WithRegion(ctx, "remainingWork", remainingWork)
+    }()
+<
+
+Исходник: src/runtime/trace/annotation.go
+
+============================================================================
+*go-api-runtime/trace.Region*
+runtime/trace.Region
+
+Поля и методы ~
+
+|go-api-runtime/trace.Region.End|
+
+В перечне API с Go 1.11.
+
+>
+    type Region struct {
+    }
+<
+
+Регион — это область кода, в которой прослеживается временной интервал
+исполнения.
+
+Region is a region of code whose execution time interval is traced.
+
+Исходник: src/runtime/trace/annotation.go
+
+============================================================================
+*go-api-runtime/trace.Region.End*
+runtime/trace.Region.End
+
+В перечне API с Go 1.11.
+
+>
+    func (r *Region) End()
+<
+
+Конец обозначает конец области прослеженного кода.
+
+End marks the end of the traced code region.
+
+Исходник: src/runtime/trace/annotation.go
+
+============================================================================
+*go-api-runtime/trace.Start*
+runtime/trace.Start
+
+В перечне API с Go 1.5.
+
+>
+    func Start(w io.Writer) error
+<
+
+Пуск позволяет отслеживать текущую программу. При отслеживании след будет
+буферизован и записан на w. Пуск возвращает ошибку, если отслеживание уже
+включено.
+
+Start enables tracing for the current program. While tracing, the trace will
+be buffered and written to w. Start returns an error if tracing is already
+enabled.
+
+Исходник: src/runtime/trace/trace.go
+
+============================================================================
+*go-api-runtime/trace.StartRegion*
+runtime/trace.StartRegion
+
+В перечне API с Go 1.11.
+
+>
+    func StartRegion(ctx context.Context, regionType string) *Region
+<
+
+StartRegion запускает область и возвращает ее. Метод Region.End
+возвращаемого региона должен быть вызван из того же горутина, где был задан
+регион. В пределах каждой горутины регионы должны гнездиться. То есть
+регионы, начатые после этого региона, должны быть закончены до того, как
+этот регион может быть завершен. Рекомендуемое использование
+
+StartRegion starts a region and returns it. The returned Region's Region.End
+method must be called from the same goroutine where the region was started.
+Within each goroutine, regions must nest. That is, regions started after
+this region must be ended before this region can be ended. Recommended usage
+is
+
+|go-api-runtime/trace.Region.End|
+
+>
+    defer trace.StartRegion(ctx, "myTracedRegion").End()
+<
+
+Исходник: src/runtime/trace/annotation.go
+
+============================================================================
+*go-api-runtime/trace.Stop*
+runtime/trace.Stop
+
+В перечне API с Go 1.5.
+
+>
+    func Stop()
+<
+
+Остановка прекращает текущее отслеживание, если таковое имеется. Остановка
+возвращается только после того, как все записи для трассы завершены.
+
+Stop stops the current tracing, if any. Stop only returns after all the
+writes for the trace have completed.
+
+Исходник: src/runtime/trace/trace.go
+
+============================================================================
+*go-api-runtime/trace.Task*
+runtime/trace.Task
+
+Поля и методы ~
+
+|go-api-runtime/trace.Task.End|
+
+В перечне API с Go 1.11.
+
+>
+    type Task struct {
+    }
+<
+
+Задача — это тип данных для отслеживания логических операций, определенных
+пользователем.
+
+Task is a data type for tracing a user-defined, logical operation.
+
+Исходник: src/runtime/trace/annotation.go
+
+============================================================================
+*go-api-runtime/trace.Task.End*
+runtime/trace.Task.End
+
+В перечне API с Go 1.11.
+
+>
+    func (t *Task) End()
+<
+
+Конец знаменует собой окончание операции, представленной Заданием.
+
+End marks the end of the operation represented by the Task.
+
+|go-api-runtime/trace.Task|
+
+Исходник: src/runtime/trace/annotation.go
+
+============================================================================
+*go-api-runtime/trace.WithRegion*
+runtime/trace.WithRegion
+
+В перечне API с Go 1.11.
+
+>
+    func WithRegion(ctx context.Context, regionType string, fn func())
+<
+
+WithRegion запускает область, связанную с её горутиной вызова, запускает fn,
+а затем заканчивает область. Если контекст несёт задачу, область связана с
+задачей. В противном случае область прикрепляется к фоновой задаче.
+
+WithRegion starts a region associated with its calling goroutine, runs fn,
+and then ends the region. If the context carries a task, the region is
+associated with the task. Otherwise, the region is attached to the
+background task.
+
+The regionType is used to classify regions, so there should be only a
+handful of unique region types.
+
+Исходник: src/runtime/trace/annotation.go
+
+vim:tw=78:ft=help:norl:

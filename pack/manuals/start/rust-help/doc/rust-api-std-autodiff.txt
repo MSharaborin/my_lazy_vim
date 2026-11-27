@@ -1,0 +1,407 @@
+Rust 1.100.0  |rust-help|  |rust-coverage|
+
+============================================================================
+*rust-api-std::autodiff::autodiff_forward*
+std::autodiff::autodiff_forward
+
+Этот макрос обрабатывает автоматическую дифференциацию. Этот макрос
+использует автоматическую дифференциацию в прямом режиме для создания новой
+функции. Она может быть применена только к функции. Новая функция вычислит
+производную функции, к которой был применен макрос.
+
+>
+    #[autodiff_forward]
+<
+
+🔬This is a nightly-only experimental API. (autodiff #124509)
+
+This macro handles automatic differentiation. This macro uses forward-mode
+automatic differentiation to generate a new function. It may only be applied
+to a function. The new function will compute the derivative of the function
+to which the macro was applied.
+
+The expected usage syntax is: #[autodiff_forward(NAME, INPUT_ACTIVITIES,
+OUTPUT_ACTIVITY)]
+
+• NAME: A string that represents a valid function name.
+
+• INPUT_ACTIVITIES: Specifies one valid activity for each input parameter.
+
+• OUTPUT_ACTIVITY: Must not be set if the function implicitly returns
+nothing (or explicitly returns -> ()). Otherwise, it must be set to one of
+the allowed activities.
+
+ACTIVITIES might either be Dual or Const, more options will be exposed
+later.
+
+Const should be used on non-float arguments, or float-based arguments as an
+optimization if we are not interested in computing the derivatives with
+respect to this argument.
+
+Dual can be used for float scalar values or for references, raw pointers, or
+other indirect input arguments. It can also be used on a scalar float return
+value. If used on a return value, the generated function will return a tuple
+of two float scalars. If used on an input argument, a new shadow argument of
+the same type will be created, directly following the original argument.
+
+Usage examples: ~
+
+ⓘ
+
+>
+    #![feature(autodiff)]
+    use std::autodiff::*;
+    #[autodiff_forward(rb_fwd1, Dual, Const, Dual)]
+    #[autodiff_forward(rb_fwd2, Const, Dual, Dual)]
+    #[autodiff_forward(rb_fwd3, Dual, Dual, Dual)]
+    fn rosenbrock(x: f64, y: f64) -> f64 {
+        (1.0 - x).powi(2) + 100.0 * (y - x.powi(2)).powi(2)
+    }
+    #[autodiff_forward(rb_inp_fwd, Dual, Dual, Dual)]
+    fn rosenbrock_inp(x: f64, y: f64, out: &mut f64) {
+        *out = (1.0 - x).powi(2) + 100.0 * (y - x.powi(2)).powi(2);
+    }
+    
+    fn main() {
+      let x0 = rosenbrock(1.0, 3.0); // 400.0
+      let (x1, dx1) = rb_fwd1(1.0, 1.0, 3.0); // (400.0, -800.0)
+      let (x2, dy1) = rb_fwd2(1.0, 3.0, 1.0); // (400.0, 400.0)
+      // When seeding both arguments at once the tangent return is the sum of both.
+      let (x3, dxy) = rb_fwd3(1.0, 1.0, 3.0, 1.0); // (400.0, -400.0)
+    
+      let mut out = 0.0;
+      let mut dout = 0.0;
+      rb_inp_fwd(1.0, 1.0, 3.0, 1.0, &mut out, &mut dout);
+      // (out, dout) == (400.0, -400.0)
+    }
+<
+
+We might want to track how one input float affects one or more output
+floats. In this case, the shadow of one input should be initialized to 1.0,
+while the shadows of the other inputs should be initialized to 0.0. The
+shadow of the output(s) should be initialized to 0.0. After calling the
+generated function, the shadow of the input will be zeroed, while the
+shadow(s) of the output(s) will contain the derivatives. Forward mode is
+generally more efficient if we have more output floats marked as Dual than
+input floats. Related information can also be found under the term
+“Vector-Jacobian product” (VJP).
+
+============================================================================
+*rust-api-std::autodiff::autodiff_reverse*
+std::autodiff::autodiff_reverse
+
+Этот макрос обрабатывает автоматическую дифференциацию. Этот макрос
+использует автоматическую дифференциацию обратного режима для создания новой
+функции. Она может быть применена только к функции. Новая функция вычислит
+производную функции, к которой был применен макрос.
+
+>
+    #[autodiff_reverse]
+<
+
+🔬This is a nightly-only experimental API. (autodiff #124509)
+
+This macro handles automatic differentiation. This macro uses reverse-mode
+automatic differentiation to generate a new function. It may only be applied
+to a function. The new function will compute the derivative of the function
+to which the macro was applied.
+
+The expected usage syntax is: #[autodiff_reverse(NAME, INPUT_ACTIVITIES,
+OUTPUT_ACTIVITY)]
+
+• NAME: A string that represents a valid function name.
+
+• INPUT_ACTIVITIES: Specifies one valid activity for each input parameter.
+
+• OUTPUT_ACTIVITY: Must not be set if the function implicitly returns
+nothing (or explicitly returns -> ()). Otherwise, it must be set to one of
+the allowed activities.
+
+ACTIVITIES might either be Active, Duplicated or Const, more options will be
+exposed later.
+
+Active can be used for float scalar values. If used on an input, a new float
+will be appended to the return tuple of the generated function. If the
+function returns a float scalar, Active can be used for the return as well.
+In this case a float scalar will be appended to the argument list, it works
+as seed.
+
+Duplicated can be used on references, raw pointers, or other indirect input
+arguments. It creates a new shadow argument of the same type, following the
+original argument. A const reference or pointer argument will receive a
+mutable reference or pointer as shadow.
+
+Const should be used on non-float arguments, or float-based arguments as an
+optimization if we are not interested in computing the derivatives with
+respect to this argument.
+
+Usage examples: ~
+
+ⓘ
+
+>
+    #![feature(autodiff)]
+    use std::autodiff::*;
+    #[autodiff_reverse(rb_rev, Active, Active, Active)]
+    fn rosenbrock(x: f64, y: f64) -> f64 {
+        (1.0 - x).powi(2) + 100.0 * (y - x.powi(2)).powi(2)
+    }
+    #[autodiff_reverse(rb_inp_rev, Active, Active, Duplicated)]
+    fn rosenbrock_inp(x: f64, y: f64, out: &mut f64) {
+        *out = (1.0 - x).powi(2) + 100.0 * (y - x.powi(2)).powi(2);
+    }
+    
+    fn main() {
+        let (output1, dx1, dy1) = rb_rev(1.0, 3.0, 1.0);
+        dbg!(output1, dx1, dy1); // (400.0, -800.0, 400.0)
+        let mut output2 = 0.0;
+        let mut seed = 1.0;
+        let (dx2, dy2) = rb_inp_rev(1.0, 3.0, &mut output2, &mut seed);
+        // (dx2, dy2, output2, seed) == (-800.0, 400.0, 400.0, 0.0)
+    }
+<
+
+We often want to track how one or more input floats affect one output float.
+This output can be a scalar return value, or a mutable reference or pointer
+argument. In the latter case, the mutable input should be marked as
+duplicated and its shadow initialized to 0.0. The shadow of the output
+should be marked as active or duplicated and initialized to 1.0. After
+calling the generated function, the shadow(s) of the input(s) will contain
+the derivatives. The shadow of the outputs (“seed”) will be reset to zero.
+If the function has more than one output float marked as active or
+duplicated, users might want to set one of them to 1.0 and the others to 0.0
+to compute partial derivatives. Unlike forward-mode, a call to the generated
+function does not reset the shadow of the inputs. Reverse mode is generally
+more efficient if we have more active/duplicated input than output floats.
+
+Related information can also be found under the term “Jacobian-Vector
+Product” (JVP).
+
+============================================================================
+*rust-api-module-std::autodiff*
+std::autodiff
+
+Этот модуль обеспечивает поддержку автоматической дифференциации. Для
+получения точной информации о различиях между макросами `autodiff_forward` и
+`autodiff_reverse` и о том, как их использовать, см. их соответствующую
+документацию.
+
+Содержимое модуля ~
+
+🔬This is a nightly-only experimental API. (autodiff #124509)
+
+This module provides support for automatic differentiation. For precise
+information on differences between the autodiff_forward and autodiff_reverse
+macros and how to use them, see their respective documentation.
+
+General usage ~
+
+Autodiff macros can be applied to almost all function definitions, see below
+for examples. They can be applied to functions accepting structs, arrays,
+slices, vectors, tuples, and more.
+
+It is possible to apply multiple autodiff macros to the same function. As an
+example, this can be helpful to compute the partial derivatives with respect
+to x and y independently:
+
+ⓘ
+
+>
+    #[autodiff_forward(dsquare1, Dual, Const, Dual)]
+    #[autodiff_forward(dsquare2, Const, Dual, Dual)]
+    #[autodiff_forward(dsquare3, Active, Active, Active)]
+    fn square(x: f64, y: f64) -> f64 {
+      x * x + 2.0 * y
+    }
+<
+
+We also support autodiff on functions with generic parameters:
+
+ⓘ
+
+>
+    #[autodiff_forward(generic_derivative, Duplicated, Active)]
+    fn generic_f<T: std::ops::Mul<Output = T> + Copy>(x: &T) -> T {
+     x * x
+    }
+<
+
+or applying autodiff to nested functions:
+
+ⓘ
+
+>
+    fn outer(x: f64) -> f64 {
+      #[autodiff_forward(inner_derivative, Dual, Const)]
+      fn inner(y: f64) -> f64 {
+        y * y
+      }
+      inner_derivative(x, 1.0)
+    }
+    
+    fn main() {
+        assert_eq!(outer(3.14), 6.28);
+    }
+<
+
+The generated function will be available in the same scope as the function
+differentiated, and have the same private/pub usability.
+
+Traits and impls ~
+
+Autodiff macros can be used in multiple ways in combination with traits:
+
+ⓘ
+
+>
+    struct Foo {
+        a: f64,
+    }
+    
+    trait MyTrait {
+        #[autodiff_reverse(df, Const, Active, Active)]
+        fn f(&self, x: f64) -> f64;
+    }
+    
+    impl MyTrait for Foo {
+        fn f(&self, x: f64) -> f64 {
+            x.sin()
+        }
+    }
+    
+    fn main() {
+        let foo = Foo { a: 3.0f64 };
+        assert_eq!(foo.f(2.0), 2.0_f64.sin());
+        assert_eq!(foo.df(2.0, 1.0).1, 2.0_f64.cos());
+    }
+<
+
+In this case df will be the default implementation provided by the library
+who provided the trait. A user implementing MyTrait could then decide to use
+the default implementation of df, or overwrite it with a custom
+implementation as a form of “custom derivatives”.
+
+On the other hand, a function generated by either autodiff macro can also be
+used to implement a trait:
+
+ⓘ
+
+>
+    struct Foo {
+        a: f64,
+    }
+    
+    trait MyTrait {
+        fn f(&self, x: f64) -> f64;
+        fn df(&self, x: f64, seed: f64) -> (f64, f64);
+    }
+    
+    impl MyTrait for Foo {
+        #[autodiff_reverse(df, Const, Active, Active)]
+        fn f(&self, x: f64) -> f64 {
+            self.a * 0.25 * (x * x - 1.0 - 2.0 * x.ln())
+        }
+    }
+<
+
+Simple impl blocks without traits are also supported. Differentiating with
+respect to the implemented struct will then require the use of a “shadow
+struct” to hold the derivatives of the struct fields:
+
+ⓘ
+
+>
+    struct OptProblem {
+        a: f64,
+        b: f64,
+    }
+    
+    impl OptProblem {
+        #[autodiff_reverse(d_objective, Duplicated, Duplicated, Duplicated)]
+        fn objective(&self, x: &[f64], out: &mut f64) {
+            *out = self.a + x[0].sqrt() * self.b
+        }
+    }
+    fn main() {
+        let p = OptProblem { a: 1., b: 2. };
+        let mut p_shadow = OptProblem { a: 0., b: 0. };
+        let mut dx = [0.0];
+        let mut out = 0.0;
+        let mut dout = 1.0;
+    
+        p.d_objective(&mut p_shadow, &x, &mut dx, &mut out, &mut dout);
+    }
+<
+
+Higher-order derivatives ~
+
+Finally, it is possible to generate higher-order derivatives (e.g. Hessian)
+by applying an autodiff macro to a function that is already generated by an
+autodiff macro, via a thin wrapper. The following example uses Forward mode
+over Reverse mode
+
+ⓘ
+
+>
+    #[autodiff_reverse(df, Duplicated, Duplicated)]
+    fn f(x: &[f64;2], y: &mut f64) {
+      *y = x[0] * x[0] + x[1] * x[0]
+    }
+    
+    #[autodiff_forward(h, Dual, Dual, Dual, Dual)]
+    fn wrapper(x: &[f64;2], dx: &mut [f64;2], y: &mut f64, dy: &mut f64) {
+      df(x, dx, y, dy);
+    }
+    
+    fn main() {
+        let mut y = 0.0;
+        let x = [2.0, 2.0];
+    
+        let mut dy = 0.0;
+        let mut dx = [1.0, 0.0];
+    
+        let mut bx = [0.0, 0.0];
+        let mut by = 1.0;
+        let mut dbx = [0.0, 0.0];
+        let mut dby = 0.0;
+        h(&x, &mut dx, &mut bx, &mut dbx, &mut y, &mut dy, &mut by, &mut dby);
+        assert_eq!(&dbx, [2.0, 1.0]);
+    }
+<
+
+Current limitations: ~
+
+• Differentiating a function which accepts a dyn Trait is currently not
+supported.
+
+• Builds without lto="fat" are not yet supported.
+
+• Builds in debug mode are currently more likely to fail compilation.
+
+Attribute Macros ~
+
+|rust-api-std::autodiff::autodiff_forward|
+
+Этот макрос обрабатывает автоматическую дифференциацию. Этот макрос
+использует автоматическую дифференциацию в прямом режиме для создания новой
+функции. Она может быть применена только к функции. Новая функция вычислит
+производную функции, к которой был применен макрос.
+
+This macro handles automatic differentiation. This macro uses forward-mode
+automatic differentiation to generate a new function. It may only be applied
+to a function. The new function will compute the derivative of the function
+to which the macro was applied.
+
+|rust-api-std::autodiff::autodiff_reverse|
+
+Этот макрос обрабатывает автоматическую дифференциацию. Этот макрос
+использует автоматическую дифференциацию обратного режима для создания новой
+функции. Она может быть применена только к функции. Новая функция вычислит
+производную функции, к которой был применен макрос.
+
+This macro handles automatic differentiation. This macro uses reverse-mode
+automatic differentiation to generate a new function. It may only be applied
+to a function. The new function will compute the derivative of the function
+to which the macro was applied.
+
+vim:tw=78:ft=help:norl:

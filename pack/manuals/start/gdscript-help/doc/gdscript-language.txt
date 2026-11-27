@@ -1,0 +1,214 @@
+ПЕРВЫЙ СКРИПТ                                    *gdscript-start* *gdscript-старт*
+
+Один файл .gd определяет класс. Код отделяет блоки отступами. Используйте
+табуляцию или одинаковый отступ пробелами в пределах файла. Комментарий
+начинается с #, документация объявления — с ##.
+
+Для запуска из терминала создайте минимальный проект по |godot-start|.
+Сохраните ниже как hello.gd в его корне и выполните
+godot --headless --path . --script hello.gd. Ожидается «Привет, Godot!».
+>
+    extends SceneTree
+
+    func _initialize() -> void:
+        print("Привет, Godot!")
+        quit()
+<
+Скрипт, прикреплённый к сцене, обычно наследует Node, Node2D или Control
+и реализует _ready. Отдельный режим --script требует MainLoop или его
+потомка SceneTree. quit завершает процесс с заданным кодом.
+См. |gdscript-keyword-extends| и |godot-tools|.
+
+ТИПЫ, СТРОКИ И КОЛЛЕКЦИИ                         *gdscript-types* *gdscript-типы*
+
+Variant позволяет переменной принимать значения разных типов. int
+хранит 64-битное целое со знаком, float — 64-битное вещественное число
+в обычной сборке. Компоненты Vector2 и Vector3 в стандартной сборке
+имеют меньшую точность. bool принимает true или false. null используют
+для отсутствующей ссылки и в нетипизированном Variant.
+
+var x: int задаёт тип. var x := выражение выводит его статически.
+var x = выражение оставляет тип гибким. Для ссылок на узлы удобно
+указывать тип. После as проверяйте null. Не обращайтесь к объекту после
+free или queue_free. Для проверки пользуйтесь is_instance_valid.
+
+String хранит Unicode. length считает символы Unicode по кодовым точкам.
+StringName (&"name") оптимизирован для часто сравниваемых имён.
+NodePath (^"UI/Score") представляет путь от узла к узлу или свойству.
+>
+    extends SceneTree
+
+    func _initialize() -> void:
+        var words := "  чай,кофе  ".strip_edges().split(",")
+        var scores: Array[int] = [1, 2]
+        var points: Dictionary[String, int] = {"Анна": 3}
+        points["Борис"] = 4
+        scores.append(points.get("Борис", 0))
+        print("%s: %d" % [words[0], scores[2]])
+        print(points.has("Ира"))
+        quit()
+<
+Вывод — «чай: 4» и false. Индексы Array начинаются с 0. Отрицательный
+индекс может считать с конца. Выход за границы вызывает ошибку.
+Dictionary.get(key, default) возвращает default, если ключа нет.
+has отличает отсутствующий ключ от ключа со значением null. Array,
+Dictionary и PackedArray могут разделять данные между переменными.
+duplicate создаёт копию с правилами конкретного типа. Typed Array и
+Dictionary проверяют типы элементов. GDScript предоставляет типизированные
+коллекции и фиксированные типы движка. Пользовательских обобщённых
+объявлений классов и функций в языке нет.
+
+См. |gdscript-api-Array.append|, |gdscript-api-Dictionary.get| и
+|gdscript-api-String.split|.
+
+ФУНКЦИИ И ПАРАМЕТРЫ                         *gdscript-functions* *gdscript-функции*
+
+Параметры перечисляются по порядку. Значения по умолчанию идут в конце
+списка перед возможным variadic-параметром. Тип результата пишется
+после ->. void означает отсутствие полезного результата.
+Callable можно сохранить в переменной и вызвать через call.
+Лямбда объявляется через func. Локальное значение захватывается
+в момент создания лямбды, а общий объект остаётся общим.
+>
+    extends SceneTree
+
+    func greet(name: String, prefix: String = "Привет") -> String:
+        return "%s, %s" % [prefix, name]
+
+    func total(...values: Array) -> int:
+        var result: int = 0
+        for value in values:
+            result += int(value)
+        return result
+
+    func _initialize() -> void:
+        var step: int = 2
+        var twice := func (n: int) -> int: return n * step
+        print(greet("Анна"))
+        print(twice.call(total(1, 2)))
+        quit()
+<
+Ожидаются «Привет, Анна» и 6. ...values собирает оставшиеся аргументы
+в Array. Variadic-функции доступны с Godot 4.5. Методы static вызываются
+на классе. Именованных аргументов при вызове и перегрузки по сигнатуре
+в GDScript нет. Связанные аргументы Callable задаёт bind. См.
+|gdscript-api-Callable.bind|, |gdscript-keyword-static| и |gdscript-coroutines|.
+
+КЛАССЫ И СВОЙСТВА                              *gdscript-classes* *gdscript-классы*
+
+extends указывает единственный базовый класс. class_name регистрирует
+имя скрипта в проекте. Внутренние классы объявляются через class.
+_init — конструктор. super(...) вызывает одноимённую реализацию
+родителя, super.method(...) — выбранный метод. Синтаксис свойств
+get/set позволяет валидировать записи. Доступ к самой переменной
+из её accessor обращается к внутреннему значению.
+>
+    extends SceneTree
+
+    class Counter extends RefCounted:
+        var count: int = 0:
+            set(value):
+                count = maxi(value, 0)
+            get:
+                return count
+
+        func add(step: int = 1) -> void:
+            count += step
+
+    func _initialize() -> void:
+        var meter := Counter.new()
+        meter.count = -4
+        meter.add(3)
+        print(meter.count)
+        quit()
+<
+Вывод — 3. @abstract отмечает абстрактный класс или метод. Метод
+без реализации допустим в абстрактном классе. Для экземпляра конкретный
+наследник реализует обязательные методы. @export выставляет значение
+в Inspector. @onready инициализирует поле перед _ready. @export и
+@onready на одном поле могут перезаписать значение Inspector.
+См. |gdscript-api-module-annotations|, |godot-scenes| и |godot-threads|.
+
+ВЕТВЛЕНИЕ И MATCH                             *gdscript-patterns* *gdscript-шаблоны*
+
+if, elif и else выбирают ветку. for обходит диапазон, строки, массивы
+или ключи словаря. У while условие должно со временем стать ложным.
+break завершает цикл, continue переходит к следующей итерации.
+
+match сравнивает значение и шаблоны сверху вниз. Поддерживаются
+константы, переменные шаблона, wildcard _, Array и Dictionary.
+Захват var name доступен в ветке и в guard when. В отличие от
+обычного сравнения ==, числовой тип имеет значение для match.
+>
+    extends SceneTree
+
+    func describe(message: Variant) -> String:
+        match message:
+            {"kind": "score", "value": var n} when n is int and n > 0:
+                return "очки: %d" % n
+            ["move", var x, var y]:
+                return "позиция %s %s" % [x, y]
+            "stop", "quit":
+                return "завершение"
+            _:
+                return "неизвестно"
+
+    func _initialize() -> void:
+        print(describe({"kind": "score", "value": 2}))
+        print(describe(["move", 3, 4]))
+        print(describe("stop"))
+        quit()
+<
+Ожидаются «очки: 2», «позиция 3 4» и «завершение». Для массива
+шаблон с .. в конце допускает хвост. Для словаря .. разрешает
+дополнительные ключи. Guard проверяется после совпадения. Старый
+переход continue от одной ветви match к другой в Godot 4 отсутствует.
+См. |gdscript-keyword-when| и |gdscript-keyword-match|.
+
+СИГНАЛЫ И AWAIT                            *gdscript-coroutines* *gdscript-ожидание*
+
+signal задаёт событие объекта. connect добавляет Callable-получателя.
+emit вызывает подписчиков. await signal приостанавливает текущую
+функцию и возобновляет её при сигнале. Это ожидание не переносит код
+на отдельный поток. Вызов асинхронной функции с результатом требует await.
+>
+    extends SceneTree
+
+    func _initialize() -> void:
+        _run.call_deferred()
+
+    func _run() -> void:
+        await create_timer(0.02).timeout
+        print("кадр готов")
+        quit()
+<
+После задержки печатается «кадр готов». create_timer создаёт таймер
+SceneTree. При удалении узла и при смене сцены учитывайте, может ли
+результат асинхронной операции ещё прийти. Если нужен отменяемый таймер,
+создайте узел Timer. См. |godot-signals| и |godot-threads|.
+
+ОШИБКИ И ПРОВЕРКИ                               *gdscript-errors* *gdscript-ошибки*
+
+Язык не содержит try/catch. Проверяйте возвращаемый Error, null и
+тип данных. OK равен нулю. error_string преобразует код Error
+в текст для журнала. push_error сообщает об ошибке и продолжает
+исполнение функции. При раннем выходе используйте return.
+>
+    extends SceneTree
+
+    func _initialize() -> void:
+        var parser := JSON.new()
+        var err := parser.parse("{bad json")
+        if err != OK:
+            print("вход отклонён")
+            quit(0)
+            return
+        quit(1)
+<
+Вывод — «вход отклонён». JSON.parse возвращает Error и предоставляет
+позицию ошибки. Для тестов assert предназначен для debug-сборки.
+Проверки входа и управления процессом пишите через if. Для строки
+целого числа используйте String.is_valid_int перед преобразованием.
+См. |godot-api-JSON.parse|, |gdscript-keyword-assert| и |godot-tools|.
+
+vim:tw=78:ft=help:norl:

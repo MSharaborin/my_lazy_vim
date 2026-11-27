@@ -1,0 +1,543 @@
+*python-doc-library-concurrent.interpreters*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-concurrent.interpreters*
+Перечень элементов: |python-members-api-module-concurrent.interpreters|
+
+concurrent.interpreters — несколько переводчиков в одном и том же процессе
+
+Добавлено в версии 3.14.
+
+Источник: Lib/concurrent/interpreters (альбом)
+
+Модуль concurrent.interpreters создает интерфейсы более высокого уровня поверх
+модуля _interpreters более низкого уровня.
+
+Модуль в первую очередь предназначен для обеспечения базового API для
+управления интерпретаторами (AKA «subinterpreters») и запуска вещей в них.
+Запуск в основном включает в себя переход на интерпретатор (в текущей нити) и
+вызов функции в этом контексте выполнения.
+
+Для параллелизма сами переводчики (и этот модуль) не обеспечивают гораздо
+больше, чем изоляция, что само по себе не полезно. threads - Смотри. below.
+|python-api-module-threading| |python-doc-library-concurrent.interpreters|
+
+См. также
+
+InterpreterPoolExecutor
+|python-api-concurrent.futures.InterpreterPoolExecutor|
+
+Сочетает потоки с интерпретаторами в знакомом интерфейсе.
+
+Изолирующие модули расширения
+
+Как обновить модуль расширения для поддержки нескольких интерпретаторов
+
+PEP 554
+
+PEP 734
+
+PEP 684
+
+Доступность: не вазиат.
+|python-doc-library-intro|
+
+Этот модуль не работает или не доступен на WebAssembly. См. Платформы
+WebAssembly для получения дополнительной информации.
+|python-doc-library-intro|
+
+*python-doc-library-concurrent.interpreters--key-details*
+
+Ключевые детали
+
+Прежде чем мы углубимся в эту тему, необходимо иметь в виду небольшое
+количество деталей, связанных с использованием нескольких переводчиков:
+
+isolated, по умолчанию
+|python-doc-library-concurrent.interpreters|
+
+Без неявных нитей
+
+Не все пакеты PyPI поддерживают использование в нескольких переводчиках.
+
+*python-doc-library-concurrent.interpreters--introduction*
+
+Введение
+
+«Интерпретатор» — это фактически контекст выполнения среды выполнения Python.
+Он содержит все состояние, необходимое для выполнения программы. Это включает
+в себя такие вещи, как состояние импорта и встроенные компоненты. (Каждый
+поток, даже если есть только основной поток, имеет некоторое дополнительное
+состояние времени выполнения, в дополнение к текущему интерпретатору,
+связанному с текущим исключением и циклом эваля байт-кода).
+
+Концепция и функциональность интерпретатора были частью Python с версии 2.2,
+но функция была доступна только через C-API и не была хорошо известна, а
+isolation был относительно неполным до версии 3.12.
+|python-doc-library-concurrent.interpreters|
+
+*python-doc-library-concurrent.interpreters--multiple-interpreters-and-isolation*
+
+Многократные интерпретаторы и изоляция
+
+Реализация Python может поддерживать использование нескольких интерпретаторов
+в одном и том же процессе. CPython имеет эту поддержку. Каждый интерпретатор
+эффективно изолирован от других (с ограниченным числом тщательно управляемых
+процессно-глобальных исключений из правила).
+
+Эта изоляция в первую очередь полезна в качестве сильного разделения между
+отдельными логическими компонентами программы, где вы хотите иметь тщательный
+контроль над тем, как эти компоненты взаимодействуют.
+
+Примечание
+
+Интерпретаторы в одном и том же процессе технически никогда не могут быть
+строго изолированы друг от друга, поскольку в одном и том же процессе
+существует мало ограничений на доступ к памяти. Среда выполнения Python делает
+все возможное для изоляции, но модули расширения могут легко нарушить это.
+Поэтому не используйте несколько интерпретаторов в ситуациях, чувствительных к
+безопасности, где они не должны иметь доступ к данным друг друга.
+
+*python-doc-library-concurrent.interpreters--running-in-an-interpreter*
+
+Бег в переводчике
+
+Запуск в другом интерпретаторе предполагает переход на него в текущем потоке и
+затем вызов некоторой функции. Среда выполнения будет выполнять функцию с
+использованием состояния текущего интерпретатора. Модуль
+concurrent.interpreters обеспечивает базовый API для создания и управления
+интерпретаторами, а также операции переключения и вызова.
+
+Никакие другие потоки не запускаются автоматически. Для этого есть a helper.
+Есть еще один специальный помощник для вызова встроенного exec() в
+интерпретаторе.
+|python-doc-library-concurrent.interpreters| |python-api-exec|
+
+Когда exec() (или eval()) вызываются в интерпретаторе, они запускаются с
+использованием модуля интерпретатора __main__ в качестве «глобального»
+пространства имен. То же самое верно для функций, которые не связаны с
+каким-либо модулем. Это то же самое, как скрипты, вызванные из командной
+строки, запускаются в модуле __main__.
+|python-api-exec| |python-api-eval|
+
+*python-doc-library-concurrent.interpreters--concurrency-and-parallelism*
+
+Параллельность и параллелизм
+
+Как отмечалось ранее, переводчики не обеспечивают никакой параллели сами по
+себе. Они строго представляют изолированный контекст исполнения, который среда
+выполнения будет использовать в текущем потоке. Эта изоляция делает их
+похожими на процессы, но они по-прежнему пользуются эффективностью в процессе,
+как потоки.
+
+Все это говорит о том, что переводчики, естественно, поддерживают определенные
+вкусы параллелизма. Существует мощный побочный эффект этой изоляции. Это
+позволяет использовать другой подход к параллелизму, чем вы можете
+использовать с асинхронизацией или нитями. Это аналогичная модель параллелизма
+с CSP или моделью актера, модель, относительно простая в рассуждении.
+
+Вы можете воспользоваться этой моделью параллелизма в одном потоке,
+переключаясь между интерпретаторами в стиле Stackless. Однако эта модель более
+полезна, когда вы объединяете интерпретаторов с несколькими потоками. Это в
+основном включает в себя запуск нового потока, где вы переключаетесь на другой
+интерпретатор и запускаете там то, что хотите.
+
+Каждый фактический поток в Python, даже если вы работаете только в основном
+потоке, имеет свой собственный контекст выполнения current.
+
+На высоком уровне вы можете думать о комбинации потоков и интерпретаторов как
+о потоках с разделением опций.
+
+В качестве значительного бонуса интерпретаторы достаточно изолированы, чтобы
+не разделять GIL, что означает объединение потоков с несколькими
+интерпретаторами, что позволяет проводить полный многоядерный параллелизм.
+
+*python-doc-library-concurrent.interpreters--communication-between-interpreters*
+
+Коммуникация между переводчиками
+
+На практике несколько переводчиков полезны только в том случае, если у нас
+есть способ общения между ними. Обычно это предполагает некоторую форму
+передачи сообщений, но может даже означать обмен данными каким-то тщательно
+управляемым способом.
+
+Имея это в виду, модуль concurrent.interpreters обеспечивает реализацию
+queue.Queue, доступную через create_queue().
+|python-api-queue.Queue| |python-api-concurrent.interpreters.create_queue|
+
+*python-doc-library-concurrent.interpreters--sharing-objects*
+
+«Обмен» объектами
+
+Любые данные, фактически разделяемые между интерпретаторами, теряют
+безопасность потока, обеспечиваемую GIL. Существуют различные варианты решения
+этой проблемы в модулях расширения. Однако из-за отсутствия кода Python
+безопасность потока означает, что объекты фактически не могут быть разделены,
+за несколькими исключениями. Вместо этого должна быть создана копия, что
+означает, что изменчивые объекты не будут оставаться синхронизированными.
+
+По умолчанию большинство объектов копируются с помощью pickle, когда они
+передаются другому интерпретатору. Почти все неизменяемые встроенные объекты
+либо непосредственно совместно используются, либо эффективно копируются.
+Например:
+|python-api-module-pickle|
+
+None
+|python-api-None|
+
+bool (True и False)
+|python-api-bool| |python-api-True| |python-api-False|
+
+bytes
+|python-api-bytes|
+
+str
+|python-api-str|
+
+int
+|python-api-int|
+
+float
+|python-api-float|
+
+tuple (с аналогичными объектами)
+|python-api-tuple|
+
+Существует небольшое количество типов Python, которые фактически обмениваются
+изменяемыми данными между интерпретаторами:
+
+memoryview
+|python-api-memoryview|
+
+Queue
+|python-api-concurrent.interpreters.Queue|
+
+*python-doc-library-concurrent.interpreters--reference*
+
+Ссылка
+
+Этот модуль определяет следующие функции:
+
+*python-api-concurrent.interpreters.list_all*
+
+concurrent.interpreters.list_all()
+
+Возврат list объектов Interpreter, по одному для каждого существующего
+интерпретатора.
+|python-api-list| |python-api-concurrent.interpreters.Interpreter|
+
+*python-api-concurrent.interpreters.get_current*
+
+concurrent.interpreters.get_current()
+
+Возврат объекта Interpreter для текущего интерпретатора.
+|python-api-concurrent.interpreters.Interpreter|
+
+*python-api-concurrent.interpreters.get_main*
+
+concurrent.interpreters.get_main()
+
+Возврат объекта Interpreter для основного интерпретатора. Это интерпретатор
+времени выполнения, созданного для запуска REPL или сценария, заданного в
+командной строке. Обычно он единственный.
+|python-api-concurrent.interpreters.Interpreter|
+
+*python-api-concurrent.interpreters.create*
+
+concurrent.interpreters.create()
+
+Инициировать новый интерпретатор Python и вернуть объект Interpreter для него.
+|python-api-concurrent.interpreters.Interpreter|
+
+*python-api-concurrent.interpreters.create_queue*
+
+concurrent.interpreters.create_queue(maxsize=0)
+
+Инициировать новую очередь интерпретатора и вернуть объект Queue для него.
+|python-api-concurrent.interpreters.Queue|
+
+maxsize — целое число, которое устанавливает верхний предел количества
+предметов, которые могут быть помещены в очередь. Вставка будет заблокирована
+после достижения этого размера, пока не будут потреблены предметы очереди.
+Если maxsize меньше или равен нулю, размер очереди бесконечен.
+
+*python-doc-library-concurrent.interpreters--interpreter-objects*
+
+Толкование объектов
+
+*python-api-concurrent.interpreters.Interpreter*
+Перечень элементов: |python-members-api-concurrent.interpreters.Interpreter|
+
+class concurrent.interpreters.Interpreter(id)
+
+Один переводчик в текущем процессе.
+
+Как правило, Interpreter не следует называть напрямую. вместо этого
+используйте create() или одну из других функций модуля.
+|python-api-concurrent.interpreters.create|
+
+*python-api-concurrent.interpreters.Interpreter.id*
+
+id
+
+(только для чтения)
+
+Идентификатор переводчика.
+
+*python-api-concurrent.interpreters.Interpreter.whence*
+
+whence
+
+(только для чтения)
+
+Строка, описывающая, откуда пришел переводчик.
+
+*python-api-concurrent.interpreters.Interpreter.is_running*
+
+is_running()
+
+Возврат True, если интерпретатор выполняет код в модуле __main__ и False в
+другом месте.
+
+*python-api-concurrent.interpreters.Interpreter.close*
+
+close()
+
+Завершить и уничтожить переводчика.
+
+*python-api-concurrent.interpreters.Interpreter.prepare_main*
+
+prepare_main(ns=None, **kwargs)
+
+Связывайте объекты в модуле __main__ интерпретатора.
+
+Некоторые объекты фактически распространяются, а некоторые копируются
+эффективно, но большинство копируется через них. pickle Видишь? «Обмен»
+объектами.
+|python-api-module-pickle| |python-doc-library-concurrent.interpreters|
+
+*python-api-concurrent.interpreters.Interpreter.exec*
+
+exec(code, /)
+
+Запустите данный исходный код в интерпретаторе (в текущей ветке).
+
+*python-api-concurrent.interpreters.Interpreter.call*
+
+call(callable, /, *args, **kwargs)
+
+Возврат результата выполнения данной функции в интерпретаторе (в текущей
+нити).
+
+*python-api-concurrent.interpreters.Interpreter.call_in_thread*
+
+call_in_thread(callable, /, *args, **kwargs)
+
+Запустите заданную функцию в интерпретаторе (в новой нити).
+
+*python-doc-library-concurrent.interpreters--exceptions*
+
+Исключения
+
+*python-api-concurrent.interpreters.InterpreterError*
+
+exception concurrent.interpreters.InterpreterError
+
+Это исключение, подкласс Exception, возникает при ошибке, связанной с
+интерпретатором.
+|python-api-Exception|
+
+*python-api-concurrent.interpreters.InterpreterNotFoundError*
+
+exception concurrent.interpreters.InterpreterNotFoundError
+
+Это исключение, подкласс InterpreterError, поднимается, когда целевой
+интерпретатор больше не существует.
+|python-api-concurrent.interpreters.InterpreterError|
+
+*python-api-concurrent.interpreters.ExecutionFailed*
+Перечень элементов: |python-members-api-concurrent.interpreters.ExecutionFailed|
+
+exception concurrent.interpreters.ExecutionFailed
+
+Это исключение, подкласс InterpreterError, поднимается, когда запущенный код
+поднимает непойманное исключение.
+|python-api-concurrent.interpreters.InterpreterError|
+
+*python-api-concurrent.interpreters.ExecutionFailed.excinfo*
+
+excinfo
+
+Основной снимок исключения, поднятого в другом переводчике.
+
+*python-api-concurrent.interpreters.NotShareableError*
+
+exception concurrent.interpreters.NotShareableError
+
+Это исключение, подкласс TypeError, возникает, когда объект не может быть
+отправлен другому интерпретатору.
+|python-api-TypeError|
+
+*python-doc-library-concurrent.interpreters--communicating-between-interpreters*
+
+Общаться между переводчиками
+
+*python-api-concurrent.interpreters.Queue*
+Перечень элементов: |python-members-api-concurrent.interpreters.Queue|
+
+class concurrent.interpreters.Queue(id)
+
+Обертка вокруг низкоуровневой, кросс-интерпретаторной очереди, которая
+реализует все методы работы с компьютером. queue.Queue кроме как task_done(),
+join() и shutdown() Основная очередь может быть создана только через
+create_queue().
+|python-api-queue.Queue| |python-api-queue.Queue.task_done|
+|python-api-queue.Queue.join| |python-api-queue.Queue.shutdown|
+|python-api-concurrent.interpreters.create_queue|
+
+Некоторые объекты фактически распространяются, а некоторые копируются
+эффективно, но большинство копируется через них. pickle Видишь? «Обмен»
+объектами.
+|python-api-module-pickle| |python-doc-library-concurrent.interpreters|
+
+*python-api-concurrent.interpreters.Queue.id*
+
+id
+
+(только для чтения)
+
+Идентификатор очереди.
+
+*python-api-concurrent.interpreters.Queue.qsize*
+
+qsize()
+
+Верните количество предметов в очереди.
+
+*python-api-concurrent.interpreters.Queue.empty*
+
+empty()
+
+Возврат True, если очередь пуста, False в противном случае.
+
+*python-api-concurrent.interpreters.Queue.full*
+
+full()
+
+Возврат True, если очередь заполнена, False в противном случае.
+
+*python-api-concurrent.interpreters.Queue.put*
+
+put(obj, block=True, timeout=None)
+
+Поставить obj Если опциональные АРГ block Это правда и timeout это None (по
+умолчанию), блокировать, если это необходимо, до тех пор, пока не будет
+доступен бесплатный слот. timeout Это положительное число, оно блокирует самое
+большее. timeout секунды и поднимает QueueFull исключение, если в течение
+этого времени не было свободных слотов. block ложный, поставить объект в
+очередь, если свободный слот сразу доступен, иначе поднять QueueFull
+исключение timeout В этом случае игнорируется.
+|python-api-concurrent.interpreters.QueueFull|
+
+*python-api-concurrent.interpreters.Queue.put_nowait*
+
+put_nowait(obj)
+
+эквивалентен put(obj, block=False).
+
+*python-api-concurrent.interpreters.Queue.get*
+
+get(block=True, timeout=None)
+
+Если необязательные args block верны и timeout None (по умолчанию),
+блокируйте, если необходимо, пока объект не доступен. Если timeout является
+положительным числом, он блокирует максимум timeout секунды и поднимает
+исключение QueueEmpty, если в течение этого времени не было доступно никакого
+объекта. В противном случае (block ложно), возвращайте объект, если один сразу
+доступен, иначе поднимайте исключение QueueEmpty (timeout в этом случае
+игнорируется).
+|python-api-concurrent.interpreters.QueueEmpty|
+
+*python-api-concurrent.interpreters.Queue.get_nowait*
+
+get_nowait()
+
+эквивалентен get(block=False).
+
+*python-api-concurrent.interpreters.QueueEmpty*
+
+exception concurrent.interpreters.QueueEmpty
+
+Это исключение, подкласс queue.Empty, поднимается из Queue.get() и
+Queue.get_nowait(), когда очередь пуста.
+|python-api-queue.Empty| |python-api-concurrent.interpreters.Queue.get|
+|python-api-concurrent.interpreters.Queue.get_nowait|
+
+*python-api-concurrent.interpreters.QueueFull*
+
+exception concurrent.interpreters.QueueFull
+
+Это исключение, подкласс queue.Full, поднимается из Queue.put() и
+Queue.put_nowait(), когда очередь заполнена.
+|python-api-queue.Full| |python-api-concurrent.interpreters.Queue.put|
+|python-api-concurrent.interpreters.Queue.put_nowait|
+
+*python-doc-library-concurrent.interpreters--basic-usage*
+
+Базовое использование
+
+Создание интерпретатора и запуск кода в нем:
+
+>
+    from concurrent import interpreters
+
+    interp = interpreters.create()
+
+    # Run in the current OS thread.
+
+    interp.exec('print("spam!")')
+
+    interp.exec("""if True:
+        print('spam!')
+        """)
+
+    from textwrap import dedent
+    interp.exec(dedent("""
+        print('spam!')
+        """))
+
+    def run(arg):
+        return arg
+
+    res = interp.call(run, 'spam!')
+    print(res)
+
+    def run():
+        print('spam!')
+
+    interp.call(run)
+
+    # Run in new OS thread.
+
+    t = interp.call_in_thread(run)
+    t.join()
+<
+
+Общаться между переводчиками с очередями:
+
+>
+    from concurrent import interpreters
+
+    interp = interpreters.create()
+    queue = interpreters.create_queue()
+
+    def worker(queue):
+        queue.put('spam!')
+
+    t = interp.call_in_thread(worker, queue)
+    print(queue.get())
+    t.join()
+<
+
+vim:tw=78:ts=8:ft=help:norl:

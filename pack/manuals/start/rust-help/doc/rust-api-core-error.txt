@@ -1,0 +1,1771 @@
+Rust 1.100.0  |rust-help|  |rust-coverage|
+
+============================================================================
+*rust-api-core::error::request_ref*
+core::error::request_ref
+
+Запрашивает ссылку типа `T` из данного `impl Error`.
+
+>
+    pub fn request_ref<'a, T>(err: &'a (impl Error + ?Sized)) -> Option<&'a T>where
+        T: 'static + ?Sized,
+<
+
+ ⁇  Это ночной эксперимент API. (ошибка_generic_member_access # 99301)
+
+🔬This is a nightly-only experimental API. (error_generic_member_access
+#99301)
+
+Requests a reference of type T from the given impl Error.
+
+Примеры ~
+
+Get a string reference from an error.
+
+>
+    #![feature(error_generic_member_access)]
+    use core::error::Error;
+    use core::error::request_ref;
+    
+    fn get_str(err: &impl Error) -> &str {
+        request_ref::<str>(err).unwrap()
+    }
+<
+
+============================================================================
+*rust-api-core::error::request_value*
+core::error::request_value
+
+Запрашивает значение типа `T` из заданного `impl Error`.
+
+>
+    pub fn request_value<'a, T>(err: &'a (impl Error + ?Sized)) -> Option<T>where
+        T: 'static,
+<
+
+ ⁇  Это ночной эксперимент API. (ошибка_generic_member_access # 99301)
+
+🔬This is a nightly-only experimental API. (error_generic_member_access
+#99301)
+
+Requests a value of type T from the given impl Error.
+
+Примеры ~
+
+Get a string value from an error.
+
+>
+    #![feature(error_generic_member_access)]
+    use std::error::Error;
+    use core::error::request_value;
+    
+    fn get_string(err: &impl Error) -> String {
+        request_value::<String>(err).unwrap()
+    }
+<
+
+============================================================================
+*rust-api-module-core::error*
+core::error
+
+Интерфейсы для работы с ошибками.
+
+Содержимое модуля ~
+
+Interfaces for working with Errors.
+
+Error Handling In Rust ~
+
+The Rust language provides two complementary systems for constructing /
+representing, reporting, propagating, reacting to, and discarding errors.
+These responsibilities are collectively known as “error handling.” The
+components of the first system, the panic runtime and interfaces, are most
+commonly used to represent bugs that have been detected in your program. The
+components of the second system, Result, the error traits, and user defined
+types, are used to represent anticipated runtime failure modes of your
+program.
+
+The Panic Interfaces ~
+
+The following are the primary interfaces of the panic system and the
+responsibilities they cover:
+
+• panic! and panic_any (Constructing, Propagated automatically)
+
+|rust-api-core::panic|  |rust-api-std::panic::panic_any|
+
+• set_hook, take_hook, and PanicHookInfo (Reporting)
+
+|rust-api-std::panic::set_hook|  |rust-api-std::panic::take_hook|
+|rust-api-std::panic::PanicHookInfo|
+
+• #[panic_handler] and PanicInfo (Reporting in no_std)
+
+|rust-api-core::panic::PanicInfo|
+
+• catch_unwind and resume_unwind (Discarding, Propagating)
+
+|rust-api-std::panic::catch_unwind|  |rust-api-std::panic::resume_unwind|
+
+The following are the primary interfaces of the error system and the
+responsibilities they cover:
+
+• Result (Propagating, Reacting)
+
+|rust-api-core::result::Result|
+
+• The Error trait (Reporting)
+
+|rust-api-core::error::Error|
+
+• User defined types (Constructing / Representing)
+
+• match and downcast (Reacting)
+
+|rust-api-std::match|  |rust-api-core::error::Error|
+
+• The question mark operator (?) (Propagating)
+
+|rust-api-module-std::result|
+
+• The partially stable Try traits (Propagating, Constructing)
+
+|rust-api-core::ops::Try|
+
+• Termination (Reporting)
+
+|rust-api-std::process::Termination|
+
+Converting Errors into Panics ~
+
+The panic and error systems are not entirely distinct. Oftentimes errors
+that are anticipated runtime failures in an API might instead represent bugs
+to a caller. For these situations the standard library provides APIs for
+constructing panics with an Error as its source.
+
+• Result::unwrap
+
+|rust-api-core::result::Result::unwrap|
+
+• Result::expect
+
+|rust-api-core::result::Result::expect|
+
+These functions are equivalent, they either return the inner value if the
+Result is Ok or panic if the Result is Err printing the inner error as the
+source. The only difference between them is that with expect you provide a
+panic error message to be printed alongside the source, whereas unwrap has a
+default message indicating only that you unwrapped an Err.
+
+Of the two, expect is generally preferred since its msg field allows you to
+convey your intent and assumptions which makes tracking down the source of a
+panic easier. unwrap on the other hand can still be a good fit in situations
+where you can trivially show that a piece of code will never panic, such as
+"127.0.0.1".parse::<std::net::IpAddr>().unwrap() or early prototyping.
+
+Common Message Styles ~
+
+There are two common styles for how people word expect messages. Using the
+message to present information to users encountering a panic (“expect as
+error message”) or using the message to present information to developers
+debugging the panic (“expect as precondition”).
+
+In the former case the expect message is used to describe the error that has
+occurred which is considered a bug. Consider the following example:
+
+ⓘ
+
+>
+    // Read environment variable, panic if it is not present
+    let path = std::env::var("IMPORTANT_PATH").unwrap();
+<
+
+In the “expect as error message” style we would use expect to describe that
+the environment variable was not set when it should have been:
+
+ⓘ
+
+>
+    let path = std::env::var("IMPORTANT_PATH")
+        .expect("env variable `IMPORTANT_PATH` is not set");
+<
+
+In the “expect as precondition” style, we would instead describe the reason
+we expect the Result should be Ok. With this style we would prefer to write:
+
+ⓘ
+
+>
+    let path = std::env::var("IMPORTANT_PATH")
+        .expect("env variable `IMPORTANT_PATH` should be set by `wrapper_script.sh`");
+<
+
+The “expect as error message” style does not work as well with the default
+output of the std panic hooks, and often ends up repeating information that
+is already communicated by the source error being unwrapped:
+
+>
+    thread 'main' panicked at src/main.rs:4:6:
+    env variable `IMPORTANT_PATH` is not set: NotPresent
+<
+
+In this example we end up mentioning that an env variable is not set,
+followed by our source message that says the env is not present, the only
+additional information we’re communicating is the name of the environment
+variable being checked.
+
+The “expect as precondition” style instead focuses on source code
+readability, making it easier to understand what must have gone wrong in
+situations where panics are being used to represent bugs exclusively. Also,
+by framing our expect in terms of what “SHOULD” have happened to prevent the
+source error, we end up introducing new information that is independent from
+our source error.
+
+>
+    thread 'main' panicked at src/main.rs:4:6:
+    env variable `IMPORTANT_PATH` should be set by `wrapper_script.sh`: NotPresent
+<
+
+In this example we are communicating not only the name of the environment
+variable that should have been set, but also an explanation for why it
+should have been set, and we let the source error display as a clear
+contradiction to our expectation.
+
+Hint: If you’re having trouble remembering how to phrase
+expect-as-precondition style error messages remember to focus on the word
+“should” as in “env variable should be set by blah” or “the given binary
+should be available and executable by the current user”.
+
+Структуры ~
+
+|rust-api-core::error::Request|
+
+Request supports generic, type-driven access to data. Its use is currently
+restricted to the standard library in cases where trait authors wish to
+allow trait implementors to share generic information across trait
+boundaries. The motivating and prototypical use case is core::error::Error
+which would otherwise require a method per concrete type (e.g.
+std::backtrace::Backtrace instance that implementors want to expose to
+users).
+
+|rust-api-core::error::Source|
+
+An iterator over an Error and its sources.
+
+|rust-api-core::error::Error|
+
+Трейты ~
+
+|rust-api-core::error::Error|
+
+Error is a trait representing the basic expectations for error values, i.e.,
+values of type E in Result<T, E>.
+
+|rust-api-core::result::Result|
+
+Функции ~
+
+|rust-api-core::error::request_ref|
+
+Requests a reference of type T from the given impl Error.
+
+|rust-api-core::error::request_value|
+
+Requests a value of type T from the given impl Error.
+
+============================================================================
+*rust-api-core::error::Request*
+core::error::Request
+
+Связанные элементы ~
+
+|rust-api-core::error::Request::provide_ref|
+|rust-api-core::error::Request::provide_ref_with|
+|rust-api-core::error::Request::provide_value|
+|rust-api-core::error::Request::provide_value_with|
+|rust-api-core::error::Request::would_be_satisfied_by_ref_of|
+|rust-api-core::error::Request::would_be_satisfied_by_value_of|
+
+>
+    pub struct Request<'a>(/* private fields */);
+<
+
+ ⁇  Это ночной эксперимент API. (ошибка_generic_member_access # 99301)
+
+🔬This is a nightly-only experimental API. (error_generic_member_access
+#99301)
+
+Request supports generic, type-driven access to data. Its use is currently
+restricted to the standard library in cases where trait authors wish to
+allow trait implementors to share generic information across trait
+boundaries. The motivating and prototypical use case is core::error::Error
+which would otherwise require a method per concrete type (e.g.
+std::backtrace::Backtrace instance that implementors want to expose to
+users).
+
+Data flow ~
+
+To describe the intended data flow for Request objects, let’s consider two
+conceptual users separated by API boundaries:
+
+• Consumer - the consumer requests objects using a Request instance; e.g. a
+crate that offers fancy Error/Result reporting to users wants to request a
+Backtrace from a given dyn Error.
+
+• Producer - the producer provides objects when requested via Request; e.g.
+a library with an an Error implementation that automatically captures
+backtraces at the time instances are created.
+
+The consumer only needs to know where to submit their request and is
+expected to handle the request not being fulfilled by the use of Option<T>
+in the responses offered by the producer.
+
+• A Producer initializes the value of one of its fields of a specific type.
+(or is otherwise prepared to generate a value requested). e.g.,
+backtrace::Backtrace or std::backtrace::Backtrace.
+
+• A Consumer requests an object of a specific type (say
+std::backtrace::Backtrace). In the case of a dyn Error trait object (the
+Producer), there are functions called request_ref and request_value to
+simplify obtaining an Option<T> for a given type.
+
+• The Producer, when requested, populates the given Request object which is
+given as a mutable reference.
+
+• The Consumer extracts a value or reference to the requested type from the
+Request object wrapped in an Option<T>; in the case of dyn Error the
+aforementioned request_ref and request_value methods mean that dyn Error
+users don’t have to deal with the Request type at all (but Error
+implementors do). The None case of the Option suggests only that the
+Producer cannot currently offer an instance of the requested type, not that
+it can’t or never will.
+
+Примеры ~
+
+The best way to demonstrate this is using an example implementation of
+Error’s provide trait method:
+
+>
+    #![feature(error_generic_member_access)]
+    use core::fmt;
+    use core::error::Request;
+    use core::error::request_ref;
+    
+    #[derive(Debug)]
+    enum MyLittleTeaPot {
+        Empty,
+    }
+    
+    #[derive(Debug)]
+    struct MyBacktrace {
+        // ...
+    }
+    
+    impl MyBacktrace {
+        fn new() -> MyBacktrace {
+            // ...
+        }
+    }
+    
+    #[derive(Debug)]
+    struct Error {
+        backtrace: MyBacktrace,
+    }
+    
+    impl fmt::Display for Error {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            write!(f, "Example Error")
+        }
+    }
+    
+    impl std::error::Error for Error {
+        fn provide<'a>(&'a self, request: &mut Request<'a>) {
+            request
+                .provide_ref::<MyBacktrace>(&self.backtrace);
+        }
+    }
+    
+    fn main() {
+        let backtrace = MyBacktrace::new();
+        let error = Error { backtrace };
+        let dyn_error = &error as &dyn std::error::Error;
+        let backtrace_ref = request_ref::<MyBacktrace>(dyn_error).unwrap();
+    
+        assert!(core::ptr::eq(&error.backtrace, backtrace_ref));
+        assert!(request_ref::<MyLittleTeaPot>(dyn_error).is_none());
+    }
+<
+
+Реализации ~
+
+impl<'a> Request<'a> ~
+
+*rust-api-core::error::Request::provide_value*
+pub fn provide_value<T>(&mut self, value: T) -> &mut Selfwhere T: 'static, ~
+
+ ⁇  Это ночной эксперимент API. (ошибка_generic_member_access # 99301)
+
+🔬This is a nightly-only experimental API. (error_generic_member_access
+#99301)
+
+Provides a value or other type with only static lifetimes.
+
+Примеры ~
+
+Provides an u8.
+
+>
+    #![feature(error_generic_member_access)]
+    
+    use core::error::Request;
+    
+    #[derive(Debug)]
+    struct SomeConcreteType { field: u8 }
+    
+    impl std::fmt::Display for SomeConcreteType {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "{} failed", self.field)
+        }
+    }
+    
+    impl std::error::Error for SomeConcreteType {
+        fn provide<'a>(&'a self, request: &mut Request<'a>) {
+            request.provide_value::<u8>(self.field);
+        }
+    }
+<
+
+*rust-api-core::error::Request::provide_value_with*
+pub fn provide_value_with<T>(&mut self, fulfil: impl FnOnce() -> T) -> &mut Selfwhere T: 'static, ~
+
+ ⁇  Это ночной эксперимент API. (ошибка_generic_member_access # 99301)
+
+🔬This is a nightly-only experimental API. (error_generic_member_access
+#99301)
+
+Provides a value or other type with only static lifetimes computed using a
+closure.
+
+Примеры ~
+
+Provides a String by cloning.
+
+>
+    #![feature(error_generic_member_access)]
+    
+    use core::error::Request;
+    
+    #[derive(Debug)]
+    struct SomeConcreteType { field: String }
+    
+    impl std::fmt::Display for SomeConcreteType {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "{} failed", self.field)
+        }
+    }
+    
+    impl std::error::Error for SomeConcreteType {
+        fn provide<'a>(&'a self, request: &mut Request<'a>) {
+            request.provide_value_with::<String>(|| self.field.clone());
+        }
+    }
+<
+
+*rust-api-core::error::Request::provide_ref*
+pub fn provide_ref<T: ?Sized + 'static>(&mut self, value: &'a T) -> &mut Self ~
+
+ ⁇  Это ночной эксперимент API. (ошибка_generic_member_access # 99301)
+
+🔬This is a nightly-only experimental API. (error_generic_member_access
+#99301)
+
+Provides a reference. The referee type must be bounded by 'static, but may
+be unsized.
+
+Примеры ~
+
+Provides a reference to a field as a &str.
+
+>
+    #![feature(error_generic_member_access)]
+    
+    use core::error::Request;
+    
+    #[derive(Debug)]
+    struct SomeConcreteType { field: String }
+    
+    impl std::fmt::Display for SomeConcreteType {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "{} failed", self.field)
+        }
+    }
+    
+    impl std::error::Error for SomeConcreteType {
+        fn provide<'a>(&'a self, request: &mut Request<'a>) {
+            request.provide_ref::<str>(&self.field);
+        }
+    }
+<
+
+*rust-api-core::error::Request::provide_ref_with*
+pub fn provide_ref_with<T: ?Sized + 'static>( &mut self, fulfil: impl FnOnce() -> &'a T, ) -> &mut Self ~
+
+ ⁇  Это ночной эксперимент API. (ошибка_generic_member_access # 99301)
+
+🔬This is a nightly-only experimental API. (error_generic_member_access
+#99301)
+
+Provides a reference computed using a closure. The referee type must be
+bounded by 'static, but may be unsized.
+
+Примеры ~
+
+Provides a reference to a field as a &str.
+
+>
+    #![feature(error_generic_member_access)]
+    
+    use core::error::Request;
+    
+    #[derive(Debug)]
+    struct SomeConcreteType { business: String, party: String }
+    fn today_is_a_weekday() -> bool { true }
+    
+    impl std::fmt::Display for SomeConcreteType {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "{} failed", self.business)
+        }
+    }
+    
+    impl std::error::Error for SomeConcreteType {
+        fn provide<'a>(&'a self, request: &mut Request<'a>) {
+            request.provide_ref_with::<str>(|| {
+                if today_is_a_weekday() {
+                    &self.business
+                } else {
+                    &self.party
+                }
+            });
+        }
+    }
+<
+
+*rust-api-core::error::Request::would_be_satisfied_by_value_of*
+pub fn would_be_satisfied_by_value_of<T>(&self) -> boolwhere T: 'static, ~
+
+ ⁇  Это ночной эксперимент API. (ошибка_generic_member_access # 99301)
+
+🔬This is a nightly-only experimental API. (error_generic_member_access
+#99301)
+
+Checks if the Request would be satisfied if provided with a value of the
+specified type. If the type does not match or has already been provided,
+returns false.
+
+Примеры ~
+
+Checks if a u8 still needs to be provided and then provides it.
+
+>
+    #![feature(error_generic_member_access)]
+    
+    use core::error::Request;
+    use core::error::request_value;
+    
+    #[derive(Debug)]
+    struct Parent(Option<u8>);
+    
+    impl std::fmt::Display for Parent {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "a parent failed")
+        }
+    }
+    
+    impl std::error::Error for Parent {
+        fn provide<'a>(&'a self, request: &mut Request<'a>) {
+            if let Some(v) = self.0 {
+                request.provide_value::<u8>(v);
+            }
+        }
+    }
+    
+    #[derive(Debug)]
+    struct Child {
+        parent: Parent,
+    }
+    
+    impl Child {
+        // Pretend that this takes a lot of resources to evaluate.
+        fn an_expensive_computation(&self) -> Option<u8> {
+            Some(99)
+        }
+    }
+    
+    impl std::fmt::Display for Child {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "child failed: \n  because of parent: {}", self.parent)
+        }
+    }
+    
+    impl std::error::Error for Child {
+        fn provide<'a>(&'a self, request: &mut Request<'a>) {
+            // In general, we don't know if this call will provide
+            // an `u8` value or not...
+            self.parent.provide(request);
+    
+            // ...so we check to see if the `u8` is needed before
+            // we run our expensive computation.
+            if request.would_be_satisfied_by_value_of::<u8>() {
+                if let Some(v) = self.an_expensive_computation() {
+                    request.provide_value::<u8>(v);
+                }
+            }
+    
+            // The request will be satisfied now, regardless of if
+            // the parent provided the value or we did.
+            assert!(!request.would_be_satisfied_by_value_of::<u8>());
+        }
+    }
+    
+    let parent = Parent(Some(42));
+    let child = Child { parent };
+    assert_eq!(Some(42), request_value::<u8>(&child));
+    
+    let parent = Parent(None);
+    let child = Child { parent };
+    assert_eq!(Some(99), request_value::<u8>(&child));
+<
+
+*rust-api-core::error::Request::would_be_satisfied_by_ref_of*
+pub fn would_be_satisfied_by_ref_of<T>(&self) -> boolwhere T: ?Sized + 'static, ~
+
+ ⁇  Это ночной эксперимент API. (ошибка_generic_member_access # 99301)
+
+🔬This is a nightly-only experimental API. (error_generic_member_access
+#99301)
+
+Checks if the Request would be satisfied if provided with a reference to a
+value of the specified type.
+
+If the type does not match or has already been provided, returns false.
+
+Примеры ~
+
+Checks if a &str still needs to be provided and then provides it.
+
+>
+    #![feature(error_generic_member_access)]
+    
+    use core::error::Request;
+    use core::error::request_ref;
+    
+    #[derive(Debug)]
+    struct Parent(Option<String>);
+    
+    impl std::fmt::Display for Parent {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "a parent failed")
+        }
+    }
+    
+    impl std::error::Error for Parent {
+        fn provide<'a>(&'a self, request: &mut Request<'a>) {
+            if let Some(v) = &self.0 {
+                request.provide_ref::<str>(v);
+            }
+        }
+    }
+    
+    #[derive(Debug)]
+    struct Child {
+        parent: Parent,
+        name: String,
+    }
+    
+    impl Child {
+        // Pretend that this takes a lot of resources to evaluate.
+        fn an_expensive_computation(&self) -> Option<&str> {
+            Some(&self.name)
+        }
+    }
+    
+    impl std::fmt::Display for Child {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "{} failed: \n  {}", self.name, self.parent)
+        }
+    }
+    
+    impl std::error::Error for Child {
+        fn provide<'a>(&'a self, request: &mut Request<'a>) {
+            // In general, we don't know if this call will provide
+            // a `str` reference or not...
+            self.parent.provide(request);
+    
+            // ...so we check to see if the `&str` is needed before
+            // we run our expensive computation.
+            if request.would_be_satisfied_by_ref_of::<str>() {
+                if let Some(v) = self.an_expensive_computation() {
+                    request.provide_ref::<str>(v);
+                }
+            }
+    
+            // The request will be satisfied now, regardless of if
+            // the parent provided the reference or we did.
+            assert!(!request.would_be_satisfied_by_ref_of::<str>());
+        }
+    }
+    
+    let parent = Parent(Some("parent".into()));
+    let child = Child { parent, name: "child".into() };
+    assert_eq!(Some("parent"), request_ref::<str>(&child));
+    
+    let parent = Parent(None);
+    let child = Child { parent, name: "child".into() };
+    assert_eq!(Some("child"), request_ref::<str>(&child));
+<
+
+Реализации трейтов ~
+
+impl<'a> Debug for Request<'a> ~
+
+*rust-api-core::error::Request::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+============================================================================
+*rust-api-core::error::Source*
+core::error::Source
+
+Итератор над `Error` и его источниками.
+
+>
+    pub struct Source<'a> { /* private fields */ }
+<
+
+ ⁇  Это ночной эксперимент API. (ошибка_iter # 58520)
+
+🔬This is a nightly-only experimental API. (error_iter #58520)
+
+An iterator over an Error and its sources.
+
+|rust-api-core::error::Error|
+
+If you want to omit the initial error and only process its sources, use
+skip(1).
+
+Реализации трейтов ~
+
+impl<'a> Clone for Source<'a> ~
+
+*rust-api-core::error::Source::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-core::error::Source::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self)where Self:, ~
+
+source
+
+Read more
+
+impl<'a> Debug for Source<'a> ~
+
+*rust-api-core::error::Source::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<'a> FusedIterator for Source<'a> ~
+
+impl<'a> Iterator for Source<'a> ~
+
+*rust-api-core::error::Source::Item*
+type Item = &'a (dyn Error + 'static) ~
+
+*rust-api-core::error::Source::next*
+fn next(&mut self) -> Option<Self::Item> ~
+
+Read more
+
+*rust-api-core::error::Source::size_hint*
+fn size_hint(&self) -> (usize, Option<usize>) ~
+
+Read more
+
+*rust-api-core::error::Source::next_chunk*
+fn next_chunk<const N: usize>( &mut self, ) -> Result<[Self::Item; N], IntoIter<Self::Item, N>>where Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_next_chunk # 98326)
+
+🔬This is a nightly-only experimental API. (iter_next_chunk #98326)
+
+N
+
+Read more
+
+*rust-api-core::error::Source::count*
+1.0.0 (const: unstable)
+
+fn count(self) -> usizewhere Self: Sized, Self::Item:, ~
+
+Read more
+
+*rust-api-core::error::Source::last*
+1.0.0 (const: unstable)
+
+fn last(self) -> Option<Self::Item>where Self: Sized, Self::Item:, ~
+
+Read more
+
+*rust-api-core::error::Source::advance_by*
+fn advance_by(&mut self, n: usize) -> Result<(), NonZero<usize>>where Self::Item:, ~
+
+ ⁇  Это ночной эксперимент API. (iter_advance_by # 77404)
+
+🔬This is a nightly-only experimental API. (iter_advance_by #77404)
+
+n
+
+Read more
+
+*rust-api-core::error::Source::nth*
+1.0.0 (const: unstable)
+
+fn nth(&mut self, n: usize) -> Option<Self::Item>where Self::Item:, ~
+
+n
+
+Read more
+
+*rust-api-core::error::Source::step_by*
+1.28.0 (const: unstable)
+
+fn step_by(self, step: usize) -> StepBy<Self> ⓘwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::error::Source::chain*
+1.0.0 (const: unstable)
+
+fn chain<U>(self, other: U) -> Chain<Self, U::IntoIter> ⓘwhere Self: Sized, U: IntoIterator<Item = Self::Item>, ~
+
+Read more
+
+*rust-api-core::error::Source::zip*
+1.0.0 (const: unstable)
+
+fn zip<U>(self, other: U) -> Zip<Self, U::IntoIter> ⓘwhere Self: Sized, U: IntoIterator, ~
+
+Read more
+
+*rust-api-core::error::Source::intersperse*
+fn intersperse(self, separator: Self::Item) -> Intersperse<Self> ⓘwhere Self: Sized, Self::Item: Clone, ~
+
+ ⁇  Это ночной эксперимент API. (iter_intersperse # 79524)
+
+🔬This is a nightly-only experimental API. (iter_intersperse #79524)
+
+separator
+
+Read more
+
+*rust-api-core::error::Source::intersperse_with*
+fn intersperse_with<G>(self, separator: G) -> IntersperseWith<Self, G> ⓘwhere Self: Sized, G: FnMut() -> Self::Item, ~
+
+ ⁇  Это ночной эксперимент API. (iter_intersperse # 79524)
+
+🔬This is a nightly-only experimental API. (iter_intersperse #79524)
+
+separator
+
+Read more
+
+*rust-api-core::error::Source::map*
+1.0.0 (const: unstable)
+
+fn map<B, F>(self, f: F) -> Map<Self, F> ⓘwhere Self: Sized, F: FnMut(Self::Item) -> B, ~
+
+Read more
+
+*rust-api-core::error::Source::for_each*
+1.21.0 (const: unstable)
+
+fn for_each<F>(self, f: F)where Self: Sized, F: FnMut(Self::Item), ~
+
+Read more
+
+*rust-api-core::error::Source::filter*
+1.0.0 (const: unstable)
+
+fn filter<P>(self, predicate: P) -> Filter<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-core::error::Source::filter_map*
+1.0.0 (const: unstable)
+
+fn filter_map<B, F>(self, f: F) -> FilterMap<Self, F> ⓘwhere Self: Sized, F: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-core::error::Source::enumerate*
+1.0.0 (const: unstable)
+
+fn enumerate(self) -> Enumerate<Self> ⓘwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::error::Source::peekable*
+1.0.0 (const: unstable)
+
+fn peekable(self) -> Peekable<Self> ⓘwhere Self: Sized, ~
+
+peek
+
+peek_mut
+
+Read more
+
+*rust-api-core::error::Source::skip_while*
+1.0.0 (const: unstable)
+
+fn skip_while<P>(self, predicate: P) -> SkipWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+skip
+
+Read more
+
+*rust-api-core::error::Source::take_while*
+1.0.0 (const: unstable)
+
+fn take_while<P>(self, predicate: P) -> TakeWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-core::error::Source::map_while*
+1.57.0 (const: unstable)
+
+fn map_while<B, P>(self, predicate: P) -> MapWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-core::error::Source::skip*
+1.0.0 (const: unstable)
+
+fn skip(self, n: usize) -> Skip<Self> ⓘwhere Self: Sized, ~
+
+n
+
+Read more
+
+*rust-api-core::error::Source::take*
+1.0.0 (const: unstable)
+
+fn take(self, n: usize) -> Take<Self> ⓘwhere Self: Sized, ~
+
+n
+
+Read more
+
+*rust-api-core::error::Source::scan*
+1.0.0 (const: unstable)
+
+fn scan<St, B, F>(self, initial_state: St, f: F) -> Scan<Self, St, F> ⓘwhere Self: Sized, F: FnMut(&mut St, Self::Item) -> Option<B>, ~
+
+fold
+
+fold
+
+Read more
+
+*rust-api-core::error::Source::flat_map*
+1.0.0 (const: unstable)
+
+fn flat_map<U, F>(self, f: F) -> FlatMap<Self, U, F> ⓘwhere Self: Sized, U: IntoIterator, F: FnMut(Self::Item) -> U, ~
+
+Read more
+
+*rust-api-core::error::Source::map_windows*
+fn map_windows<F, R, const N: usize>(self, f: F) -> MapWindows<Self, F, N> ⓘwhere Self: Sized, F: FnMut(&[Self::Item; N]) -> R, ~
+
+ ⁇  Это ночной эксперимент API. (iter_map_windows # 87155)
+
+🔬This is a nightly-only experimental API. (iter_map_windows #87155)
+
+f
+
+N
+
+self
+
+f
+
+slice::windows()
+
+Read more
+
+*rust-api-core::error::Source::fuse*
+1.0.0 (const: unstable)
+
+fn fuse(self) -> Fuse<Self> ⓘwhere Self: Sized, ~
+
+None
+
+Read more
+
+*rust-api-core::error::Source::inspect*
+1.0.0 (const: unstable)
+
+fn inspect<F>(self, f: F) -> Inspect<Self, F> ⓘwhere Self: Sized, F: FnMut(&Self::Item), ~
+
+Read more
+
+*rust-api-core::error::Source::by_ref*
+1.0.0 (const: unstable)
+
+fn by_ref(&mut self) -> &mut Selfwhere Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-core::error::Source::collect*
+1.0.0 (const: unstable)
+
+fn collect<B: FromIterator<Self::Item>>(self) -> Bwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::error::Source::collect_into*
+fn collect_into<E: Extend<Self::Item>>(self, collection: &mut E) -> &mut Ewhere Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_collect_into # 94780)
+
+🔬This is a nightly-only experimental API. (iter_collect_into #94780)
+
+Read more
+
+*rust-api-core::error::Source::partition*
+1.0.0 (const: unstable)
+
+fn partition<B, F>(self, f: F) -> (B, B)where Self: Sized, B: Default + Extend<Self::Item>, F: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-core::error::Source::is_partitioned*
+fn is_partitioned<P>(self, predicate: P) -> boolwhere Self: Sized, P: FnMut(Self::Item) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_is_partitioned # 62544)
+
+🔬This is a nightly-only experimental API. (iter_is_partitioned #62544)
+
+true
+
+false
+
+Read more
+
+*rust-api-core::error::Source::try_fold*
+1.27.0 (const: unstable)
+
+fn try_fold<B, F, R>(&mut self, init: B, f: F) -> Rwhere Self: Sized, F: FnMut(B, Self::Item) -> R, R: Try<Output = B>, ~
+
+Read more
+
+*rust-api-core::error::Source::try_for_each*
+1.27.0 (const: unstable)
+
+fn try_for_each<F, R>(&mut self, f: F) -> Rwhere Self: Sized, F: FnMut(Self::Item) -> R, R: Try<Output = ()>, ~
+
+Read more
+
+*rust-api-core::error::Source::fold*
+1.0.0 (const: unstable)
+
+fn fold<B, F>(self, init: B, f: F) -> Bwhere Self: Sized, F: FnMut(B, Self::Item) -> B, ~
+
+Read more
+
+*rust-api-core::error::Source::reduce*
+1.51.0 (const: unstable)
+
+fn reduce<F>(self, f: F) -> Option<Self::Item>where Self: Sized, F: FnMut(Self::Item, Self::Item) -> Self::Item, ~
+
+Read more
+
+*rust-api-core::error::Source::try_reduce*
+fn try_reduce<R>( &mut self, f: impl FnMut(Self::Item, Self::Item) -> R, ) -> <R::Residual as Residual<Option<R::Output>>>::TryTypewhere Self: Sized, R: Try<Output = Self::Item, Residual: Residual<Option<Self::Item>>>, ~
+
+ ⁇  Это ночной эксперимент API. (iterator_try_reduce # 87053)
+
+🔬This is a nightly-only experimental API. (iterator_try_reduce #87053)
+
+Read more
+
+*rust-api-core::error::Source::all*
+1.0.0 (const: unstable)
+
+fn all<F>(&mut self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-core::error::Source::any*
+1.0.0 (const: unstable)
+
+fn any<F>(&mut self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-core::error::Source::find*
+1.0.0 (const: unstable)
+
+fn find<P>(&mut self, predicate: P) -> Option<Self::Item>where Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-core::error::Source::find_map*
+1.30.0 (const: unstable)
+
+fn find_map<B, F>(&mut self, f: F) -> Option<B>where Self: Sized, F: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-core::error::Source::try_find*
+fn try_find<R>( &mut self, f: impl FnMut(&Self::Item) -> R, ) -> <R::Residual as Residual<Option<Self::Item>>>::TryTypewhere Self: Sized, R: Try<Output = bool, Residual: Residual<Option<Self::Item>>>, ~
+
+ ⁇  Это ночной эксперимент API. (try_find # 63178)
+
+🔬This is a nightly-only experimental API. (try_find #63178)
+
+Read more
+
+*rust-api-core::error::Source::position*
+1.0.0 (const: unstable)
+
+fn position<P>(&mut self, predicate: P) -> Option<usize>where Self: Sized, P: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-core::error::Source::max_by_key*
+1.6.0 (const: unstable)
+
+fn max_by_key<B: Ord, F>(self, f: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item) -> B, ~
+
+Read more
+
+*rust-api-core::error::Source::max_by*
+1.15.0 (const: unstable)
+
+fn max_by<F>(self, compare: F) -> Option<Self::Item>where Self: Sized, Self::Item:, F: FnMut(&Self::Item, &Self::Item) -> Ordering, ~
+
+Read more
+
+*rust-api-core::error::Source::min_by_key*
+1.6.0 (const: unstable)
+
+fn min_by_key<B: Ord, F>(self, f: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item) -> B, ~
+
+Read more
+
+*rust-api-core::error::Source::min_by*
+1.15.0 (const: unstable)
+
+fn min_by<F>(self, compare: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> Ordering, Self::Item:, ~
+
+Read more
+
+*rust-api-core::error::Source::unzip*
+1.0.0 (const: unstable)
+
+fn unzip<A, B, FromA, FromB>(self) -> (FromA, FromB)where FromA: Default + Extend<A>, FromB: Default + Extend<B>, Self: Sized + Iterator<Item = (A, B)>, ~
+
+Read more
+
+*rust-api-core::error::Source::copied*
+1.36.0 (const: unstable)
+
+fn copied<'a, T>(self) -> Copied<Self> ⓘwhere T: Copy + 'a, Self: Sized + Iterator<Item = &'a T>, ~
+
+Read more
+
+*rust-api-core::error::Source::cloned*
+1.0.0 (const: unstable)
+
+fn cloned<'a, T>(self) -> Cloned<Self> ⓘwhere T: Clone + 'a, Self: Sized + Iterator<Item = &'a T>, ~
+
+clone
+
+Read more
+
+*rust-api-core::error::Source::cycle*
+1.0.0 (const: unstable)
+
+fn cycle(self) -> Cycle<Self> ⓘwhere Self: Sized + Clone, ~
+
+Read more
+
+*rust-api-core::error::Source::array_chunks*
+fn array_chunks<const N: usize>(self) -> ArrayChunks<Self, N> ⓘwhere Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_array_chunks # 100450)
+
+🔬This is a nightly-only experimental API. (iter_array_chunks #100450)
+
+N
+
+Read more
+
+*rust-api-core::error::Source::sum*
+1.11.0 (const: unstable)
+
+fn sum<S>(self) -> Swhere Self: Sized, S: Sum<Self::Item>, ~
+
+Read more
+
+*rust-api-core::error::Source::product*
+1.11.0 (const: unstable)
+
+fn product<P>(self) -> Pwhere Self: Sized, P: Product<Self::Item>, ~
+
+Read more
+
+*rust-api-core::error::Source::cmp_by*
+fn cmp_by<I, F>(self, other: I, cmp: F) -> Orderingwhere Self: Sized, I: IntoIterator, F: FnMut(Self::Item, I::Item) -> Ordering, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-core::error::Source::partial_cmp*
+1.5.0 (const: unstable)
+
+fn partial_cmp<I>(self, other: I) -> Option<Ordering>where I: IntoIterator, Self::Item: PartialOrd<I::Item>, Self: Sized, ~
+
+Lexicographically
+
+PartialOrd
+
+Iterator
+
+Read more
+
+*rust-api-core::error::Source::partial_cmp_by*
+fn partial_cmp_by<I, F>(self, other: I, partial_cmp: F) -> Option<Ordering>where Self: Sized, I: IntoIterator, F: FnMut(Self::Item, I::Item) -> Option<Ordering>, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-core::error::Source::eq*
+1.5.0 (const: unstable)
+
+fn eq<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialEq<I::Item>, Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-core::error::Source::eq_by*
+fn eq_by<I, F>(self, other: I, eq: F) -> boolwhere Self: Sized, I: IntoIterator, F: FnMut(Self::Item, I::Item) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Iterator
+
+Read more
+
+*rust-api-core::error::Source::ne*
+1.5.0 (const: unstable)
+
+fn ne<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialEq<I::Item>, Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-core::error::Source::lt*
+1.5.0 (const: unstable)
+
+fn lt<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<I::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-core::error::Source::le*
+1.5.0 (const: unstable)
+
+fn le<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<I::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-core::error::Source::gt*
+1.5.0 (const: unstable)
+
+fn gt<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<I::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-core::error::Source::ge*
+1.5.0 (const: unstable)
+
+fn ge<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<I::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-core::error::Source::is_sorted_by*
+1.82.0 (const: unstable)
+
+fn is_sorted_by<F>(self, compare: F) -> boolwhere Self: Sized, Self::Item:, F: FnMut(&Self::Item, &Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-core::error::Source::is_sorted_by_key*
+1.82.0 (const: unstable)
+
+fn is_sorted_by_key<F, K>(self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> K, K: PartialOrd, ~
+
+Read more
+
+============================================================================
+*rust-api-core::error::Error*
+core::error::Error
+
+`Error` — это черта, представляющая основные ожидания значений ошибок, то
+есть значений типа `E` в `Result<T, E>`.
+
+Связанные элементы ~
+
+|rust-api-core::error::Error::cause|
+|rust-api-core::error::Error::description|
+|rust-api-core::error::Error::provide|
+|rust-api-core::error::Error::source|
+|rust-api-core::error::Error::downcast_mut|
+|rust-api-core::error::Error::downcast_ref|
+|rust-api-core::error::Error::is|  |rust-api-core::error::Error::sources|
+
+>
+    pub trait Error: Debug + Display {
+        // Provided methods
+        fn source(&self) -> Option<&(dyn Error + 'static)> { ... }
+        fn description(&self) -> &str { ... }
+        fn cause(&self) -> Option<&dyn Error> { ... }
+        fn provide<'a>(&'a self, request: &mut Request<'a>) { ... }
+    }
+<
+
+Error is a trait representing the basic expectations for error values, i.e.,
+values of type E in Result<T, E>.
+
+|rust-api-core::result::Result|
+
+Errors must describe themselves through the Display and Debug traits. Error
+messages are typically concise lowercase sentences without trailing
+punctuation:
+
+|rust-api-core::fmt::Display|  |rust-api-core::fmt::Debug.trait|
+
+>
+    let err = "NaN".parse::<u32>().unwrap_err();
+    assert_eq!(err.to_string(), "invalid digit found in string");
+<
+
+Error source ~
+
+Errors may provide cause information. Error::source() is generally used when
+errors cross “abstraction boundaries”. If one module must report an error
+that is caused by an error from a lower-level module, it can allow accessing
+that error via Error::source(). This makes it possible for the high-level
+module to provide its own errors while also revealing some of the
+implementation for debugging.
+
+In error types that wrap an underlying error, the underlying error should be
+either returned by the outer error’s Error::source(), or rendered by the
+outer error’s Display implementation, but not both.
+
+Example ~
+
+Implementing the Error trait only requires that Debug and Display are
+implemented too.
+
+>
+    use std::error::Error;
+    use std::fmt;
+    use std::path::PathBuf;
+    
+    #[derive(Debug)]
+    struct ReadConfigError {
+        path: PathBuf
+    }
+    
+    impl fmt::Display for ReadConfigError {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            let path = self.path.display();
+            write!(f, "unable to read configuration at {path}")
+        }
+    }
+    
+    impl Error for ReadConfigError {}
+<
+
+Методы с реализацией по умолчанию ~
+
+*rust-api-core::error::Error::source*
+1.30.0
+
+fn source(&self) -> Option<&(dyn Error + 'static)> ~
+
+Возвращает источник этой ошибки, если таковой имеется.
+
+Returns the lower-level source of this error, if any.
+
+Примеры ~
+
+>
+    use std::error::Error;
+    use std::fmt;
+    
+    #[derive(Debug)]
+    struct SuperError {
+        source: SuperErrorSideKick,
+    }
+    
+    impl fmt::Display for SuperError {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            write!(f, "SuperError is here!")
+        }
+    }
+    
+    impl Error for SuperError {
+        fn source(&self) -> Option<&(dyn Error + 'static)> {
+            Some(&self.source)
+        }
+    }
+    
+    #[derive(Debug)]
+    struct SuperErrorSideKick;
+    
+    impl fmt::Display for SuperErrorSideKick {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            write!(f, "SuperErrorSideKick is here!")
+        }
+    }
+    
+    impl Error for SuperErrorSideKick {}
+    
+    fn get_super_error() -> Result<(), SuperError> {
+        Err(SuperError { source: SuperErrorSideKick })
+    }
+    
+    fn main() {
+        match get_super_error() {
+            Err(e) => {
+                println!("Error: {e}");
+                println!("Caused by: {}", e.source().unwrap());
+            }
+            _ => println!("No error"),
+        }
+    }
+<
+
+*rust-api-core::error::Error::description*
+1.0.0
+
+fn description(&self) -> &str ~
+
+ ⁇  Преобразовано с 1. 42 .0: используйте Display impl или to_string()
+
+👎Deprecated since 1.42.0: use the Display impl or to_string()
+
+>
+    if let Err(e) = "xc".parse::<u32>() {
+        // Print `e` itself, no need for description().
+        eprintln!("Error: {e}");
+    }
+<
+
+*rust-api-core::error::Error::cause*
+1.0.0
+
+fn cause(&self) -> Option<&dyn Error> ~
+
+Устаревший с 1. 33 .0: заменен Error::source, который может поддерживать
+нисходящее течение
+
+👎Deprecated since 1.33.0: replaced by Error::source, which can support
+downcasting
+
+*rust-api-core::error::Error::provide*
+fn provide<'a>(&'a self, request: &mut Request<'a>) ~
+
+ ⁇  Это ночной эксперимент API. (ошибка_generic_member_access # 99301)
+
+🔬This is a nightly-only experimental API. (error_generic_member_access
+#99301)
+
+Provides type-based access to context intended for error reports.
+
+Used in conjunction with Request::provide_value and Request::provide_ref to
+extract references to member variables from dyn Error trait objects.
+
+|rust-api-core::error::Request::provide_value|
+|rust-api-core::error::Request::provide_ref|
+
+Example ~
+
+>
+    #![feature(error_generic_member_access)]
+    use core::fmt;
+    use core::error::{request_ref, Request};
+    
+    #[derive(Debug)]
+    enum MyLittleTeaPot {
+        Empty,
+    }
+    
+    #[derive(Debug)]
+    struct MyBacktrace {
+        // ...
+    }
+    
+    impl MyBacktrace {
+        fn new() -> MyBacktrace {
+            // ...
+        }
+    }
+    
+    #[derive(Debug)]
+    struct Error {
+        backtrace: MyBacktrace,
+    }
+    
+    impl fmt::Display for Error {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            write!(f, "Example Error")
+        }
+    }
+    
+    impl std::error::Error for Error {
+        fn provide<'a>(&'a self, request: &mut Request<'a>) {
+            request
+                .provide_ref::<MyBacktrace>(&self.backtrace);
+        }
+    }
+    
+    fn main() {
+        let backtrace = MyBacktrace::new();
+        let error = Error { backtrace };
+        let dyn_error = &error as &dyn std::error::Error;
+        let backtrace_ref = request_ref::<MyBacktrace>(dyn_error).unwrap();
+    
+        assert!(core::ptr::eq(&error.backtrace, backtrace_ref));
+        assert!(request_ref::<MyLittleTeaPot>(dyn_error).is_none());
+    }
+<
+
+Delegating Impls ~
+
+Warning: We recommend implementors avoid delegating implementations of
+provide to source error implementations.
+
+This method should expose context from the current piece of the source chain
+only, not from sources that are exposed in the chain of sources. Delegating
+provide implementations cause the same context to be provided by multiple
+errors in the chain of sources which can cause unintended duplication of
+information in error reports or require heuristics to deduplicate.
+
+In other words, the following implementation pattern for provide is
+discouraged and should not be used for Error types exposed in public APIs to
+third parties.
+
+>
+    struct MyError {
+        source: Error,
+    }
+    
+    impl std::error::Error for MyError {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            Some(&self.source)
+        }
+    
+        fn provide<'a>(&'a self, request: &mut Request<'a>) {
+            self.source.provide(request) // <--- Discouraged
+        }
+    }
+<
+
+Реализации ~
+
+impl dyn Error + 'static ~
+
+*rust-api-core::error::Error::is*
+1.3.0
+
+pub fn is<T: Error + 'static>(&self) -> bool ~
+
+Возвращает true, если внутренний тип совпадает с T.
+
+Returns true if the inner type is the same as T.
+
+*rust-api-core::error::Error::downcast_ref*
+1.3.0
+
+pub fn downcast_ref<T: Error + 'static>(&self) -> Option<&T> ~
+
+Возвращает некоторую ссылку на внутреннее значение, если оно относится к
+типу T, или None, если оно не относится.
+
+Returns some reference to the inner value if it is of type T, or None if it
+isn’t.
+
+*rust-api-core::error::Error::downcast_mut*
+1.3.0
+
+pub fn downcast_mut<T: Error + 'static>(&mut self) -> Option<&mut T> ~
+
+Возвращает некоторую изменчивую ссылку на внутреннее значение, если оно
+относится к типу T, или None, если оно не относится.
+
+Returns some mutable reference to the inner value if it is of type T, or
+None if it isn’t.
+
+impl dyn Error + Send + 'static ~
+
+1.3.0
+
+pub fn is<T: Error + 'static>(&self) -> bool ~
+
+Forwards to the method defined on the type dyn Error.
+
+1.3.0
+
+pub fn downcast_ref<T: Error + 'static>(&self) -> Option<&T> ~
+
+Forwards to the method defined on the type dyn Error.
+
+1.3.0
+
+pub fn downcast_mut<T: Error + 'static>(&mut self) -> Option<&mut T> ~
+
+Forwards to the method defined on the type dyn Error.
+
+impl dyn Error + Send + Sync + 'static ~
+
+1.3.0
+
+pub fn is<T: Error + 'static>(&self) -> bool ~
+
+Forwards to the method defined on the type dyn Error.
+
+1.3.0
+
+pub fn downcast_ref<T: Error + 'static>(&self) -> Option<&T> ~
+
+Forwards to the method defined on the type dyn Error.
+
+1.3.0
+
+pub fn downcast_mut<T: Error + 'static>(&mut self) -> Option<&mut T> ~
+
+Forwards to the method defined on the type dyn Error.
+
+impl dyn Error ~
+
+*rust-api-core::error::Error::sources*
+pub fn sources(&self) -> Source<'_> ⓘ ~
+
+ ⁇  Это ночной эксперимент API. (ошибка_iter # 58520)
+
+🔬This is a nightly-only experimental API. (error_iter #58520)
+
+Returns an iterator starting with the current error and continuing with
+recursively calling Error::source.
+
+If you want to omit the current error and only use its sources, use skip(1).
+
+Примеры ~
+
+>
+    #![feature(error_iter)]
+    use std::error::Error;
+    use std::fmt;
+    
+    #[derive(Debug)]
+    struct A;
+    
+    #[derive(Debug)]
+    struct B(Option<Box<dyn Error + 'static>>);
+    
+    impl fmt::Display for A {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            write!(f, "A")
+        }
+    }
+    
+    impl fmt::Display for B {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            write!(f, "B")
+        }
+    }
+    
+    impl Error for A {}
+    
+    impl Error for B {
+        fn source(&self) -> Option<&(dyn Error + 'static)> {
+            self.0.as_ref().map(|e| e.as_ref())
+        }
+    }
+    
+    let b = B(Some(Box::new(A)));
+    
+    // let err : Box<Error> = b.into(); // or
+    let err = &b as &dyn Error;
+    
+    let mut iter = err.sources();
+    
+    assert_eq!("B".to_string(), iter.next().unwrap().to_string());
+    assert_eq!("A".to_string(), iter.next().unwrap().to_string());
+    assert!(iter.next().is_none());
+    assert!(iter.next().is_none());
+<
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+vim:tw=78:ft=help:norl:

@@ -1,0 +1,347 @@
+*python-doc-c-api-slots*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-c-api-slots--definition-slots*
+
+Слоты определения
+
+Для определения Модульные объекты и classes с использованием C API можно
+использовать массив slots — по сути, пары ключевых значений, описывающих
+особенности объекта для создания. Это отделяет данные от структур,
+используемых во время выполнения, позволяя CPython — и другим реализациям
+Python C API — обновлять структуры, не нарушая обратной совместимости.
+|python-doc-c-api-module| |python-doc-c-api-type|
+
+В этом разделе документируются слоты в целом. Для определения поведения и
+значений слотов см. документацию для функций, которые применяются слоты:
+
+PyType_FromSlots() для типов;
+|python-capi-PyType_FromSlots|
+
+PyModule_FromSlotsAndSpec() и Экспортный крючок расширения для модулей.
+|python-capi-PyModule_FromSlotsAndSpec|
+|python-doc-c-api-extension-modules--extension-export-hook|
+
+Когда слоты передаются функции, которая их применяет, функция не будет
+изменять массив слотов, а также любые данные, на которые она указывает
+(рекурсивно). После выполнения функции абоненту разрешается изменять или
+распределять массив и любые данные, на которые он указывает (рекурсивно), за
+исключением данных, явно помеченных PySlot_STATIC.
+|python-capi-PySlot_STATIC|
+
+За исключением случаев, когда документально подтверждено иное, несколько
+слотов с одним и тем же идентификатором (sl_id) могут не возникать в одном
+массиве слотов.
+|python-capi-PySlot.sl_id|
+
+Добавлено в версии 3.15: Слот-массивы обобщают более ранний способ определения
+объектов: использование PyType_Spec с PyType_Slot для типов и PyModuleDef с
+PyModuleDef_Slot для модулей. Более ранний API — мягкий обесценивается; убрать
+его не планируется.
+|python-capi-PyType_Spec| |python-capi-PyType_Slot| |python-capi-PyModuleDef|
+|python-capi-PyModuleDef_Slot|
+
+Входные данные массива слотов используют следующую структуру:
+
+*python-capi-PySlot*
+Перечень элементов: |python-members-capi-PySlot|
+
+type PySlot
+Часть
+Стабильный ABI
+(включая всех участников) начиная с версии 3.15.
+
+Вход в массив слотов. Определено как:
+
+>
+    typedef struct {
+        uint16_t sl_id;
+        uint16_t sl_flags;
+        union {
+            uint32_t sl_reserved;  // must be 0
+        };
+        union {
+            void *sl_ptr;
+            void (*sl_func)(void);
+            Py_ssize_t sl_size;
+            int64_t sl_int64;
+            uint64_t sl_uint64;
+        };
+    } PySlot;
+<
+
+*python-capi-PySlot.sl_id*
+
+uint16_t sl_id
+
+ID слота, выбранный из:
+
+Значения Py_slot_*, задокументированные в Общие идентификаторы слотов ниже;
+|python-doc-c-api-slots|
+
+Py_mod_* значения для модулей, как описано в Определение модуля;
+|python-doc-c-api-module|
+
+Значения для типов, как описано в Тип идентификаторов слотов.
+|python-doc-c-api-type|
+
+sl_id нуля (Py_slot_end) обозначает конец массива слотов.
+|python-capi-Py_slot_end|
+
+*python-capi-PySlot.sl_ptr*
+
+void *sl_ptr
+
+*python-capi-PySlot.sl_func*
+
+void (*sl_func)(void)
+
+*python-capi-PySlot.sl_size*
+
+Py_ssize_t sl_size
+
+*python-capi-PySlot.sl_int64*
+
+int64_t sl_int64
+
+*python-capi-PySlot.sl_uint64*
+
+uint64_t sl_uint64
+
+Данные для слота. Эти члены являются частью анонимного союза; использование
+члена зависит от того, какой тип данных требуется идентификатором слота:
+указатель данных, указатель функции, размер, подписанное или неподписанное
+целое число, соответственно.
+
+За исключением случаев, когда для конкретного идентификатора слота
+документировано иное, указатели (то есть sl_ptr и sl_func) могут быть не NULL.
+
+*python-capi-PySlot.sl_flags*
+
+uint16_t sl_flags
+
+Нулевой или более из следующих флагов, или вместе:
+
+*python-capi-PySlot_STATIC*
+
+PySlot_STATIC
+Часть
+Стабильный ABI
+начиная с версии 3.15.
+
+Все данные, на которые указывает слот, статично выделены и постоянны. Таким
+образом, переводчику не нужно копировать информацию.
+
+Этот флаг используется для указателей функций.
+
+Флаг применяется даже к данным, в которых точки слота «косвенно», за
+исключением слотов, вложенных через Py_slot_subslots, которые могут иметь свои
+собственные флаги PySlot_STATIC. Например, если на слот Py_tp_members, который
+указывает на массив структур PyMemberDef, то весь массив, а также имя и строки
+doc в его элементах должны быть статичными и постоянными.
+|python-capi-Py_slot_subslots| |python-capi-Py_tp_members|
+|python-capi-PyMemberDef|
+
+*python-capi-PySlot_INTPTR*
+
+PySlot_INTPTR
+Часть
+Стабильный ABI
+начиная с версии 3.15.
+
+Данные хранятся в sl_ptr; CPython отбрасывает их на соответствующий тип.
+
+Этот флаг может упростить портирование из старых структур PyType_Slot и
+PyModuleDef_Slot.
+|python-capi-PyType_Slot| |python-capi-PyModuleDef_Slot|
+
+*python-capi-PySlot_OPTIONAL*
+
+PySlot_OPTIONAL
+Часть
+Стабильный ABI
+начиная с версии 3.15.
+
+Если идентификатор слота неизвестен, переводчик должен игнорировать слот, а не
+выходить из строя.
+
+Например, если Python 3.16 добавляет новую функцию с новым идентификатором
+слота, соответствующий слот может быть помечен PySlot_OPTIONAL, чтобы Python
+3.15 его проигнорировал.
+
+Обратите внимание, что «опциональность» относится только к неизвестным
+идентификаторам слотов. Этот флаг не заставляет Python пропускать
+недействительные значения известных слотов.
+
+Добавлено в версии 3.15.
+
+*python-doc-c-api-slots--convenience-macros*
+
+Удобство макросов
+
+*python-capi-PySlot_DATA*
+
+PySlot_DATA(name, value)
+
+*python-capi-PySlot_FUNC*
+
+PySlot_FUNC(name, value)
+
+*python-capi-PySlot_SIZE*
+
+PySlot_SIZE(name, value)
+
+*python-capi-PySlot_INT64*
+
+PySlot_INT64(name, value)
+
+*python-capi-PySlot_UINT64*
+
+PySlot_UINT64(name, value)
+
+*python-capi-PySlot_STATIC_DATA*
+
+PySlot_STATIC_DATA(name, value)
+This macro is available when compiling for the
+Стабильный ABI
+начиная с версии 3.15.
+
+Удобные макросы для определения структур PySlot с sl_id и набором членов
+союза.
+|python-capi-PySlot.sl_id|
+
+PySlot_STATIC_DATA устанавливает флаг PySlot_STATIC, другие не устанавливают
+флаги.
+|python-capi-PySlot_STATIC|
+
+Обратите внимание, что эти макросы используют назначенные инициализаторы,
+функцию языка C, которую C++ добавил в версию стандарта 2020 года.Если ваш код
+должен быть совместим с C++11 или старше, используйте вместо этого PySlot_PTR.
+|python-capi-PySlot_PTR|
+
+Определено как:
+
+>
+    #define PySlot_DATA(NAME, VALUE) \
+       {.sl_id=NAME, .sl_ptr=(void*)(VALUE)}
+
+    #define PySlot_FUNC(NAME, VALUE) \
+       {.sl_id=NAME, .sl_func=(VALUE)}
+
+    #define PySlot_SIZE(NAME, VALUE) \
+       {.sl_id=NAME, .sl_size=(VALUE)}
+
+    #define PySlot_INT64(NAME, VALUE) \
+       {.sl_id=NAME, .sl_int64=(VALUE)}
+
+    #define PySlot_UINT64(NAME, VALUE) \
+       {.sl_id=NAME, .sl_uint64=(VALUE)}
+
+    #define PySlot_STATIC_DATA(NAME, VALUE) \
+       {.sl_id=NAME, .sl_flags=PySlot_STATIC, .sl_ptr=(VALUE)}
+<
+
+Добавлено в версии 3.15.
+
+*python-capi-PySlot_END*
+
+PySlot_END
+This macro is available when compiling for the
+Стабильный ABI
+начиная с версии 3.15.
+
+Удобный макрос для обозначения конца массива PySlot.
+
+Определено как:
+
+>
+    #define PySlot_END {0}
+<
+
+Добавлено в версии 3.15.
+
+*python-capi-PySlot_PTR*
+
+PySlot_PTR(name, value)
+
+*python-capi-PySlot_PTR_STATIC*
+
+PySlot_PTR_STATIC(name, value)
+This macro is available when compiling for the
+Стабильный ABI
+начиная с версии 3.15.
+
+Удобные макросы для использования в C++11-совместимом коде.Эта версия C++ не
+позволяет устанавливать произвольные члены союза в буквах; вместо этого эти
+макросы устанавливают флаг PySlot_INTPTR и отбрасывают значение на (void*).
+|python-capi-PySlot_INTPTR|
+
+Определено как:
+
+>
+    #define PySlot_PTR(NAME, VALUE) \
+       {NAME, PySlot_INTPTR, {0}, {(void*)(VALUE)}}
+
+    #define PySlot_PTR_STATIC(NAME, VALUE) \
+       {NAME, PySlot_INTPTR|PySlot_STATIC, {0}, {(void*)(VALUE)}}
+<
+
+Добавлено в версии 3.15.
+
+*python-doc-c-api-slots--common-slot-ids*
+
+Общие идентификаторы слотов
+
+Следующие идентификаторы слотов могут использоваться как в определениях типов,
+так и в определениях модулей.
+
+*python-capi-Py_slot_end*
+
+Py_slot_end
+Часть
+Стабильный ABI
+начиная с версии 3.15.
+
+Отметил конец массива слотов, определяемый как ноль.
+
+Добавлено в версии 3.15.
+
+*python-capi-Py_slot_subslots*
+
+Py_slot_subslots
+Часть
+Стабильный ABI
+начиная с версии 3.15.
+
+Вложенный массив слотов.
+
+Значение (sl_ptr) должно указывать на массив структур PySlot. Слоты в массиве
+(до, но не включая терминатор с нулевым идентификатором) будут рассматриваться
+так, как если бы они были вставлены, если бы текущий массив слотов, в точке
+Py_slot_subslots появляется.
+|python-capi-PySlot.sl_ptr| |python-capi-PySlot|
+
+Глубина гнездования слотов ограничена 5 уровнями. Это ограничение может быть
+снято в будущем.
+
+Добавлено в версии 3.15.
+
+*python-capi-Py_slot_invalid*
+
+Py_slot_invalid
+Часть
+Стабильный ABI
+начиная с версии 3.15.
+
+Зарезервировано; всегда будет рассматриваться как неизвестный идентификатор
+слота. Определен как UINT16_MAX (0xFFFF).
+
+При использовании с флагом PySlot_OPTIONAL определяется слот без эффекта. Без
+флага обработка слота с этим идентификатором будет неуспешной.
+|python-capi-PySlot_OPTIONAL|
+
+Добавлено в версии 3.15.
+
+
+vim:tw=78:ts=8:ft=help:norl:

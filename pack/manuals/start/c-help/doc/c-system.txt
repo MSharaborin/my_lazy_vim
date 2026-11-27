@@ -1,0 +1,149 @@
+ПРОЦЕССЫ И ТЕРМИНАЛ                              *c-system* *c-процессы*
+                                                     *c-терминал* *c-ос*
+
+stdin, stdout и stderr — стандартные потоки ISO C. fgets читает строку,
+fprintf(stderr, ...) пишет диагностику. fflush(stdout) полезен, если
+приглашение не завершается переводом строки.
+
+На POSIX posix_spawnp запускает программу без разбора строки shell.
+Подготовьте массив argv, оканчивающийся NULL. waitpid получает статус.
+Вывод — «child», затем «код=0».
+>
+    #define _POSIX_C_SOURCE 200809L
+    #include <errno.h>
+    #include <spawn.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+    #include <string.h>
+    #include <sys/wait.h>
+
+    extern char **environ;
+
+    int main(void)
+    {
+        char *const args[] = {"printf", "%s\n", "child", NULL};
+        pid_t child;
+        int error = posix_spawnp(&child, args[0], NULL, NULL, args, environ);
+        if (error) {
+            fprintf(stderr, "posix_spawnp: %s\n", strerror(error));
+            return EXIT_FAILURE;
+        }
+        int status;
+        pid_t done;
+        do {
+            done = waitpid(child, &status, 0);
+        } while (done < 0 && errno == EINTR);
+
+        if (done < 0 || !WIFEXITED(status))
+            return EXIT_FAILURE;
+        printf("код=%d\n", WEXITSTATUS(status));
+        return WEXITSTATUS(status) == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+<
+Здесь утилита printf берётся из PATH. Для известной программы можно
+задать полный путь и вызвать posix_spawn. ISO C предоставляет system,
+которая обрабатывает строку команд через среду реализации. Для передачи
+непроверенных аргументов удобнее запуск с отдельными элементами argv.
+getenv читает переменную окружения. См. |c-api-getenv| и |c-errors|.
+
+ПОТОКИ И АТОМИКИ                                  *c-threads* *c-потоки*
+
+ISO C описывает thrd_create и thrd_join в <threads.h>, если библиотека
+поддерживает этот заголовок. При его отсутствии на macOS можно
+использовать POSIX pthread. В примере ниже вызовы относятся к интерфейсу POSIX.
+
+Пример POSIX создаёт поток, увеличивает счётчик и дожидается завершения.
+Вывод — 42. Собирайте с -pthread, если драйвер требует эту опцию.
+>
+    #define _POSIX_C_SOURCE 200809L
+    #include <pthread.h>
+    #include <stdatomic.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    static _Atomic int total = 41;
+
+    static void *worker(void *unused)
+    {
+        (void)unused;
+        atomic_fetch_add_explicit(&total, 1, memory_order_relaxed);
+        return NULL;
+    }
+
+    int main(void)
+    {
+        pthread_t thread;
+        if (pthread_create(&thread, NULL, worker, NULL) != 0)
+            return EXIT_FAILURE;
+        if (pthread_join(thread, NULL) != 0)
+            return EXIT_FAILURE;
+        printf("%d\n", atomic_load_explicit(&total, memory_order_relaxed));
+        return EXIT_SUCCESS;
+    }
+<
+pthread_create и pthread_join возвращают номер ошибки напрямую.
+Обычные несинхронизированные обращения к одному изменяемому объекту
+из разных потоков могут дать гонку данных. volatile не заменяет атомики
+или блокировку. Для сложного общего состояния используйте mutex
+с общими правилами доступа. См. |c-api-module-stdatomic.h|,
+|c-api-module-threads.h| и |c-api-atomic_fetch_add_explicit|.
+
+JSON И БАЗЫ ДАННЫХ                                    *c-data* *c-базы*
+
+Для этих задач нужны отдельные библиотеки. В SQLite базу можно создать
+в процессе. Для PostgreSQL, MongoDB и Elasticsearch нужен запущенный
+сервис. Примеры читают данные и показывают освобождение ресурсов.
+
+  |c-json|           Разобрать JSON через cJSON
+  |c-sqlite|         Подготовить и выполнить SQL в SQLite
+  |c-postgresql|     Передать параметр PostgreSQL через libpq
+  |c-mongodb|        Найти документ MongoDB по BSON-фильтру
+  |c-elasticsearch|  Запросить состояние Elasticsearch через libcurl
+
+SQLITE В ПАМЯТИ                                                *c-sqlite*
+
+Нужен sqlite3.h. Сборка
+clang -std=c23 main.c -lsqlite3 -o app. Вывод — «привет».
+>
+    #include <sqlite3.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    int main(void)
+    {
+        sqlite3 *db = NULL;
+        sqlite3_stmt *insert = NULL;
+        sqlite3_stmt *query = NULL;
+        int result = EXIT_FAILURE;
+        if (sqlite3_open(":memory:", &db) != SQLITE_OK ||
+            sqlite3_exec(db, "CREATE TABLE notes(body TEXT)", NULL, NULL, NULL)
+                != SQLITE_OK ||
+            sqlite3_prepare_v2(db, "INSERT INTO notes VALUES (?)", -1,
+                               &insert, NULL) != SQLITE_OK ||
+            sqlite3_bind_text(insert, 1, "привет", -1, SQLITE_STATIC)
+                != SQLITE_OK ||
+            sqlite3_step(insert) != SQLITE_DONE ||
+            sqlite3_prepare_v2(db, "SELECT body FROM notes", -1, &query, NULL)
+                != SQLITE_OK ||
+            sqlite3_step(query) != SQLITE_ROW)
+            goto cleanup;
+
+        const unsigned char *body = sqlite3_column_text(query, 0);
+        if (body && puts((const char *)body) != EOF)
+            result = EXIT_SUCCESS;
+
+    cleanup:
+        if (result != EXIT_SUCCESS && db)
+            fprintf(stderr, "%s\n", sqlite3_errmsg(db));
+        sqlite3_finalize(query);
+        sqlite3_finalize(insert);
+        sqlite3_close(db);
+        return result;
+    }
+<
+Параметр ? передаётся отдельно от SQL. SQLITE_STATIC здесь допустим
+для строкового литерала. Для буфера с короткой жизнью используйте
+SQLITE_TRANSIENT. Текст результата принадлежит SQLite и действителен
+до следующего шага или закрытия выражения. См. |c-memory| и |c-link|.
+
+vim:tw=78:ft=help:norl:

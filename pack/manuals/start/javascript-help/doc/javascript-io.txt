@@ -1,0 +1,177 @@
+ФАЙЛЫ И КАТАЛОГИ                                 *javascript-files* *javascript-файлы*
+                                         *javascript-чтение* *javascript-каталоги*
+
+  await readFile(path, "utf8") — загрузить текст. Без кодировки результат Buffer.
+  await writeFile(path, data) — заменить содержимое или создать файл.
+  await appendFile(path, data) — дописать в конец.
+  await mkdir(path, { recursive: true }) — создать вложенные каталоги.
+  await readdir(path, { withFileTypes: true }) — получить объекты Dirent.
+
+Пример создаёт временный каталог, пишет две строки и выводит
+«первая|вторая». Запустите как main.mjs через node.
+>
+    import { appendFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+    import { tmpdir } from "node:os";
+    import { join } from "node:path";
+
+    const dir = await mkdtemp(join(tmpdir(), "nvim-js-"));
+    try {
+      const file = join(dir, "example.txt");
+      await writeFile(file, "первая\n", "utf8");
+      await appendFile(file, "вторая\n", "utf8");
+      const text = await readFile(file, "utf8");
+      console.log(text.trimEnd().split("\n").join("|"));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+<
+ENOENT означает отсутствие файла, EACCES может обозначать недостаток
+прав. Операции fs с Promise отклоняются с ошибкой. Для большого файла
+подходит createReadStream, а для позиционного доступа — open и handle.read.
+
+БАЙТЫ И ПОЗИЦИЯ                                          *javascript-bytes-file*
+
+  handle.read(buffer, offset, length, position) — прочитать до length байт.
+  bytesRead в результате сообщает фактический размер.
+  position отсчитывается от начала файла. Закрывайте FileHandle в finally.
+>
+    import { mkdtemp, open, rm, writeFile } from "node:fs/promises";
+    import { tmpdir } from "node:os";
+    import { join } from "node:path";
+
+    const dir = await mkdtemp(join(tmpdir(), "nvim-js-"));
+    try {
+      const file = join(dir, "a.bin");
+      await writeFile(file, Buffer.from("ABCD"));
+      const handle = await open(file, "r");
+      try {
+        const buf = Buffer.alloc(2);
+        const { bytesRead } = await handle.read(buf, 0, buf.length, 1);
+        console.log(buf.subarray(0, bytesRead).toString(), bytesRead); // BC 2
+      } finally {
+        await handle.close();
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+<
+См. |javascript-api-module-node:fs|, |javascript-api-module-node:path|.
+
+СОКЕТЫ TCP И UDP                              *javascript-network* *javascript-сокеты*
+                                                         *javascript-tcp* *javascript-udp*
+
+  net.createServer(onConnection) — создать TCP-сервер.
+  server.listen(0, "127.0.0.1") — выбрать свободный локальный порт.
+  net.connect({ host, port }) — начать соединение.
+  socket.end(data) — отправить данные и завершить свою запись.
+  dgram.createSocket("udp4") — создать UDP-сокет с отдельными сообщениями.
+
+TCP передаёт поток. Событие data приносит части сообщения. Конец
+передачи клиента обозначает событие end. Пример выводит «ПРИВЕТ».
+>
+    import { once } from "node:events";
+    import net from "node:net";
+
+    const server = net.createServer(socket => {
+      socket.setEncoding("utf8");
+      let message = "";
+      socket.on("data", part => { message += part; });
+      socket.on("end", () => socket.end(message.toUpperCase()));
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const socket = net.connect({ host: "127.0.0.1", port: server.address().port });
+    try {
+      await once(socket, "connect");
+      socket.end("привет");
+      const chunks = [];
+      for await (const chunk of socket) chunks.push(chunk);
+      console.log(Buffer.concat(chunks).toString("utf8")); // ПРИВЕТ
+    } finally {
+      socket.destroy();
+      server.close();
+    }
+<
+Байты UTF-8 могут пересекать границы частей. setEncoding декодирует их
+по мере чтения. Для протокола с несколькими сообщениями задайте длину
+или иное правило кадрирования. Продумайте deadline, error и закрытие.
+
+UDP сохраняет границы датаграмм. UDP не гарантирует доставку или порядок.
+Пример отправляет одну датаграмму и печатает «ping».
+>
+    import { once } from "node:events";
+    import dgram from "node:dgram";
+
+    const receiver = dgram.createSocket("udp4");
+    const sender = dgram.createSocket("udp4");
+    try {
+      receiver.bind(0, "127.0.0.1");
+      await once(receiver, "listening");
+      sender.bind(0, "127.0.0.1");
+      await once(sender, "listening");
+      const sent = new Promise((resolve, reject) => {
+        sender.send("ping", receiver.address().port, "127.0.0.1",
+          error => error ? reject(error) : resolve());
+      });
+      const [[data]] = await Promise.all([
+        once(receiver, "message", { signal: AbortSignal.timeout(3000) }),
+        sent,
+      ]);
+      console.log(data.toString());
+    } finally {
+      receiver.close();
+      sender.close();
+    }
+<
+См. |javascript-api-module-node:net|, |javascript-api-module-node:dgram|.
+
+HTTP И FETCH                                          *javascript-http* *javascript-запросы*
+
+  await fetch(url, { signal }) — получить Response с заголовками.
+  response.ok — статус из диапазона 200–299.
+  await response.json() — прочитать тело и разобрать JSON.
+
+Пример запускает временный сервер на 127.0.0.1 и выводит «200 42».
+>
+    import { once } from "node:events";
+    import { createServer } from "node:http";
+
+    const server = createServer((request, response) => {
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ value: 42 }));
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+
+    try {
+      const address = `http://127.0.0.1:${server.address().port}`;
+      const response = await fetch(address, { signal: AbortSignal.timeout(3000) });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      console.log(response.status, (await response.json()).value);
+    } finally {
+      server.close();
+    }
+<
+HTTP 404 обычно приходит как Response. Ошибка сети или отмена отклоняет
+Promise. Тело можно прочитать один раз. В браузере доступ к другим
+источникам также ограничивает политика CORS.
+См. |javascript-api-module-node:http| и |javascript-async|.
+
+DOM И СОБЫТИЯ                                         *javascript-dom*
+
+Выполните блок в консоли браузера после загрузки документа.
+Он добавляет кнопку. После нажатия текст меняется на «Готово».
+>
+    const button = document.createElement("button");
+    button.textContent = "Нажать";
+    button.addEventListener("click", () => {
+      button.textContent = "Готово";
+    });
+    document.body.append(button);
+<
+document.querySelector(selector) возвращает первое совпадение или null.
+textContent устанавливает текст без разбора HTML. Для отменяемой подписки
+можно передать signal в addEventListener. DOM предоставляется браузером.
+Для управления DOM через компоненты см. |react-help|.
+
+vim:tw=78:ft=help:norl:

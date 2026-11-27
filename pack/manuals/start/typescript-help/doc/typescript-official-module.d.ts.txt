@@ -1,0 +1,418 @@
+*typescript-doc-module.d.ts*
+Modules .d.ts
+
+TypeScript Handbook. © Microsoft и авторы документации.
+Адаптация в формате Neovim help. См. |typescript-coverage|.
+
+|typescript-help|  |typescript-doc-index|
+
+Comparing JavaScript to an example DTS ~
+
+Common CommonJS Patterns ~
+
+Модуль, использующий CommonJS-паттерны, использует `module.exports` для
+описания экспортируемых значений. Например, вот модуль, экспортирующий
+функцию и числовую константу:
+
+A module using CommonJS patterns uses `module.exports` to describe the
+exported values. For example, here is a module which exports a function and
+a numerical constant:
+
+>
+    const maxInterval = 12;
+    
+    function getArrayLength(arr) {
+      return arr.length;
+    }
+    
+    module.exports = {
+      getArrayLength,
+      maxInterval,
+    };
+<
+
+Это можно описать следующим `.d.ts`:
+
+This can be described by the following `.d.ts`:
+
+>
+    export function getArrayLength(arr: any[]): number;
+    export const maxInterval: 12;
+<
+
+На игровой площадке TypeScript можно показать эквивалент `.d.ts` для кода
+JavaScript. Вы можете попробовать его самостоятельно здесь.
+
+The TypeScript playground can show you the `.d.ts` equivalent for JavaScript
+code. You can try it yourself here.
+
+`.d.ts` синтаксис намеренно выглядит как ES Модули синтаксиса. ES Модули
+были ратифицированы TC39 в 2015 как часть ES2015 (ES6), хотя он был доступен
+через транспилеры в течение длительного времени, однако, если у вас есть
+JavaScript кодовая база с использованием модулей ES:
+
+The `.d.ts` syntax intentionally looks like ES Modules syntax. ES Modules
+was ratified by TC39 in 2015 as part of ES2015 (ES6), while it has been
+available via transpilers for a long time, however if you have a JavaScript
+codebase using ES Modules:
+
+>
+    export function getArrayLength(arr) {
+      return arr.length;
+    }
+<
+
+Это будет иметь следующий эквивалент `.d.ts`:
+
+This would have the following `.d.ts` equivalent:
+
+>
+    export function getArrayLength(arr: any[]): number;
+<
+
+Default Exports ~
+
+В CommonJS вы можете экспортировать любое значение, например, вот модуль
+регулярного выражения:
+
+In CommonJS you can export any value as the default export, for example here
+is a regular expression module:
+
+>
+    module.exports = /hello( world)?/;
+<
+
+Что можно описать следующими .d.ts:
+
+Which can be described by the following .d.ts:
+
+>
+    declare const helloWorld: RegExp;
+    export = helloWorld;
+<
+
+Or a number:
+
+>
+    module.exports = 3.142;
+<
+
+>
+    declare const pi: number;
+    export = pi;
+<
+
+Один из стилей экспорта в CommonJS — экспорт функции. Поскольку функция
+также является объектом, то можно добавлять дополнительные поля и включать
+их в экспорт.
+
+One style of exporting in CommonJS is to export a function. Because a
+function is also an object, then extra fields can be added and are included
+in the export.
+
+>
+    function getArrayLength(arr) {
+      return arr.length;
+    }
+    getArrayLength.maxInterval = 12;
+    
+    module.exports = getArrayLength;
+<
+
+Который можно описать с помощью:
+
+Which can be described with:
+
+>
+    declare function getArrayLength(arr: any[]): number;
+    declare namespace getArrayLength {
+      declare const maxInterval: 12;
+    }
+    
+    export = getArrayLength;
+<
+
+Модуль: Функции для получения подробной информации о том, как это работает,
+и справочная страница Модули.
+
+See Module: Functions for details of how that works, and the Modules
+reference page.
+
+|typescript-doc-module-function.d.ts|
+
+Handling Many Consuming Import ~
+
+Существует множество способов импорта модуля в современный код потребления:
+
+There are many ways to import a module in modern consuming code:
+
+>
+    const fastify = require("fastify");
+    const { fastify } = require("fastify");
+    import fastify = require("fastify");
+    import * as Fastify from "fastify";
+    import { fastify, FastifyInstance } from "fastify";
+    import fastify from "fastify";
+    import fastify, { FastifyInstance } from "fastify";
+<
+
+Для покрытия всех этих случаев требуется код JavaScript, чтобы фактически
+поддерживать все эти шаблоны. Для поддержки многих из этих шаблонов модуль
+CommonJS должен выглядеть примерно так:
+
+Covering all of these cases requires the JavaScript code to actually support
+all of these patterns. To support many of these patterns, a CommonJS module
+would need to look something like:
+
+>
+    class FastifyInstance {}
+    
+    function fastify() {
+      return new FastifyInstance();
+    }
+    
+    fastify.FastifyInstance = FastifyInstance;
+    
+    // Allows for { fastify }
+    fastify.fastify = fastify;
+    // Allows for strict ES Module support
+    fastify.default = fastify;
+    // Sets the default export
+    module.exports = fastify;
+<
+
+Types in Modules ~
+
+Вы можете указать тип кода JavaScript, которого не существует.
+
+You may want to provide a type for JavaScript code which does not exist
+
+>
+    function getArrayMetadata(arr) {
+      return {
+        length: getArrayLength(arr),
+        firstObject: arr[0],
+      };
+    }
+    
+    module.exports = {
+      getArrayMetadata,
+    };
+<
+
+Это можно описать следующим образом:
+
+This can be described with:
+
+>
+    export type ArrayMetadata = {
+      length: number;
+      firstObject: any | undefined;
+    };
+    export function getArrayMetadata(arr: any[]): ArrayMetadata;
+<
+
+Этот пример является хорошим примером для использования дженериков для
+предоставления более богатой информации о типе:
+
+This example is a good case for using generics to provide richer type
+information:
+
+>
+    export type ArrayMetadata<ArrType> = {
+      length: number;
+      firstObject: ArrType | undefined;
+    };
+    
+    export function getArrayMetadata<ArrType>(
+      arr: ArrType[]
+    ): ArrayMetadata<ArrType>;
+<
+
+Теперь тип массива распространяется на тип `ArrayMetadata`.
+
+Now the type of the array propagates into the `ArrayMetadata` type.
+
+Затем экспортируемые типы могут быть повторно использованы потребителями
+модулей с использованием `import` или `import type` в коде TypeScript или
+импорта JSDoc.
+
+The types which are exported can then be re-used by consumers of the modules
+using either `import` or `import type` in TypeScript code or JSDoc imports.
+
+|typescript-doc-jsdoc-reference|
+
+Namespaces in Module Code ~
+
+Попытка описать отношения времени выполнения кода JavaScript может быть
+сложной. Когда синтаксис, подобный модулю ES, не предоставляет достаточно
+инструментов для описания экспорта, тогда вы можете использовать
+`namespaces`.
+
+Trying to describe the runtime relationship of JavaScript code can be
+tricky. When the ES Module-like syntax doesn't provide enough tools to
+describe the exports then you can use `namespaces`.
+
+Например, у вас может быть достаточно сложных типов, чтобы описать, что вы
+выбираете пространство имен в вашем `.d.ts`:
+
+For example, you may have complex enough types to describe that you choose
+to namespace them inside your `.d.ts`:
+
+>
+    // This represents the JavaScript class which would be available at runtime
+    export class API {
+      constructor(baseURL: string);
+      getInfo(opts: API.InfoRequest): API.InfoResponse;
+    }
+    
+    // This namespace is merged with the API class and allows for consumers, and this file
+    // to have types which are nested away in their own sections.
+    declare namespace API {
+      export interface InfoRequest {
+        id: string;
+      }
+    
+      export interface InfoResponse {
+        width: number;
+        height: number;
+      }
+    }
+<
+
+Чтобы понять, как работают пространства имен в файлах `.d.ts`, прочитайте
+глубокое погружение `.d.ts`.
+
+To understand how namespaces work in `.d.ts` files read the `.d.ts` deep
+dive.
+
+|typescript-doc-deep-dive|
+
+Optional Global Usage ~
+
+Вы можете использовать `export as namespace`, чтобы заявить, что ваш модуль
+будет доступен в глобальном масштабе в контекстах UMD:
+
+You can use `export as namespace` to declare that your module will be
+available in the global scope in UMD contexts:
+
+>
+    export as namespace moduleName;
+<
+
+Reference Example ~
+
+Чтобы дать вам представление о том, как все эти части могут объединиться,
+вот ссылка `.d.ts`, с которой можно начать при создании нового модуля.
+
+To give you an idea of how all these pieces can come together, here is a
+reference `.d.ts` to start with when making a new module
+
+>
+    // Type definitions for [~THE LIBRARY NAME~] [~OPTIONAL VERSION NUMBER~]
+    // Project: [~THE PROJECT NAME~]
+    // Definitions by: [~YOUR NAME~] <[~A URL FOR YOU~]>
+    
+    /*~ This is the module template file. You should rename it to index.d.ts
+     *~ and place it in a folder with the same name as the module.
+     *~ For example, if you were writing a file for "super-greeter", this
+     *~ file should be 'super-greeter/index.d.ts'
+     */
+    
+    /*~ If this module is a UMD module that exposes a global variable 'myLib' when
+     *~ loaded outside a module loader environment, declare that global here.
+     *~ Otherwise, delete this declaration.
+     */
+    export as namespace myLib;
+    
+    /*~ If this module exports functions, declare them like so.
+     */
+    export function myFunction(a: string): string;
+    export function myOtherFunction(a: number): number;
+    
+    /*~ You can declare types that are available via importing the module */
+    export interface SomeType {
+      name: string;
+      length: number;
+      extras?: string[];
+    }
+    
+    /*~ You can declare properties of the module using const, let, or var */
+    export const myField: number;
+<
+
+Library file layout ~
+
+Макет ваших файлов декларации должен отражать макет библиотеки.
+
+The layout of your declaration files should mirror the layout of the
+library.
+
+Библиотека может состоять из нескольких модулей, таких как:
+
+A library can consist of multiple modules, such as
+
+>
+    myLib
+      +---- index.js
+      +---- foo.js
+      +---- bar
+             +---- index.js
+             +---- baz.js
+<
+
+Они могут быть импортированы как
+
+These could be imported as
+
+>
+    var a = require("myLib");
+    var b = require("myLib/foo");
+    var c = require("myLib/bar");
+    var d = require("myLib/bar/baz");
+<
+
+Таким образом, ваши файлы декларации должны быть
+
+Your declaration files should thus be
+
+>
+    @types/myLib
+      +---- index.d.ts
+      +---- foo.d.ts
+      +---- bar
+             +---- index.d.ts
+             +---- baz.d.ts
+<
+
+Testing your types ~
+
+Если вы планируете внести эти изменения в DefinitelyTyped для всех, чтобы
+также использовать, то мы рекомендуем вам:
+
+If you are planning on submitting these changes to DefinitelyTyped for
+everyone to also use, then we recommend you:
+
+> 1. Создайте новую папку в `node_modules/@types/[libname]` > 2. Создайте
+`index.d.ts` в этой папке и скопируйте пример в > 3. Посмотрите, где
+нарушается использование модуля, и начните заполнять index.d.ts > 4. Когда
+вы счастливы, клонируйте DefinitelyTyped / DefinitelyTyped и следуйте
+инструкциям в README.
+
+> 1. Create a new folder in `node_modules/@types/[libname]` > 2. Create an
+`index.d.ts` in that folder, and copy the example in > 3. See where your
+usage of the module breaks, and start to fill out the index.d.ts > 4. When
+you're happy, clone DefinitelyTyped/DefinitelyTyped and follow the
+instructions in the README.
+
+Otherwise
+
+> 1. Создайте новый файл в корне дерева-источника: `[libname].d.ts` > 2.
+Добавьте `declare module "[libname]" { }` > 3. Добавьте шаблон внутри
+брекетов модуля объявлений и посмотрите, где ваше использование нарушается
+
+> 1. Create a new file in the root of your source tree: `[libname].d.ts` >
+2. Add `declare module "[libname]" { }` > 3. Add the template inside the
+braces of the declare module, and see where your usage breaks
+
+vim:tw=78:ft=help:norl:

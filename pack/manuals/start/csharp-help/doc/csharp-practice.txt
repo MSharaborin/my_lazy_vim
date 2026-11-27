@@ -1,0 +1,239 @@
+ФАЙЛЫ, JSON И ПРОЦЕССЫ                              *csharp-files* *csharp-файлы*
+
+File и Directory из System.IO работают с путями и документами.
+File.ReadAllText читает целиком. Для больших файлов используйте
+FileStream, StreamReader или потоковое чтение. Dispose закрывает
+дескриптор даже при исключении. Path.Combine собирает части пути.
+Перед записью проверьте, что входное имя действительно лежит внутри
+разрешённого каталога. Для временных данных создайте уникальный каталог.
+
+Этот пример для .NET 11 сериализует объект, читает его и удаляет только
+свой временный файл. Ожидается 2.
+>
+    using System;
+    using System.IO;
+    using System.Text.Json;
+
+    DirectoryInfo folder = Directory.CreateTempSubdirectory("csharp-help-");
+    string path = Path.Combine(folder.FullName, "data.json");
+    try
+    {
+        File.WriteAllText(path, JsonSerializer.Serialize(new Item { Count = 2 }));
+        var item = JsonSerializer.Deserialize<Item>(File.ReadAllText(path));
+        Console.WriteLine(item?.Count ?? 0);
+    }
+    finally
+    {
+        File.Delete(path);
+        folder.Delete();
+    }
+
+    sealed class Item
+    {
+        public int Count { get; set; }
+    }
+<
+JsonSerializer.Deserialize может вернуть null или бросить JsonException.
+Ошибки файловой системы включают IOException и UnauthorizedAccessException.
+System.Text.Json входит в современный .NET. Для Unity см. JsonUtility
+в |unity-save|. Храните версию схемы и проверяйте значения после чтения.
+См. |csharp-api-File.ReadAllText| и |csharp-api-JsonSerializer.Deserialize|.
+
+ProcessStartInfo.ArgumentList передаёт аргументы по одному. Дочерний
+процесс может использовать стандартные потоки отдельно от родителя.
+При чтении stdout и stderr используйте параллельные асинхронные операции,
+чтобы оба буфера освобождались. Пример вызывает установленный dotnet
+и печатает версию, например 11.0.100.
+>
+    using System;
+    using System.Diagnostics;
+    using System.Threading.Tasks;
+
+    var info = new ProcessStartInfo("dotnet")
+    {
+        UseShellExecute = false,
+        RedirectStandardOutput = true,
+        RedirectStandardError = true
+    };
+    info.ArgumentList.Add("--version");
+    using var process = Process.Start(info) ?? throw new InvalidOperationException();
+    var output = process.StandardOutput.ReadToEndAsync();
+    var errors = process.StandardError.ReadToEndAsync();
+    await Task.WhenAll(output, errors);
+    await process.WaitForExitAsync();
+    if (process.ExitCode != 0)
+        throw new InvalidOperationException(await errors);
+    Console.WriteLine((await output).Trim());
+<
+Запуск может выдать Win32Exception, если команда недоступна. Для
+долгих процессов настройте тайм-аут, завершение и получение вывода.
+WaitForExitAsync с отменой сам по себе не завершает дочерний процесс.
+Environment.GetCommandLineArgs возвращает аргументы с элементом о
+программе. Environment.GetEnvironmentVariable читает значение среды
+или null. См. |csharp-api-Process.Start| и |csharp-start|.
+
+TCP, UDP И HTTP                                       *csharp-network* *csharp-сеть*
+
+В .NET 11 TcpListener и TcpClient дают TCP на нативных целях.
+TCP передаёт поток байтов. В примере граница сообщения — перевод
+строки. На loopback ОС выбирает порт через 0. Ожидается PING.
+>
+    using System;
+    using System.IO;
+    using System.Net;
+    using System.Net.Sockets;
+    using System.Text;
+    using System.Threading;
+    using System.Threading.Tasks;
+
+    using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+    var server = new TcpListener(IPAddress.Loopback, 0);
+    server.Start();
+    try
+    {
+        var work = Echo(server, stop.Token);
+        using var client = new TcpClient();
+        int port = ((IPEndPoint)server.LocalEndpoint).Port;
+        await client.ConnectAsync(IPAddress.Loopback, port, stop.Token);
+        using var stream = client.GetStream();
+        using var input = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
+        using var output = new StreamWriter(stream, new UTF8Encoding(false), leaveOpen: true)
+            { AutoFlush = true };
+        await output.WriteLineAsync("ping");
+        Console.WriteLine(await input.ReadLineAsync(stop.Token));
+        await work;
+    }
+    finally
+    {
+        server.Stop();
+    }
+
+    static async Task Echo(TcpListener listener, CancellationToken token)
+    {
+        using var peer = await listener.AcceptTcpClientAsync(token);
+        using var stream = peer.GetStream();
+        using var input = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
+        using var output = new StreamWriter(stream, new UTF8Encoding(false), leaveOpen: true)
+            { AutoFlush = true };
+        string line = await input.ReadLineAsync(token) ?? throw new EndOfStreamException();
+        await output.WriteLineAsync(line.ToUpperInvariant());
+    }
+<
+Сетевые ошибки часто представлены SocketException или IOException.
+Для TCP в производственном протоколе ограничивайте размеры сообщений.
+Некоторые перегрузки с CancellationToken относятся к современному
+.NET. Для Unity и .NET Standard 2.1 проверяйте доступные перегрузки
+и целевую платформу.
+
+UdpClient работает с датаграммами. У них нет гарантии доставки или
+порядка. Следующий пример выводит local.
+>
+    using System;
+    using System.Net;
+    using System.Net.Sockets;
+    using System.Text;
+    using System.Threading;
+
+    using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+    using var receiver = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+    using var sender = new UdpClient();
+    var endpoint = (IPEndPoint)receiver.Client.LocalEndPoint!;
+    await sender.SendAsync(Encoding.UTF8.GetBytes("local"), endpoint, stop.Token);
+    var message = await receiver.ReceiveAsync(stop.Token);
+    Console.WriteLine(Encoding.UTF8.GetString(message.Buffer));
+<
+HttpClient подходит для нескольких запросов с повторным использованием
+соединений. Ответ освобождайте после обработки. Для пробы создайте
+data.json с содержимым {"n":2} и запустите из каталога файла
+python3 -m http.server 8099 --bind 127.0.0.1. Пример выводит 2.
+Если передать порт первым аргументом, он заменит 8099.
+>
+    using System;
+    using System.Net.Http;
+    using System.Text.Json;
+
+    int port = args.Length == 0 ? 8099 : int.Parse(args[0]);
+    var uri = new UriBuilder("http", "127.0.0.1", port, "data.json").Uri;
+    using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+    using var response = await client.GetAsync(uri);
+    response.EnsureSuccessStatusCode();
+    using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+    Console.WriteLine(json.RootElement.GetProperty("n").GetInt32());
+<
+HttpRequestException сообщает об ошибке транспорта или статусе при
+EnsureSuccessStatusCode. На Web учитывайте CORS и используйте API
+платформы. Для Unity соответствующий пример в |unity-async|.
+См. |csharp-api-HttpClient.GetAsync| и |csharp-api-TcpClient.ConnectAsync|.
+
+БАЗЫ ДАННЫХ                                             *csharp-data* *csharp-базы*
+
+Серверный .NET обычно использует конкретный драйвер. Для PostgreSQL
+применяйте Npgsql или подходящий провайдер через ADO.NET. Для файловой
+SQLite есть Microsoft.Data.Sqlite. Для MongoDB и Elasticsearch
+используйте клиенты с версиями, совместимыми с сервером, или HTTP API.
+Проверяйте транзакции, пул, ограничения размеров и обработку временных
+ошибок. Значения из входа передавайте параметрами запроса. Строки
+подключения и учётные данные держите в конфигурации сервера.
+
+Быстрая проба использует sqlite3 из PATH. База :memory: существует
+до конца процесса. SQL фиксирован. Вывод — 2.
+>
+    using System;
+    using System.Diagnostics;
+
+    var info = new ProcessStartInfo("sqlite3")
+    {
+        UseShellExecute = false,
+        RedirectStandardOutput = true,
+        RedirectStandardError = true
+    };
+    info.ArgumentList.Add(":memory:");
+    info.ArgumentList.Add("CREATE TABLE tasks (done INTEGER); "
+        + "INSERT INTO tasks VALUES (1), (0), (1); "
+        + "SELECT count(*) FROM tasks WHERE done = 1;");
+    using var process = Process.Start(info) ?? throw new InvalidOperationException();
+    var output = process.StandardOutput.ReadToEndAsync();
+    var errors = process.StandardError.ReadToEndAsync();
+    await process.WaitForExitAsync();
+    if (process.ExitCode != 0)
+        throw new InvalidOperationException(await errors);
+    Console.WriteLine((await output).Trim());
+<
+Для приложения с изменениями и пользовательским вводом пользуйтесь
+параметризованной командой драйвера. В транзакции связывайте исправления
+данных и отслеживайте, какие повторы безопасны. В Unity для внешних баз
+обычно используют API вашего сервиса. См. |unity-async|, |csharp-files|
+и |csharp-network|.
+
+ПРОЕКТЫ, ТЕСТЫ И СБОРКА                             *csharp-tools* *csharp-тесты*
+
+.NET-проект хранит TFM и зависимости в .csproj. Держите UI, адаптеры
+и чистую логику в подходящих проектах. bin/ и obj/ можно пересоздать.
+Для воспроизводимости укажите SDK в global.json. Основные команды:
+>
+    dotnet build
+    dotnet run -- Анна
+    dotnet test
+    dotnet publish -c Release
+<
+dotnet build компилирует, dotnet test собирает и запускает тесты в
+проекте тестов. Они могут использовать NUnit, xUnit или MSTest.
+Простейшую проверку можно запустить и без дополнительной зависимости:
+>
+    using System;
+
+    if (!int.TryParse("42", out int value) || value != 42 || int.TryParse("x", out _))
+    {
+        Console.Error.WriteLine("Ошибка разбора");
+        return 1;
+    }
+    Console.WriteLine("OK");
+    return 0;
+<
+Ожидается OK и код 0. dotnet publish собирает выход для запуска.
+Для самостоятельного пакета можно указать runtime, например osx-arm64,
+и --self-contained. Пакет runtime должен быть доступен SDK. Используйте
+IDE debugger или managed-адаптер Neovim для breakpoints и stack trace.
+Для Unity сборки и PlayMode тестов см. |unity-tools|.
+
+vim:tw=78:ft=help:norl:

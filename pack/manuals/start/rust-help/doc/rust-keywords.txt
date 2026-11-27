@@ -1,0 +1,876 @@
+КЛЮЧЕВЫЕ СЛОВА                            *rust-keywords* *rust-ключевые-слова*
+
+Список для Edition 2024. Строгие слова используются только в синтаксисе.
+Зарезервированные слова доступны как имена с префиксом r#. Контекстные
+слова имеют особое значение только в перечисленных случаях.
+
+См. |rust-doc-reference-keywords| и |rust-operators|.
+Вызов отдельной статьи: :LangHelp rust keyword-for.
+
+СТРОГИЕ ~
+|rust-keyword-_|  |rust-keyword-as|  |rust-keyword-async|
+|rust-keyword-await|  |rust-keyword-break|  |rust-keyword-const|
+|rust-keyword-continue|  |rust-keyword-crate|  |rust-keyword-dyn|
+|rust-keyword-else|  |rust-keyword-enum|  |rust-keyword-extern|
+|rust-keyword-false|  |rust-keyword-fn|  |rust-keyword-for|
+|rust-keyword-if|  |rust-keyword-impl|  |rust-keyword-in|
+|rust-keyword-let|  |rust-keyword-loop|  |rust-keyword-match|
+|rust-keyword-mod|  |rust-keyword-move|  |rust-keyword-mut|
+|rust-keyword-pub|  |rust-keyword-ref|  |rust-keyword-return|
+|rust-keyword-self|  |rust-keyword-Self|  |rust-keyword-static|
+|rust-keyword-struct|  |rust-keyword-super|  |rust-keyword-trait|
+|rust-keyword-true|  |rust-keyword-type|  |rust-keyword-unsafe|
+|rust-keyword-use|  |rust-keyword-where|  |rust-keyword-while|
+
+ЗАРЕЗЕРВИРОВАННЫЕ ~
+|rust-keyword-abstract|  |rust-keyword-become|  |rust-keyword-box|
+|rust-keyword-do|  |rust-keyword-final|  |rust-keyword-gen|
+|rust-keyword-macro|  |rust-keyword-override|  |rust-keyword-priv|
+|rust-keyword-try|  |rust-keyword-typeof|  |rust-keyword-unsized|
+|rust-keyword-virtual|  |rust-keyword-yield|
+
+КОНТЕКСТНЫЕ ~
+|rust-keyword-'static|  |rust-keyword-macro_rules|  |rust-keyword-raw|
+|rust-keyword-safe|  |rust-keyword-union|
+
+============================================================================
+_  *rust-keyword-_*
+
+Шаблон _ принимает и игнорирует значение, не создавая привязку. В типе _
+просит вывести тип из контекста. _ = expr вычисляет результат и отбрасывает
+его.
+>
+    fn main() {
+        let pair = (21, 99);
+        let (n, _) = pair;
+        let collected: Vec<_> = [n, n].into_iter().collect();
+        _ = collected.len();
+        println!("{collected:?}"); // [21, 21]
+    }
+<
+
+============================================================================
+as  *rust-keyword-as*
+
+В выражении x as T выполняет приведение. В use и extern crate задаёт
+псевдоним. <T as Trait>::item выбирает реализацию трейта.
+>
+    fn main() {
+        use std::mem::size_of as size;
+        let n = 258_u16 as u8;
+        let m = <u16 as From<u8>>::from(n);
+        println!("{m}, {}", size::<u8>()); // 2, 1
+    }
+<
+
+============================================================================
+async  *rust-keyword-async*
+
+async fn, async { ... } и async move { ... } создают Future. async |x| …
+создаёт асинхронное замыкание. Запуск и опрос см. в |rust-async|.
+>
+    async fn value() -> i32 { 41 }
+
+    fn main() {
+        let work = async move { value().await + 1 };
+        let double = async |n: i32| n * 2;
+        let _future = double(21);
+        drop(work); // Тело не выполняется.
+        println!("Future создан");
+    }
+<
+
+============================================================================
+await  *rust-keyword-await*
+
+Постфикс .await получает результат Future внутри асинхронного тела. При
+Pending исполнитель продолжит после пробуждения. См. |rust-async|.
+>
+    fn main() {
+        use std::{pin::pin, task::{Context, Waker}, future::Future};
+        let mut future = pin!(async { std::future::ready(42).await });
+        let mut cx = Context::from_waker(Waker::noop());
+        println!("{:?}", future.as_mut().poll(&mut cx)); // Ready(42)
+    }
+<
+
+============================================================================
+break  *rust-keyword-break*
+
+Завершает ближайший цикл или блок/цикл с меткой. break value возвращает
+значение из loop или помеченного блока.
+>
+    fn main() {
+        let n = 'outer: loop {
+            let inner = loop { break 21; };
+            break 'outer inner * 2;
+        };
+        while n > 0 { break; }
+        println!("{n}"); // 42
+    }
+<
+
+============================================================================
+const  *rust-keyword-const*
+
+Объявляет константу, const fn для вычислений во время компиляции, const-блок
+и const-параметр обобщения. &raw const создаёт *const T. *const T — тип
+сырого указателя для чтения.
+>
+    const fn twice(n: i32) -> i32 { n * 2 }
+    const fn filled<const N: usize>() -> [i32; N] { [42; N] }
+
+    fn main() {
+        const SIZE: usize = 2;
+        let a = filled::<SIZE>();
+        let n = const { twice(21) };
+        let p: *const i32 = &raw const n;
+        assert!(!p.is_null());
+        println!("{a:?} {n}"); // [42, 42] 42
+    }
+<
+
+============================================================================
+continue  *rust-keyword-continue*
+
+Переходит к следующей итерации ближайшего цикла. С меткой действует на
+указанный внешний цикл.
+>
+    fn main() {
+        let mut items = Vec::new();
+        'outer: for n in 0..4 {
+            if n == 0 { continue; }
+            for _ in 0..1 {
+                if n == 2 { continue 'outer; }
+            }
+            items.push(n);
+        }
+        println!("{items:?}"); // [1, 3]
+    }
+<
+
+============================================================================
+crate  *rust-keyword-crate*
+
+В начале пути crate:: означает корень текущего crate. pub(crate)
+ограничивает видимость текущим crate. extern crate явно вводит внешний
+crate.
+>
+    mod m { pub(crate) fn value() -> u32 { 42 } }
+
+    fn main() {
+        extern crate alloc;
+        let s = alloc::string::String::from("ok");
+        println!("{} {s}", crate::m::value()); // 42 ok
+    }
+<
+
+============================================================================
+dyn  *rust-keyword-dyn*
+
+dyn Trait — объект трейта. &dyn Trait или Box<dyn Trait> позволяют
+обращаться к разным реализациям через один интерфейс.
+>
+    fn main() {
+        let label: &dyn std::fmt::Display = &42;
+        println!("{label}"); // 42
+    }
+<
+
+============================================================================
+else  *rust-keyword-else*
+
+Ветка if или if let при ложном условии/ненайденном шаблоне. else if
+продолжает цепочку. В let … else действие else должно завершать текущий путь
+выполнения.
+>
+    fn main() {
+        let Some(n) = Some(42) else { return; };
+        let label = if n < 0 { "минус" } else if n == 0 { "ноль" } else { "плюс" };
+        println!("{label}"); // плюс
+    }
+<
+
+============================================================================
+enum  *rust-keyword-enum*
+
+Задаёт перечисление с вариантами. Варианты бывают без полей, с позиционными
+и с именованными полями.
+>
+    fn main() {
+        enum Color { Off, Code(u8), Rgb { r: u8, g: u8, b: u8 } }
+        for c in [Color::Off, Color::Code(42), Color::Rgb { r: 1, g: 2, b: 3 }] {
+            match c {
+                Color::Off => println!("off"),
+                Color::Code(n) => println!("{n}"),
+                Color::Rgb { r, g, b } => println!("{r}:{g}:{b}"),
+            }
+        } // off, 42, 1:2:3 — по строке
+    }
+<
+
+============================================================================
+extern  *rust-keyword-extern*
+
+extern crate вводит crate. extern "C" fn задаёт ABI реализации или указателя
+на функцию. unsafe extern "C" { ... } объявляет внешние функции и
+статические данные. safe внутри блока создаёт объявление, вызов которого
+безопасен.
+>
+    unsafe extern "C" { safe fn abs(n: std::ffi::c_int) -> std::ffi::c_int; }
+    extern "C" fn double(n: i32) -> i32 { n * 2 }
+
+    fn main() {
+        extern crate alloc as heap;
+        let _text = heap::string::String::new();
+        let f: extern "C" fn(i32) -> i32 = double;
+        println!("{}", f(abs(-21))); // 42
+    }
+<
+
+============================================================================
+false  *rust-keyword-false*
+
+Булев литерал со значением «ложь». Используется в выражении и шаблоне.
+>
+    fn main() {
+        let flag = false;
+        match flag { false => println!("закрыто"), true => () } // закрыто
+    }
+<
+
+============================================================================
+fn  *rust-keyword-fn*
+
+Объявляет функцию, метод или требование трейта. fn(A) -> B задаёт тип
+указателя на функцию.
+>
+    fn twice(x: i32) -> i32 { x * 2 }
+
+    fn main() {
+        let action: fn(i32) -> i32 = twice;
+        println!("{}", action(21)); // 42
+    }
+<
+
+============================================================================
+for  *rust-keyword-for*
+
+Цикл for pattern in expr использует IntoIterator. В impl Trait for Type
+связывает трейт с типом. for<'a> в ограничении или типе задаёт условие для
+любого подходящего времени жизни.
+>
+    struct Unit;
+    trait N { fn n(&self) -> i32; }
+    impl N for Unit { fn n(&self) -> i32 { 42 } }
+
+    fn main() {
+        let len: for<'a> fn(&'a str) -> usize = str::len;
+        for x in [Unit, Unit] { println!("{} {}", x.n(), len("a")); } // 42 1 дважды
+    }
+<
+
+============================================================================
+if  *rust-keyword-if*
+
+Условное выражение с bool и необязательной веткой else. if let проверяет
+шаблон. В Edition 2024 можно связать несколько условий let через &&. if в
+ветке match задаёт guard.
+>
+    fn main() {
+        let value = Some(42);
+        if let Some(n) = value && n > 0 {
+            match n { x if x == 42 => println!("{x}"), _ => () }
+        } // 42
+    }
+<
+
+============================================================================
+impl  *rust-keyword-impl*
+
+Добавляет методы типа или реализует трейт. impl Trait в параметре обозначает
+обобщённый аргумент. В результате — скрытый конкретный тип. Для записи
+ограничения также подходит T: Trait.
+>
+    use std::fmt::Display;
+    struct Item(i32);
+    impl Item { fn new() -> Self { Self(42) } }
+    trait N { fn n(&self) -> i32; }
+    impl N for Item { fn n(&self) -> i32 { self.0 } }
+    fn show(x: impl Display) -> impl Display { x }
+    fn make() -> impl Display { show(42) }
+
+    fn main() {
+        println!("{} {}", Item::new().n(), make()); // 42 42
+    }
+<
+
+============================================================================
+in  *rust-keyword-in*
+
+Разделяет шаблон и источник значений в for. pub(in path) ограничивает
+видимость указанным предком. В ассемблерном макросе asm! in(...) задаёт
+входной операнд, см. |rust-doc-reference-inline-assembly|.
+>
+    mod m { pub(in crate) const N: u32 = 42; }
+
+    fn main() {
+        for n in [m::N] { println!("{n}"); } // 42
+    }
+<
+
+============================================================================
+let  *rust-keyword-let*
+
+Вводит привязку или шаблон. В let … else ветка else должна завершаться. if
+let и while let выполняют тело при совпадении.
+>
+    fn main() {
+        let Some(mut n) = Some(40) else { return; };
+        while let Some(x) = (n < 42).then_some(1) { n += x; }
+        println!("{n}"); // 42
+    }
+<
+
+============================================================================
+loop  *rust-keyword-loop*
+
+Бесконечный цикл. break может вернуть значение из loop.
+>
+    fn main() {
+        let n = loop { break 42; };
+        println!("{n}"); // 42
+    }
+<
+
+============================================================================
+match  *rust-keyword-match*
+
+Сопоставляет значение с первым подходящим шаблоном. Ветка может иметь if
+guard. Все допустимые значения должны покрываться ветками.
+>
+    fn main() {
+        let value = Some(42);
+        let text = match value {
+            Some(n) if n > 0 => "плюс",
+            Some(_) => "не плюс",
+            None => "нет",
+        };
+        println!("{text}"); // плюс
+    }
+<
+
+============================================================================
+mod  *rust-keyword-mod*
+
+Объявляет модуль внутри файла или подключает модуль из отдельного файла. В
+проекте mod name; ищет name.rs или name/mod.rs по правилам дерева модулей.
+>
+    mod model { pub fn value() -> i32 { 42 } }
+
+    fn main() {
+        println!("{}", model::value()); // 42
+    }
+<
+
+============================================================================
+move  *rust-keyword-move*
+
+В замыкании и асинхронном теле принудительно захватывает упомянутые
+переменные по значению. Для Copy сохраняется копия.
+>
+    fn main() {
+        let text = String::from("готово");
+        let f = move || text.len();
+        let n = 42;
+        let _future = async move { n };
+        println!("{}", f()); // 12 байтов UTF-8
+    }
+<
+
+============================================================================
+mut  *rust-keyword-mut*
+
+Разрешает изменение привязки, получение изменяемой ссылки &mut и указателя
+*mut. В шаблоне ref mut заимствует поле для изменения.
+>
+    fn main() {
+        let mut value = 40;
+        let r = &mut value;
+        *r += 2;
+        let p: *mut i32 = &raw mut value;
+        assert!(!p.is_null());
+        println!("{value}"); // 42
+    }
+<
+
+============================================================================
+pub  *rust-keyword-pub*
+
+Управляет видимостью. pub — публично, pub(crate) — в текущем crate,
+pub(super) — у родителя и потомков, pub(in path) — у выбранного предка. pub
+use выполняет реэкспорт.
+>
+    mod inner { pub fn n() -> i32 { 42 } }
+    pub use inner::n as public;
+
+    fn main() {
+        println!("{}", public()); // 42
+    }
+<
+
+============================================================================
+ref  *rust-keyword-ref*
+
+В шаблоне явно заимствует совпавшее значение. ref mut даёт изменяемую
+ссылку. При сопоставлении через ссылку часто хватает автоматического режима
+привязки.
+>
+    fn main() {
+        let mut pair = (String::from("ко"), 1);
+        let (ref mut word, _) = pair;
+        word.push('т');
+        println!("{}", pair.0); // кот
+    }
+<
+
+============================================================================
+return  *rust-keyword-return*
+
+Завершает текущую функцию, замыкание или асинхронное тело. return value
+передаёт результат, return; возвращает ().
+>
+    fn main() {
+        let f = || { if true { return 42; } 0 };
+        println!("{}", f()); // 42
+    }
+<
+
+============================================================================
+self  *rust-keyword-self*
+
+Получатель метода: self передаёт значение, &self и &mut self — ссылки. В
+пути self:: означает текущий модуль. В use self включает сам модуль в
+импорт.
+>
+    mod m {
+        pub struct Item(pub i32);
+        impl Item { pub fn n(&self) -> i32 { self.0 } }
+    }
+
+    fn main() {
+        use self::m::{self as model, Item};
+        let x = Item(42);
+        println!("{}", model::Item(x.n()).n()); // 42
+    }
+<
+
+============================================================================
+Self  *rust-keyword-Self*
+
+Обозначает реализуемый тип в impl и текущий тип в трейте. В Self(...) или
+Self::Variant доступен конструктор, если его форма это допускает.
+>
+    struct Value(i32);
+    impl Value { fn new() -> Self { Self(42) } }
+
+    fn main() {
+        println!("{}", Value::new().0); // 42
+    }
+<
+
+============================================================================
+static  *rust-keyword-static*
+
+Объявляет одну статическую область хранения. static mut требует unsafe и
+особого контроля синхронизации. В замыканиях форма static относится к
+экспериментальным корутинам. Время жизни см. |rust-keyword-'static|.
+>
+    static LABEL: &str = "42";
+
+    fn main() {
+        println!("{LABEL}"); // 42
+    }
+<
+
+============================================================================
+struct  *rust-keyword-struct*
+
+Объявляет запись с именованными полями, кортежную структуру или единичную
+структуру. Допустимы generics и impl.
+>
+    fn main() {
+        struct Pair { a: i32, b: i32 }
+        struct Sum(i32);
+        struct Marker;
+        let pair = Pair { a: 20, b: 22 };
+        let _marker = Marker;
+        println!("{}", Sum(pair.a + pair.b).0); // 42
+    }
+<
+
+============================================================================
+super  *rust-keyword-super*
+
+Ссылка на родительский модуль в пути. pub(super) ограничивает видимость
+родительским модулем и его потомками.
+>
+    mod a {
+        fn base() -> i32 { 40 }
+        mod b { pub(super) fn plus() -> i32 { super::base() + 2 } }
+        pub fn value() -> i32 { b::plus() }
+    }
+
+    fn main() {
+        println!("{}", a::value()); // 42
+    }
+<
+
+============================================================================
+trait  *rust-keyword-trait*
+
+Объявляет интерфейс с методами, связанными типами и константами. Методы
+могут иметь тело по умолчанию. В записи trait T: U трейт U — обязательный
+супертрейт.
+>
+    trait Describe: std::fmt::Display {
+        fn describe(&self) -> String { format!("{self}") }
+    }
+    impl Describe for i32 {}
+
+    fn main() {
+        println!("{}", 42_i32.describe()); // 42
+    }
+<
+
+============================================================================
+true  *rust-keyword-true*
+
+Булев литерал со значением «истина». Используется в выражении и шаблоне.
+>
+    fn main() {
+        assert!(true);
+        println!("{}", true); // true
+    }
+<
+
+============================================================================
+type  *rust-keyword-type*
+
+Задаёт псевдоним типа или связанный тип трейта. Псевдоним сохраняет свойства
+исходного типа. Новый отдельный тип можно создать через struct.
+>
+    type Count = usize;
+    trait Data { type Value; }
+    struct Unit;
+    impl Data for Unit { type Value = Count; }
+
+    fn main() {
+        let n: Count = 42;
+        let m: <Unit as Data>::Value = n;
+        println!("{m}"); // 42
+    }
+<
+
+============================================================================
+unsafe  *rust-keyword-unsafe*
+
+unsafe-блок разрешает небезопасные операции. unsafe fn и unsafe trait задают
+обязательства вызывающему или реализующему коду. unsafe impl обещает
+соблюсти контракт. Unsafe extern см. |rust-keyword-extern|. Часть атрибутов
+записывается как #[unsafe(...)].
+>
+    unsafe fn read(ptr: *const i32) -> i32 { unsafe { *ptr } }
+
+    fn main() {
+        let x = 42;
+        let ptr = &raw const x;
+        // ptr валиден и выровнен, x ещё живёт.
+        println!("{}", unsafe { read(ptr) }); // 42
+    }
+<
+
+============================================================================
+use  *rust-keyword-use*
+
+Вводит имена из путей, поддерживает as, группы {}, glob * и импорт трейта
+как _. pub use реэкспортирует имя. Точный захват impl Trait записывается
+через + use<...>.
+>
+    fn answer() -> impl std::fmt::Display + use<> { 42 }
+
+    fn main() {
+        use std::{fmt::Write as _, string::String as Text};
+        let mut text = Text::new();
+        write!(&mut text, "{}", answer()).unwrap();
+        println!("{text}"); // 42
+    }
+<
+
+============================================================================
+where  *rust-keyword-where*
+
+Отдельная часть объявления для ограничений параметров и связанных типов в
+функции, структуре, impl, трейте и других обобщённых элементах.
+>
+    fn show<T>(x: T) where T: std::fmt::Display { println!("{x}"); }
+
+    fn main() {
+        show(42); // 42
+    }
+<
+
+============================================================================
+while  *rust-keyword-while*
+
+Цикл с проверкой перед каждой итерацией. while let повторяется, пока
+результат выражения соответствует шаблону.
+>
+    fn main() {
+        let mut total = 40;
+        while total < 42 { total += 1; }
+        let mut iter = [1].into_iter();
+        while let Some(x) = iter.next() { print!("{x} "); }
+        println!("{total}"); // 1 42
+    }
+<
+
+============================================================================
+abstract  *rust-keyword-abstract*
+
+Зарезервировано. В Edition 2024 для имени переменной используйте сырой
+идентификатор r#abstract.
+>
+    fn main() {
+        let r#abstract = 42;
+        println!("{}", r#abstract); // 42
+    }
+<
+
+============================================================================
+become  *rust-keyword-become*
+
+Зарезервировано. В Edition 2024 для имени переменной используйте сырой
+идентификатор r#become.
+>
+    fn main() {
+        let r#become = 42;
+        println!("{}", r#become); // 42
+    }
+<
+
+============================================================================
+box  *rust-keyword-box*
+
+Зарезервировано. В Edition 2024 для имени переменной используйте сырой
+идентификатор r#box.
+>
+    fn main() {
+        let r#box = 42;
+        println!("{}", r#box); // 42
+    }
+<
+
+============================================================================
+do  *rust-keyword-do*
+
+Зарезервировано. В Edition 2024 для имени переменной используйте сырой
+идентификатор r#do.
+>
+    fn main() {
+        let r#do = 42;
+        println!("{}", r#do); // 42
+    }
+<
+
+============================================================================
+final  *rust-keyword-final*
+
+Зарезервировано. В Edition 2024 для имени переменной используйте сырой
+идентификатор r#final.
+>
+    fn main() {
+        let r#final = 42;
+        println!("{}", r#final); // 42
+    }
+<
+
+============================================================================
+gen  *rust-keyword-gen*
+
+Зарезервировано. Стало зарезервированным в Edition 2024. В Edition 2024 для
+имени переменной используйте сырой идентификатор r#gen.
+>
+    fn main() {
+        let r#gen = 42;
+        println!("{}", r#gen); // 42
+    }
+<
+
+============================================================================
+macro  *rust-keyword-macro*
+
+Зарезервировано. В Edition 2024 для имени переменной используйте сырой
+идентификатор r#macro.
+>
+    fn main() {
+        let r#macro = 42;
+        println!("{}", r#macro); // 42
+    }
+<
+
+============================================================================
+override  *rust-keyword-override*
+
+Зарезервировано. В Edition 2024 для имени переменной используйте сырой
+идентификатор r#override.
+>
+    fn main() {
+        let r#override = 42;
+        println!("{}", r#override); // 42
+    }
+<
+
+============================================================================
+priv  *rust-keyword-priv*
+
+Зарезервировано. В Edition 2024 для имени переменной используйте сырой
+идентификатор r#priv.
+>
+    fn main() {
+        let r#priv = 42;
+        println!("{}", r#priv); // 42
+    }
+<
+
+============================================================================
+try  *rust-keyword-try*
+
+Зарезервировано. Зарезервировано начиная с Edition 2018. В Edition 2024 для
+имени переменной используйте сырой идентификатор r#try.
+>
+    fn main() {
+        let r#try = 42;
+        println!("{}", r#try); // 42
+    }
+<
+
+============================================================================
+typeof  *rust-keyword-typeof*
+
+Зарезервировано. В Edition 2024 для имени переменной используйте сырой
+идентификатор r#typeof.
+>
+    fn main() {
+        let r#typeof = 42;
+        println!("{}", r#typeof); // 42
+    }
+<
+
+============================================================================
+unsized  *rust-keyword-unsized*
+
+Зарезервировано. В Edition 2024 для имени переменной используйте сырой
+идентификатор r#unsized.
+>
+    fn main() {
+        let r#unsized = 42;
+        println!("{}", r#unsized); // 42
+    }
+<
+
+============================================================================
+virtual  *rust-keyword-virtual*
+
+Зарезервировано. В Edition 2024 для имени переменной используйте сырой
+идентификатор r#virtual.
+>
+    fn main() {
+        let r#virtual = 42;
+        println!("{}", r#virtual); // 42
+    }
+<
+
+============================================================================
+yield  *rust-keyword-yield*
+
+Зарезервировано. В Edition 2024 для имени переменной используйте сырой
+идентификатор r#yield.
+>
+    fn main() {
+        let r#yield = 42;
+        println!("{}", r#yield); // 42
+    }
+<
+
+============================================================================
+'static  *rust-keyword-'static*
+
+Специальное время жизни ссылки, действительной весь срок работы программы.
+Ограничение T: 'static исключает заимствования с меньшим временем жизни, но
+экземпляр T можно уничтожить раньше.
+>
+    fn main() {
+        let label: &'static str = "ok";
+        fn takes_owned<T: 'static>(value: T) { drop(value); }
+        takes_owned(String::from(label));
+        println!("{label}"); // ok
+    }
+<
+
+============================================================================
+macro_rules  *rust-keyword-macro_rules*
+
+Контекстное слово в macro_rules! name { ... }. Объявляет декларативный
+макрос, который сопоставляет токены и подставляет раскрытие.
+>
+    fn main() {
+        macro_rules! twice { ($x:literal) => { 2 * $x }; }
+        println!("{}", twice!(21)); // 42
+    }
+<
+
+============================================================================
+raw  *rust-keyword-raw*
+
+Контекстное слово в &raw const expr и &raw mut expr. Строит сырой указатель
+без создания промежуточной ссылки.
+>
+    fn main() {
+        let mut n = 42;
+        let _read = &raw const n;
+        let _write = &raw mut n;
+        println!("{n}"); // 42
+    }
+<
+
+============================================================================
+safe  *rust-keyword-safe*
+
+Контекстное слово для безопасного элемента внутри unsafe extern блока. Автор
+объявления подтверждает, что вызов допустим для любых корректных аргументов
+Rust.
+>
+    unsafe extern "C" { safe fn abs(n: std::ffi::c_int) -> std::ffi::c_int; }
+
+    fn main() {
+        println!("{}", abs(-42)); // 42
+    }
+<
+
+============================================================================
+union  *rust-keyword-union*
+
+Контекстное слово для типа с перекрывающимися полями. Запись поля возможна
+напрямую. Чтение поля требует unsafe и проверки допустимости битового
+представления.
+>
+    fn main() {
+        union Bits { word: u32, bytes: [u8; 4] }
+        let v = Bits { word: 0 };
+        // В любом порядке байтов ноль даёт четыре нулевых байта.
+        println!("{:?}", unsafe { v.bytes }); // [0, 0, 0, 0]
+    }
+<
+
+vim:tw=78:ft=help:norl:

@@ -1,0 +1,603 @@
+*python-doc-builtins-threadsafety*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-builtins-threadsafety--thread-safety-guarantees*
+
+Гарантии безопасности Thread
+
+На этой странице документируются гарантии безопасности потоков для встроенных
+типов в свободнопоточной сборке Python. Описываемые здесь гарантии применяются
+при использовании Python с отключенным GIL (режим свободной тройки). При
+включении GIL большинство операций неявно сериализуются.
+
+Общие рекомендации по написанию кода в свободном ните см. в Python
+поддерживает бесплатные потоковые.
+
+*python-doc-builtins-threadsafety--thread-safety-levels*
+
+Уровень безопасности на нити
+
+В документации C API для описания гарантий безопасности потока каждой функции
+используются следующие уровни. Уровни перечислены от наименее до наиболее
+безопасных.
+
+*python-doc-builtins-threadsafety--incompatible*
+
+несовместимый
+
+Функция или операция, которые не могут быть безопасны для одновременного
+использования даже с внешней синхронизацией.Несовместимый код обычно
+обращается к глобальному состоянию несинхронизированным образом и должен
+вызываться только из одного потока на протяжении всего срока службы программы.
+
+Пример: функция, которая изменяет состояние всего процесса, такое как
+обработчики сигналов или переменные среды, где одновременные вызовы из любых
+потоков, даже с внешней блокировкой, могут конфликтовать со временем
+выполнения или другими библиотеками.
+
+*python-doc-builtins-threadsafety--compatible*
+
+совместимый
+
+Функция или операция, которые безопасны для вызова из нескольких потоков
+provided, абонент обеспечивает соответствующую внешнюю синхронизацию,
+например, удерживая lock в течение продолжительности каждого вызова. Без такой
+синхронизации параллельные вызовы могут производить условия гонки или Расы
+данных.
+
+Пример: функция, которая читает или записывает на объект, внутреннее состояние
+которого не защищено блокировкой.Звонящие должны обеспечить, чтобы никакие две
+нити не получали доступ к одному и тому же объекту одновременно.
+
+*python-doc-builtins-threadsafety--safe-on-distinct-objects*
+
+Безопасен для различных объектов
+
+Функция или операция, которые безопасно вызывать из нескольких потоков без
+внешней синхронизации, если каждая нить работает на объекте different.Две нити
+могут вызывать функцию одновременно, но они не должны проходить тот же объект
+(или объекты, которые разделяют основное состояние) в качестве аргументов.
+
+Пример: функция, которая изменяет поля структуры с помощью неатомных записей.
+Две нити могут безопасно вызывать функцию на собственном экземпляре структуры,
+но одновременные вызовы на экземпляре same требуют внешней синхронизации.
+
+*python-doc-builtins-threadsafety--safe-on-shared-objects*
+
+Безопасно для общих объектов
+
+Функция или операция, безопасная для одновременного использования на объекте
+same.В реализации используется внутренняя синхронизация (например, блокировка
+по объекту или критические разделы) для защиты общего изменяемого состояния,
+поэтому абонентам не нужно поставлять собственную блокировку.
+|python-doc-c-api-synchronization--python-critical-section-api|
+
+Пример: PyList_GetItemRef() может быть вызван из нескольких потоков на одном и
+том же PyListObject - для сериализации доступа используется внутренняя
+синхронизация.
+|python-capi-PyList_GetItemRef| |python-capi-PyListObject|
+
+*python-doc-builtins-threadsafety--atomic*
+
+атомный
+
+Функция или операция, которая появляется atomic по отношению к другим нитям, —
+она выполняется мгновенно с точки зрения других ниток. Это самая сильная форма
+безопасности нити.
+
+Пример: PyMutex_IsLocked() выполняет атомарное считывание состояния мутекса и
+может быть вызван из любой нити в любое время.
+|python-capi-PyMutex_IsLocked|
+
+*python-doc-builtins-threadsafety--thread-safety-for-list-objects*
+
+Безопасность потока для объектов списка
+
+Чтение одного элемента из list равно atomic:
+|python-api-list|
+
+>
+    lst[i]   # list.__getitem__
+<
+
+Следующие методы пересекают список и используют для выполнения своих функций
+значения atomic для каждого элемента. Это означает, что они могут возвращать
+результаты, на которые влияют одновременные модификации:
+
+>
+    item in lst
+    lst.index(item)
+    lst.count(item)
+<
+
+Все вышеперечисленные операции избегают приобретения блокировка по объекту.
+Они не блокируют одновременные модификации. Другие операции, которые держат
+замок, не будут блокировать их от наблюдения промежуточных состояний.
+
+Все остальные операции отсюда на блоке с помощью блокировка по объекту.
+
+Написание одного элемента через lst[i] = x безопасно для вызова из нескольких
+потоков и не приведет к повреждению списка.
+
+Следующие операции возвращают новые объекты и отображают atomic в другие
+потоки:
+
+>
+    lst1 + lst2    # concatenates two lists into a new list
+    x * lst        # repeats lst x times into a new list
+    lst.copy()     # returns a shallow copy of the list
+<
+
+Следующие методы, которые работают только на одном элементе без необходимости
+переключения, являются atomic:
+
+>
+    lst.append(x)  # append to the end of the list, no shifting required
+    lst.pop()      # pop element from the end of the list, no shifting required
+<
+
+Метод clear() также atomic. Другие потоки не могут наблюдать удаление
+элементов.
+|python-api-list.clear|
+
+Метод sort() не является atomic. Другие потоки не могут наблюдать
+промежуточные состояния во время сортировки, но список кажется пустым в
+течение периода сортировки.
+|python-api-list.sort|
+
+Следующие операции могут позволить операциям свободный от замков наблюдать
+промежуточные состояния, поскольку они изменяют несколько элементов на месте:
+
+>
+    lst.insert(idx, item)  # shifts elements
+    lst.pop(idx)           # idx not at the end of the list, shifts elements
+    lst *= x               # copies elements in place
+<
+
+Метод remove() может допускать одновременные модификации, поскольку сравнение
+элементов может выполнять произвольный код Python (через __eq__()).
+|python-api-list.remove| |python-api-object.__eq__|
+
+extend() безопасен для вызова из нескольких потоков. Однако его гарантии
+зависят от передаваемого ему итерационного. Если это list, tuple, set,
+frozenset, dict или Словарь Посмотреть объект (но не их подклассы), операция
+extend безопасна от одновременных модификаций к итерируемому. В противном
+случае создается итератор, который может быть одновременно изменен другим
+потоком. То же самое относится к замещению списка с другими итерируемыми при
+использовании lst += iterable.
+|python-api-list.extend| |python-api-list| |python-api-tuple| |python-api-set|
+|python-api-frozenset| |python-api-dict| |python-doc-builtins-stdtypes|
+
+Аналогично, назначение срезов списка с lst[i:j] = iterable безопасно для
+вызова из нескольких потоков, но iterable блокируется только тогда, когда он
+также является list (но не его подклассами).
+|python-api-list|
+
+Операции, которые включают в себя множественные доступы, а также итерации,
+никогда не являются атомными.
+
+>
+    # NOT atomic: read-modify-write
+    lst[i] = lst[i] + 1
+
+    # NOT atomic: check-then-act
+    if lst:
+        item = lst.pop()
+
+    # NOT thread-safe: iteration while modifying
+    for item in lst:
+        process(item)  # another thread may modify lst
+<
+
+Рассмотрим внешнюю синхронизацию при совместном использовании экземпляров list
+по потокам.
+|python-api-list|
+
+*python-doc-builtins-threadsafety--thread-safety-for-dict-objects*
+
+Безопасность диктовки для объектов
+
+Создание словаря с помощью конструктора dict является атомарным, когда
+аргументом к нему является dict или tuple.При использовании метода
+dict.fromkeys() создание словаря является атомарным, когда аргументом является
+dict, tuple, set или frozenset.
+|python-api-dict| |python-api-tuple| |python-api-dict.fromkeys|
+|python-api-set| |python-api-frozenset|
+
+Следующие операции и функции — свободный от замков и atomic.
+
+>
+    d[key]       # dict.__getitem__
+    d.get(key)   # dict.get
+    key in d     # dict.__contains__
+    len(d)       # dict.__len__
+<
+
+Все остальные операции отсюда на остановке блокировка по объекту.
+
+Написание или удаление одного элемента безопасно для звонка из нескольких
+потоков и не испортит словарь:
+
+>
+    d[key] = value        # write
+    del d[key]            # delete
+    d.pop(key)            # remove and return
+    d.popitem()           # remove and return last item
+    d.setdefault(key, v)  # insert if missing
+<
+
+Эти операции могут сравнивать ключи с помощью __eq__(), который может
+выполнять произвольный код Python. При таких сравнениях словарь может быть
+изменен другим потоком. Для встроенных типов, таких как str, int и float,
+которые реализуют __eq__() в C, базовый замок не высвобождается во время
+сравнений и это не вызывает беспокойства.
+|python-api-object.__eq__| |python-api-str| |python-api-int|
+|python-api-float|
+
+Следующие операции возвращают новые объекты и удерживают блокировка по объекту
+в течение всего времени операции:
+
+>
+    d.copy()      # returns a shallow copy of the dictionary
+    d | other     # merges two dicts into a new dict
+    d.keys()      # returns a new dict_keys view object
+    d.values()    # returns a new dict_values view object
+    d.items()     # returns a new dict_items view object
+<
+
+Метод clear() удерживает замок на протяжении всего времени. Другие нити не
+могут наблюдать, как удаляются элементы.
+|python-api-dict.clear|
+
+Следующие операции блокируют оба словаря. Для update() и |= это применимо
+только тогда, когда другой операнд представляет собой dict, который использует
+стандартный итератор диктовки (но не подклассы, которые перекрывают итерацию).
+Для сравнения равенства это относится к dict и его подклассам:
+|python-api-dict.update| |python-api-dict|
+
+>
+    d.update(other_dict)  # both locked when other_dict is a dict
+    d |= other_dict       # both locked when other_dict is a dict
+    d == other_dict       # both locked for dict and subclasses
+<
+
+Все операции сравнения также сравнивают значения с использованием __eq__(),
+поэтому для невстроенных типов блокировка может быть выпущена во время
+сравнения.
+|python-api-object.__eq__|
+
+fromkeys() блокирует как новый словарь, так и итерируемый, когда итерируемый
+является точно dict, set или frozenset (не подклассы):
+|python-api-dict.fromkeys| |python-api-dict| |python-api-set|
+|python-api-frozenset|
+
+>
+    dict.fromkeys(a_dict)      # locks both
+    dict.fromkeys(a_set)       # locks both
+    dict.fromkeys(a_frozenset) # locks both
+<
+
+При обновлении из недиктируемого итерируемого блокируется только целевой
+словарь. Итерируемый может одновременно изменяться другим потоком:
+
+>
+    d.update(iterable)        # iterable is not a dict: only d locked
+    d |= iterable             # iterable is not a dict: only d locked
+    dict.fromkeys(iterable)   # iterable is not a dict/set/frozenset: only result locked
+<
+
+Операции, которые включают в себя множественные доступы, а также итерации,
+никогда не являются атомными:
+
+>
+    # NOT atomic: read-modify-write
+    d[key] = d[key] + 1
+
+    # NOT atomic: check-then-act (TOCTOU)
+    if key in d:
+        del d[key]
+
+    # NOT thread-safe: iteration while modifying
+    for key, value in d.items():
+        process(key)  # another thread may modify d
+<
+
+Чтобы избежать проблем с контролем времени использования (TOCTOU), используйте
+атомные операции или управляйте исключениями:
+
+>
+    # Use pop() with default instead of check-then-delete
+    d.pop(key, None)
+
+    # Or handle the exception
+    try:
+        del d[key]
+    except KeyError:
+        pass
+<
+
+Чтобы безопасно повторить словарь, который может быть изменен другой нитью,
+повторите над копией:
+
+>
+    # Make a copy to iterate safely
+    for key, value in d.copy().items():
+        process(key)
+<
+
+Рассмотрим внешнюю синхронизацию при совместном использовании экземпляров dict
+по потокам.
+|python-api-dict|
+
+*python-doc-builtins-threadsafety--thread-safety-for-set-objects*
+
+Безопасность нитей для установленных объектов
+
+Функция len() не блокируется и atomic.
+|python-api-len|
+
+Операция считывания не блокируется. Она не блокирует одновременные модификации
+и может наблюдать промежуточные состояния от операций, которые удерживают
+блокировку по объекту:
+
+>
+    elem in s    # set.__contains__
+<
+
+Эта операция может сравнивать элементы с помощью __eq__(), который может
+выполнять произвольный код Python. При таких сравнениях набор может быть
+изменен другим потоком. Для встроенных типов, таких как str, int и float,
+__eq__() не освобождает основной замок во время сравнений и это не вызывает
+беспокойства.
+|python-api-object.__eq__| |python-api-str| |python-api-int|
+|python-api-float|
+
+Все остальные операции отсюда удерживают блокировку объекта.
+
+Добавление или удаление одного элемента безопасно для вызова из нескольких
+потоков и не повредит набор:
+
+>
+    s.add(elem)      # add element
+    s.remove(elem)   # remove element, raise if missing
+    s.discard(elem)  # remove element if present
+    s.pop()          # remove and return arbitrary element
+<
+
+Эти операции также сравнивают элементы, поэтому применяются те же соображения
+__eq__(), что и выше.
+|python-api-object.__eq__|
+
+Метод copy() возвращает новый объект и удерживает блокировку на объекте на
+время, так что он всегда атомный.
+|python-api-set.copy|
+
+Метод clear() удерживает замок на протяжении всего времени. Другие нити не
+могут наблюдать, как удаляются элементы.
+|python-api-set.clear|
+
+Следующие операции принимают только set или frozenset в качестве операндов и
+всегда блокируют оба объекта:
+|python-api-set| |python-api-frozenset|
+
+>
+    s |= other                   # other must be set/frozenset
+    s &= other                   # other must be set/frozenset
+    s -= other                   # other must be set/frozenset
+    s ^= other                   # other must be set/frozenset
+    s & other                    # other must be set/frozenset
+    s | other                    # other must be set/frozenset
+    s - other                    # other must be set/frozenset
+    s ^ other                    # other must be set/frozenset
+<
+
+set.update(), set.union(), set.intersection() и set.difference() могут
+принимать в качестве аргументов несколько итерабельных. Все они итерируют
+через все пройденные итерабельные и делают следующее:
+|python-api-set.update| |python-api-set.union| |python-api-set.intersection|
+|python-api-set.difference|
+
+set.update() и set.union() блокируют оба объекта только тогда, когда другой
+операнд является set, frozenset или dict.
+|python-api-set.update| |python-api-set.union| |python-api-set|
+|python-api-frozenset| |python-api-dict|
+
+set.intersection() и set.difference() всегда пытаются заблокировать все
+объекты.
+|python-api-set.intersection| |python-api-set.difference|
+
+set.symmetric_difference() пытается заблокировать оба объекта.
+|python-api-set.symmetric_difference|
+
+Варианты обновления вышеперечисленных методов также имеют некоторые различия
+между ними:
+
+set.difference_update() и set.intersection_update() пытаются блокировать все
+объекты один за другим.
+|python-api-set.difference_update| |python-api-set.intersection_update|
+
+set.symmetric_difference_update() блокирует аргументы только в том случае,
+если он относится к типу set, frozenset или dict.
+|python-api-set.symmetric_difference_update| |python-api-set|
+|python-api-frozenset| |python-api-dict|
+
+Следующие методы всегда пытаются заблокировать оба объекта:
+
+>
+    s.isdisjoint(other)          # both locked
+    s.issubset(other)            # both locked
+    s.issuperset(other)          # both locked
+<
+
+Операции, которые включают в себя множественные доступы, а также итерации,
+никогда не являются атомными:
+
+>
+    # NOT atomic: check-then-act
+    if elem in s:
+          s.remove(elem)
+
+    # NOT thread-safe: iteration while modifying
+    for elem in s:
+          process(elem)  # another thread may modify s
+<
+
+Рассмотрим внешнюю синхронизацию при совместном использовании экземпляров set
+по потокам. См. Python поддерживает бесплатные потоковые для получения
+дополнительной информации.
+|python-api-set|
+
+*python-doc-builtins-threadsafety--thread-safety-for-bytearray-objects*
+
+Безопасность ниток для объектов с предусмотрительной проволокой
+
+Функция len() не блокируется и atomic.
+|python-api-len|
+
+В сжатии и сравнениях используется буферный протокол, который предотвращает
+изменение размера, но не удерживает блокировку по объекту. Эти операции могут
+наблюдать промежуточные состояния от одновременных модификаций:
+
+>
+    ba + other    # may observe concurrent writes
+    ba == other   # may observe concurrent writes
+    ba < other    # may observe concurrent writes
+<
+
+Все остальные операции отсюда удерживают блокировку объекта.
+
+Чтение одного элемента или среза безопасно для вызова из нескольких потоков:
+
+>
+    ba[i]        # bytearray.__getitem__
+    ba[i:j]      # slice
+<
+
+Следующие операции безопасны для вызова из нескольких потоков и не будут
+портить предысторию:
+
+>
+    ba[i] = x         # write single byte
+    ba[i:j] = values  # write slice
+    ba.append(x)      # append single byte
+    ba.extend(other)  # extend with iterable
+    ba.insert(i, x)   # insert single byte
+    ba.pop()          # remove and return last byte
+    ba.pop(i)         # remove and return byte at index
+    ba.remove(x)      # remove first occurrence
+    ba.reverse()      # reverse in place
+    ba.clear()        # remove all bytes
+<
+
+Задание среза блокирует оба объекта, когда values является bytearray:
+|python-api-bytearray|
+
+>
+    ba[i:j] = other_bytearray  # both locked
+<
+
+Следующие операции возвращают новые объекты и удерживают блокировку объекта в
+течение всего времени:
+
+>
+    ba.copy()     # returns a shallow copy
+    ba * n        # repeat into new bytearray
+<
+
+Тест на членство держит замок на протяжении всего срока:
+
+>
+    x in ba       # bytearray.__contains__
+<
+
+Все другие методы сканирования (такие как find(), replace(), split(), decode()
+и т.д.) удерживают блокировку объекта в течение их продолжительности.
+|python-api-bytearray.find| |python-api-bytearray.replace|
+|python-api-bytearray.split| |python-api-bytearray.decode|
+
+Операции, которые включают в себя множественные доступы, а также итерации,
+никогда не являются атомными:
+
+>
+    # NOT atomic: check-then-act
+    if x in ba:
+        ba.remove(x)
+
+    # NOT thread-safe: iteration while modifying
+    for byte in ba:
+        process(byte)  # another thread may modify ba
+<
+
+Чтобы безопасно повторить над предысторией, которая может быть изменена другой
+нитью, итерировать над копией:
+
+>
+    # Make a copy to iterate safely
+    for byte in ba.copy():
+        process(byte)
+<
+
+Рассмотрим внешнюю синхронизацию при совместном использовании экземпляров
+bytearray по потокам. См. Python поддерживает бесплатные потоковые для
+получения дополнительной информации.
+|python-api-bytearray|
+
+*python-doc-builtins-threadsafety--thread-safety-for-memoryview-objects*
+
+Безопасность потока для объектов просмотра памяти
+
+Объекты memoryview обеспечивают доступ к внутренним данным базового объекта
+без копирования.Безопасность потока зависит как от самого просмотра памяти,
+так и от базового экспортера буфера.
+|python-api-memoryview|
+
+Реализация просмотра памяти использует атомные операции для отслеживания
+собственного экспорта в свободная постройка. Создание и выпуск просмотра
+памяти являются потоково-безопасными. Доступ к атрибутам (например, shape,
+format) считывает поля, которые являются неизменными для срока службы
+просмотра памяти, поэтому одновременные чтения безопасны до тех пор, пока
+просмотр памяти не был выпущен.
+|python-api-memoryview.shape| |python-api-memoryview.format|
+
+Однако фактические данные, к которым осуществляется доступ через просмотр
+памяти, принадлежат основному объекту.Конкурентный доступ к этим данным
+безопасен только в том случае, если основной объект поддерживает его:
+
+Для неизменяемых объектов, таких как bytes, одновременные считывания через
+несколько просмотров памяти безопасны.
+|python-api-bytes|
+
+Для таких объектов, как bytearray, чтение и запись одной и той же области
+памяти из нескольких потоков без внешней синхронизации небезопасно и может
+привести к повреждению данных. Обратите внимание, что даже просмотры памяти
+только для чтения изменяемых объектов не предотвращают гонку данных, если
+основной объект изменяется из другого потока.
+|python-api-bytearray|
+
+>
+    # NOT safe: concurrent writes to the same buffer
+    data = bytearray(1000)
+    view = memoryview(data)
+    # Thread 1: view[0:500] = b'x' * 500
+    # Thread 2: view[0:500] = b'y' * 500
+<
+
+>
+    # Safe: use a lock for concurrent access
+    import threading
+    lock = threading.Lock()
+    data = bytearray(1000)
+    view = memoryview(data)
+
+    with lock:
+        view[0:500] = b'x' * 500
+<
+
+Изменение размера или перераспределение основного объекта (например, вызов
+bytearray.resize()), в то время как просмотр памяти экспортируется, повышает
+BufferError.
+|python-api-bytearray.resize| |python-api-BufferError|
+
+
+vim:tw=78:ts=8:ft=help:norl:

@@ -1,0 +1,283 @@
+*python-doc-c-api-allocation*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-c-api-allocation--allocating-objects-on-the-heap*
+
+Распределение объектов по куче
+
+*python-capi-_PyObject_New*
+
+PyObject *_PyObject_New(PyTypeObject *type)
+Возвращаемое значение: Новая ссылка.
+
+*python-capi-_PyObject_NewVar*
+
+PyVarObject *_PyObject_NewVar(PyTypeObject *type, Py_ssize_t size)
+Возвращаемое значение: Новая ссылка.
+
+*python-capi-PyObject_Init*
+
+PyObject *PyObject_Init(PyObject *op, PyTypeObject *type)
+Возвращаемое значение: Заимствованная ссылка.
+Часть
+Стабильный ABI
+.
+
+Инициализировать вновь выделенный объект op с его типом и начальной ссылкой.
+Возвращает инициализированный объект. Другие поля объекта не инициализируются.
+Несмотря на его название, эта функция не связана с методом объекта __init__()
+(разрез tp_init). В частности, эта функция not называет метод объекта
+__init__().
+|python-api-object.__init__| |python-capi-PyTypeObject.tp_init|
+
+В целом, считайте эту функцию низкоуровневой рутиной. Используйте tp_alloc,
+где это возможно. Для реализации tp_alloc для вашего типа отдайте предпочтение
+PyType_GenericAlloc() или PyObject_New().
+|python-capi-PyTypeObject.tp_alloc| |python-capi-PyType_GenericAlloc|
+|python-capi-PyObject_New|
+
+Примечание
+
+Эта функция только инициализирует память объекта, соответствующую начальной
+структуре PyObject.
+|python-capi-PyObject|
+
+*python-capi-PyObject_InitVar*
+
+PyVarObject *PyObject_InitVar(PyVarObject *op, PyTypeObject *type, Py_ssize_t
+size)
+Возвращаемое значение: Заимствованная ссылка.
+Часть
+Стабильный ABI
+.
+
+Это делает все, что делает PyObject_Init(), а также инициализирует информацию
+о длине объекта переменного размера.
+|python-capi-PyObject_Init|
+
+Примечание
+
+Эта функция только инициализирует часть памяти объекта, а не обнуляет
+остальные.
+
+*python-capi-PyObject_New*
+
+PyObject_New(TYPE, typeobj)
+
+Выделяет новый объект Python с использованием структуры C типа TYPE и объекта
+типа Python typeobj (PyTypeObject*) путем вызова PyObject_Malloc() для
+выделения памяти и инициализации ее как PyObject_Init().
+|python-capi-PyObject_Malloc| |python-capi-PyObject_Init|
+
+Избегайте звонков напрямую, чтобы выделить память для объекта; вместо этого
+позвоните в слот tp_alloc.
+|python-capi-PyTypeObject.tp_alloc|
+
+При заполнении слота tp_alloc типа PyType_GenericAlloc() предпочтительнее
+пользовательской функции, которая просто называет этот макрос.
+|python-capi-PyTypeObject.tp_alloc| |python-capi-PyType_GenericAlloc|
+
+Этот макрос не называет tp_alloc, tp_new (__new__()) или tp_init (__init__()).
+|python-capi-PyTypeObject.tp_alloc| |python-capi-PyTypeObject.tp_new|
+|python-api-object.__new__| |python-capi-PyTypeObject.tp_init|
+|python-api-object.__init__|
+
+Это не может быть использовано для объектов с Py_TPFLAGS_HAVE_GC,
+установленных в tp_flags; вместо этого используйте PyObject_GC_New.
+|python-capi-Py_TPFLAGS_HAVE_GC| |python-capi-PyTypeObject.tp_flags|
+|python-capi-PyObject_GC_New|
+
+Память, выделенная этим макросом, должна быть освобождена с помощью
+PyObject_Free() (обычно называемого через слот объекта tp_free).
+|python-capi-PyObject_Free| |python-capi-PyTypeObject.tp_free|
+
+Примечание
+
+Возвращенная память не гарантируется полностью обнуленной до ее инициализации.
+
+Примечание
+
+Этот макрос не конструирует полностью инициализированный объект данного типа;
+он просто выделяет память и готовит ее для дальнейшей инициализации tp_init.
+Для построения полностью инициализированного объекта, назовите вместо этого
+typeobj.
+|python-capi-PyTypeObject.tp_init|
+
+>
+    PyObject *foo = PyObject_CallNoArgs((PyObject *)&PyFoo_Type);
+<
+
+См. также
+
+PyObject_Free()
+|python-capi-PyObject_Free|
+
+PyObject_GC_New
+|python-capi-PyObject_GC_New|
+
+PyType_GenericAlloc()
+|python-capi-PyType_GenericAlloc|
+
+tp_alloc
+|python-capi-PyTypeObject.tp_alloc|
+
+*python-capi-PyObject_NewVar*
+
+PyObject_NewVar(TYPE, typeobj, size)
+
+Как и PyObject_New, кроме:
+|python-capi-PyObject_New|
+
+Он выделяет достаточно памяти для структуры TYPE плюс size (Py_ssize_t) поля
+размера, заданные полем tp_itemsize typeobj.
+|python-capi-PyTypeObject.tp_itemsize|
+
+Память инициализируется как PyObject_InitVar().
+|python-capi-PyObject_InitVar|
+
+Это полезно для реализации объектов типа кортежей, которые способны определять
+их размер в момент строительства.Встраивание массива полей в одно и то же
+распределение уменьшает количество выделений, повышая эффективность управления
+памятью.
+
+Избегайте звонков напрямую, чтобы выделить память для объекта; вместо этого
+позвоните в слот tp_alloc.
+|python-capi-PyTypeObject.tp_alloc|
+
+При заполнении слота tp_alloc типа PyType_GenericAlloc() предпочтительнее
+пользовательской функции, которая просто называет этот макрос.
+|python-capi-PyTypeObject.tp_alloc| |python-capi-PyType_GenericAlloc|
+
+Это не может быть использовано для объектов с Py_TPFLAGS_HAVE_GC,
+установленных в tp_flags; вместо этого используйте PyObject_GC_NewVar.
+|python-capi-Py_TPFLAGS_HAVE_GC| |python-capi-PyTypeObject.tp_flags|
+|python-capi-PyObject_GC_NewVar|
+
+Память, выделенная этой функцией, должна быть освобождена с помощью
+PyObject_Free() (обычно называемого через слот объекта tp_free).
+|python-capi-PyObject_Free| |python-capi-PyTypeObject.tp_free|
+
+Примечание
+
+Возвращенная память не гарантируется полностью обнуленной до ее инициализации.
+
+Примечание
+
+Этот макрос не конструирует полностью инициализированный объект данного типа;
+он просто выделяет память и готовит ее для дальнейшей инициализации tp_init.
+Для построения полностью инициализированного объекта, назовите вместо этого
+typeobj.
+|python-capi-PyTypeObject.tp_init|
+
+>
+    PyObject *list_instance = PyObject_CallNoArgs((PyObject *)&PyList_Type);
+<
+
+См. также
+
+PyObject_Free()
+|python-capi-PyObject_Free|
+
+PyObject_GC_NewVar
+|python-capi-PyObject_GC_NewVar|
+
+PyType_GenericAlloc()
+|python-capi-PyType_GenericAlloc|
+
+tp_alloc
+|python-capi-PyTypeObject.tp_alloc|
+
+*python-capi-_Py_NoneStruct*
+
+PyObject _Py_NoneStruct
+
+Объект, который виден в Python как None. к нему следует обращаться только с
+помощью макроса Py_None, который оценивает указатель на этот объект.
+|python-capi-Py_None|
+
+См. также
+
+Модульные объекты
+|python-doc-c-api-module|
+
+Выделить и создать модули расширения.
+
+*python-doc-c-api-allocation--soft-deprecated-aliases*
+
+Недобросовестные псевдонимы
+
+Слегка устарело с версии 3.15.
+
+Это псевдонимы существующих функций и макросов. Они существуют исключительно
+для обратной совместимости.
+
+Нежно-уничижительный псевдоним
+
+Функция
+
+*python-capi-PyObject_NEW*
+
+PyObject_NEW(type, typeobj)
+
+PyObject_New
+|python-capi-PyObject_New|
+
+*python-capi-PyObject_NEW_VAR*
+
+PyObject_NEW_VAR(type, typeobj, n)
+
+PyObject_NewVar
+|python-capi-PyObject_NewVar|
+
+*python-capi-PyObject_INIT*
+
+PyObject_INIT(op, typeobj)
+
+PyObject_Init()
+|python-capi-PyObject_Init|
+
+*python-capi-PyObject_INIT_VAR*
+
+PyObject_INIT_VAR(op, typeobj, n)
+
+PyObject_InitVar()
+|python-capi-PyObject_InitVar|
+
+*python-capi-PyObject_MALLOC*
+
+PyObject_MALLOC(n)
+
+PyObject_Malloc()
+|python-capi-PyObject_Malloc|
+
+*python-capi-PyObject_REALLOC*
+
+PyObject_REALLOC(p, n)
+
+PyObject_Realloc()
+|python-capi-PyObject_Realloc|
+
+*python-capi-PyObject_FREE*
+
+PyObject_FREE(p)
+
+PyObject_Free()
+|python-capi-PyObject_Free|
+
+*python-capi-PyObject_DEL*
+
+PyObject_DEL(p)
+
+PyObject_Free()
+|python-capi-PyObject_Free|
+
+*python-capi-PyObject_Del*
+
+PyObject_Del(p)
+
+PyObject_Free()
+|python-capi-PyObject_Free|
+
+
+vim:tw=78:ts=8:ft=help:norl:

@@ -1,0 +1,135 @@
+ПАРАМЕТРЫ ЗАПРОСА                            *sql-parameters* *sql-параметры*
+
+Разделяйте SQL и значения. Драйвер передаёт параметры отдельно,
+поэтому строка из ввода остаётся значением. Места для имён таблиц,
+колонок и ключевых слов нельзя заполнить таким параметром. Если
+клиент выбирает колонку сортировки, отобразите разрешённые варианты
+на заранее заданные идентификаторы.
+
+PostgreSQL. В одной сессии создайте и выполните подготовленный запрос.
+$1 — параметр типа INTEGER. Ожидается 42.
+>
+    PREPARE twice(INTEGER) AS SELECT $1 * 2;
+    EXECUTE twice(21);
+    DEALLOCATE twice;
+<
+Подготовленные операторы существуют в сессии. Синтаксис драйвера
+может быть другим, например %s в psycopg и $1 в libpq.
+У psql :name, :'name' и :"name" управляют подстановкой на стороне
+клиента. Для значения используйте форму с одинарными кавычками.
+
+SQLite через стандартный Python. Вывод — 42.
+>
+    import sqlite3
+    from contextlib import closing
+
+    with closing(sqlite3.connect(":memory:")) as db:
+        row = db.execute("SELECT ? * 2", (21,)).fetchone()
+        print(row[0])
+<
+SQLite также поддерживает :name. У sqlite3 в Python передайте
+словарь для именованных мест, например {"value": 21}. Контекст
+транзакции SQLite в Python управляет commit/rollback. closing
+в примере дополнительно закрывает соединение.
+
+ТЕРМИНАЛ, ФАЙЛЫ И CSV                            *sql-clients* *sql-cli*
+
+SQLite можно запустить с временным хранилищем или файлом.
+Выполняйте команды в учебном каталоге. Сохраните SQL из |sql-sample|
+как demo.sql. В пустой базе запуск:
+>
+    sqlite3 -bail demo.db <<'SQL'
+    PRAGMA foreign_keys = ON;
+    .read demo.sql
+    SQL
+    sqlite3 -header -column demo.db 'SELECT id, name FROM customers ORDER BY id;'
+<
+Ожидаются три клиента. При запуске в интерактивном sqlite3 полезны
+.tables, .schema orders, .headers on, .mode column, .read demo.sql,
+.timeout 2000 и .quit. Команды с точкой обрабатывает оболочка
+sqlite3, по одной на строку. PRAGMA — отдельный SQL-синтаксис SQLite.
+
+PostgreSQL требует сервер и уже существующую тестовую базу demo.
+Нужные параметры подключения можно передать через -h, -p и -U.
+Если сервер локальный и параметры сессии уже настроены:
+>
+    psql -X -v ON_ERROR_STOP=1 -d demo -f demo.sql
+<
+-X исключает пользовательские стартовые команды psql, а
+ON_ERROR_STOP прекращает исполнение файла при ошибке. В интерактивном
+psql используйте \conninfo, \dt, \d orders, \i demo.sql, \timing и \q.
+Для системных сценариев проверяйте статус выхода. psql --single-transaction
+объединяет файл в транзакцию, если все команды в ней допустимы.
+
+ЭКСПОРТ И ИМПОРТ CSV ~
+>
+    sqlite3 -header -csv demo.db \
+      'SELECT id, name FROM customers ORDER BY id;' > customers.csv
+<
+Экспорт SQLite содержит заголовок id,name и три строки. Для импорта
+в уже созданную staging-таблицу в sqlite3 используйте
+.import --csv --skip 1 customers.csv staging_customers. Сверьте
+типы, кодировку и число строк перед переносом в основную таблицу.
+
+В psql следующая метакоманда пишет локальный файл клиента:
+>
+    \copy (SELECT id, name FROM customers ORDER BY id) TO 'customers.csv' WITH (FORMAT csv, HEADER true)
+<
+SQL COPY с именем файла использует файловую систему сервера и его
+права. \copy читает и пишет через клиент. Сценарий CSV с NULL
+фиксируйте отдельными тестами, включая пустую строку и кавычки.
+
+РЕЗЕРВНЫЕ КОПИИ ~
+>
+    sqlite3 demo.db ".backup demo-copy.db"
+    sqlite3 demo-copy.db 'PRAGMA integrity_check;'
+<
+Ожидается ok. .backup копирует согласованное состояние через SQLite.
+Для PostgreSQL pg_dump -Fc -d demo -f demo.dump создаёт архив,
+pg_restore --exit-on-error -d empty_demo demo.dump восстанавливает
+его в существующую пустую базу. Проверьте чтение восстановленных
+таблиц. Учётные данные храните в средствах аутентификации клиента.
+
+РОЛИ И ПРАВА                                         *sql-roles* *sql-роли*
+
+PostgreSQL. ROLE управляет полномочиями. GRANT выдаёт права
+на объекты или членство в роли. Разрешение на схему USAGE даёт
+доступ к именам, SELECT разрешает чтение конкретной таблицы.
+Для теста выполните в пустой БД под ролью администратора.
+>
+    BEGIN;
+    CREATE ROLE demo_reader NOLOGIN;
+    CREATE TABLE demo_grants (n INTEGER);
+    INSERT INTO demo_grants VALUES (42);
+    GRANT USAGE ON SCHEMA public TO demo_reader;
+    GRANT SELECT ON demo_grants TO demo_reader;
+
+    SET LOCAL ROLE demo_reader;
+    SELECT n FROM demo_grants;
+    RESET ROLE;
+
+    ROLLBACK;
+<
+Ожидается 42. Таблица и роль откатываются. Для записи требовалось
+бы отдельное разрешение. REVOKE снимает указанную выдачу, но право
+может остаться через другую роль или PUBLIC. В SQLite нет SQL-ролей
+и GRANT. Доступ регулирует приложение и права файловой системы.
+
+ПЛАГИН БАЗ ДАННЫХ В ВАШЕМ NEOVIM                             *sql-neovim*
+
+В вашей конфигурации включён vim-dadbod-ui. Команды для работы:
+>
+    Space D b    Панель подключений
+    Space D a    Добавить подключение
+    Space D f    Найти буфер в панели
+    Space D q    Запустить запрос или выбранный фрагмент в SQL-буфере
+    Space D s    Сохранить запрос
+    Space D e    Изменить параметры
+<
+Откройте SQL-буфер из нужного подключения в DBUI и проверьте имя
+базы перед отправкой. Для тренировки используйте отдельную SQLite
+или отдельную БД PostgreSQL. Справка открывается через Space h s,
+действия над базой находятся под Space D. Они используют выбранное
+подключение. У :LangHelp sql и тегов доступ к подключению не нужен.
+
+vim:tw=78:ft=help:norl:

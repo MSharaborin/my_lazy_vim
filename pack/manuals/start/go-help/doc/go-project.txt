@@ -1,0 +1,103 @@
+АРГУМЕНТЫ И ТЕРМИНАЛ                                      *go-cli* *go-аргументы*
+                                                            *go-терминал*
+
+  os.Args — имя программы и аргументы. os.Args[1:] — только аргументы.
+  flag.Int(name, default, usage) *int — объявить целочисленный флаг.
+  flag.Parse() — разобрать аргументы процесса.
+  flag.Args() — позиционные аргументы после разбора.
+  fmt.Fprintln(os.Stderr, message) — вывести диагностику отдельно от stdout.
+  bufio.NewScanner(os.Stdin) — прочитать строки из терминала или конвейера.
+
+go run main.go -n 21 выводит 42. При неверном значении flag выводит
+сообщение и завершает программу с ошибкой.
+>
+    package main
+
+    import (
+        "flag"
+        "fmt"
+        "os"
+    )
+
+    func main() {
+        n := flag.Int("n", 0, "число")
+        flag.Parse()
+        if flag.NArg() != 0 {
+            fmt.Fprintln(os.Stderr, "ожидались только флаги")
+            os.Exit(2)
+        }
+        fmt.Println(2 * *n)
+    }
+<
+Для разбора отдельного массива аргументов используйте flag.NewFlagSet
+с flag.ContinueOnError. os.Exit завершает процесс без запуска defer.
+См. |go-api-flag.Int|, |go-api-flag.FlagSet.Parse|, |go-api-os.Exit|.
+
+ПАКЕТЫ, МОДУЛИ И СБОРКА                           *go-project* *go-модули*
+
+  go mod init example.local/greeting — создать go.mod в новом каталоге.
+  go run . — собрать и запустить пакет main из текущего каталога.
+  go build -o greeting . — собрать исполняемый файл.
+  go test ./... — проверить пакеты текущего модуля.
+  gofmt -w main.go hello/hello.go — отформатировать файлы.
+  go mod tidy — согласовать go.mod и go.sum с импортами проекта.
+
+Создайте модуль example.local/greeting. Сохраните главный файл как main.go.
+>
+    package main
+
+    import (
+        "example.local/greeting/hello"
+        "fmt"
+    )
+
+    func main() {
+        fmt.Println(hello.Greet("мир"))
+    }
+<
+Сохраните следующий блок как hello/hello.go.
+>
+    package hello
+
+    func Greet(name string) string {
+        return "Привет, " + name + "!"
+    }
+<
+В корне модуля go run . выводит «Привет, мир!». Пример использует только
+std. go.mod задаёт путь модуля, минимальную версию языка и зависимости.
+go.sum хранит контрольные суммы скачанных модулей. Для офлайн-сборки
+внешние зависимости нужны в кеше или vendor. С GOPROXY=off команда go
+не обращается к прокси модулей.
+См. |go-keyword-package|, |go-keyword-import| и |go-testing|.
+
+ТЕСТЫ И ОТЛАДКА                                  *go-testing* *go-тесты*
+                                                       *go-отладка*
+
+  go test ./... — запустить все тесты модуля.
+  go test -v ./hello — вывести имена тестов пакета.
+  go test -run '^TestGreet$' ./hello — запустить один тест.
+  go test -race ./... — искать гонки на поддерживаемой платформе.
+  go vet ./... — статические проверки. go test -cover ./... — покрытие.
+  dlv debug . — открыть текущий пакет в отладчике Delve, если он установлен.
+
+Для проекта из |go-project| сохраните hello/hello_test.go.
+>
+    package hello
+
+    import "testing"
+
+    func TestGreet(t *testing.T) {
+        got := Greet("Аня")
+        want := "Привет, Аня!"
+        if got != want {
+            t.Fatalf("Greet: получили %q, ожидали %q", got, want)
+        }
+    }
+<
+go test -v ./hello покажет PASS для TestGreet. В отладчике Delve команды
+break main.main, continue, next и print x ставят точку останова,
+продолжают выполнение, шагают и показывают значение переменной.
+Для диагностики в коде осмысленно логируйте ошибку у границы программы.
+См. |go-api-testing.T.Fatalf| и |go-api-module-runtime/pprof|.
+
+vim:tw=78:ft=help:norl:

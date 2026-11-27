@@ -1,0 +1,906 @@
+*python-doc-library-annotationlib*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-annotationlib*
+Перечень элементов: |python-members-api-module-annotationlib|
+
+annotationlib — Функциональность для интроспективных аннотаций
+
+Добавлено в версии 3.14.
+
+Источник: Lib/annotationlib.py
+
+Модуль annotationlib предоставляет инструменты для интроспекции annotations на
+модулях, классах и функциях.
+
+Аннотации представляют собой лениво оцененный и часто содержат прямые ссылки
+на объекты, которые еще не определены при создании аннотации. Этот модуль
+предоставляет набор низкоуровневых инструментов, которые могут быть
+использованы для надежного извлечения аннотаций даже при наличии передних
+ссылок и других краевых случаев.
+|python-doc-reference-executionmodel--lazy-evaluation|
+
+Этот модуль поддерживает извлечение аннотаций в трех основных форматах (см.
+Format), каждый из которых лучше всего подходит для различных вариантов
+использования:
+|python-api-annotationlib.Format|
+
+VALUE оценивает аннотации и возвращает их значение. С этим проще всего
+работать, но это может вызвать ошибки, например, если аннотации содержат
+ссылки на неопределённые имена.
+|python-api-annotationlib.Format.VALUE|
+
+FORWARDREF возвращает объекты ForwardRef для аннотаций, которые не могут быть
+решены, позволяя проверять аннотации без их оценки.Это полезно, когда вам
+нужно работать с аннотациями, которые могут содержать неразрешенные передние
+ссылки.
+|python-api-annotationlib.Format.FORWARDREF|
+|python-api-annotationlib.ForwardRef|
+
+STRING возвращает аннотации в виде строки, аналогично тому, как это будет
+отображаться в исходном файле. Это полезно для генераторов документации,
+которые хотят отображать аннотации читаемым способом.
+|python-api-annotationlib.Format.STRING|
+
+Функция get_annotations() является основной точкой входа для извлечения
+аннотаций. Учитывая функцию, класс или модуль, он возвращает словарь аннотаций
+в запрашиваемом формате. Этот модуль также предоставляет функциональность для
+работы непосредственно с аннотировать функцию, который используется для оценки
+аннотаций, таких как get_annotate_from_class_namespace() и
+call_annotate_function(), а также функцию call_evaluate_function() для работы
+с Оценка функций.
+|python-api-annotationlib.get_annotations|
+|python-api-annotationlib.get_annotate_from_class_namespace|
+|python-api-annotationlib.call_annotate_function|
+|python-api-annotationlib.call_evaluate_function|
+
+Осторожно
+
+Большинство функций в этом модуле могут выполнять произвольный код; см. Раздел
+безопасности для получения дополнительной информации.
+|python-doc-library-annotationlib|
+
+См. также
+
+PEP 649 предложил текущую модель работы аннотаций в Python.
+
+PEP 749 расширила различные аспекты PEP 649 и представила модуль
+annotationlib.
+
+Аннотации Лучшие практики предоставляет лучшие практики для работы с
+аннотациями.
+
+расширение набора текста обеспечивает репортаж get_annotations(), который
+работает на более ранних версиях Python.
+|python-api-annotationlib.get_annotations|
+
+*python-doc-library-annotationlib--annotation-semantics*
+
+Аннотация Семантика
+
+Способ оценки аннотаций изменился за всю историю Python 3 и в настоящее время
+все еще зависит от будущий импорт.
+|python-doc-reference-simple_stmts|
+
+Секвенальная семантика (по умолчанию в Python 3.0 до 3.13; см. PEP 3107 и PEP
+526): Аннотации оцениваются с нетерпением, поскольку они встречаются в
+исходном коде.
+
+Строгое аннотирование (используется с from __future__ import annotations в
+Python 3.7 и более новой; см. PEP 563): аннотации хранятся только в виде
+строк.
+
+Отложенная оценка (по умолчанию в Python 3.14 и более новой; см. PEP 649 и PEP
+749): аннотации оцениваются лениво, только когда они доступны.
+
+В качестве примера рассмотрим следующую программу:
+
+>
+    def func(a: Cls) -> None:
+        print(a)
+
+    class Cls: pass
+
+    print(func.__annotations__)
+<
+
+Это будет вести себя следующим образом:
+
+В соответствии с семантикой запаса (Python 3.13 и более ранний), он будет
+бросать NameError на линию, где func определен, потому что Cls является
+неопределенным именем в этой точке.
+|python-api-NameError|
+
+В соответствии с аннотациями (если используется from __future__ import
+annotations), он будет печатать {'a': 'Cls', 'return': 'None'}.
+
+В рамках отложенной оценки (Python 3.14 и более поздней версии) будет
+напечатан {'a': <class 'Cls'>, 'return': None}.
+
+Секвенальная семантика использовалась, когда аннотации функций впервые были
+введены в Python 3.0 (по PEP 3107), потому что это был самый простой, самый
+очевидный способ реализации аннотаций. Та же модель исполнения использовалась,
+когда в Python 3.6 (по PEP 526) были введены переменные аннотации. Однако
+семантика акций вызывала проблемы при использовании аннотаций в качестве
+подсказок типа, например, необходимость ссылаться на имена, которые еще не
+определены при встрече с аннотацией. Кроме того, были проблемы с
+производительностью при выполнении аннотаций во время импорта модуля. Поэтому
+в Python 3.7, PEP 563 ввел возможность хранить аннотации в качестве строк с
+использованием синтаксиса from __future__ import annotations. План в то время
+состоял в том, чтобы в конечном итоге сделать это поведение по умолчанию Но
+появилась проблема: строчные аннотации сложнее обрабатывать тем, кто
+интроспектирует аннотации во время выполнения. Альтернативное предложение, PEP
+649, представило третью модель исполнения, отложенную оценку и было
+реализовано в Python 3.14. Строговые аннотации все еще используются, если
+присутствует from __future__ import annotations, но это поведение в конечном
+итоге будет удалено.
+
+*python-doc-library-annotationlib--classes*
+
+Классы
+
+*python-api-annotationlib.Format*
+Перечень элементов: |python-members-api-annotationlib.Format|
+
+class annotationlib.Format
+
+IntEnum, описывающий форматы, в которых могут быть возвращены аннотации.Члены
+числа или их эквивалентные целые значения могут быть переданы
+get_annotations() и другим функциям в этом модуле, а также функциям
+__annotate__.
+|python-api-enum.IntEnum| |python-api-annotationlib.get_annotations|
+|python-api-object.__annotate__|
+
+*python-api-annotationlib.Format.VALUE*
+
+VALUE = 1
+
+Ценности являются результатом оценки выражений аннотации.
+
+*python-api-annotationlib.Format.VALUE_WITH_FAKE_GLOBALS*
+
+VALUE_WITH_FAKE_GLOBALS = 2
+
+Специальное значение, используемое для сигнализации о том, что функция
+аннотации оценивается в специальной среде с поддельными глобалами. При
+передаче этого значения функции аннотации должны либо возвращать то же
+значение, что и для формата Format.VALUE, либо повышать NotImplementedError,
+чтобы сигнализировать о том, что они не поддерживают выполнение в этой среде.
+Этот формат используется только внутренне и не должен передаваться функциям в
+этом модуле.
+|python-api-annotationlib.Format.VALUE| |python-api-NotImplementedError|
+
+*python-api-annotationlib.Format.FORWARDREF*
+
+FORWARDREF = 3
+
+Значения являются реальными значениями аннотации (в соответствии с форматом
+Format.VALUE) для заданных значений, и прокси ForwardRef для неопределенных
+значений.Реальные объекты могут содержать ссылки на объекты прокси ForwardRef.
+|python-api-annotationlib.Format.VALUE| |python-api-annotationlib.ForwardRef|
+
+*python-api-annotationlib.Format.STRING*
+
+STRING = 4
+
+Значения представляют собой текстовую строку аннотации, как она появляется в
+исходном коде, вплоть до модификаций, включая, но не ограничиваясь,
+нормализацию белого пространства и постоянную оптимизацию значений.
+
+Точные значения этих строк могут измениться в будущих версиях Python.
+
+Добавлено в версии 3.14.
+
+*python-api-annotationlib.ForwardRef*
+Перечень элементов: |python-members-api-annotationlib.ForwardRef|
+
+class annotationlib.ForwardRef
+
+Прокси-объект для прямых ссылок в аннотациях.
+
+Случаи этого класса возвращаются, когда используется формат FORWARDREF и
+аннотации содержат имя, которое не может быть решено. Это может произойти,
+когда в аннотации используется передняя ссылка, например, когда класс
+ссылается до того, как он определен.
+|python-api-annotationlib.Format.FORWARDREF|
+
+*python-api-annotationlib.ForwardRef.__forward_arg__*
+
+__forward_arg__
+
+Струна, содержащая код, который был оценен для получения ForwardRef. Струна
+может быть не совсем эквивалентна исходному источнику.
+
+*python-api-annotationlib.ForwardRef.evaluate*
+
+evaluate(*, owner=None, globals=None, locals=None, type_params=None,
+format=Format.VALUE)
+
+Оцените переднюю ссылку, вернув ее значение.
+
+Если аргумент format является VALUE (по умолчанию), этот метод может выбросить
+исключение, такое как NameError, если передняя ссылка относится к имени,
+которое не может быть решено. Аргументы к этому методу могут быть использованы
+для обеспечения привязки для имен, которые в противном случае были бы
+неопределенными. Если аргумент format является FORWARDREF, метод никогда не
+будет выкидывать исключение, но может вернуть экземпляр ForwardRef. Например,
+если передний объект ссылки содержит код list[undefined], где undefined
+является именем, которое не определено, оценка его с форматом FORWARDREF
+вернется list[ForwardRef('undefined')]. Если аргумент format является STRING,
+метод вернется __forward_arg__.
+|python-api-annotationlib.Format.VALUE| |python-api-NameError|
+|python-api-annotationlib.Format.FORWARDREF|
+|python-api-annotationlib.Format.STRING|
+|python-api-annotationlib.ForwardRef.__forward_arg__|
+
+Параметр owner обеспечивает предпочтительный механизм передачи информации о
+области применения этому методу.Собственником ForwardRef является объект,
+содержащий аннотацию, из которой происходит ForwardRef, например модульный
+объект, объект типа или объект функции.
+
+Параметры globals, locals и type_params обеспечивают более точный механизм
+влияния на имена, которые доступны при оценке ForwardRef. globals и locals
+передаются eval(), представляя глобальные и локальные пространства имен, в
+которых оценивается имя. Параметр type_params актуален для объектов, созданных
+с использованием нативного синтаксиса для родовые классы и functions. Это
+набор Типовые параметры, которые находятся в области, в то время как
+оценивается передняя ссылка. Например, если оценка ForwardRef, извлеченная из
+аннотации, найденной в пространстве имен класса общего класса C, type_params
+должна быть установлена на C.__type_params__.
+|python-api-eval| |python-doc-reference-compound_stmts--generic-classes|
+|python-doc-reference-compound_stmts--generic-functions|
+|python-doc-reference-compound_stmts|
+
+ForwardRef экземпляры, возвращенные get_annotations(), сохраняют ссылки на
+информацию о области применения, из которой они произошли, поэтому вызов этого
+метода без дополнительных аргументов может быть достаточным для оценки таких
+объектов. ForwardRef экземпляры, созданные другими средствами, могут не иметь
+никакой информации об их области применения, поэтому передача аргументов этому
+методу может быть необходима для их успешной оценки.
+|python-api-annotationlib.get_annotations|
+
+Если не указаны owner, globals, locals или type_params, а ForwardRef не
+содержит информации о его происхождении, используются пустые словари глобалов
+и местных жителей.
+
+Добавлено в версии 3.14.
+
+*python-doc-library-annotationlib--functions*
+
+Функции
+
+*python-api-annotationlib.annotations_to_string*
+
+annotationlib.annotations_to_string(annotations)
+
+Преобразовать дикт аннотаций, содержащий значения времени выполнения, в дикт,
+содержащий только строки. Если значения еще не являются строками, они
+преобразуются с использованием type_repr(). Это означает, что они
+предназначены в качестве помощника для пользовательских функций аннотации,
+которые поддерживают формат STRING, но не имеют доступа к коду, создающему
+аннотации.
+|python-api-annotationlib.type_repr| |python-api-annotationlib.Format.STRING|
+
+Например, это используется для реализации формата STRING для классов
+typing.TypedDict, созданного через функциональный синтаксис:
+|python-api-annotationlib.Format.STRING| |python-api-typing.TypedDict|
+
+>
+    >>> from typing import TypedDict
+    >>> Movie = TypedDict("movie", {"name": str, "year": int})
+    >>> get_annotations(Movie, format=Format.STRING)
+    {'name': 'str', 'year': 'int'}
+<
+
+Добавлено в версии 3.14.
+
+*python-api-annotationlib.call_annotate_function*
+
+annotationlib.call_annotate_function(annotate, format, *, owner=None)
+
+Позвоните аннотировать функцию annotate с данным format, членом Format enum, и
+верните словарь аннотаций, созданный функцией.
+|python-api-annotationlib.Format|
+
+Эта вспомогательная функция необходима, поскольку функции аннотации,
+генерируемые компилятором для функций, классов и модулей, поддерживают формат
+VALUE только при вызове напрямую. Для поддержки других форматов эта функция
+вызывает функцию аннотации в специальной среде, которая позволяет ей
+производить аннотации в других форматах. Это полезный строительный блок при
+реализации функциональности, которая должна частично оценивать аннотации во
+время построения класса.
+|python-api-annotationlib.Format.VALUE|
+
+owner — объект, которому принадлежит функция аннотации, обычно функция, класс
+или модуль.При условии, что он используется в формате FORWARDREF для получения
+объекта ForwardRef, который несет больше информации.
+|python-api-annotationlib.Format.FORWARDREF|
+|python-api-annotationlib.ForwardRef|
+
+См. также
+
+PEP 649 содержит объяснение техники реализации, используемой этой функцией.
+
+Добавлено в версии 3.14.
+
+*python-api-annotationlib.call_evaluate_function*
+
+annotationlib.call_evaluate_function(evaluate, format, *, owner=None)
+
+Позвоните оценить функцию evaluate с данным format, членом Format-энума, и
+верните значение, произведенное функцией. Это похоже на
+call_annotate_function(), но последняя всегда возвращает строки отображения
+словаря к аннотациям, в то время как эта функция возвращает одно значение.
+|python-api-annotationlib.Format|
+|python-api-annotationlib.call_annotate_function|
+
+Это предназначено для использования с функциями оценки, генерируемыми для
+лениво оцениваемых элементов, связанных с псевдонимами типа и параметрами
+типа:
+
+typing.TypeAliasType.evaluate_value(), значение псевдонимов типа
+|python-api-typing.TypeAliasType.evaluate_value|
+
+typing.TypeVar.evaluate_bound(), граница переменных типа
+|python-api-typing.TypeVar.evaluate_bound|
+
+typing.TypeVar.evaluate_constraints(), ограничения переменных типа
+|python-api-typing.TypeVar.evaluate_constraints|
+
+typing.TypeVar.evaluate_default(), значение по умолчанию переменных типа
+|python-api-typing.TypeVar.evaluate_default|
+
+typing.ParamSpec.evaluate_default(), значение по умолчанию спецификаций
+параметров
+|python-api-typing.ParamSpec.evaluate_default|
+
+typing.TypeVarTuple.evaluate_default(), значение по умолчанию переменных типа
+тройки
+|python-api-typing.TypeVarTuple.evaluate_default|
+
+owner - объект, который владеет функцией оценки, такой как псевдоним типа или
+объект переменной типа.
+
+format может использоваться для управления форматом, в котором возвращается
+значение:
+
+>
+    >>> type Alias = undefined
+    >>> call_evaluate_function(Alias.evaluate_value, Format.VALUE)
+    Traceback (most recent call last):
+    ...
+    NameError: name 'undefined' is not defined
+    >>> call_evaluate_function(Alias.evaluate_value, Format.FORWARDREF)
+    ForwardRef('undefined')
+    >>> call_evaluate_function(Alias.evaluate_value, Format.STRING)
+    'undefined'
+<
+
+Добавлено в версии 3.14.
+
+*python-api-annotationlib.get_annotate_from_class_namespace*
+
+annotationlib.get_annotate_from_class_namespace(namespace)
+
+Восстановить аннотировать функцию из словаря пространства имен классов
+namespace. Возврат None, если пространство имен не содержит функции аннотации.
+Это в первую очередь полезно до того, как класс был полностью создан
+(например, в метаклассе); после того, как класс существует, функция аннотации
+может быть извлечена с помощью cls.__annotate__. См. below для примера,
+используя эту функцию в метаклассе.
+|python-doc-library-annotationlib|
+
+Добавлено в версии 3.14.
+
+*python-api-annotationlib.get_annotations*
+
+annotationlib.get_annotations(obj, *, globals=None, locals=None,
+eval_str=False, format=Format.VALUE)
+
+Вычислите аннотации, диктованные для объекта.
+
+obj может быть вызывающим, классом, модулем или другим объектом с __annotate__
+или __annotations__ Передача любого другого объекта поднимает TypeError.
+|python-api-object.__annotate__| |python-api-object.__annotations__|
+|python-api-TypeError|
+
+Параметр format управляет форматом, в котором возвращаются аннотации, и должен
+быть членом числа Format или его целочисленного эквивалента. Различные форматы
+работают следующим образом:
+|python-api-annotationlib.Format|
+
+Значение: object.__annotations__ сначала проверяется; если этого не
+существует, функция object.__annotate__ называется, если она существует.
+
+ФОРВАРДРЕФ: Если object.__annotations__ существует и может быть успешно
+оценен, то используется; в противном случае называется функция
+object.__annotate__. Если ее тоже нет, object.__annotations__ перепробуется
+снова и любая ошибка от доступа к нему будет переоценена.
+
+При вызове object.__annotate__ сначала вызывается FORWARDREF. Если это не
+реализовано, то он проверит, поддерживается ли VALUE_WITH_FAKE_GLOBALS, и
+будет использовать это в поддельной глобальной среде. Если ни один из этих
+форматов не поддерживается, он вернется к использованию VALUE. Если VALUE не
+удается, ошибка от этого вызова будет поднята.
+|python-api-annotationlib.Format.FORWARDREF|
+|python-api-annotationlib.Format.VALUE_WITH_FAKE_GLOBALS|
+|python-api-annotationlib.Format.VALUE|
+
+Если object.__annotate__ существует, то он называется первым, в противном
+случае используется object.__annotations__ и строится с использованием
+annotations_to_string().
+|python-api-annotationlib.annotations_to_string|
+
+При вызове object.__annotate__ сначала вызывается STRING. Если это не
+реализовано, то он проверит, поддерживается ли VALUE_WITH_FAKE_GLOBALS и
+использует ли его в поддельной глобальной среде. Если ни один из этих форматов
+не поддерживается, он вернется к использованию VALUE с результатом,
+преобразованным с помощью annotations_to_string(). Если VALUE не удается,
+ошибка от этого вызова будет поднята.
+|python-api-annotationlib.Format.STRING|
+|python-api-annotationlib.Format.VALUE_WITH_FAKE_GLOBALS|
+|python-api-annotationlib.Format.VALUE|
+|python-api-annotationlib.annotations_to_string|
+
+get_annotations() возвращает новый дикт каждый раз, когда он называется;
+дважды называя его на одном и том же объекте, вы возвращаете два разных, но
+эквивалентных дикта.
+
+Эта функция обрабатывает несколько деталей для вас:
+
+Если eval_str соответствует действительности, значения типа str будут
+нестрингомными с использованием eval(). Это предназначено для использования со
+строчными аннотациями (from __future__ import annotations). Ошибкой является
+установка eval_str на истинность с форматами, отличными от Format.VALUE.
+|python-api-eval| |python-api-annotationlib.Format.VALUE|
+
+Если obj не имеет аннотаций, возвращает пустой дикт. (Функции и методы всегда
+имеют аннотации; классы, модули и другие типы вызываемых файлов могут не иметь
+значения).
+
+Игнорирует унаследованные аннотации на классах, а также аннотации на
+метаклассах.Если класс не имеет собственных аннотаций дикта, возвращает пустой
+дикт.
+
+Все доступы к элементам объекта и значениям дикта осуществляются с
+использованием getattr() и dict.get() для обеспечения безопасности.
+
+eval_str контролирует, заменяются ли значения типа str результатом вызова
+eval() на эти значения:
+|python-api-eval|
+
+Если eval_str соответствует действительности, eval() вызывается значениями
+типа str. (Обратите внимание, что get_annotations() не улавливает исключения;
+если eval() поднимает исключение, он размоет стек после вызова
+get_annotations().)
+|python-api-eval|
+
+Если eval_str является ложным (по умолчанию), значения типа str не изменяются.
+
+globals и locals передаются в eval(); см. документацию для eval() для
+получения дополнительной информации. Если globals или locals является None,
+эта функция может заменить это значение по умолчанию, зависящим от контекста,
+в зависимости от type(obj):
+|python-api-eval|
+
+Если obj является модулем, globals по умолчанию obj.__dict__.
+
+Если obj является классом, globals по умолчанию подается на
+sys.modules[obj.__module__].__dict__, а locals по умолчанию на obj.
+
+Если obj является вызывающим, globals по умолчанию obj.__globals__, хотя если
+obj является обернутой функцией (с использованием functools.update_wrapper())
+или объектом functools.partial, он не обернут до тех пор, пока не будет
+найдена необернутая функция.
+|python-api-function.__globals__| |python-api-functools.update_wrapper|
+|python-api-functools.partial|
+
+Звонок get_annotations() - это наилучшая практика для доступа к аннотациям
+любого объекта. См. Аннотации Лучшие практики для получения дополнительной
+информации о лучших практиках аннотаций.
+
+>
+    >>> def f(a: int, b: str) -> float:
+    ...     pass
+    >>> get_annotations(f)
+    {'a': <class 'int'>, 'b': <class 'str'>, 'return': <class 'float'>}
+<
+
+Добавлено в версии 3.14.
+
+*python-api-annotationlib.type_repr*
+
+annotationlib.type_repr(value)
+
+Преобразовать произвольное значение Python в формат, подходящий для
+использования форматом STRING. Это вызывает repr() для большинства объектов,
+но имеет специальную обработку для некоторых объектов, например, объектов
+типа.
+|python-api-annotationlib.Format.STRING| |python-api-repr|
+
+Это означает, что он предназначен в качестве помощника для пользовательских
+функций аннотации, которые поддерживают формат STRING, но не имеют доступа к
+коду, создающему аннотации. Он также может использоваться для обеспечения
+удобного представления строк для других объектов, которые содержат значения,
+которые обычно встречаются в аннотациях.
+|python-api-annotationlib.Format.STRING|
+
+Добавлено в версии 3.14.
+
+*python-doc-library-annotationlib--recipes*
+
+Рецепты
+
+*python-doc-library-annotationlib--using-annotations-in-a-metaclass*
+
+Использование аннотаций в метаклассе
+
+metaclass может захотеть проверить или даже изменить аннотации в корпусе
+класса во время создания класса. Для этого требуется извлечение аннотаций из
+словаря пространства имен класса. Для классов, созданных с помощью from
+__future__ import annotations, аннотации будут в __annotations__ ключе
+словаря. Для других классов с аннотациями get_annotate_from_class_namespace()
+может использоваться для получения функции аннотации, а
+call_annotate_function() может использоваться для вызова и извлечения
+аннотаций. Использование формата FORWARDREF обычно будет лучшим, потому что
+это позволяет аннотациям ссылаться на имена, которые еще не могут быть решены
+при создании класса.
+|python-doc-reference-datamodel--metaclasses|
+|python-api-annotationlib.get_annotate_from_class_namespace|
+|python-api-annotationlib.call_annotate_function|
+|python-api-annotationlib.Format.FORWARDREF|
+
+Для изменения аннотаций лучше всего создать функцию аннотации обертки, которая
+вызывает исходную функцию аннотации, вносит любые необходимые коррективы и
+возвращает результат.
+
+Ниже приведен пример метакласса, который отфильтровывает все аннотации
+typing.ClassVar из класса и помещает их в отдельный атрибут:
+|python-api-typing.ClassVar|
+
+>
+    import annotationlib
+    import typing
+
+    class ClassVarSeparator(type):
+       def __new__(mcls, name, bases, ns):
+          if "__annotations__" in ns:  # from __future__ import annotations
+             annotations = ns["__annotations__"]
+             classvar_keys = {
+                key for key, value in annotations.items()
+                # Use string comparison for simplicity; a more robust solution
+                # could use annotationlib.ForwardRef.evaluate
+                if value.startswith("ClassVar")
+             }
+             classvars = {key: annotations[key] for key in classvar_keys}
+             ns["__annotations__"] = {
+                key: value for key, value in annotations.items()
+                if key not in classvar_keys
+             }
+             wrapped_annotate = None
+          elif annotate := annotationlib.get_annotate_from_class_namespace(ns):
+             annotations = annotationlib.call_annotate_function(
+                annotate, format=annotationlib.Format.FORWARDREF
+             )
+             classvar_keys = {
+                key for key, value in annotations.items()
+                if typing.get_origin(value) is typing.ClassVar
+             }
+             classvars = {key: annotations[key] for key in classvar_keys}
+
+             def wrapped_annotate(format):
+                annos = annotationlib.call_annotate_function(annotate, format, owner=typ)
+                return {key: value for key, value in annos.items() if key not in classvar_keys}
+
+          else:  # no annotations
+             classvars = {}
+             wrapped_annotate = None
+          typ = super().__new__(mcls, name, bases, ns)
+
+          if wrapped_annotate is not None:
+             # Wrap the original __annotate__ with a wrapper that removes ClassVars
+             typ.__annotate__ = wrapped_annotate
+          typ.classvars = classvars  # Store the ClassVars in a separate attribute
+          return typ
+<
+
+*python-doc-library-annotationlib--creating-a-custom-callable-annotate-function*
+
+Создание пользовательской функции Callable Annotate
+
+Пользовательский аннотировать функции может быть буквальными функциями, такими
+как те, которые автоматически генерируются для функций, классов и модулей. Или
+они могут захотеть использовать инкапсулирование, предоставляемое классами, и
+в этом случае любой вызывающий может использоваться в качестве аннотированной
+функции.
+
+Чтобы обеспечить форматы VALUE, STRING или FORWARDREF напрямую, аннотировать
+функцию должен предоставить следующий атрибут:
+|python-api-annotationlib.Format.VALUE|
+|python-api-annotationlib.Format.STRING|
+|python-api-annotationlib.Format.FORWARDREF|
+
+Звонящий __call__ с подписью __call__(format, /) -> dict, который не поднимает
+NotImplementedError при вызове с поддерживаемым форматом.
+|python-api-NotImplementedError|
+
+Для обеспечения формата VALUE_WITH_FAKE_GLOBALS, который используется для
+автоматического генерирования STRING или FORWARDREF, если они не
+поддерживаются напрямую, аннотировать функции должен предоставить следующие
+атрибуты:
+|python-api-annotationlib.Format.VALUE_WITH_FAKE_GLOBALS|
+|python-api-annotationlib.Format.STRING|
+|python-api-annotationlib.Format.FORWARDREF|
+
+Звонящий __call__ с подписью __call__(format, /) -> dict, который не поднимает
+NotImplementedError при вызове с VALUE_WITH_FAKE_GLOBALS.
+|python-api-NotImplementedError|
+|python-api-annotationlib.Format.VALUE_WITH_FAKE_GLOBALS|
+
+Код объекта __code__, содержащий скомпилированный код для функции аннотации.
+|python-doc-reference-datamodel--code-objects|
+
+Опционально: набор позиционных по умолчанию __defaults__ функции, если
+функция, представленная __code__, использует любые позиционные по умолчанию.
+
+Факультативный: дикт ключевого слова функции по умолчанию __kwdefaults__, если
+функция, представленная __code__, использует любые по умолчанию ключевые
+слова.
+
+Вариант: все остальные Функциональные атрибуты.
+|python-doc-library-inspect|
+
+>
+    class Annotate:
+        called_formats = []
+
+        def __call__(self, format=None, /, *, _self=None):
+            # When called with fake globals, `_self` will be the
+            # actual self value, and `self` will be the format.
+            if _self is not None:
+                self, format = _self, self
+
+            self.called_formats.append(format)
+            if format <= 2:  # VALUE or VALUE_WITH_FAKE_GLOBALS
+                return {"x": MyType}
+            raise NotImplementedError
+
+        __code__ = __call__.__code__
+        __defaults__ = (None,)
+        __kwdefaults__ = property(lambda self: dict(_self=self))
+
+        __globals__ = {}
+        __builtins__ = {}
+        __closure__ = None
+<
+
+Это можно назвать:
+
+>
+    >>> from annotationlib import call_annotate_function, Format
+    >>> call_annotate_function(Annotate(), format=Format.STRING)
+    {'x': 'MyType'}
+<
+
+Или используется в качестве функции аннотации для объекта:
+
+>
+    >>> from annotationlib import get_annotations, Format
+    >>> class C:
+    ...   pass
+    >>> C.__annotate__ = Annotate()
+    >>> get_annotations(C, format=Format.STRING)
+    {'x': 'MyType'}
+<
+
+*python-doc-library-annotationlib--limitations-of-the-string-format*
+
+Ограничения формата STRING
+
+Формат STRING предназначен для приближения к исходному коду аннотации, но
+используемая стратегия реализации означает, что не всегда возможно
+восстановить точный исходный код.
+|python-api-annotationlib.Format.STRING|
+
+Во-первых, струнификатор, конечно, не может восстановить любую информацию,
+которая не присутствует в компилируемом коде, включая комментарии, белое
+пространство, скобки и операции, которые упрощаются компилятором.
+
+Во-вторых, струнификатор может перехватывать практически все операции, в
+которых задействованы имена, выглядящие в каком-то объеме, но он не может
+перехватывать операции, которые работают полностью на константах. Как
+следствие, это также означает, что небезопасно запрашивать формат STRING на
+ненадежном коде: Python достаточно мощный, чтобы можно было добиться
+произвольного выполнения кода даже без доступа к каким-либо глобалам или
+встроенным. Например:
+
+>
+    >>> def f(x: (1).__class__.__base__.__subclasses__()[-1].__init__.__builtins__["print"]("Hello world")): pass
+    ...
+    >>> annotationlib.get_annotations(f, format=annotationlib.Format.STRING)
+    Hello world
+    {'x': 'None'}
+<
+
+Примечание
+
+Этот конкретный пример работает с момента написания, но он опирается на детали
+реализации и не гарантирует работу в будущем.
+
+Среди различных видов выражений, существующих в Python, как представлено
+модулем ast, некоторые выражения поддерживаются, что означает, что формат
+STRING может в целом восстановить исходный код; другие не поддерживаются, что
+означает, что они могут привести к неправильному выводу или ошибке.
+|python-api-module-ast|
+
+Поддерживаются следующие (иногда с оговорками):
+
+ast.BinOp
+|python-api-ast.BinOp|
+
+ast.UnaryOp
+|python-api-ast.UnaryOp|
+
+Поддерживаются ast.Invert (~), ast.UAdd (+) и ast.USub (-).
+|python-api-ast.Invert| |python-api-ast.UAdd| |python-api-ast.USub|
+
+ast.Not (not) не поддерживается
+|python-api-ast.Not|
+
+ast.Dict (кроме случаев распаковки **)
+|python-api-ast.Dict|
+
+ast.Set
+|python-api-ast.Set|
+
+ast.Compare
+|python-api-ast.Compare|
+
+ast.Eq и ast.NotEq поддерживаются
+|python-api-ast.Eq| |python-api-ast.NotEq|
+
+ast.Lt, ast.LtE, ast.Gt и ast.GtE поддерживаются, но операнды могут быть
+перевернуты.
+|python-api-ast.Lt| |python-api-ast.LtE| |python-api-ast.Gt|
+|python-api-ast.GtE|
+
+ast.Is, ast.IsNot, ast.In и ast.NotIn не поддерживаются
+|python-api-ast.Is| |python-api-ast.IsNot| |python-api-ast.In|
+|python-api-ast.NotIn|
+
+ast.Call (кроме случаев распаковки **)
+|python-api-ast.Call|
+
+ast.Constant (хотя и не точное представление постоянной; например,
+последовательности выхода в строках теряются; шестидесятичные числа
+преобразуются в десятичные)
+|python-api-ast.Constant|
+
+ast.Attribute (если значение не является постоянным)
+|python-api-ast.Attribute|
+
+ast.Subscript (если значение не является постоянным)
+|python-api-ast.Subscript|
+
+ast.Starred (распаковка *)
+|python-api-ast.Starred|
+
+ast.Name
+|python-api-ast.Name|
+
+ast.List
+|python-api-ast.List|
+
+ast.Tuple
+|python-api-ast.Tuple|
+
+ast.Slice
+|python-api-ast.Slice|
+
+Следующие не поддерживаются, но бросают информативную ошибку, когда
+сталкиваются с струнификатором:
+
+ast.FormattedValue (f-струны; ошибка не обнаруживается при использовании
+спецификаторов преобразования, таких как!r)
+|python-api-ast.FormattedValue|
+
+ast.JoinedStr (f-струны)
+|python-api-ast.JoinedStr|
+
+Следующие не поддерживаются и приводят к неправильному выходу:
+
+ast.BoolOp (and и or)
+|python-api-ast.BoolOp|
+
+ast.IfExp
+|python-api-ast.IfExp|
+
+ast.Lambda
+|python-api-ast.Lambda|
+
+ast.ListComp
+|python-api-ast.ListComp|
+
+ast.SetComp
+|python-api-ast.SetComp|
+
+ast.DictComp
+|python-api-ast.DictComp|
+
+ast.GeneratorExp
+|python-api-ast.GeneratorExp|
+
+Следующие положения не допускаются в аннотационных областях и поэтому не имеют
+отношения к делу:
+
+ast.NamedExpr (:=)
+|python-api-ast.NamedExpr|
+
+ast.Await
+|python-api-ast.Await|
+
+ast.Yield
+|python-api-ast.Yield|
+
+ast.YieldFrom
+|python-api-ast.YieldFrom|
+
+*python-doc-library-annotationlib--limitations-of-the-forwardref-format*
+
+Ограничения формата FORWARDREF
+
+Формат FORWARDREF стремится максимально производить реальные значения, при
+этом все, что не может быть решено, заменяется объектами ForwardRef. На него в
+целом влияют те же Ограничения, что и формат STRING: аннотации, которые
+выполняют операции над буквами или используют неподдерживаемые типы выражений,
+могут вызывать исключения при оценке с использованием формата FORWARDREF.
+|python-api-annotationlib.Format.FORWARDREF|
+|python-api-annotationlib.ForwardRef| |python-api-annotationlib.Format.STRING|
+
+Ниже приведены несколько примеров поведения с неподдерживаемыми выражениями:
+
+>
+    >>> from annotationlib import get_annotations, Format
+    >>> def zerodiv(x: 1 / 0): ...
+    >>> get_annotations(zerodiv, format=Format.STRING)
+    Traceback (most recent call last):
+      ...
+    ZeroDivisionError: division by zero
+    >>> get_annotations(zerodiv, format=Format.FORWARDREF)
+    Traceback (most recent call last):
+      ...
+    ZeroDivisionError: division by zero
+    >>> def ifexp(x: 1 if y else 0): ...
+    >>> get_annotations(ifexp, format=Format.STRING)
+    {'x': '1'}
+<
+
+*python-doc-library-annotationlib--security-implications-of-introspecting-annotations*
+
+Последствия для безопасности интроспективных аннотаций
+
+Большая часть функциональности в этом модуле включает в себя выполнение кода,
+связанного с аннотациями, который затем может делать произвольные вещи.
+Например, get_annotations() может вызывать произвольный аннотировать функцию,
+а ForwardRef.evaluate() может вызывать eval() на произвольной строке. Код,
+содержащийся в аннотации, может совершать произвольные системные вызовы,
+вводить бесконечный цикл или выполнять любую другую операцию. Это также верно
+для любого доступа атрибута __annotations__ и для различных функций в модуле
+typing, которые работают с аннотациями, такими как typing.get_type_hints().
+|python-api-annotationlib.get_annotations|
+|python-api-annotationlib.ForwardRef.evaluate| |python-api-eval|
+|python-api-object.__annotations__| |python-api-module-typing|
+|python-api-typing.get_type_hints|
+
+Любая проблема безопасности, возникающая из-за этого, также применяется сразу
+после импорта кода, который может содержать ненадежные аннотации: импорт кода
+всегда может вызывать произвольные операции, которые должны быть
+выполнены.Однако небезопасно принимать строки или другой вход из ненадежного
+источника и передавать их любому из API для интроспективных аннотаций,
+например, путем редактирования словаря __annotations__ или непосредственного
+создания объекта ForwardRef.
+|python-api-annotationlib.ForwardRef|
+
+
+vim:tw=78:ts=8:ft=help:norl:

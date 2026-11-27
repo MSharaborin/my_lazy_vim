@@ -1,0 +1,911 @@
+*typescript-doc-decorators*
+Decorators
+
+TypeScript Handbook. © Microsoft и авторы документации.
+Адаптация в формате Neovim help. См. |typescript-coverage|.
+
+|typescript-help|  |typescript-doc-index|
+
+> NOTE &nbsp; Этот документ относится к экспериментальной реализации
+декораторов 2 этапа. Поддержка декоратора 3 этапа доступна с Typescript 5.0.
+> См.: Декораторы в Typescript 5.0
+
+> NOTE&nbsp; This document refers to an experimental stage 2 decorators
+implementation. Stage 3 decorator support is available since Typescript 5.0.
+> See: Decorators in Typescript 5.0
+
+Introduction ~
+
+С введением классов в TypeScript и ES6 теперь существуют определенные
+сценарии, которые требуют дополнительных функций для поддержки аннотирования
+или модификации классов и членов классов. Декораторы предоставляют способ
+добавления как аннотаций, так и синтаксиса метапрограммирования для
+объявлений классов и членов.
+
+With the introduction of Classes in TypeScript and ES6, there now exist
+certain scenarios that require additional features to support annotating or
+modifying classes and class members. Decorators provide a way to add both
+annotations and a meta-programming syntax for class declarations and
+members.
+
+Читать далее (этап 2): Полное руководство по декораторам TypeScript
+
+> Further Reading (stage 2): A Complete Guide to TypeScript Decorators
+
+Чтобы обеспечить экспериментальную поддержку декораторов, вы должны включить
+опцию компилятора `experimentalDecorators` либо в командной строке, либо в
+`tsconfig.json`:
+
+To enable experimental support for decorators, you must enable the
+`experimentalDecorators` compiler option either on the command line or in
+your `tsconfig.json`:
+
+**Command Line**:
+
+>
+    tsc --target ES5 --experimentalDecorators
+<
+
+**tsconfig.json**:
+
+>
+    {
+      "compilerOptions": {
+        "target": "ES5",
+        "experimentalDecorators": true
+      }
+    }
+<
+
+Decorators ~
+
+_Decorator_ - это особый вид декларации, который может быть прикреплен к
+декларации класса, методу, аксессуару, свойству или параметру. Декораторы
+используют форму `@expression`, где `expression` должен оцениваться к
+функции, которая будет называться во время выполнения с информацией о
+оформленной декларации.
+
+A _Decorator_ is a special kind of declaration that can be attached to a
+class declaration, method, accessor, property, or parameter. Decorators use
+the form `@expression`, where `expression` must evaluate to a function that
+will be called at runtime with information about the decorated declaration.
+
+Например, если у нас есть декоратор `@sealed`, мы можем написать функцию
+`sealed` следующим образом:
+
+For example, given the decorator `@sealed` we might write the `sealed`
+function as follows:
+
+>
+    function sealed(target) {
+      // do something with 'target' ...
+    }
+<
+
+Decorator Factories ~
+
+Если мы хотим настроить, как декоратор применяется к декларации, мы можем
+написать фабрику декоратора. _Decorator Factory_ - это просто функция,
+которая возвращает выражение, которое будет называться декоратором во время
+выполнения.
+
+If we want to customize how a decorator is applied to a declaration, we can
+write a decorator factory. A _Decorator Factory_ is simply a function that
+returns the expression that will be called by the decorator at runtime.
+
+Мы можем написать декораторский завод следующим образом:
+
+We can write a decorator factory in the following fashion:
+
+>
+    function color(value: string) {
+      // this is the decorator factory, it sets up
+      // the returned decorator function
+      return function (target) {
+        // this is the decorator
+        // do something with 'target' and 'value'...
+      };
+    }
+<
+
+Decorator Composition ~
+
+К декларации могут быть применены несколько декораторов, например, на одной
+строке:
+
+Multiple decorators can be applied to a declaration, for example on a single
+line:
+
+>
+    // @experimentalDecorators
+    // @noErrors
+    function f() {}
+    function g() {}
+    // ---cut---
+    @f @g x
+<
+
+On multiple lines:
+
+>
+    // @experimentalDecorators
+    // @noErrors
+    function f() {}
+    function g() {}
+    // ---cut---
+    @f
+    @g
+    x
+<
+
+При применении нескольких декораторов к одной декларации их оценка
+аналогична функциональной композиции в математике.В этой модели при
+составлении функций _f_ и _g_ полученный композит (_f_ Ø _g_)(_x_)
+эквивалентен _f_(_g_(_x_)).
+
+When multiple decorators apply to a single declaration, their evaluation is
+similar to function composition in mathematics. In this model, when
+composing functions _f_ and _g_, the resulting composite (_f_ ∘ _g_)(_x_) is
+equivalent to _f_(_g_(_x_)).
+
+Таким образом, при оценке нескольких декораторов по одной декларации в
+TypeScript выполняются следующие действия:
+
+As such, the following steps are performed when evaluating multiple
+decorators on a single declaration in TypeScript:
+
+1.Выражения для каждого декоратора оцениваются сверху донизу. 2. Результаты
+затем называются функциями снизу вверх.
+
+1. The expressions for each decorator are evaluated top-to-bottom. 2. The
+results are then called as functions from bottom-to-top.
+
+Если бы мы использовали фабрики декораторов, мы могли бы наблюдать этот
+порядок оценки следующим примером:
+
+If we were to use decorator factories, we can observe this evaluation order
+with the following example:
+
+>
+    // @experimentalDecorators
+    function first() {
+      console.log("first(): factory evaluated");
+      return function (target: any, propertyKey: string, descriptor: PropertyDescriptor) {
+        console.log("first(): called");
+      };
+    }
+    
+    function second() {
+      console.log("second(): factory evaluated");
+      return function (target: any, propertyKey: string, descriptor: PropertyDescriptor) {
+        console.log("second(): called");
+      };
+    }
+    
+    class ExampleClass {
+      @first()
+      @second()
+      method() {}
+    }
+<
+
+Что бы напечатать этот вывод на консоли:
+
+Which would print this output to the console:
+
+>
+    first(): factory evaluated
+    second(): factory evaluated
+    second(): called
+    first(): called
+<
+
+Decorator Evaluation ~
+
+Существует четко определенный порядок применения декораторов к различным
+декларациям внутри класса:
+
+There is a well defined order to how decorators applied to various
+declarations inside of a class are applied:
+
+1. _Параметры Декораторы_, за которыми следуют _Метод_, _Акцепсор_, или
+_Декораторы собственности_ применяются для каждого экземпляра члена. 2.
+_Параметр Декораторы_, за которым следуют _Метод_, _Акцепсор_ или
+_Декораторы собственности_ применяются для каждого статического члена. 3.
+_Декораторы параметра_ применяются для конструктора. 4. _Класс Декораторы_
+применяются для класса.
+
+1. _Parameter Decorators_, followed by _Method_, _Accessor_, or _Property
+Decorators_ are applied for each instance member. 2. _Parameter Decorators_,
+followed by _Method_, _Accessor_, or _Property Decorators_ are applied for
+each static member. 3. _Parameter Decorators_ are applied for the
+constructor. 4. _Class Decorators_ are applied for the class.
+
+Class Decorators ~
+
+Декоратор класса объявляется непосредственно перед объявлением класса.
+Декоратор класса применяется к конструктору класса и может использоваться
+для наблюдения, изменения или замены определения класса. Декоратор класса не
+может использоваться в файле декларации или в любом другом окружающем
+контексте (например, в классе `declare`).
+
+A _Class Decorator_ is declared just before a class declaration. The class
+decorator is applied to the constructor of the class and can be used to
+observe, modify, or replace a class definition. A class decorator cannot be
+used in a declaration file, or in any other ambient context (such as on a
+`declare` class).
+
+Выражение для классного декоратора будет называться функцией во время
+выполнения, а конструктор декорированного класса — его единственным
+аргументом.
+
+The expression for the class decorator will be called as a function at
+runtime, with the constructor of the decorated class as its only argument.
+
+Если классный декоратор возвращает значение, он заменит декларацию класса
+предоставленной функцией конструктора.
+
+If the class decorator returns a value, it will replace the class
+declaration with the provided constructor function.
+
+NOTE &nbsp; Если вы решите вернуть новую функцию конструктора, вы должны
+позаботиться о поддержании оригинального прототипа. > Логика, которая
+применяет декораторы во время выполнения, не сделает это за вас.
+
+> NOTE&nbsp; Should you choose to return a new constructor function, you
+must take care to maintain the original prototype. > The logic that applies
+decorators at runtime will **not** do this for you.
+
+Ниже приведен пример классного декоратора (`@sealed`), применяемого к классу
+`BugReport`:
+
+The following is an example of a class decorator (`@sealed`) applied to a
+`BugReport` class:
+
+>
+    // @experimentalDecorators
+    function sealed(constructor: Function) {
+      Object.seal(constructor);
+      Object.seal(constructor.prototype);
+    }
+    // ---cut---
+    @sealed
+    class BugReport {
+      type = "report";
+      title: string;
+    
+      constructor(t: string) {
+        this.title = t;
+      }
+    }
+<
+
+Мы можем определить декоратор `@sealed`, используя следующую функцию:
+
+We can define the `@sealed` decorator using the following function
+declaration:
+
+>
+    function sealed(constructor: Function) {
+      Object.seal(constructor);
+      Object.seal(constructor.prototype);
+    }
+<
+
+Когда `@sealed` выполняется, он запечатывает как конструктор, так и его
+прототип, и, следовательно, предотвращает добавление или удаление любой
+дополнительной функциональности из этого класса во время выполнения, получая
+доступ к `BugReport.prototype` или определяя свойства на самом `BugReport`
+(обратите внимание, что классы ES2015 на самом деле являются просто
+синтаксическим сахаром для функций конструктора на основе прототипа).
+
+When `@sealed` is executed, it will seal both the constructor and its
+prototype, and will therefore prevent any further functionality from being
+added to or removed from this class during runtime by accessing
+`BugReport.prototype` or by defining properties on `BugReport` itself (note
+that ES2015 classes are really just syntactic sugar to prototype-based
+constructor functions). This decorator does **not** prevent classes from
+sub-classing `BugReport`.
+
+Далее мы приведем пример того, как переопределить конструктора для установки
+новых дефолтов.
+
+Next we have an example of how to override the constructor to set new
+defaults.
+
+>
+    // @errors: 2339
+    // @experimentalDecorators
+    function reportableClassDecorator<T extends { new (...args: any[]): {} }>(constructor: T) {
+      return class extends constructor {
+        reportingURL = "http://localhost";
+      };
+    }
+    
+    @reportableClassDecorator
+    class BugReport {
+      type = "report";
+      title: string;
+    
+      constructor(t: string) {
+        this.title = t;
+      }
+    }
+    
+    const bug = new BugReport("Needs dark mode");
+    console.log(bug.title); // Prints "Needs dark mode"
+    console.log(bug.type); // Prints "report"
+    
+    // Note that the decorator _does not_ change the TypeScript type
+    // and so the new property `reportingURL` is not known
+    // to the type system:
+    bug.reportingURL;
+<
+
+Method Decorators ~
+
+Декоратор _Method Decorator_ объявляется непосредственно перед декларацией
+метода. Декоратор применяется к _Property Descriptor_ для метода и может
+использоваться для наблюдения, изменения или замены определения метода.
+Декоратор метода не может использоваться в файле декларации, при перегрузке
+или в любом другом окружающем контексте (например, в классе `declare`).
+
+A _Method Decorator_ is declared just before a method declaration. The
+decorator is applied to the _Property Descriptor_ for the method, and can be
+used to observe, modify, or replace a method definition. A method decorator
+cannot be used in a declaration file, on an overload, or in any other
+ambient context (such as in a `declare` class).
+
+Выражение для декоратора метода будет называться функцией во время
+выполнения, со следующими тремя аргументами:
+
+The expression for the method decorator will be called as a function at
+runtime, with the following three arguments:
+
+1. либо конструктивная функция класса для статического элемента, либо
+прототип класса для примерного члена. 2. Имя члена. 3. _Property Descriptor_
+для члена.
+
+1. Either the constructor function of the class for a static member, or the
+prototype of the class for an instance member. 2. The name of the member. 3.
+The _Property Descriptor_ for the member.
+
+NOTE &emsp; _Property Descriptor_ будет `undefined`, если ваша целевая
+аудитория меньше `ES5`.
+
+> NOTE&emsp; The _Property Descriptor_ will be `undefined` if your script
+target is less than `ES5`.
+
+Если декоратор метода возвращает значение, он будет использоваться в
+качестве _Property Descriptor_ для метода.
+
+If the method decorator returns a value, it will be used as the _Property
+Descriptor_ for the method.
+
+NOTE &emsp; Возвратное значение игнорируется, если ваша целевая аудитория
+меньше `ES5`.
+
+> NOTE&emsp; The return value is ignored if your script target is less than
+`ES5`.
+
+Ниже приведен пример метода декоратора (`@enumerable`), применяемого к
+методу на классе `Greeter`:
+
+The following is an example of a method decorator (`@enumerable`) applied to
+a method on the `Greeter` class:
+
+>
+    // @experimentalDecorators
+    function enumerable(value: boolean) {
+      return function (target: any,propertyKey: string,descriptor: PropertyDescriptor) {
+        descriptor.enumerable = value;
+      };
+    }
+    // ---cut---
+    class Greeter {
+      greeting: string;
+      constructor(message: string) {
+        this.greeting = message;
+      }
+    
+      @enumerable(false)
+      greet() {
+        return "Hello, " + this.greeting;
+      }
+    }
+<
+
+Мы можем определить декоратор `@enumerable`, используя следующую функцию:
+
+We can define the `@enumerable` decorator using the following function
+declaration:
+
+>
+    function enumerable(value: boolean) {
+      return function (target: any, propertyKey: string, descriptor: PropertyDescriptor) {
+        descriptor.enumerable = value;
+      };
+    }
+<
+
+Декоратор `@enumerable(false)` здесь — фабрика декораторов.Когда декоратор
+`@enumerable(false)` называется, он модифицирует свойство `enumerable`
+дескриптора свойств.
+
+The `@enumerable(false)` decorator here is a decorator factory. When the
+`@enumerable(false)` decorator is called, it modifies the `enumerable`
+property of the property descriptor.
+
+Accessor Decorators ~
+
+Декоратор доступа _Accessor объявляется непосредственно перед декларацией о
+доступе. Декоратор доступа применяется к _Property Descriptor_ для доступа и
+может использоваться для наблюдения, изменения или замены определений
+доступа. Декоратор доступа не может использоваться в файле декларации или в
+любом другом окружающем контексте (например, в классе `declare`).
+
+An _Accessor Decorator_ is declared just before an accessor declaration. The
+accessor decorator is applied to the _Property Descriptor_ for the accessor
+and can be used to observe, modify, or replace an accessor's definitions. An
+accessor decorator cannot be used in a declaration file, or in any other
+ambient context (such as in a `declare` class).
+
+> NOTE&emsp; TypeScript disallows decorating both the `get` and `set`
+accessor for a single member. > Instead, all decorators for the member must
+be applied to the first accessor specified in document order. > This is
+because decorators apply to a _Property Descriptor_, which combines both the
+`get` and `set` accessor, not each declaration separately.
+
+Выражение для декоратора аксессуара будет называться функцией во время
+выполнения, со следующими тремя аргументами:
+
+The expression for the accessor decorator will be called as a function at
+runtime, with the following three arguments:
+
+1. либо конструктивная функция класса для статического элемента, либо
+прототип класса для примерного члена. 2. Имя члена. 3. _Property Descriptor_
+для члена.
+
+1. Either the constructor function of the class for a static member, or the
+prototype of the class for an instance member. 2. The name of the member. 3.
+The _Property Descriptor_ for the member.
+
+NOTE &emsp; _Property Descriptor_ будет `undefined`, если ваша целевая
+аудитория меньше `ES5`.
+
+> NOTE&emsp; The _Property Descriptor_ will be `undefined` if your script
+target is less than `ES5`.
+
+Если декоратор возвращает значение, оно будет использоваться в качестве
+_Property Descriptor_ для члена.
+
+If the accessor decorator returns a value, it will be used as the _Property
+Descriptor_ for the member.
+
+NOTE &emsp; Возвратное значение игнорируется, если ваша целевая аудитория
+меньше `ES5`.
+
+> NOTE&emsp; The return value is ignored if your script target is less than
+`ES5`.
+
+Ниже приведен пример декоратора аксессуара (`@configurable`), применяемого к
+члену класса `Point`:
+
+The following is an example of an accessor decorator (`@configurable`)
+applied to a member of the `Point` class:
+
+>
+    // @experimentalDecorators
+    function configurable(value: boolean) {
+      return function (
+        target: any,
+        propertyKey: string,
+        descriptor: PropertyDescriptor
+      ) {
+        descriptor.configurable = value;
+      };
+    }
+    // ---cut---
+    class Point {
+      private _x: number;
+      private _y: number;
+      constructor(x: number, y: number) {
+        this._x = x;
+        this._y = y;
+      }
+    
+      @configurable(false)
+      get x() {
+        return this._x;
+      }
+    
+      @configurable(false)
+      get y() {
+        return this._y;
+      }
+    }
+<
+
+Мы можем определить декоратор `@configurable`, используя следующую функцию:
+
+We can define the `@configurable` decorator using the following function
+declaration:
+
+>
+    function configurable(value: boolean) {
+      return function (target: any, propertyKey: string, descriptor: PropertyDescriptor) {
+        descriptor.configurable = value;
+      };
+    }
+<
+
+Property Decorators ~
+
+Декоратор недвижимости объявляется непосредственно перед декларацией
+собственности. Декоратор недвижимости не может использоваться в файле
+декларации или в любом другом окружающем контексте (например, в классе
+`declare`).
+
+A _Property Decorator_ is declared just before a property declaration. A
+property decorator cannot be used in a declaration file, or in any other
+ambient context (such as in a `declare` class).
+
+Выражение для декоратора недвижимости будет называться функцией во время
+выполнения, со следующими двумя аргументами:
+
+The expression for the property decorator will be called as a function at
+runtime, with the following two arguments:
+
+1. либо конструктивная функция класса для статического элемента, либо
+прототип класса для примерного элемента. 2.
+
+1. Either the constructor function of the class for a static member, or the
+prototype of the class for an instance member. 2. The name of the member.
+
+> NOTE&emsp; A _Property Descriptor_ is not provided as an argument to a
+property decorator due to how property decorators are initialized in
+TypeScript. > This is because there is currently no mechanism to describe an
+instance property when defining members of a prototype, and no way to
+observe or modify the initializer for a property. The return value is
+ignored too. > As such, a property decorator can only be used to observe
+that a property of a specific name has been declared for a class.
+
+Мы можем использовать эту информацию для записи метаданных о собственности,
+как в следующем примере:
+
+We can use this information to record metadata about the property, as in the
+following example:
+
+>
+    class Greeter {
+      @format("Hello, %s")
+      greeting: string;
+    
+      constructor(message: string) {
+        this.greeting = message;
+      }
+    
+      greet() {
+        let formatString = getFormat(this, "greeting");
+        return formatString.replace("%s", this.greeting);
+      }
+    }
+<
+
+Затем мы можем определить функции декоратора `@format` и `getFormat`,
+используя следующие функциональные декларации:
+
+We can then define the `@format` decorator and `getFormat` functions using
+the following function declarations:
+
+>
+    import "reflect-metadata";
+    
+    const formatMetadataKey = Symbol("format");
+    
+    function format(formatString: string) {
+      return Reflect.metadata(formatMetadataKey, formatString);
+    }
+    
+    function getFormat(target: any, propertyKey: string) {
+      return Reflect.getMetadata(formatMetadataKey, target, propertyKey);
+    }
+<
+
+Декоратор `@format("Hello, %s")` здесь — фабрика декораторов. Когда
+`@format("Hello, %s")` называется, он добавляет запись метаданных для
+объекта с помощью функции `Reflect.metadata` из библиотеки
+`reflect-metadata`. Когда `getFormat` называется, он считывает значение
+метаданных для формата.
+
+The `@format("Hello, %s")` decorator here is a decorator factory. When
+`@format("Hello, %s")` is called, it adds a metadata entry for the property
+using the `Reflect.metadata` function from the `reflect-metadata` library.
+When `getFormat` is called, it reads the metadata value for the format.
+
+> NOTE &emsp; Этот пример требует библиотеки `reflect-metadata`. > См.
+Метаданные для получения дополнительной информации о библиотеке
+`reflect-metadata`.
+
+> NOTE&emsp; This example requires the `reflect-metadata` library. > See
+Metadata for more information about the `reflect-metadata` library.
+
+Parameter Decorators ~
+
+Декоратор параметров объявляется непосредственно перед декларацией
+параметров. Декоратор параметров применяется к функции для декларирования
+конструктора классов или метода. Декоратор параметров не может
+использоваться в файле декларации, перегрузке или в любом другом окружающем
+контексте (например, в классе `declare`).
+
+A _Parameter Decorator_ is declared just before a parameter declaration. The
+parameter decorator is applied to the function for a class constructor or
+method declaration. A parameter decorator cannot be used in a declaration
+file, an overload, or in any other ambient context (such as in a `declare`
+class).
+
+Выражение для декоратора параметров будет называться функцией во время
+выполнения, со следующими тремя аргументами:
+
+The expression for the parameter decorator will be called as a function at
+runtime, with the following three arguments:
+
+1. либо конструктивная функция класса для статического элемента, либо
+прототип класса для примерного элемента. 2. Имя члена. 3. Порядковый индекс
+параметра в списке параметров функции.
+
+1. Either the constructor function of the class for a static member, or the
+prototype of the class for an instance member. 2. The name of the member. 3.
+The ordinal index of the parameter in the function's parameter list.
+
+NOTE &emsp: Декоратор параметров может использоваться только для наблюдения
+за тем, что параметр был объявлен по методу.
+
+> NOTE&emsp; A parameter decorator can only be used to observe that a
+parameter has been declared on a method.
+
+Возвратная стоимость параметра декоратора игнорируется.
+
+The return value of the parameter decorator is ignored.
+
+Ниже приведен пример декоратора параметров (`@required`), применяемого к
+параметру члена класса `BugReport`:
+
+The following is an example of a parameter decorator (`@required`) applied
+to parameter of a member of the `BugReport` class:
+
+>
+    // @experimentalDecorators
+    function validate(target: any, propertyName: string, descriptor: TypedPropertyDescriptor<any>) {}
+    function required(target: Object, propertyKey: string | symbol, parameterIndex: number) {}
+    // ---cut---
+    class BugReport {
+      type = "report";
+      title: string;
+    
+      constructor(t: string) {
+        this.title = t;
+      }
+    
+      @validate
+      print(@required verbose: boolean) {
+        if (verbose) {
+          return `type: ${this.type}\ntitle: ${this.title}`;
+        } else {
+         return this.title; 
+        }
+      }
+    }
+<
+
+Затем мы можем определить декораторы `@required` и `@validate`, используя
+следующие функциональные декларации:
+
+We can then define the `@required` and `@validate` decorators using the
+following function declarations:
+
+>
+    // @experimentalDecorators
+    // @emitDecoratorMetadata
+    import "reflect-metadata";
+    const requiredMetadataKey = Symbol("required");
+    
+    function required(target: Object, propertyKey: string | symbol, parameterIndex: number) {
+      let existingRequiredParameters: number[] = Reflect.getOwnMetadata(requiredMetadataKey, target, propertyKey) || [];
+      existingRequiredParameters.push(parameterIndex);
+      Reflect.defineMetadata( requiredMetadataKey, existingRequiredParameters, target, propertyKey);
+    }
+    
+    function validate(target: any, propertyName: string, descriptor: TypedPropertyDescriptor<Function>) {
+      let method = descriptor.value!;
+    
+      descriptor.value = function () {
+        let requiredParameters: number[] = Reflect.getOwnMetadata(requiredMetadataKey, target, propertyName);
+        if (requiredParameters) {
+          for (let parameterIndex of requiredParameters) {
+            if (parameterIndex >= arguments.length || arguments[parameterIndex] === undefined) {
+              throw new Error("Missing required argument.");
+            }
+          }
+        }
+        return method.apply(this, arguments);
+      };
+    }
+<
+
+Декоратор `@required` добавляет запись метаданных, которая отмечает параметр
+как требуется. Затем декоратор `@validate` обертывает существующий метод
+`print` в функцию, которая проверяет аргументы, прежде чем ссылаться на
+оригинальный метод.
+
+The `@required` decorator adds a metadata entry that marks the parameter as
+required. The `@validate` decorator then wraps the existing `print` method
+in a function that validates the arguments before invoking the original
+method.
+
+> NOTE &emsp; Этот пример требует библиотеки `reflect-metadata`. > См.
+Метаданные для получения дополнительной информации о библиотеке
+`reflect-metadata`.
+
+> NOTE&emsp; This example requires the `reflect-metadata` library. > See
+Metadata for more information about the `reflect-metadata` library.
+
+Metadata ~
+
+В некоторых примерах используется библиотека `reflect-metadata`, которая
+добавляет полифилл для экспериментальных метаданных API. Эта библиотека еще
+не является частью стандарта ECMAScript (JavaScript). Однако, как только
+декораторы официально приняты в качестве части стандарта ECMAScript, эти
+расширения будут предложены для принятия.
+
+Some examples use the `reflect-metadata` library which adds a polyfill for
+an experimental metadata API. This library is not yet part of the ECMAScript
+(JavaScript) standard. However, once decorators are officially adopted as
+part of the ECMAScript standard these extensions will be proposed for
+adoption.
+
+Вы можете установить эту библиотеку через npm:
+
+You can install this library via npm:
+
+>
+    npm i reflect-metadata --save
+<
+
+TypeScript включает в себя экспериментальную поддержку для излучения
+определенных типов метаданных для деклараций, которые имеют декораторы. Для
+обеспечения этой экспериментальной поддержки необходимо установить опцию
+компилятора `emitDecoratorMetadata` либо в командной строке, либо в
+`tsconfig.json`:
+
+TypeScript includes experimental support for emitting certain types of
+metadata for declarations that have decorators. To enable this experimental
+support, you must set the `emitDecoratorMetadata` compiler option either on
+the command line or in your `tsconfig.json`:
+
+**Command Line**:
+
+>
+    tsc --target ES5 --experimentalDecorators --emitDecoratorMetadata
+<
+
+**tsconfig.json**:
+
+>
+    {
+      "compilerOptions": {
+        "target": "ES5",
+        "experimentalDecorators": true,
+        "emitDecoratorMetadata": true
+      }
+    }
+<
+
+При включении, пока библиотека `reflect-metadata` импортирована,
+дополнительная информация типа дизайна будет отображаться во время
+выполнения.
+
+When enabled, as long as the `reflect-metadata` library has been imported,
+additional design-time type information will be exposed at runtime.
+
+Мы можем увидеть это в действии в следующем примере:
+
+We can see this in action in the following example:
+
+>
+    // @emitDecoratorMetadata
+    // @experimentalDecorators
+    // @strictPropertyInitialization: false
+    import "reflect-metadata";
+    
+    class Point {
+      constructor(public x: number, public y: number) {}
+    }
+    
+    class Line {
+      private _start: Point;
+      private _end: Point;
+    
+      @validate
+      set start(value: Point) {
+        this._start = value;
+      }
+    
+      get start() {
+        return this._start;
+      }
+    
+      @validate
+      set end(value: Point) {
+        this._end = value;
+      }
+    
+      get end() {
+        return this._end;
+      }
+    }
+    
+    function validate<T>(target: any, propertyKey: string, descriptor: TypedPropertyDescriptor<T>) {
+      let set = descriptor.set!;
+    
+      descriptor.set = function (value: T) {
+        let type = Reflect.getMetadata("design:type", target, propertyKey);
+    
+        if (!(value instanceof type)) {
+          throw new TypeError(`Invalid type, got ${typeof value} not ${type.name}.`);
+        }
+    
+        set.call(this, value);
+      };
+    }
+    
+    const line = new Line()
+    line.start = new Point(0, 0)
+    
+    // @ts-ignore
+    // line.end = {}
+    
+    // Fails at runtime with:
+    // > Invalid type, got object not Point
+<
+
+Компилятор TypeScript будет вводить информацию о типе дизайна с помощью
+декоратора `@Reflect.metadata`. Вы можете считать его эквивалентом
+следующего TypeScript:
+
+The TypeScript compiler will inject design-time type information using the
+`@Reflect.metadata` decorator. You could consider it the equivalent of the
+following TypeScript:
+
+>
+    class Line {
+      private _start: Point;
+      private _end: Point;
+    
+      @validate
+      @Reflect.metadata("design:type", Point)
+      set start(value: Point) {
+        this._start = value;
+      }
+      get start() {
+        return this._start;
+      }
+    
+      @validate
+      @Reflect.metadata("design:type", Point)
+      set end(value: Point) {
+        this._end = value;
+      }
+      get end() {
+        return this._end;
+      }
+    }
+<
+
+NOTE &emsp; метаданные Decorator являются экспериментальной функцией и могут
+вносить изменения в будущие выпуски.
+
+> NOTE&emsp; Decorator metadata is an experimental feature and may introduce
+breaking changes in future releases.
+
+vim:tw=78:ft=help:norl:

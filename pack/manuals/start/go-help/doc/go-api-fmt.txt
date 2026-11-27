@@ -1,0 +1,2048 @@
+*go-api-module-fmt*
+Пакет fmt · Go 1.27.4
+
+|go-help|  |go-api-index|
+
+Пакет fmt реализует форматированный I/O с функциями, аналогичными C's printf
+и scanf.
+
+Package fmt implements formatted I/O with functions analogous to C's printf
+and scanf. The format 'verbs' are derived from C's but are simpler.
+
+# Printing
+
+Есть четыре семейства функций печати, определенных их выходным назначением.
+Print, Println и Printf пишут в os.Stdout; Sprint, Sprintln и Sprintf
+возвращают строку; Fprint, Fprintln и Fprintf пишут в io.Writer; и Append,
+Appendln и Appendf добавляют выход к байтовому срезу.
+
+There are four families of printing functions defined by their output
+destination. Print, Println and Printf write to os.Stdout; Sprint, Sprintln
+and Sprintf return a string; Fprint, Fprintln and Fprintf write to an
+io.Writer; and Append, Appendln and Appendf append the output to a byte
+slice.
+
+|go-api-fmt.Print|  |go-api-fmt.Println|  |go-api-fmt.Printf|
+|go-api-os.Stdout|  |go-api-fmt.Sprint|  |go-api-fmt.Sprintln|
+|go-api-fmt.Sprintf|  |go-api-fmt.Fprint|  |go-api-fmt.Fprintln|
+|go-api-fmt.Fprintf|  |go-api-io.Writer|  |go-api-fmt.Append|
+|go-api-fmt.Appendln|  |go-api-fmt.Appendf|
+
+Функции в каждом семействе выполняют форматирование в соответствии с
+окончанием имени. Print, Sprint, Fprint и Append используют формат по
+умолчанию для каждого аргумента, добавляя пространство между операндами,
+когда ни одна из них не является строкой. Println, Sprintln, Fprintln и
+Appendln всегда добавляют пространства и добавляют новую линию. Printf,
+Sprintf, Fprintf и Appendf используют последовательность «глаголов» для
+управления форматированием.
+
+The functions within each family do the formatting according to the end of
+the name. Print, Sprint, Fprint and Append use the default format for each
+argument, adding a space between operands when neither is a string. Println,
+Sprintln, Fprintln and Appendln always add spaces and append a newline.
+Printf, Sprintf, Fprintf and Appendf use a sequence of "verbs" to control
+the formatting.
+
+The verbs:
+
+General:
+
+>
+    %v  the value in a default format
+        when printing structs, the plus flag (%+v) adds field names
+    %#v a Go-syntax representation of the value
+        (floating-point infinities and NaNs print as ±Inf and NaN)
+    %T  a Go-syntax representation of the type of the value
+    %%  a literal percent sign; consumes no value
+<
+
+Boolean:
+
+>
+    %t  the word true or false
+<
+
+Integer:
+
+>
+    %b  base 2
+    %c  the character represented by the corresponding Unicode code point
+    %d  base 10
+    %o  base 8
+    %O  base 8 with 0o prefix
+    %q  a single-quoted rune literal safely escaped with Go syntax.
+    %x  base 16, with lower-case letters for a-f
+    %X  base 16, with upper-case letters for A-F
+    %U  Unicode format: U+1234; same as "U+%04X"
+<
+
+Плавающая точка и сложные составляющие:
+
+Floating-point and complex constituents:
+
+>
+    %b  decimalless scientific notation with exponent a power of two,
+        in the manner of strconv.FormatFloat with the 'b' format,
+        e.g. -123456p-78
+    %e  scientific notation, e.g. -1.234456e+78
+    %E  scientific notation, e.g. -1.234456E+78
+    %f  decimal point but no exponent, e.g. 123.456
+    %F  synonym for %f
+    %g  %e for large exponents, %f otherwise. Precision is discussed below.
+    %G  %E for large exponents, %F otherwise
+    %x  hexadecimal notation (with decimal power of two exponent), e.g. -0x1.23abcp+20
+    %X  upper-case hexadecimal notation, e.g. -0X1.23ABCP+20
+<
+
+>
+    The exponent is always a decimal integer.
+    For formats other than %b the exponent is at least two digits.
+<
+
+Струны и кусочки байтов (обработанные эквивалентно с этими глаголами):
+
+String and slice of bytes (treated equivalently with these verbs):
+
+>
+    %s  the uninterpreted bytes of the string or slice
+    %q  a double-quoted string safely escaped with Go syntax
+    %x  base 16, lower-case, two characters per byte
+    %X  base 16, upper-case, two characters per byte
+<
+
+Slice:
+
+>
+    %p  address of 0th element in base 16 notation, with leading 0x
+<
+
+Pointer:
+
+>
+    %p  base 16 notation, with leading 0x
+    The %b, %d, %o, %x and %X verbs also work with pointers,
+    formatting the value exactly as if it were an integer.
+<
+
+Формат по умолчанию для %v:
+
+The default format for %v is:
+
+>
+    bool:                    %t
+    int, int8 etc.:          %d
+    uint, uint8 etc.:        %d, %#x if printed with %#v
+    float32, complex64, etc: %g
+    string:                  %s
+    chan:                    %p
+    pointer:                 %p
+<
+
+Для сложных объектов элементы печатаются с использованием этих правил,
+рекурсивно, изложенных следующим образом:
+
+For compound objects, the elements are printed using these rules,
+recursively, laid out like this:
+
+>
+    struct:             {field0 field1 ...}
+    array, slice:       [elem0 elem1 ...]
+    maps:               map[key1:value1 key2:value2 ...]
+    pointer to above:   &{}, &[], &map[]
+<
+
+Ширина определяется необязательным десятичным числом, непосредственно
+предшествующим глаголу. При отсутствии ширина - это все, что необходимо для
+представления значения. Точность определяется после (необязательной) ширины
+периодом, за которым следует десятичное число. Если не существует периода,
+используется точность по умолчанию. Период без следующего числа указывает
+точность нуля. Примеры:
+
+Width is specified by an optional decimal number immediately preceding the
+verb. If absent, the width is whatever is necessary to represent the value.
+Precision is specified after the (optional) width by a period followed by a
+decimal number. If no period is present, a default precision is used. A
+period with no following number specifies a precision of zero. Examples:
+
+>
+    %f     default width, default precision
+    %9f    width 9, default precision
+    %.2f   default width, precision 2
+    %9.2f  width 9, precision 2
+    %9.f   width 9, precision 0
+<
+
+Ширина и точность измеряются в единицах точек кода Unicode, то есть рун.
+(Это отличается от C's printf, где единицы всегда измеряются в байтах.)
+Любой или оба флага могут быть заменены символом «*», в результате чего их
+значения будут получены из следующего операнда (перед тем, чтобы
+форматировать), который должен быть типа int.
+
+Width and precision are measured in units of Unicode code points, that is,
+runes. (This differs from C's printf where the units are always measured in
+bytes.) Either or both of the flags may be replaced with the character '*',
+causing their values to be obtained from the next operand (preceding the one
+to format), which must be of type int.
+
+Для большинства значений ширина — это минимальное количество рун на выходе,
+при необходимости обкладывающих отформатированную форму пространствами.
+
+For most values, width is the minimum number of runes to output, padding the
+formatted form with spaces if necessary.
+
+Для строк, байтовых срезов и байтовых массивов, однако, точность
+ограничивает длину входа, который должен быть отформатирован (не размер
+вывода), усечение, если это необходимо. Обычно он измеряется в рунах, но для
+этих типов при форматировании с форматом %x или %X он измеряется в байтах.
+
+For strings, byte slices and byte arrays, however, precision limits the
+length of the input to be formatted (not the size of the output), truncating
+if necessary. Normally it is measured in runes, but for these types when
+formatted with the %x or %X format it is measured in bytes.
+
+Для значений с плавающей точкой ширина устанавливает минимальную ширину поля
+и точность устанавливает число мест после десятичного знака, если это
+уместно, за исключением того, что для точности %g/%G задает максимальное
+количество значимых цифр (удалены нулевые значения). Например, при условии
+12. 345 формат %6,3f печатает 12. 345 в то время как %,3g печатает 12.3. По
+умолчанию точность для %e, %f и %#g составляет 6; для %g это наименьшее
+количество цифр, необходимых для однозначного определения значения.
+
+For floating-point values, width sets the minimum width of the field and
+precision sets the number of places after the decimal, if appropriate,
+except that for %g/%G precision sets the maximum number of significant
+digits (trailing zeros are removed). For example, given 12.345 the format
+%6.3f prints 12.345 while %.3g prints 12.3. The default precision for %e, %f
+and %#g is 6; for %g it is the smallest number of digits necessary to
+identify the value uniquely.
+
+Для комплексных чисел ширина и точность применяются к двум компонентам
+независимо, и результат скобки, поэтому %f, применяемый к 1,2 + 3,4i,
+производит (1. 200000 + 3,400000i).
+
+For complex numbers, the width and precision apply to the two components
+independently and the result is parenthesized, so %f applied to 1.2+3.4i
+produces (1.200000+3.400000i).
+
+При форматировании одной целочисленной точки кода или строки руны (тип
+[]rune) с %q недействительные точки кода Unicode изменяются на символ замены
+Unicode U+ FFFD, как в strconv.QuoteRune.
+
+When formatting a single integer code point or a rune string (type []rune)
+with %q, invalid Unicode code points are changed to the Unicode replacement
+character, U+FFFD, as in strconv.QuoteRune.
+
+|go-api-strconv.QuoteRune|
+
+Other flags:
+
+>
+    '+' always print a sign for numeric values;
+        guarantee ASCII-only output for %q (%+q)
+    '-' pad with spaces on the right rather than the left (left-justify the field)
+    '#' alternate format: add leading 0b for binary (%#b), 0 for octal (%#o),
+        0x or 0X for hex (%#x or %#X); suppress 0x for %p (%#p);
+        for %q, print a raw (backquoted) string if [strconv.CanBackquote]
+        returns true;
+        always print a decimal point for %e, %E, %f, %F, %g and %G;
+        do not remove trailing zeros for %g and %G;
+        write e.g. U+0078 'x' if the character is printable for %U (%#U)
+    ' ' (space) leave a space for elided sign in numbers (% d);
+        put spaces between bytes printing strings or slices in hex (% x, % X)
+    '0' pad with leading zeros rather than spaces;
+        for numbers, this moves the padding after the sign
+<
+
+Флаги игнорируются глаголами, которые их не ожидают. Например, нет
+альтернативного десятичного формата, поэтому %#d и %d ведут себя одинаково.
+
+Flags are ignored by verbs that do not expect them. For example there is no
+alternate decimal format, so %#d and %d behave identically.
+
+Для каждой функции, подобной Printf, также существует функция Print, которая
+не принимает формат и эквивалентна выражению %v для каждого операнда.Другой
+вариант Println вставляет заготовки между операндами и добавляет новую
+линию.
+
+For each Printf-like function, there is also a Print function that takes no
+format and is equivalent to saying %v for every operand. Another variant
+Println inserts blanks between operands and appends a newline.
+
+Независимо от глагола, если операнд является значением интерфейса,
+используется внутреннее конкретное значение, а не сам интерфейс.
+
+Regardless of the verb, if an operand is an interface value, the internal
+concrete value is used, not the interface itself. Thus:
+
+>
+    var i interface{} = 23
+    fmt.Printf("%v\n", i)
+<
+
+Выберите 23.
+
+will print 23.
+
+За исключением случаев, когда глаголы глаголов %T и %p печатаются, для
+операндов, реализующих определенные интерфейсы, применяются специальные
+соображения форматирования.
+
+Except when printed using the verbs %T and %p, special formatting
+considerations apply for operands that implement certain interfaces. In
+order of application:
+
+1.Если операнд является reflect.Value, операнд заменяется конкретным
+значением, которое он содержит, и печать продолжается следующим правилом.
+
+1. If the operand is a reflect.Value, the operand is replaced by the
+concrete value that it holds, and printing continues with the next rule.
+
+|go-api-reflect.Value|
+
+2. Если операнд реализует интерфейс Формат, он будет задействован. В этом
+случае интерпретация глаголов и флагов контролируется этой реализацией.
+
+2. If an operand implements the Formatter interface, it will be invoked. In
+this case the interpretation of verbs and flags is controlled by that
+implementation.
+
+|go-api-fmt.Formatter|
+
+3.Если глагол %v используется с флагом # (%#v), а операнд реализует
+интерфейс GoStringer, то он будет использован.
+
+3. If the %v verb is used with the # flag (%#v) and the operand implements
+the GoStringer interface, that will be invoked.
+
+|go-api-fmt.GoStringer|
+
+Если формат (который неявно %v для Println и т.д.) действителен для строки
+(%s %q %x %X), или является %v, но не %#v, применяются следующие два
+правила:
+
+If the format (which is implicitly %v for Println etc.) is valid for a
+string (%s %q %x %X), or is %v but not %#v, the following two rules apply:
+
+|go-api-fmt.Println|
+
+4.Если операнд реализует интерфейс ошибки, то для преобразования объекта в
+строку будет использован метод ошибки, который затем будет отформатирован в
+соответствии с требованиями глагола (если таковой имеется).
+
+4. If an operand implements the error interface, the Error method will be
+invoked to convert the object to a string, which will then be formatted as
+required by the verb (if any).
+
+5.Если операнд реализует метод String() строки, этот метод будет использован
+для преобразования объекта в строку, которая затем будет отформатирована в
+соответствии с требованиями глагола (если таковой имеется).
+
+5. If an operand implements method String() string, that method will be
+invoked to convert the object to a string, which will then be formatted as
+required by the verb (if any).
+
+Для составных операндов, таких как срезы и структуры, формат применяется к
+элементам каждого операнда, рекурсивно, а не к операнду в целом.Таким
+образом, %q будет цитировать каждый элемент среза струн, а %6,2f будет
+управлять форматированием для каждого элемента массива с плавающей запятой.
+
+For compound operands such as slices and structs, the format applies to the
+elements of each operand, recursively, not to the operand as a whole. Thus
+%q will quote each element of a slice of strings, and %6.2f will control
+formatting for each element of a floating-point array.
+
+Однако при печати байтового кусочка с струнным глаголом (%s %q %x %X) он
+обрабатывается идентично струне, как единый элемент.
+
+However, when printing a byte slice with a string-like verb (%s %q %x %X),
+it is treated identically to a string, as a single item.
+
+Во избежание рецидивов в таких случаях, как
+
+To avoid recursion in cases such as
+
+>
+    type X string
+    func (x X) String() string { return Sprintf("<%s>", x) }
+<
+
+Преобразовать значение перед повторением:
+
+convert the value before recurring:
+
+>
+    func (x X) String() string { return Sprintf("<%s>", string(x)) }
+<
+
+Бесконечная рекурсия может быть также вызвана самореферентными структурами
+данных, такими как срез, который содержит себя в качестве элемента, если у
+этого типа есть метод Струны.Такие патологии встречаются редко, однако и
+пакет не защищает от них.
+
+Infinite recursion can also be triggered by self-referential data
+structures, such as a slice that contains itself as an element, if that type
+has a String method. Such pathologies are rare, however, and the package
+does not protect against them.
+
+При печати структуры FMT не может и, следовательно, не использует методы
+форматирования, такие как ошибка или строка на неэкспортированных полях.
+
+When printing a struct, fmt cannot and therefore does not invoke formatting
+methods such as Error or String on unexported fields.
+
+# Явные индексы аргументов
+
+# Explicit argument indexes
+
+В Printf, Sprintf, Fprintf и Appendf поведение по умолчанию для каждого
+глагола форматирования форматирует последовательные аргументы, принятые в
+вызове. Однако, нотация [n] непосредственно перед глаголом указывает, что
+вместо этого следует форматировать n-й одноиндексированный аргумент. Та же
+нотация перед «*» для ширины или точности выбирает индекс аргумента,
+удерживающий значение. После обработки скобчатого выражения [n] последующие
+глаголы будут использовать аргументы n+1, n+2 и т. д., если не указано иное.
+
+In Printf, Sprintf, Fprintf, and Appendf, the default behavior is for each
+formatting verb to format successive arguments passed in the call. However,
+the notation [n] immediately before the verb indicates that the nth
+one-indexed argument is to be formatted instead. The same notation before a
+'*' for a width or precision selects the argument index holding the value.
+After processing a bracketed expression [n], subsequent verbs will use
+arguments n+1, n+2, etc. unless otherwise directed.
+
+|go-api-fmt.Printf|  |go-api-fmt.Sprintf|  |go-api-fmt.Fprintf|
+|go-api-fmt.Appendf|
+
+For example,
+
+>
+    fmt.Sprintf("%[2]d %[1]d\n", 11, 22)
+<
+
+Выдача «22 11», в то время как
+
+will yield "22 11", while
+
+>
+    fmt.Sprintf("%[3]*.[2]*[1]f", 12.0, 2, 6)
+<
+
+equivalent to
+
+>
+    fmt.Sprintf("%6.2f", 12.0)
+<
+
+will yield " 12.00". Because an explicit index affects subsequent verbs,
+this notation can be used to print the same values multiple times by
+resetting the index for the first argument to be repeated:
+
+>
+    fmt.Sprintf("%d %d %#[1]x %#x", 16, 17)
+<
+
+В результате будет получено значение 16 17 0x10 0x11.
+
+will yield "16 17 0x10 0x11".
+
+#Ошибки формата
+
+# Format errors
+
+Если для глагола приведен неверный аргумент, например, предоставление строки
+%d, генерируемая строка будет содержать описание проблемы, как в этих
+примерах:
+
+If an invalid argument is given for a verb, such as providing a string to
+%d, the generated string will contain a description of the problem, as in
+these examples:
+
+>
+    Wrong type or unknown verb: %!verb(type=value)
+        Printf("%d", "hi"):        %!d(string=hi)
+    Too many arguments: %!(EXTRA type=value)
+        Printf("hi", "guys"):      hi%!(EXTRA string=guys)
+    Too few arguments: %!verb(MISSING)
+        Printf("hi%d"):            hi%!d(MISSING)
+    Non-int for width or precision: %!(BADWIDTH) or %!(BADPREC)
+        Printf("%*s", 4.5, "hi"):  %!(BADWIDTH)hi
+        Printf("%.*s", 4.5, "hi"): %!(BADPREC)hi
+    Invalid or invalid use of argument index: %!(BADINDEX)
+        Printf("%*[2]d", 7):       %!d(BADINDEX)
+        Printf("%.[2]d", 7):       %!d(BADINDEX)
+<
+
+Все ошибки начинаются со строки «%!», за которой иногда следует один символ
+(глагол) и заканчиваются описанием в скобках.
+
+All errors begin with the string "%!" followed sometimes by a single
+character (the verb) and end with a parenthesized description.
+
+Если метод ошибки или струны вызывает панику, когда вызывается печатной
+процедурой, пакет fmt переформатирует сообщение об ошибке из паники, украсив
+его указанием, что оно прошло через пакет fmt. Например, если метод струн
+вызывает панику («плохой»), полученное отформатированное сообщение будет
+выглядеть как
+
+If an Error or String method triggers a panic when called by a print
+routine, the fmt package reformats the error message from the panic,
+decorating it with an indication that it came through the fmt package. For
+example, if a String method calls panic("bad"), the resulting formatted
+message will look like
+
+>
+    %!s(PANIC=bad)
+<
+
+%!s просто показывает глагол печати, используемый при сбое. Если паника
+вызвана приемником nil к методу Error, String или GoString, однако, выходом
+является строка без окрашивания «< nil >».
+
+The %!s just shows the print verb in use when the failure occurred. If the
+panic is caused by a nil receiver to an Error, String, or GoString method,
+however, the output is the undecorated string, "<nil>".
+
+Many packages whose APIs involve string formatting expose a trio of
+functions similar to Print, Printf, and Println. For example, the log.Print,
+log.Printf and log.Println functions forward their arguments to the
+corresponding functions in this package. To avoid confusion, other wrapper
+functions should follow the naming and behavioral conventions established by
+this package. In particular, a single function should not choose between
+literal printing (like Print) and formatted printing (like Printf) based on
+the number of arguments; instead, provide separate functions.
+
+|go-api-fmt.Print|  |go-api-fmt.Printf|  |go-api-fmt.Println|
+|go-api-log.Print|  |go-api-log.Printf|  |go-api-log.Println|
+
+# Scanning
+
+Аналогичный набор функций сканирует отформатированный текст, чтобы получить
+значения. Сканирование, сканирование и сканирование считываются из os.Stdin;
+Fscan, Fscanf и Fscanln считываются из заданного io.Reader; Сканирование,
+сканирование и сканирование считываются из строки аргумента.
+
+An analogous set of functions scans formatted text to yield values. Scan,
+Scanf and Scanln read from os.Stdin; Fscan, Fscanf and Fscanln read from a
+specified io.Reader; Sscan, Sscanf and Sscanln read from an argument string.
+
+|go-api-fmt.Scan|  |go-api-fmt.Scanf|  |go-api-fmt.Scanln|
+|go-api-os.Stdin|  |go-api-fmt.Fscan|  |go-api-fmt.Fscanf|
+|go-api-fmt.Fscanln|  |go-api-io.Reader|  |go-api-fmt.Sscan|
+|go-api-fmt.Sscanf|  |go-api-fmt.Sscanln|
+
+Сканирование, Fscan, Sscan рассматривают новые линии во входе как
+пространства.
+
+Scan, Fscan, Sscan treat newlines in the input as spaces.
+
+|go-api-fmt.Scan|  |go-api-fmt.Fscan|  |go-api-fmt.Sscan|
+
+Scanln, Fscanln и Sscanln прекращают сканирование на новой линии и требуют,
+чтобы за ними следовала новая линия или EOF.
+
+Scanln, Fscanln and Sscanln stop scanning at a newline and require that the
+items be followed by a newline or EOF.
+
+|go-api-fmt.Scanln|  |go-api-fmt.Fscanln|  |go-api-fmt.Sscanln|
+
+Scanf, Fscanf и Sscanf разбирают аргументы по строке формата, аналогичной
+строке Printf. В тексте, который следует, «пространство» означает любой
+символ Unicode whitespace, кроме новой строки.
+
+Scanf, Fscanf, and Sscanf parse the arguments according to a format string,
+analogous to that of Printf. In the text that follows, 'space' means any
+Unicode whitespace character except newline.
+
+|go-api-fmt.Scanf|  |go-api-fmt.Fscanf|  |go-api-fmt.Sscanf|
+|go-api-fmt.Printf|
+
+In the format string, a verb introduced by the % character consumes and
+parses input; these verbs are described in more detail below. A character
+other than %, space, or newline in the format consumes exactly that input
+character, which must be present. A newline with zero or more spaces before
+it in the format string consumes zero or more spaces in the input followed
+by a single newline or the end of the input. A space following a newline in
+the format string consumes zero or more spaces in the input. Otherwise, any
+run of one or more spaces in the format string consumes as many spaces as
+possible in the input. Unless the run of spaces in the format string appears
+adjacent to a newline, the run must consume at least one space from the
+input or find the end of the input.
+
+Обработка пространств и новых линий отличается от обработки семейства
+C-scanf: в C новые линии рассматриваются как любое другое пространство, и
+это никогда не является ошибкой, когда ряд пространств в строке формата не
+находит места для потребления во входе.
+
+The handling of spaces and newlines differs from that of C's scanf family:
+in C, newlines are treated as any other space, and it is never an error when
+a run of spaces in the format string finds no spaces to consume in the
+input.
+
+Глаголы ведут себя аналогично глаголам Printf. Например, %x будет
+сканировать целое число как шестнадцатеричное число, а %v будет сканировать
+формат представления по умолчанию для значения. Глаголы Printf %p и %T и
+флаги # и + не реализуются. Для значений с плавающей точкой и комплексом все
+действительные глаголы форматирования (%b %e %E %f %F %g %G %x %X и %v)
+эквивалентны и принимают как десятичную, так и шестидесятичную нотацию
+(например: «2.3e+7», «0x4.5p-8») и знаки, разделяющие цифры (например: «3.
+14159_26535_89793»).
+
+The verbs behave analogously to those of Printf. For example, %x will scan
+an integer as a hexadecimal number, and %v will scan the default
+representation format for the value. The Printf verbs %p and %T and the
+flags # and + are not implemented. For floating-point and complex values,
+all valid formatting verbs (%b %e %E %f %F %g %G %x %X and %v) are
+equivalent and accept both decimal and hexadecimal notation (for example:
+"2.3e+7", "0x4.5p-8") and digit-separating underscores (for example:
+"3.14159_26535_89793").
+
+|go-api-fmt.Printf|
+
+Ввод, обрабатываемый глаголами, неявно пространственно-ограничен: реализация
+каждого глагола, кроме %c, начинается с выбраковки ведущих пространств из
+оставшегося ввода, а глагол %s (и %v чтения в строку) перестает потреблять
+вход при первом пространстве или новом значении строки.
+
+Input processed by verbs is implicitly space-delimited: the implementation
+of every verb except %c starts by discarding leading spaces from the
+remaining input, and the %s verb (and %v reading into a string) stops
+consuming input at the first space or newline character.
+
+Знакомые префиксы установления базы 0b (двоичный), 0o и 0 (октальный) и 0x
+(гексадециальный) принимаются при сканировании целых чисел без формата или с
+глаголом %v, как и знаки, разделяющие цифры.
+
+The familiar base-setting prefixes 0b (binary), 0o and 0 (octal), and 0x
+(hexadecimal) are accepted when scanning integers without a format or with
+the %v verb, as are digit-separating underscores.
+
+Ширина интерпретируется во входном тексте, но нет синтаксиса для
+сканирования с точностью (нет %5,2f, только %5f). Если ширина предусмотрена,
+она применяется после того, как ведущие пространства обрезаны и указывает
+максимальное количество рун для чтения, чтобы удовлетворить глагол.
+
+Width is interpreted in the input text but there is no syntax for scanning
+with a precision (no %5.2f, just %5f). If width is provided, it applies
+after leading spaces are trimmed and specifies the maximum number of runes
+to read to satisfy the verb. For example,
+
+>
+    Sscanf(" 1234567 ", "%5s%d", &s, &i)
+<
+
+будет устанавливаться на «12345», а i на 67, пока
+
+will set s to "12345" and i to 67 while
+
+>
+    Sscanf(" 12 34 567 ", "%5s%d", &s, &i)
+<
+
+Вместо этого мы настраиваем s на 12, а i на 34.
+
+will set s to "12" and i to 34.
+
+Во всех функциях сканирования возврат вагона, за которым немедленно следует
+новая линия, рассматривается как простая новая линия (\r\n означает то же
+самое, что \n).
+
+In all the scanning functions, a carriage return followed immediately by a
+newline is treated as a plain newline (\r\n means the same as \n).
+
+Во всех функциях сканирования, если операнд реализует способ Сканирования
+(то есть реализует интерфейс Сканнера), этот метод будет использоваться для
+сканирования текста для этого операнда.Кроме того, если число сканируемых
+аргументов меньше числа представленных аргументов, возвращается ошибка.
+
+In all the scanning functions, if an operand implements method Scan (that
+is, it implements the Scanner interface) that method will be used to scan
+the text for that operand. Also, if the number of arguments scanned is less
+than the number of arguments provided, an error is returned.
+
+|go-api-fmt.Scan|  |go-api-fmt.Scanner|
+
+Все аргументы, которые необходимо отсканировать, должны быть либо
+указателями на основные типы, либо реализациями интерфейса Сканнера.
+
+All arguments to be scanned must be either pointers to basic types or
+implementations of the Scanner interface.
+
+|go-api-fmt.Scanner|
+
+Как и Scanf и Fscanf, Sscanf не нужно потреблять весь свой вход. Нет способа
+восстановить, сколько входной строки Sscanf использовалось.
+
+Like Scanf and Fscanf, Sscanf need not consume its entire input. There is no
+way to recover how much of the input string Sscanf used.
+
+|go-api-fmt.Scanf|  |go-api-fmt.Fscanf|  |go-api-fmt.Sscanf|
+
+Note: Fscan etc. can read one character (rune) past the input they return,
+which means that a loop calling a scan routine may skip some of the input.
+This is usually a problem only when there is no space between input values.
+If the reader provided to Fscan implements ReadRune, that method will be
+used to read characters. If the reader also implements UnreadRune, that
+method will be used to save the character and successive calls will not lose
+data. To attach ReadRune and UnreadRune methods to a reader without that
+capability, use bufio.NewReader.
+
+|go-api-fmt.Fscan|  |go-api-bufio.NewReader|
+
+СОСТАВ ПАКЕТА ~
+
+  |go-api-fmt.Append|  функция
+  |go-api-fmt.Appendf|  функция
+  |go-api-fmt.Appendln|  функция
+  |go-api-fmt.Errorf|  функция
+  |go-api-fmt.FormatString|  функция
+  |go-api-fmt.Formatter|  тип
+  |go-api-fmt.Fprint|  функция
+  |go-api-fmt.Fprintf|  функция
+  |go-api-fmt.Fprintln|  функция
+  |go-api-fmt.Fscan|  функция
+  |go-api-fmt.Fscanf|  функция
+  |go-api-fmt.Fscanln|  функция
+  |go-api-fmt.GoStringer|  тип
+  |go-api-fmt.Print|  функция
+  |go-api-fmt.Printf|  функция
+  |go-api-fmt.Println|  функция
+  |go-api-fmt.Scan|  функция
+  |go-api-fmt.ScanState|  тип
+  |go-api-fmt.Scanf|  функция
+  |go-api-fmt.Scanln|  функция
+  |go-api-fmt.Scanner|  тип
+  |go-api-fmt.Sprint|  функция
+  |go-api-fmt.Sprintf|  функция
+  |go-api-fmt.Sprintln|  функция
+  |go-api-fmt.Sscan|  функция
+  |go-api-fmt.Sscanf|  функция
+  |go-api-fmt.Sscanln|  функция
+  |go-api-fmt.State|  тип
+  |go-api-fmt.Stringer|  тип
+
+============================================================================
+*go-api-fmt.Append*
+fmt.Append
+
+В перечне API с Go 1.19.
+
+>
+    func Append(b []byte, a ...any) []byte
+<
+
+Добавить форматы, используя форматы по умолчанию для своих операндов,
+добавляя результат к байтовому срезу, и возвращает обновленный срез. Пробелы
+добавляются между операндами, когда ни один из них не является строкой.
+
+Append formats using the default formats for its operands, appends the
+result to the byte slice, and returns the updated slice. Spaces are added
+between operands when neither is a string.
+
+Исходник: src/fmt/print.go
+
+============================================================================
+*go-api-fmt.Appendf*
+fmt.Appendf
+
+В перечне API с Go 1.19.
+
+>
+    func Appendf(b []byte, format string, a ...any) []byte
+<
+
+Форматы Appendf согласно спецификатору формата, добавляют результат к
+байтовому срезу и возвращают обновленный срез.
+
+Appendf formats according to a format specifier, appends the result to the
+byte slice, and returns the updated slice.
+
+Исходник: src/fmt/print.go
+
+============================================================================
+*go-api-fmt.Appendln*
+fmt.Appendln
+
+В перечне API с Go 1.19.
+
+>
+    func Appendln(b []byte, a ...any) []byte
+<
+
+Прибавляйте форматы с использованием форматов по умолчанию для своих
+операндов, добавляйте результат к байтовому срезу и возвращайте обновленный
+срез. Пространства всегда добавляются между операндами и добавляется новая
+линия.
+
+Appendln formats using the default formats for its operands, appends the
+result to the byte slice, and returns the updated slice. Spaces are always
+added between operands and a newline is appended.
+
+Исходник: src/fmt/print.go
+
+============================================================================
+*go-api-fmt.Errorf*
+fmt.Errorf
+
+>
+    func Errorf(format string, a ...any) (err error)
+<
+
+Ошибка форматируется согласно спецификатору формата и возвращает строку в
+качестве значения, удовлетворяющего ошибке.
+
+Errorf formats according to a format specifier and returns the string as a
+value that satisfies error.
+
+Если спецификатор формата включает в себя глагол %w с операндом ошибки,
+возвращенная ошибка будет реализовывать метод Unwrap, возвращающий операнду.
+Если существует более одного глагола %w, возвращенная ошибка будет
+реализовывать метод Unwrap, возвращающий [] ошибку, содержащую все операнды
+%w в порядке, в котором они появляются в аргументах. Недействительно
+поставлять глагол %w с операндом, который не реализует интерфейс ошибки. В
+противном случае глагол %w является синонимом %v.
+
+If the format specifier includes a %w verb with an error operand, the
+returned error will implement an Unwrap method returning the operand. If
+there is more than one %w verb, the returned error will implement an Unwrap
+method returning a []error containing all the %w operands in the order they
+appear in the arguments. It is invalid to supply the %w verb with an operand
+that does not implement the error interface. The %w verb is otherwise a
+synonym for %v.
+
+Исходник: src/fmt/errors.go
+
+Пример из исходников Go ~
+
+The Errorf function lets us use formatting features to create descriptive
+error messages.
+
+>
+    package main
+    
+    import (
+        "fmt"
+    )
+    
+    func main() {
+        const name, id = "bueller", 17
+        err := fmt.Errorf("user %q (id %d) not found", name, id)
+        fmt.Println(err.Error())
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    user "bueller" (id 17) not found
+<
+
+============================================================================
+*go-api-fmt.FormatString*
+fmt.FormatString
+
+В перечне API с Go 1.20.
+
+>
+    func FormatString(state State, verb rune) string
+<
+
+FormatString возвращает строку, представляющую полностью квалифицированную
+директиву форматирования, захваченную государством, за которой следует
+глагол аргумента. (Государство само не содержит глагол.) В результате есть
+ведущий знак процента, за которым следуют любые флаги, ширина и точность.
+Отсутствующие флаги, ширина и точность опущены. Эта функция позволяет
+Форматтеру реконструировать оригинальную директиву, запускающую вызов к
+Формату.
+
+FormatString returns a string representing the fully qualified formatting
+directive captured by the State, followed by the argument verb. (State does
+not itself contain the verb.) The result has a leading percent sign followed
+by any flags, the width, and the precision. Missing flags, width, and
+precision are omitted. This function allows a Formatter to reconstruct the
+original directive triggering the call to Format.
+
+|go-api-fmt.State|  |go-api-fmt.Formatter|
+
+Исходник: src/fmt/print.go
+
+============================================================================
+*go-api-fmt.Formatter*
+fmt.Formatter
+
+Поля и методы ~
+
+|go-api-fmt.Formatter.Format|
+
+>
+    type Formatter interface {
+        Format(f State, verb rune)
+    }
+<
+
+Формат реализуется любым значением, имеющим метод Формата.Реализация
+контролирует интерпретацию состояния и руны и может вызывать Sprint или
+Fprint(f) и т.д. для генерации своего вывода.
+
+Formatter is implemented by any value that has a Format method. The
+implementation controls how State and rune are interpreted, and may call
+Sprint or Fprint(f) etc. to generate its output.
+
+|go-api-fmt.State|  |go-api-fmt.Sprint|  |go-api-fmt.Fprint|
+
+Исходник: src/fmt/print.go
+
+============================================================================
+*go-api-fmt.Formatter.Format*
+fmt.Formatter.Format
+
+>
+    Format(f State, verb rune)
+<
+
+Исходник: src/fmt/print.go
+
+============================================================================
+*go-api-fmt.Fprint*
+fmt.Fprint
+
+>
+    func Fprint(w io.Writer, a ...any) (n int, err error)
+<
+
+Форматы Fprint, использующие форматы по умолчанию для своих операндов и
+записывающие в w. Пространства добавляются между операндами, когда ни один
+из них не является строкой. Он возвращает количество написанных байтов и
+любую обнаруженную ошибку записи.
+
+Fprint formats using the default formats for its operands and writes to w.
+Spaces are added between operands when neither is a string. It returns the
+number of bytes written and any write error encountered.
+
+Исходник: src/fmt/print.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "os"
+    )
+    
+    func main() {
+        const name, age = "Kim", 22
+        n, err := fmt.Fprint(os.Stdout, name, " is ", age, " years old.\n")
+    
+        // The n and err return values from Fprint are
+        // those returned by the underlying io.Writer.
+        if err != nil {
+            fmt.Fprintf(os.Stderr, "Fprint: %v\n", err)
+        }
+        fmt.Print(n, " bytes written.\n")
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    Kim is 22 years old.
+    21 bytes written.
+<
+
+============================================================================
+*go-api-fmt.Fprintf*
+fmt.Fprintf
+
+>
+    func Fprintf(w io.Writer, format string, a ...any) (n int, err error)
+<
+
+Fprintf форматирует по спецификатору формата и записывает в w. Он возвращает
+количество написанных байтов и любую обнаруженную ошибку записи.
+
+Fprintf formats according to a format specifier and writes to w. It returns
+the number of bytes written and any write error encountered.
+
+Исходник: src/fmt/print.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "os"
+    )
+    
+    func main() {
+        const name, age = "Kim", 22
+        n, err := fmt.Fprintf(os.Stdout, "%s is %d years old.\n", name, age)
+    
+        // The n and err return values from Fprintf are
+        // those returned by the underlying io.Writer.
+        if err != nil {
+            fmt.Fprintf(os.Stderr, "Fprintf: %v\n", err)
+        }
+        fmt.Printf("%d bytes written.\n", n)
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    Kim is 22 years old.
+    21 bytes written.
+<
+
+============================================================================
+*go-api-fmt.Fprintln*
+fmt.Fprintln
+
+>
+    func Fprintln(w io.Writer, a ...any) (n int, err error)
+<
+
+Форматы Fprintln, использующие форматы по умолчанию для своих операндов и
+записывающие в w. Пространства всегда добавляются между операндами и
+добавляется новая строка. Она возвращает количество написанных байтов и
+любую обнаруженную ошибку записи.
+
+Fprintln formats using the default formats for its operands and writes to w.
+Spaces are always added between operands and a newline is appended. It
+returns the number of bytes written and any write error encountered.
+
+Исходник: src/fmt/print.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "os"
+    )
+    
+    func main() {
+        const name, age = "Kim", 22
+        n, err := fmt.Fprintln(os.Stdout, name, "is", age, "years old.")
+    
+        // The n and err return values from Fprintln are
+        // those returned by the underlying io.Writer.
+        if err != nil {
+            fmt.Fprintf(os.Stderr, "Fprintln: %v\n", err)
+        }
+        fmt.Println(n, "bytes written.")
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    Kim is 22 years old.
+    21 bytes written.
+<
+
+============================================================================
+*go-api-fmt.Fscan*
+fmt.Fscan
+
+>
+    func Fscan(r io.Reader, a ...any) (n int, err error)
+<
+
+Фскан сканирует текст, прочитанный из r, сохраняя последовательные
+пространственно-отделенные значения в последовательные аргументы. Ньюлайны
+считаются как пространство. Он возвращает количество успешно отсканированных
+элементов. Если это меньше, чем количество аргументов, ошибка сообщит,
+почему.
+
+Fscan scans text read from r, storing successive space-separated values into
+successive arguments. Newlines count as space. It returns the number of
+items successfully scanned. If that is less than the number of arguments,
+err will report why.
+
+Исходник: src/fmt/scan.go
+
+============================================================================
+*go-api-fmt.Fscanf*
+fmt.Fscanf
+
+>
+    func Fscanf(r io.Reader, format string, a ...any) (n int, err error)
+<
+
+Fscanf сканирует текст, считанный из r, сохраняя последовательные
+пространственно-отделенные значения в последовательные аргументы,
+определяемые форматом. Он возвращает количество успешно пропаренных
+элементов. Новые линии во входе должны соответствовать новым линиям в
+формате.
+
+Fscanf scans text read from r, storing successive space-separated values
+into successive arguments as determined by the format. It returns the number
+of items successfully parsed. Newlines in the input must match newlines in
+the format.
+
+Исходник: src/fmt/scan.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "os"
+        "strings"
+    )
+    
+    func main() {
+        var (
+            i int
+            b bool
+            s string
+        )
+        r := strings.NewReader("5 true gophers")
+        n, err := fmt.Fscanf(r, "%d %t %s", &i, &b, &s)
+        if err != nil {
+            fmt.Fprintf(os.Stderr, "Fscanf: %v\n", err)
+        }
+        fmt.Println(i, b, s)
+        fmt.Println(n)
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    5 true gophers
+    3
+<
+
+============================================================================
+*go-api-fmt.Fscanln*
+fmt.Fscanln
+
+>
+    func Fscanln(r io.Reader, a ...any) (n int, err error)
+<
+
+Fscanln похож на Fscan, но прекращает сканирование на новой линии, и после
+конечного пункта должна быть новая линия или EOF.
+
+Fscanln is similar to Fscan, but stops scanning at a newline and after the
+final item there must be a newline or EOF.
+
+|go-api-fmt.Fscan|
+
+Исходник: src/fmt/scan.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "io"
+        "strings"
+    )
+    
+    func main() {
+        s := `dmr 1771 1.61803398875
+        ken 271828 3.14159`
+        r := strings.NewReader(s)
+        var a string
+        var b int
+        var c float64
+        for {
+            n, err := fmt.Fscanln(r, &a, &b, &c)
+            if err == io.EOF {
+                break
+            }
+            if err != nil {
+                panic(err)
+            }
+            fmt.Printf("%d: %s, %d, %f\n", n, a, b, c)
+        }
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    3: dmr, 1771, 1.618034
+    3: ken, 271828, 3.141590
+<
+
+============================================================================
+*go-api-fmt.GoStringer*
+fmt.GoStringer
+
+Поля и методы ~
+
+|go-api-fmt.GoStringer.GoString|
+
+>
+    type GoStringer interface {
+        GoString() string
+    }
+<
+
+GoStringer реализуется любым значением, имеющим метод GoString, который
+определяет синтаксис Go для этого значения.Метод GoString используется для
+печати значений, передаваемых в качестве операнда в формат %#v.
+
+GoStringer is implemented by any value that has a GoString method, which
+defines the Go syntax for that value. The GoString method is used to print
+values passed as an operand to a %#v format.
+
+Исходник: src/fmt/print.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+    )
+    
+    // Address has a City, State and a Country.
+    type Address struct {
+        City    string
+        State   string
+        Country string
+    }
+    
+    // Person has a Name, Age and Address.
+    type Person struct {
+        Name string
+        Age  uint
+        Addr *Address
+    }
+    
+    // GoString makes Person satisfy the GoStringer interface.
+    // The return value is valid Go code that can be used to reproduce the Person struct.
+    func (p Person) GoString() string {
+        if p.Addr != nil {
+            return fmt.Sprintf("Person{Name: %q, Age: %d, Addr: &Address{City: %q, State: %q, Country: %q}}", p.Name, int(p.Age), p.Addr.City, p.Addr.State, p.Addr.Country)
+        }
+        return fmt.Sprintf("Person{Name: %q, Age: %d}", p.Name, int(p.Age))
+    }
+    
+    func main() {
+        p1 := Person{
+            Name: "Warren",
+            Age:  31,
+            Addr: &Address{
+                City:    "Denver",
+                State:   "CO",
+                Country: "U.S.A.",
+            },
+        }
+        // If GoString() wasn't implemented, the output of `fmt.Printf("%#v", p1)` would be similar to
+        // Person{Name:"Warren", Age:0x1f, Addr:(*main.Address)(0x10448240)}
+        fmt.Printf("%#v\n", p1)
+    
+        p2 := Person{
+            Name: "Theia",
+            Age:  4,
+        }
+        // If GoString() wasn't implemented, the output of `fmt.Printf("%#v", p2)` would be similar to
+        // Person{Name:"Theia", Age:0x4, Addr:(*main.Address)(nil)}
+        fmt.Printf("%#v\n", p2)
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    Person{Name: "Warren", Age: 31, Addr: &Address{City: "Denver", State: "CO", Country: "U.S.A."}}
+    Person{Name: "Theia", Age: 4}
+<
+
+============================================================================
+*go-api-fmt.GoStringer.GoString*
+fmt.GoStringer.GoString
+
+>
+    GoString() string
+<
+
+Исходник: src/fmt/print.go
+
+============================================================================
+*go-api-fmt.Print*
+fmt.Print
+
+>
+    func Print(a ...any) (n int, err error)
+<
+
+Форматы печати, использующие форматы по умолчанию для своих операндов, и
+записывают на стандартный выход. Пробелы добавляются между операндами, когда
+ни один из них не является строкой. Он возвращает количество написанных
+байтов и любую обнаруженную ошибку записи.
+
+Print formats using the default formats for its operands and writes to
+standard output. Spaces are added between operands when neither is a string.
+It returns the number of bytes written and any write error encountered.
+
+Исходник: src/fmt/print.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+    )
+    
+    func main() {
+        const name, age = "Kim", 22
+        fmt.Print(name, " is ", age, " years old.\n")
+    
+        // It is conventional not to worry about any
+        // error returned by Print.
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    Kim is 22 years old.
+<
+
+============================================================================
+*go-api-fmt.Printf*
+fmt.Printf
+
+>
+    func Printf(format string, a ...any) (n int, err error)
+<
+
+Форматы Printf по спецификатору формата и записывают на стандартный вывод.
+Он возвращает количество написанных байтов и любую обнаруженную ошибку
+записи.
+
+Printf formats according to a format specifier and writes to standard
+output. It returns the number of bytes written and any write error
+encountered.
+
+Исходник: src/fmt/print.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+    )
+    
+    func main() {
+        const name, age = "Kim", 22
+        fmt.Printf("%s is %d years old.\n", name, age)
+    
+        // It is conventional not to worry about any
+        // error returned by Printf.
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    Kim is 22 years old.
+<
+
+============================================================================
+*go-api-fmt.Println*
+fmt.Println
+
+>
+    func Println(a ...any) (n int, err error)
+<
+
+Форматы Println, использующие форматы по умолчанию для своих операндов и
+записывающие на стандартный выход. Пространства всегда добавляются между
+операндами и добавляется новая линия. Она возвращает количество написанных
+байтов и любую обнаруженную ошибку записи.
+
+Println formats using the default formats for its operands and writes to
+standard output. Spaces are always added between operands and a newline is
+appended. It returns the number of bytes written and any write error
+encountered.
+
+Исходник: src/fmt/print.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+    )
+    
+    func main() {
+        const name, age = "Kim", 22
+        fmt.Println(name, "is", age, "years old.")
+    
+        // It is conventional not to worry about any
+        // error returned by Println.
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    Kim is 22 years old.
+<
+
+============================================================================
+*go-api-fmt.Scan*
+fmt.Scan
+
+>
+    func Scan(a ...any) (n int, err error)
+<
+
+Сканирование текста, прочитанного со стандартного ввода, хранение
+последовательных пространственно-отделенных значений в последовательные
+аргументы. Newlines считают как пространство. Он возвращает количество
+успешно отсканированных элементов. Если это меньше, чем количество
+аргументов, ошибка сообщит почему.
+
+Scan scans text read from standard input, storing successive space-separated
+values into successive arguments. Newlines count as space. It returns the
+number of items successfully scanned. If that is less than the number of
+arguments, err will report why.
+
+Исходник: src/fmt/scan.go
+
+============================================================================
+*go-api-fmt.ScanState*
+fmt.ScanState
+
+Поля и методы ~
+
+|go-api-fmt.ScanState.Read|  |go-api-fmt.ScanState.ReadRune|
+|go-api-fmt.ScanState.SkipSpace|  |go-api-fmt.ScanState.Token|
+|go-api-fmt.ScanState.UnreadRune|  |go-api-fmt.ScanState.Width|
+
+>
+    type ScanState interface {
+        ReadRune() (r rune, size int, err error)
+    
+        UnreadRune() error
+    
+        SkipSpace()
+    
+        Token(skipSpace bool, f func(rune) bool) (token []byte, err error)
+    
+        Width() (wid int, ok bool)
+    
+        Read(buf []byte) (n int, err error)
+    }
+<
+
+ScanState представляет собой состояние сканера, переданное пользовательским
+сканерам. Сканеры могут выполнять сканирование в режиме руны или просить
+ScanState открыть следующий токен, ограниченный пространством.
+
+ScanState represents the scanner state passed to custom scanners. Scanners
+may do rune-at-a-time scanning or ask the ScanState to discover the next
+space-delimited token.
+
+Исходник: src/fmt/scan.go
+
+============================================================================
+*go-api-fmt.ScanState.Read*
+fmt.ScanState.Read
+
+>
+    Read(buf []byte) (n int, err error)
+<
+
+Поскольку ReadRune реализован интерфейсом, программа Read никогда не должна
+вызываться сканирующими процедурами, и валидная реализация ScanState может
+всегда выбирать, чтобы вернуть ошибку из Read.
+
+Because ReadRune is implemented by the interface, Read should never be
+called by the scanning routines and a valid implementation of ScanState may
+choose always to return an error from Read.
+
+Исходник: src/fmt/scan.go
+
+============================================================================
+*go-api-fmt.ScanState.ReadRune*
+fmt.ScanState.ReadRune
+
+>
+    ReadRune() (r rune, size int, err error)
+<
+
+ReadRune считывает следующую руну (точку кода Unicode) с входа. Если во
+время Scanln, Fscanln или Sscanln будет вызвана следующая руна, ReadRune ()
+вернет EOF после возвращения первого ''n' или при чтении за заданную ширину.
+
+ReadRune reads the next rune (Unicode code point) from the input. If invoked
+during Scanln, Fscanln, or Sscanln, ReadRune() will return EOF after
+returning the first '\n' or when reading beyond the specified width.
+
+Исходник: src/fmt/scan.go
+
+============================================================================
+*go-api-fmt.ScanState.SkipSpace*
+fmt.ScanState.SkipSpace
+
+>
+    SkipSpace()
+<
+
+SkipSpace пропускает пространство во входе. Новые линии обрабатываются
+надлежащим образом для выполняемой операции; см. документацию по упаковке
+для получения дополнительной информации.
+
+SkipSpace skips space in the input. Newlines are treated appropriately for
+the operation being performed; see the package documentation for more
+information.
+
+Исходник: src/fmt/scan.go
+
+============================================================================
+*go-api-fmt.ScanState.Token*
+fmt.ScanState.Token
+
+>
+    Token(skipSpace bool, f func(rune) bool) (token []byte, err error)
+<
+
+Токен пропускает пространство во входе, если skipSpace является true, затем
+возвращает запуск точек кода Unicode c, удовлетворяющих f(c). Если f - nil,
+! unicode.IsSpace (c) используется; то есть, токен будет содержать
+непространственные символы. Новые линии обрабатываются надлежащим образом
+для выполняемой операции; см. документацию пакета для получения
+дополнительной информации. Возвращаемый срез указывает на общие данные,
+которые могут быть перезаписаны следующим вызовом Token, вызовом функции
+Scan с использованием ScanState в качестве ввода, или когда возвращается
+способ вызывающего сканирования.
+
+Token skips space in the input if skipSpace is true, then returns the run of
+Unicode code points c satisfying f(c). If f is nil, !unicode.IsSpace(c) is
+used; that is, the token will hold non-space characters. Newlines are
+treated appropriately for the operation being performed; see the package
+documentation for more information. The returned slice points to shared data
+that may be overwritten by the next call to Token, a call to a Scan function
+using the ScanState as input, or when the calling Scan method returns.
+
+Исходник: src/fmt/scan.go
+
+============================================================================
+*go-api-fmt.ScanState.UnreadRune*
+fmt.ScanState.UnreadRune
+
+>
+    UnreadRune() error
+<
+
+UnreadRune заставляет следующий звонок в ReadRune вернуть ту же руну.
+
+UnreadRune causes the next call to ReadRune to return the same rune.
+
+Исходник: src/fmt/scan.go
+
+============================================================================
+*go-api-fmt.ScanState.Width*
+fmt.ScanState.Width
+
+>
+    Width() (wid int, ok bool)
+<
+
+Ширина возвращает значение опции ширины и то, была ли она установлена. Блок
+- это точки кода Unicode.
+
+Width returns the value of the width option and whether it has been set. The
+unit is Unicode code points.
+
+Исходник: src/fmt/scan.go
+
+============================================================================
+*go-api-fmt.Scanf*
+fmt.Scanf
+
+>
+    func Scanf(format string, a ...any) (n int, err error)
+<
+
+Сканирование текста, прочитанного со стандартного ввода, хранение
+последовательных пространственно-раздельных значений в последовательные
+аргументы, определяемые форматом. Он возвращает количество успешно
+отсканированных элементов. Если это меньше числа аргументов, ошибка сообщит
+почему. Новые строки во входе должны соответствовать новым строкам в
+формате. Единственное исключение: глагол %c всегда сканирует следующую руну
+во входе, даже если это пространство (или вкладка и т.д.) или новая строка.
+
+Scanf scans text read from standard input, storing successive
+space-separated values into successive arguments as determined by the
+format. It returns the number of items successfully scanned. If that is less
+than the number of arguments, err will report why. Newlines in the input
+must match newlines in the format. The one exception: the verb %c always
+scans the next rune in the input, even if it is a space (or tab etc.) or
+newline.
+
+Исходник: src/fmt/scan.go
+
+============================================================================
+*go-api-fmt.Scanln*
+fmt.Scanln
+
+>
+    func Scanln(a ...any) (n int, err error)
+<
+
+Scanln похож на Scan, но прекращает сканирование на новой линии, и после
+конечного пункта должна быть новая линия или EOF.
+
+Scanln is similar to Scan, but stops scanning at a newline and after the
+final item there must be a newline or EOF.
+
+|go-api-fmt.Scan|
+
+Исходник: src/fmt/scan.go
+
+============================================================================
+*go-api-fmt.Scanner*
+fmt.Scanner
+
+Поля и методы ~
+
+|go-api-fmt.Scanner.Scan|
+
+>
+    type Scanner interface {
+        Scan(state ScanState, verb rune) error
+    }
+<
+
+Сканнер реализуется любым значением, имеющим метод Сканирования, который
+сканирует вход для представления значения и сохраняет результат в приемнике,
+который должен быть указателем, чтобы быть полезным.Сканирование метод
+призван для любого аргумента Сканирование, Сканирование или Сканирование,
+которое его реализует.
+
+Scanner is implemented by any value that has a Scan method, which scans the
+input for the representation of a value and stores the result in the
+receiver, which must be a pointer to be useful. The Scan method is called
+for any argument to Scan, Scanf, or Scanln that implements it.
+
+|go-api-fmt.Scan|  |go-api-fmt.Scanf|  |go-api-fmt.Scanln|
+
+Исходник: src/fmt/scan.go
+
+============================================================================
+*go-api-fmt.Scanner.Scan*
+fmt.Scanner.Scan
+
+>
+    Scan(state ScanState, verb rune) error
+<
+
+Исходник: src/fmt/scan.go
+
+============================================================================
+*go-api-fmt.Sprint*
+fmt.Sprint
+
+>
+    func Sprint(a ...any) string
+<
+
+Форматы Sprint используют форматы по умолчанию для своих операндов и
+возвращают полученную строку. Пробелы добавляются между операндами, когда ни
+один из них не является строкой.
+
+Sprint formats using the default formats for its operands and returns the
+resulting string. Spaces are added between operands when neither is a
+string.
+
+Исходник: src/fmt/print.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "io"
+        "os"
+    )
+    
+    func main() {
+        const name, age = "Kim", 22
+        s := fmt.Sprint(name, " is ", age, " years old.\n")
+    
+        io.WriteString(os.Stdout, s) // Ignoring error for simplicity.
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    Kim is 22 years old.
+<
+
+============================================================================
+*go-api-fmt.Sprintf*
+fmt.Sprintf
+
+>
+    func Sprintf(format string, a ...any) string
+<
+
+Sprintf форматируется согласно спецификатору формата и возвращает полученную
+строку.
+
+Sprintf formats according to a format specifier and returns the resulting
+string.
+
+Исходник: src/fmt/print.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "io"
+        "os"
+    )
+    
+    func main() {
+        const name, age = "Kim", 22
+        s := fmt.Sprintf("%s is %d years old.\n", name, age)
+    
+        io.WriteString(os.Stdout, s) // Ignoring error for simplicity.
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    Kim is 22 years old.
+<
+
+============================================================================
+*go-api-fmt.Sprintln*
+fmt.Sprintln
+
+>
+    func Sprintln(a ...any) string
+<
+
+Форматы Sprintln используют форматы по умолчанию для своих операндов и
+возвращают полученную строку.Пространства всегда добавляются между
+операндами и добавляется новая линия.
+
+Sprintln formats using the default formats for its operands and returns the
+resulting string. Spaces are always added between operands and a newline is
+appended.
+
+Исходник: src/fmt/print.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "io"
+        "os"
+    )
+    
+    func main() {
+        const name, age = "Kim", 22
+        s := fmt.Sprintln(name, "is", age, "years old.")
+    
+        io.WriteString(os.Stdout, s) // Ignoring error for simplicity.
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    Kim is 22 years old.
+<
+
+============================================================================
+*go-api-fmt.Sscan*
+fmt.Sscan
+
+>
+    func Sscan(str string, a ...any) (n int, err error)
+<
+
+Сканирование строки аргумента, хранение последовательных
+пространственно-раздельных значений в последовательные аргументы. Newlines
+считать как пространство. Он возвращает количество успешно отсканированных
+элементов. Если это меньше, чем количество аргументов, ошибка сообщит
+почему.
+
+Sscan scans the argument string, storing successive space-separated values
+into successive arguments. Newlines count as space. It returns the number of
+items successfully scanned. If that is less than the number of arguments,
+err will report why.
+
+Исходник: src/fmt/scan.go
+
+============================================================================
+*go-api-fmt.Sscanf*
+fmt.Sscanf
+
+>
+    func Sscanf(str string, format string, a ...any) (n int, err error)
+<
+
+Sscanf сканирует строку аргумента, сохраняя последовательные
+пространственно-разделённые значения в последовательные аргументы,
+определяемые форматом. Он возвращает количество успешно разобранных
+элементов. Новые линии во входе должны соответствовать новым линиям в
+формате.
+
+Sscanf scans the argument string, storing successive space-separated values
+into successive arguments as determined by the format. It returns the number
+of items successfully parsed. Newlines in the input must match newlines in
+the format.
+
+Исходник: src/fmt/scan.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+    )
+    
+    func main() {
+        var name string
+        var age int
+        n, err := fmt.Sscanf("Kim is 22 years old", "%s is %d years old", &name, &age)
+        if err != nil {
+            panic(err)
+        }
+        fmt.Printf("%d: %s, %d\n", n, name, age)
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    2: Kim, 22
+<
+
+============================================================================
+*go-api-fmt.Sscanln*
+fmt.Sscanln
+
+>
+    func Sscanln(str string, a ...any) (n int, err error)
+<
+
+Sscanln похож на Sscan, но прекращает сканирование на новой линии, и после
+конечного пункта должна быть новая линия или EOF.
+
+Sscanln is similar to Sscan, but stops scanning at a newline and after the
+final item there must be a newline or EOF.
+
+|go-api-fmt.Sscan|
+
+Исходник: src/fmt/scan.go
+
+============================================================================
+*go-api-fmt.State*
+fmt.State
+
+Поля и методы ~
+
+|go-api-fmt.State.Flag|  |go-api-fmt.State.Precision|
+|go-api-fmt.State.Width|  |go-api-fmt.State.Write|
+
+>
+    type State interface {
+        Write(b []byte) (n int, err error)
+    
+        Width() (wid int, ok bool)
+    
+        Precision() (prec int, ok bool)
+    
+        Flag(c int) bool
+    }
+<
+
+Состояние представляет собой состояние принтера, переданное пользовательским
+формататорам. Он обеспечивает доступ к интерфейсу io.Writer плюс информацию
+о флагах и опциях для спецификатора формата операнда.
+
+State represents the printer state passed to custom formatters. It provides
+access to the io.Writer interface plus information about the flags and
+options for the operand's format specifier.
+
+|go-api-io.Writer|
+
+Исходник: src/fmt/print.go
+
+============================================================================
+*go-api-fmt.State.Flag*
+fmt.State.Flag
+
+>
+    Flag(c int) bool
+<
+
+Флаг сообщает, был ли установлен флаг c, символ.
+
+Flag reports whether the flag c, a character, has been set.
+
+Исходник: src/fmt/print.go
+
+============================================================================
+*go-api-fmt.State.Precision*
+fmt.State.Precision
+
+>
+    Precision() (prec int, ok bool)
+<
+
+Точность возвращает значение опции точности и то, была ли она установлена.
+
+Precision returns the value of the precision option and whether it has been
+set.
+
+Исходник: src/fmt/print.go
+
+============================================================================
+*go-api-fmt.State.Width*
+fmt.State.Width
+
+>
+    Width() (wid int, ok bool)
+<
+
+Ширина возвращает значение опции ширины и была ли она установлена.
+
+Width returns the value of the width option and whether it has been set.
+
+Исходник: src/fmt/print.go
+
+============================================================================
+*go-api-fmt.State.Write*
+fmt.State.Write
+
+>
+    Write(b []byte) (n int, err error)
+<
+
+Write - это функция вызова для выпуска форматированного вывода, который
+будет напечатан.
+
+Write is the function to call to emit formatted output to be printed.
+
+Исходник: src/fmt/print.go
+
+============================================================================
+*go-api-fmt.Stringer*
+fmt.Stringer
+
+Поля и методы ~
+
+|go-api-fmt.Stringer.String|
+
+>
+    type Stringer interface {
+        String() string
+    }
+<
+
+Стрингер реализуется любым значением, имеющим метод струн, который
+определяет «родной» формат для этого значения.Строительный метод
+используется для печати значений, передаваемых в качестве операнда любому
+формату, который принимает строку или неформатируемому принтеру, такому как
+Print.
+
+Stringer is implemented by any value that has a String method, which defines
+the “native” format for that value. The String method is used to print
+values passed as an operand to any format that accepts a string or to an
+unformatted printer such as Print.
+
+|go-api-fmt.Print|
+
+Исходник: src/fmt/print.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+    )
+    
+    // Animal has a Name and an Age to represent an animal.
+    type Animal struct {
+        Name string
+        Age  uint
+    }
+    
+    // String makes Animal satisfy the Stringer interface.
+    func (a Animal) String() string {
+        return fmt.Sprintf("%v (%d)", a.Name, a.Age)
+    }
+    
+    func main() {
+        a := Animal{
+            Name: "Gopher",
+            Age:  2,
+        }
+        fmt.Println(a)
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    Gopher (2)
+<
+
+============================================================================
+*go-api-fmt.Stringer.String*
+fmt.Stringer.String
+
+>
+    String() string
+<
+
+Исходник: src/fmt/print.go
+
+vim:tw=78:ft=help:norl:

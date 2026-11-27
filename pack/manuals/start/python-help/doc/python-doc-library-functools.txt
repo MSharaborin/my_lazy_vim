@@ -1,0 +1,916 @@
+*python-doc-library-functools*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-functools*
+Перечень элементов: |python-members-api-module-functools|
+
+functools — функции и операции высшего порядка на вызывающих объектах
+
+Источник: Lib/functools.py
+
+Модуль functools предназначен для функций более высокого порядка: функций,
+которые действуют на другие функции или возвращают их.В целом любой вызывающий
+объект может рассматриваться как функция для целей этого модуля.
+
+Модуль functools определяет следующие функции:
+
+*python-api-functools.cache*
+
+@functools.cache(user_function)
+
+Простой легкий неограниченный функциональный кэш, иногда называемый «memoize».
+
+Возвращается так же, как lru_cache(maxsize=None), создавая тонкую обертку
+вокруг словаря поиска аргументов функции. Поскольку ему никогда не нужно
+выселять старые значения, это меньше и быстрее, чем @lru_cache с ограничением
+по размеру.
+|python-api-functools.lru_cache|
+
+Например:
+
+>
+    @cache
+    def factorial(n):
+        return n * factorial(n-1) if n else 1
+
+    >>> factorial(10)   # no previously cached result, makes 11 recursive calls
+    3628800
+    >>> factorial(5)    # no new calls, just returns the cached result
+    120
+    >>> factorial(12)   # two new recursive calls, factorial(10) is cached
+    479001600
+<
+
+Кэш безвреден для того, чтобы функция обертывания могла использоваться в
+нескольких потоках. Это означает, что базовая структура данных будет
+оставаться когерентной во время одновременных обновлений.
+
+Функцию обертывания можно вызывать более одного раза, если другой поток делает
+дополнительный вызов до завершения первоначального вызова и кэширования.
+
+Поведение вызова не гарантируется, потому что блокировки не удерживаются во
+время вызова функции.Потенциально другой вызов с теми же аргументами может
+произойти, пока первый вызов все еще работает.
+
+Добавлено в версии 3.9.
+
+*python-api-functools.cached_property*
+
+@functools.cached_property(func)
+
+Преобразовать метод класса в свойство, значение которого вычисляется один раз,
+а затем кэшируется как нормальный атрибут для жизни экземпляра. Аналогично
+@property, с добавлением кэширования. Полезно для дорогостоящих вычисленных
+свойств экземпляров, которые в противном случае эффективно неизменяемы.
+|python-api-property|
+
+Пример:
+
+>
+    class DataSet:
+
+        def __init__(self, sequence_of_numbers):
+            self._data = tuple(sequence_of_numbers)
+
+        @cached_property
+        def stdev(self):
+            return statistics.stdev(self._data)
+<
+
+Механика @cached_property несколько отличается от @property. Обычный атрибут
+блока свойств пишет, если не определен заставщик. Напротив, cached_property
+позволяет писать.
+|python-api-functools.cached_property| |python-api-property|
+
+Декоратор cached_property работает только при поиске и только тогда, когда
+атрибута с тем же именем не существует. Когда он работает, cached_property
+пишет на атрибут с тем же именем. Последующий атрибут читает и пишет имеет
+приоритет над методом cached_property и работает как обычный атрибут.
+
+Значение кэширования может быть очищено путем удаления атрибута. Это позволяет
+методу cached_property снова работать.
+
+cached_property не предотвращает возможное состояние гонки при многопоточном
+использовании. Функция геттера может работать более одного раза на одном и том
+же экземпляре, при последнем запуске устанавливая кэшированное значение. Если
+кэшируемое свойство является идемпотентным или иным образом не вредно для
+запуска более одного раза на экземпляре, это нормально. Если требуется
+синхронизация, реализуйте необходимую блокировку внутри украшенной функции
+геттера или вокруг кэшируемого доступа к свойству.
+
+Обратите внимание, что этот декоратор мешает работе словарей обмена ключами
+PEP 412. Это означает, что словари экземпляров могут занимать больше места,
+чем обычно.
+
+Кроме того, этот декоратор требует, чтобы атрибут __dict__ на каждом
+экземпляре был изменяемым отображением. Это означает, что он не будет работать
+с некоторыми типами, такими как метаклассы (поскольку атрибуты __dict__ на
+экземплярах типов являются прокси-серверами только для чтения для пространства
+имен класса), и те, которые определяют __slots__ без включения __dict__ в
+качестве одного из определенных слотов (поскольку такие классы вообще не
+предоставляют атрибут __dict__).
+
+Если недоступно изменяемое отображение или требуется совместное использование
+ключей с использованием пространства, эффект, аналогичный @cached_property,
+также может быть достигнут путем укладки @property поверх @lru_cache. См. Как
+мне звонит метод кэша? для более подробной информации о том, как это
+отличается от @cached_property.
+|python-api-functools.cached_property| |python-api-property|
+|python-api-functools.lru_cache|
+
+Добавлено в версии 3.8.
+
+Изменено в версии 3.12: До Python 3.12 cached_property включала в себя
+незарегистрированный замок, чтобы гарантировать, что в многопоточном
+использовании функция Getter будет гарантированно работать только один раз в
+каждом случае. Однако замок был на собственность, а не на инстанцию, что может
+привести к неприемлемо высокой сцепленности блокировки. В Python 3.12 + этот
+замок удаляется.
+
+*python-api-functools.cmp_to_key*
+
+functools.cmp_to_key(func)
+
+Преобразование функции сравнения старого стиля в Ключевая функция.
+Используется с инструментами, которые принимают ключевые функции (такие как
+sorted(), min(), max(), heapq.nlargest(), heapq.nsmallest(),
+itertools.groupby()). Эта функция в основном используется в качестве
+инструмента перехода для программ, конвертируемых из Python 2, который
+поддерживал использование функций сравнения.
+|python-api-sorted| |python-api-min| |python-api-max|
+|python-api-heapq.nlargest| |python-api-heapq.nsmallest|
+|python-api-itertools.groupby|
+
+Функция сравнения — это любая вызывающая функция, которая принимает два
+аргумента, сравнивает их и возвращает отрицательное число для меньшего, ноля
+для равенства или положительное число для большего, чем. Ключевая функция —
+это вызывающая функция, которая принимает один аргумент и возвращает другое
+значение, которое будет использоваться в качестве ключа сортировки.
+
+Пример:
+
+>
+    sorted(iterable, key=cmp_to_key(locale.strcoll))  # locale-aware sort order
+<
+
+Для примеров сортировки и краткого руководства по сортировке см. Сортировка
+техники.
+
+Добавлено в версии 3.2.
+
+*python-api-functools.lru_cache*
+Перечень элементов: |python-members-api-functools.lru_cache|
+
+@functools.lru_cache(user_function)
+
+@functools.lru_cache(maxsize=128, typed=False)
+
+Декоратор, который завертывает функцию запоминающей вызывающей функцией,
+которая экономит до последних звонков maxsize. Это может сэкономить время,
+когда дорогостоящая или связанная с входом функция периодически вызывается с
+теми же аргументами.
+
+Кэш безвреден для того, чтобы функция обертывания могла использоваться в
+нескольких потоках. Это означает, что базовая структура данных будет
+оставаться когерентной во время одновременных обновлений.
+
+Функцию обертывания можно вызывать более одного раза, если другой поток делает
+дополнительный вызов до завершения первоначального вызова и кэширования.
+
+Поскольку для кэширования результатов используется словарь, аргументы
+позиционного и ключевого слов для функции должны быть hashable.
+
+Отличительные шаблоны аргументов могут рассматриваться как отдельные вызовы с
+отдельными записями кэша. Например, f(a=1, b=2) и f(b=2, a=1) отличаются по
+порядку аргументации ключевых слов и могут иметь две отдельные записи кэша.
+
+Если user_function указан, он должен быть вызывающим. Это позволяет наносить
+декоратор lru_cache непосредственно на функцию пользователя, оставляя maxsize
+по умолчанию 128:
+
+>
+    @lru_cache
+    def count_vowels(word):
+        return sum(word.count(vowel) for vowel in 'AEIOUaeiou')
+<
+
+Если maxsize установлен на None, функция LRU отключена, и кэш может расти без
+ограничений.
+
+Если typed установлен на истинность, аргументы функций различных типов будут
+кэшироваться отдельно. Если typed является ложным, реализация обычно будет
+рассматривать их как эквивалентные вызовы и кэшировать только один результат.
+(Некоторые типы, такие как str и int, могут кэшироваться отдельно, даже когда
+typed является ложным).
+
+Примечание: специфичность типа относится только к непосредственным аргументам
+функции, а не к их содержанию. Скалярные аргументы Decimal(42) и Fraction(42)
+рассматриваются как отдельные вызовы с различными результатами. Напротив,
+сводные аргументы ('answer', Decimal(42)) и ('answer', Fraction(42))
+рассматриваются как эквивалентные.
+
+Функция обертывания оснащена функцией cache_parameters(), которая возвращает
+новый dict, показывающий значения для maxsize и typed. Это только для
+информационных целей. Мутация значений не имеет эффекта.
+|python-api-dict|
+
+*python-api-functools.lru_cache.cache_info*
+
+Чтобы помочь измерить эффективность кэша и настроить параметр maxsize, функция
+обертывания оснащена функцией cache_info(), которая возвращает названный
+тротуар, показывающую hits, misses, maxsize и currsize.
+
+*python-api-functools.lru_cache.cache_clear*
+
+Декоратор также предоставляет функцию cache_clear() для очистки или
+аннулирования кэша.
+
+Первоначальная базовая функция доступна через атрибут __wrapped__. Это полезно
+для интроспекции, для обхода кэша или для переворачивания функции с другим
+кэшем.
+
+Кэш сохраняет ссылки на аргументы и возвращает значения до тех пор, пока они
+не состарятся из кэша или пока кэш не будет очищен.
+
+Если метод кэшируется, в кэше включается аргумент экземпляра self. См. Как мне
+звонит метод кэша?
+
+LRU (наименее недавно использованный) работает лучше всего, когда последние
+вызовы являются лучшими предикторами предстоящих вызовов (например, самые
+популярные статьи на новостном сервере имеют тенденцию меняться каждый
+день).Предел размера кэша гарантирует, что кэш не растет без ограничений на
+длительные процессы, такие как веб-серверы.
+
+В общем, кэш LRU должен использоваться только тогда, когда вы хотите повторно
+использовать ранее вычисленные значения. Соответственно, нет смысла кэшировать
+функции с побочными эффектами, функции, которые должны создавать различные
+изменяемые объекты на каждом вызове (например, генераторы и функции
+асинхронизации) или нечистые функции, такие как время () или случайный ().
+
+Пример кэша LRU для статического веб-контента:
+
+>
+    @lru_cache(maxsize=32)
+    def get_pep(num):
+        'Retrieve text of a Python Enhancement Proposal'
+        resource = f'https://localhost/pep-{num:04d}'
+        try:
+            with urllib.request.urlopen(resource) as s:
+                return s.read()
+        except urllib.error.HTTPError:
+            return 'Not Found'
+
+    >>> for n in 8, 290, 308, 320, 8, 218, 320, 279, 289, 320, 9991:
+    ...     pep = get_pep(n)
+    ...     print(n, len(pep))
+
+    >>> get_pep.cache_info()
+    CacheInfo(hits=3, misses=8, maxsize=32, currsize=8)
+<
+
+Пример эффективного вычисления Числа Фибоначчи с использованием кэша для
+реализации техники Динамическое программирование:
+
+>
+    @lru_cache(maxsize=None)
+    def fib(n):
+        if n < 2:
+            return n
+        return fib(n-1) + fib(n-2)
+
+    >>> [fib(n) for n in range(16)]
+    [0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610]
+
+    >>> fib.cache_info()
+    CacheInfo(hits=28, misses=16, maxsize=None, currsize=16)
+<
+
+Добавлено в версии 3.2.
+
+Изменено в версии 3.3: Добавлен вариант typed.
+
+Изменено в версии 3.8: Добавлен вариант user_function.
+
+Изменено в версии 3.9: Добавлена функция cache_parameters()
+
+*python-api-functools.total_ordering*
+
+@functools.total_ordering
+
+Учитывая класс, определяющий один или несколько методов богатого сравнения,
+этот класс декоратор предоставляет остальные. Это упрощает усилия, связанные с
+определением всех возможных богатых операций сравнения:
+
+Класс должен определять один из __lt__(), __le__(), __gt__() или __ge__().
+Кроме того, класс должен поставлять метод __eq__().
+|python-api-object.__lt__| |python-api-object.__le__|
+|python-api-object.__gt__| |python-api-object.__ge__|
+|python-api-object.__eq__|
+
+Например:
+
+>
+    @total_ordering
+    class Student:
+        def _is_valid_operand(self, other):
+            return (hasattr(other, "lastname") and
+                    hasattr(other, "firstname"))
+        def __eq__(self, other):
+            if not self._is_valid_operand(other):
+                return NotImplemented
+            return ((self.lastname.lower(), self.firstname.lower()) ==
+                    (other.lastname.lower(), other.firstname.lower()))
+        def __lt__(self, other):
+            if not self._is_valid_operand(other):
+                return NotImplemented
+            return ((self.lastname.lower(), self.firstname.lower()) <
+                    (other.lastname.lower(), other.firstname.lower()))
+<
+
+Примечание
+
+Хотя этот декоратор позволяет легко создавать хорошо управляемые полностью
+упорядоченные типы, он does поставляется за счет более медленного выполнения и
+более сложных следов стека для производных методов сравнения. Если бенчмаркинг
+производительности указывает на то, что это узкое место для данного
+приложения, реализация всех шести богатых методов сравнения вместо этого,
+вероятно, обеспечит легкое повышение скорости.
+
+Примечание
+
+Этот декоратор не делает попытки переопределить методы, которые были заявлены
+в классе или его суперклассах.Это означает, что если суперкласс определяет
+оператор сравнения, total_ordering не будет реализовывать его снова, даже если
+исходный метод является абстрактным.
+
+Добавлено в версии 3.2.
+
+Изменено в версии 3.4: В настоящее время поддерживается возврат NotImplemented
+из базовой функции сравнения для неузнанных типов.
+
+*python-api-functools.Placeholder*
+
+functools.Placeholder
+
+Одиночный объект, используемый в качестве часового, чтобы зарезервировать
+место для позиционных аргументов при вызове partial() и partialmethod().
+|python-api-functools.partial| |python-api-functools.partialmethod|
+
+Добавлено в версии 3.14.
+
+*python-api-functools.partial*
+Перечень элементов: |python-members-api-functools.partial|
+
+functools.partial(func, /, *args, **keywords)
+
+Возврат нового частичный объект, который при вызове будет вести себя как func,
+вызванный с позиционными аргументами args и аргументами ключевых слов
+keywords. Если к вызову прилагаются дополнительные аргументы, они добавляются
+к args. Если дополнительные аргументы ключевых слов поставляются, они
+расширяются и переопределяются keywords. Грубо эквивалентны:
+|python-doc-library-functools--partial-objects|
+
+>
+    def partial(func, /, *args, **keywords):
+        def newfunc(*more_args, **more_keywords):
+            return func(*args, *more_args, **(keywords | more_keywords))
+        newfunc.func = func
+        newfunc.args = args
+        newfunc.keywords = keywords
+        return newfunc
+<
+
+Функция partial() используется для приложения с частичной функцией, которое
+«замораживает» некоторую часть аргументов функции и/или ключевых слов, что
+приводит к новому объекту с упрощенной подписью. Например, partial() может
+использоваться для создания вызывающей функции, которая ведет себя как функция
+int(), где аргумент base по умолчанию 2:
+|python-api-int|
+
+>
+    >>> basetwo = partial(int, base=2)
+    >>> basetwo.__doc__ = 'Convert base 2 string to an int.'
+    >>> basetwo('10010')
+    18
+<
+
+Если в args присутствуют часовые Placeholder, то они будут заполнены первыми
+при вызове partial(). Это позволяет предварительно заполнить любой позиционный
+аргумент вызовом partial(); без Placeholder предварительно может быть
+заполнено только выбранное число ведущих позиционных аргументов.
+|python-api-functools.Placeholder|
+
+Если присутствуют какие-либо Placeholder-сентиляторы, все они должны быть
+заполнены во время вызова:
+
+>
+    >>> say_to_world = partial(print, Placeholder, Placeholder, "world!")
+    >>> say_to_world('Hello', 'dear')
+    Hello dear world!
+<
+
+Звонок say_to_world('Hello') поднимает TypeError, потому что только один
+аргумент позиционирования приведен, но есть два заполнителя, которые должны
+быть заполнены.
+|python-api-TypeError|
+
+Если partial() применяется к существующему частичный объект,
+Placeholder-сендаторы входного объекта заполняются новыми позиционными
+аргументами.Заполнитель места может быть сохранен путем вставки нового
+Placeholder-сендатора в место, удерживаемое предыдущим Placeholder:
+|python-doc-library-functools--partial-objects|
+
+>
+    >>> from functools import partial, Placeholder as _
+    >>> remove = partial(str.replace, _, _, '')
+    >>> message = 'Hello, dear dear world!'
+    >>> remove(message, ' dear')
+    'Hello, world!'
+    >>> remove_dear = partial(remove, _, ' dear')
+    >>> remove_dear(message)
+    'Hello, world!'
+    >>> remove_first_dear = partial(remove_dear, _, 1)
+    >>> remove_first_dear(message)
+    'Hello, dear world!'
+<
+
+Placeholder не может быть передана partial() в качестве аргумента ключевого
+слова.
+
+Изменено в версии 3.14: Добавлена поддержка Placeholder в позиционных
+аргументах.
+|python-api-functools.Placeholder|
+
+*python-api-functools.partialmethod*
+
+class functools.partialmethod(func, /, *args, **keywords)
+
+Возвратить новый дескриптор partialmethod, который ведет себя как partial, за
+исключением того, что он предназначен для использования в качестве определения
+метода, а не быть непосредственно вызывающим.
+|python-api-functools.partial|
+
+func должен быть descriptor или вызывающим (объекты, которые являются как
+нормальными функциями, обрабатываются как дескрипторы).
+
+Когда func является дескриптором (например, нормальной функцией Python,
+classmethod(), staticmethod(), abstractmethod() или другим экземпляром
+partialmethod), вызовы __get__ делегируются основному дескриптору, и в
+результате возвращается соответствующий частичный объект.
+|python-api-classmethod| |python-api-staticmethod|
+|python-api-abc.abstractmethod|
+|python-doc-library-functools--partial-objects|
+
+Когда func является неописующим вызывающим, динамически создается
+соответствующий связанный метод.Это ведет себя как нормальная функция Python
+при использовании в качестве метода: аргумент self будет вставлен в качестве
+первого позиционного аргумента, еще до того, как args и keywords будут
+поставлены конструктору partialmethod.
+
+Пример:
+
+>
+    >>> class Cell:
+    ...     def __init__(self):
+    ...         self._alive = False
+    ...     @property
+    ...     def alive(self):
+    ...         return self._alive
+    ...     def set_state(self, state):
+    ...         self._alive = bool(state)
+    ...     set_alive = partialmethod(set_state, True)
+    ...     set_dead = partialmethod(set_state, False)
+    ...
+    >>> c = Cell()
+    >>> c.alive
+    False
+    >>> c.set_alive()
+    >>> c.alive
+    True
+<
+
+Добавлено в версии 3.4.
+
+*python-api-functools.reduce*
+
+functools.reduce(function, iterable, /[, initial])
+
+Применяют function из двух аргументов к элементам iterable, кумулятивно слева
+направо, чтобы уменьшить итерируемое до одного значения. Например,
+reduce(lambda x, y: x+y, [1, 2, 3, 4, 5]) вычисляет ((((1+2)+3)+4)+5). Левый
+аргумент, x, является накопленным значением, а правый аргумент, y, является
+значением обновления от iterable. Если опциональный initial присутствует, он
+помещается перед элементами итерируемого в вычислении и служит в качестве по
+умолчанию, когда итерируемый пуст. Если initial не дается и iterable содержит
+только один элемент, первый элемент возвращается.
+
+Примерно эквивалентно:
+
+>
+    initial_missing = sentinel('initial_missing')
+
+    def reduce(function, iterable, /, initial=initial_missing):
+        it = iter(iterable)
+        if initial is initial_missing:
+            value = next(it)
+        else:
+            value = initial
+        for element in it:
+            value = function(value, element)
+        return value
+<
+
+itertools.accumulate() для итератора, который дает все промежуточные значения.
+|python-api-itertools.accumulate|
+
+Изменено в версии 3.14: initial теперь поддерживается в качестве аргумента
+ключевого слова.
+
+*python-api-functools.singledispatch*
+Перечень элементов: |python-members-api-functools.singledispatch|
+
+@functools.singledispatch
+
+Преобразовать функцию в одноотправочный родовая функция.
+
+Чтобы определить общую функцию, украсьте ее декоратором @singledispatch. При
+определении функции с использованием @singledispatch обратите внимание, что
+отправка происходит по типу первого аргумента:
+
+>
+    >>> from functools import singledispatch
+    >>> @singledispatch
+    ... def fun(arg, verbose=False):
+    ...     if verbose:
+    ...         print("Let me just say,", end=" ")
+    ...     print(arg)
+<
+
+*python-api-functools.singledispatch.register*
+
+Для добавления перегруженных реализаций в функцию используют атрибут
+register() родовой функции, который можно использовать в качестве декоратора.
+Для функций, аннотированных типами, декоратор автоматически выведет тип
+первого аргумента:
+
+>
+    >>> @fun.register
+    ... def _(arg: int, verbose=False):
+    ...     if verbose:
+    ...         print("Strength in numbers, eh?", end=" ")
+    ...     print(arg)
+    ...
+    >>> @fun.register
+    ... def _(arg: list, verbose=False):
+    ...     if verbose:
+    ...         print("Enumerate this:")
+    ...     for i, elem in enumerate(arg):
+    ...         print(i, elem)
+<
+
+Также можно использовать typing.Union:
+|python-api-typing.Union|
+
+>
+    >>> @fun.register
+    ... def _(arg: int | float, verbose=False):
+    ...     if verbose:
+    ...         print("Strength in numbers, eh?", end=" ")
+    ...     print(arg)
+    ...
+    >>> from typing import Union
+    >>> @fun.register
+    ... def _(arg: Union[list, set], verbose=False):
+    ...     if verbose:
+    ...         print("Enumerate this:")
+    ...     for i, elem in enumerate(arg):
+    ...         print(i, elem)
+    ...
+<
+
+Для кода, который не использует аннотации типа, соответствующий аргумент типа
+может быть передан непосредственно самому декоратору:
+
+>
+    >>> @fun.register(complex)
+    ... def _(arg, verbose=False):
+    ...     if verbose:
+    ...         print("Better than complicated.", end=" ")
+    ...     print(arg.real, arg.imag)
+    ...
+<
+
+Для кода, который отправляется на типе коллекции (например, list), но хочет
+печатать элементы коллекции (например, list[int]), тип отправки должен быть
+передан непосредственно самому декоратору с помощью шрифта, входящего в
+определение функции:
+
+>
+    >>> @fun.register(list)
+    ... def _(arg: list[int], verbose=False):
+    ...     if verbose:
+    ...         print("Enumerate this:")
+    ...     for i, elem in enumerate(arg):
+    ...         print(i, elem)
+<
+
+Примечание
+
+Во время выполнения функция будет отправляться на экземпляр списка независимо
+от типа, содержащегося в списке, т.е. [1,2,3] будет отправляться так же, как
+["foo", "bar", "baz"]. Аннотация, представленная в этом примере, предназначена
+только для статических шашек типа и не имеет влияния на время выполнения.
+
+Для регистрации lambdas и уже существующих функций атрибут register() может
+быть использован в функциональной форме:
+|python-api-functools.singledispatch.register|
+
+>
+    >>> def nothing(arg, verbose=False):
+    ...     print("Nothing.")
+    ...
+    >>> fun.register(type(None), nothing)
+<
+
+Атрибут register() возвращает неокрашенную функцию. Это позволяет укладывать
+декоратора, pickling и создавать единичные тесты для каждого варианта
+независимо:
+|python-api-functools.singledispatch.register| |python-api-module-pickle|
+
+>
+    >>> @fun.register(float)
+    ... @fun.register(Decimal)
+    ... def fun_num(arg, verbose=False):
+    ...     if verbose:
+    ...         print("Half of your number:", end=" ")
+    ...     print(arg / 2)
+    ...
+    >>> fun_num is fun
+    False
+<
+
+Когда вызывается, общая функция посылает на тип первого аргумента:
+
+>
+    >>> fun("Hello, world.")
+    Hello, world.
+    >>> fun("test.", verbose=True)
+    Let me just say, test.
+    >>> fun(42, verbose=True)
+    Strength in numbers, eh? 42
+    >>> fun(['spam', 'spam', 'eggs', 'spam'], verbose=True)
+    Enumerate this:
+    0 spam
+    1 spam
+    2 eggs
+    3 spam
+    >>> fun(None)
+    Nothing.
+    >>> fun(1.23)
+    0.615
+<
+
+Там, где нет зарегистрированной реализации для конкретного типа, порядок
+разрешения метода используется для поиска более общей реализации.Оригинальная
+функция, украшенная @singledispatch, зарегистрирована для базового типа
+object, что означает, что она используется, если не найдена лучшая реализация.
+|python-api-object|
+
+Если реализация зарегистрирована на Абстрактный базовый класс, виртуальные
+подклассы базового класса будут отправлены на эту реализацию:
+
+>
+    >>> from collections.abc import Mapping
+    >>> @fun.register
+    ... def _(arg: Mapping, verbose=False):
+    ...     if verbose:
+    ...         print("Keys & Values")
+    ...     for key, value in arg.items():
+    ...         print(key, "=>", value)
+    ...
+    >>> fun({"a": "b"})
+    a => b
+<
+
+Чтобы проверить, какую реализацию будет выбирать для данного типа родовая
+функция, воспользуйтесь атрибутом dispatch():
+
+>
+    >>> fun.dispatch(float)
+    <function fun_num at 0x1035a2840>
+    >>> fun.dispatch(dict)    # note: default implementation
+    <function fun at 0x103fe0000>
+<
+
+Для доступа ко всем зарегистрированным реализациям используйте атрибут
+registry только для чтения:
+
+>
+    >>> fun.registry.keys()
+    dict_keys([<class 'NoneType'>, <class 'int'>, <class 'object'>,
+              <class 'decimal.Decimal'>, <class 'list'>,
+              <class 'float'>])
+    >>> fun.registry[float]
+    <function fun_num at 0x1035a2840>
+    >>> fun.registry[object]
+    <function fun at 0x103fe0000>
+<
+
+Добавлено в версии 3.4.
+
+Изменено в версии 3.7: Атрибут register() теперь поддерживает использование
+аннотаций типа.
+|python-api-functools.singledispatch.register|
+
+Изменено в версии 3.11: Атрибут register() теперь поддерживает typing.Union в
+качестве аннотации типа.
+|python-api-functools.singledispatch.register| |python-api-typing.Union|
+
+*python-api-functools.singledispatchmethod*
+
+class functools.singledispatchmethod(func)
+
+Преобразовать метод в одноотправочный родовая функция.
+
+Чтобы определить общий метод, украсьте его декоратором @singledispatchmethod.
+При определении метода с использованием @singledispatchmethod обратите
+внимание, что отправка происходит по типу первого аргумента не-self или
+не-cls:
+
+>
+    class Negator:
+        @singledispatchmethod
+        def neg(self, arg):
+            raise NotImplementedError("Cannot negate a")
+
+        @neg.register
+        def _(self, arg: int):
+            return -arg
+
+        @neg.register
+        def _(self, arg: bool):
+            return not arg
+<
+
+@singledispatchmethod поддерживает гнездование с другими декораторами, такими
+как @classmethod. Обратите внимание, что для dispatcher.register,
+singledispatchmethod должен быть внешним наиболее декоратором. Вот
+Negator-класс с методами neg, связанными с классом, а не экземпляром класса:
+|python-api-classmethod|
+
+>
+    class Negator:
+        @singledispatchmethod
+        @classmethod
+        def neg(cls, arg):
+            raise NotImplementedError("Cannot negate a")
+
+        @neg.register
+        @classmethod
+        def _(cls, arg: int):
+            return -arg
+
+        @neg.register
+        @classmethod
+        def _(cls, arg: bool):
+            return not arg
+<
+
+Такой же рисунок можно использовать и для других подобных декораторов:
+@staticmethod, @abstractmethod и других.
+|python-api-staticmethod| |python-api-abc.abstractmethod|
+
+Добавлено в версии 3.8.
+
+Изменено в версии 3.15: Добавлена поддержка не-descriptor Callables.
+
+*python-api-functools.update_wrapper*
+
+functools.update_wrapper(wrapper, wrapped, assigned=WRAPPER_ASSIGNMENTS,
+updated=WRAPPER_UPDATES)
+
+Обновление wrapper Функция, чтобы выглядеть как wrapped Функция.
+Дополнительные аргументы представляют собой наборы для указания того, какие
+атрибуты исходной функции присваиваются непосредственно соответствующим
+атрибутам на функции обертки и какие атрибуты функции обертки обновляются
+соответствующими атрибутами из исходной функции. Значения по умолчанию для
+этих аргументов являются константами уровня модуля WRAPPER_ASSIGNMENTS (что
+соответствует функции обертки) __module__, __name__, __qualname__,
+__annotations__, __type_params__ и __doc__, строка документации) и
+WRAPPER_UPDATES (который обновляет функцию обертки) __dict__ То есть, словарь
+экземпляров.
+|python-api-function.__module__| |python-api-function.__name__|
+|python-api-function.__qualname__| |python-api-function.__annotations__|
+|python-api-function.__type_params__| |python-api-function.__doc__|
+|python-api-function.__dict__|
+
+Чтобы обеспечить доступ к исходной функции для интроспекции и других целей
+(например, обход декоратора кэширования, такого как @lru_cache), эта функция
+автоматически добавляет атрибут __wrapped__ к обертке, который относится к
+функции, которая обертывается.
+|python-api-functools.lru_cache|
+
+Основное предназначение этой функции заключается в функциях decorator, которые
+обертывают украшенную функцию и возвращают обертку.Если функция обертки не
+обновляется, метаданные возвращенной функции будут отражать определение
+обертки, а не первоначальное определение функции, которое обычно менее
+полезно.
+
+update_wrapper() может использоваться с другими вызывающими функциями. Любые
+атрибуты, названные в assigned или updated, которые отсутствуют в обертываемом
+объекте, игнорируются (т.е. эта функция не будет пытаться установить их на
+функцию обертки). AttributeError все еще повышается, если сама функция обертки
+отсутствует какие-либо атрибуты, названные в updated.
+|python-api-AttributeError|
+
+Изменено в версии 3.2: Атрибут __wrapped__ теперь автоматически добавляется.
+Атрибут __annotations__ теперь копируется по умолчанию. Отсутствующие атрибуты
+больше не запускают AttributeError.
+|python-api-function.__annotations__| |python-api-AttributeError|
+
+Изменено в версии 3.4: The __wrapped__ attribute now always refers to the
+wrapped function, even if that function defined a __wrapped__ attribute. (see
+bpo-17482)
+
+Изменено в версии 3.12: Атрибут __type_params__ теперь копируется по
+умолчанию.
+|python-api-function.__type_params__|
+
+*python-api-functools.wraps*
+
+@functools.wraps(wrapped, assigned=WRAPPER_ASSIGNMENTS,
+updated=WRAPPER_UPDATES)
+
+Это функция удобства для вызова update_wrapper() в качестве декоратора функций
+при определении функции обертки. Она эквивалентна partial(update_wrapper,
+wrapped=wrapped, assigned=assigned, updated=updated). Например:
+|python-api-functools.update_wrapper|
+
+>
+    >>> from functools import wraps
+    >>> def my_decorator(f):
+    ...     @wraps(f)
+    ...     def wrapper(*args, **kwds):
+    ...         print('Calling decorated function')
+    ...         return f(*args, **kwds)
+    ...     return wrapper
+    ...
+    >>> @my_decorator
+    ... def example():
+    ...     """Docstring"""
+    ...     print('Called example function')
+    ...
+    >>> example()
+    Calling decorated function
+    Called example function
+    >>> example.__name__
+    'example'
+    >>> example.__doc__
+    'Docstring'
+<
+
+Без использования этой фабрики декораторов название примера функции было бы
+'wrapper', а докстринг оригинального example() был бы потерян.
+
+*python-doc-library-functools--partial-objects*
+
+partial Объекты
+|python-api-functools.partial|
+
+Объекты partial являются объектами, которые можно назвать созданными
+partial(). Они имеют три атрибута только для чтения:
+|python-api-functools.partial|
+
+*python-api-functools.partial.func*
+
+partial.func
+
+Звонки на объект partial будут переадресованы на func с новыми аргументами и
+ключевыми словами.
+|python-api-functools.partial| |python-api-functools.partial.func|
+
+*python-api-functools.partial.args*
+
+partial.args
+
+Самые левые позиционные аргументы, которые будут предпосылкой для позиционных
+аргументов, предоставленных вызову объекта partial.
+|python-api-functools.partial|
+
+*python-api-functools.partial.keywords*
+
+partial.keywords
+
+Аргументы ключевых слов, которые будут представлены при вызове объекта
+partial.
+|python-api-functools.partial|
+
+Объекты partial похожи на Функциональные объекты тем, что они являются
+вызывающими, слабыми, и могут иметь атрибуты. Есть некоторые важные различия.
+Например, атрибуты __name__ и __doc__ не создаются автоматически.
+|python-api-functools.partial| |python-doc-reference-datamodel|
+|python-api-definition.__name__| |python-api-definition.__doc__|
+
+
+vim:tw=78:ts=8:ft=help:norl:

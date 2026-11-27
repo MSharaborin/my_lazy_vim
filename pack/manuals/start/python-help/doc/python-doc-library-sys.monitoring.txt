@@ -1,0 +1,542 @@
+*python-doc-library-sys.monitoring*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-sys.monitoring*
+Перечень элементов: |python-members-api-module-sys.monitoring|
+
+sys.monitoring — Мониторинг событий исполнения
+
+Добавлено в версии 3.12.
+
+Примечание
+
+sys.monitoring — это пространство имен в модуле sys, а не независимый модуль,
+и import sys.monitoring выйдет из строя с ModuleNotFoundError. Вместо этого
+просто import sys и затем использовать sys.monitoring.
+|python-api-module-sys| |python-api-ModuleNotFoundError|
+
+Это пространство имен обеспечивает доступ к функциям и константам, необходимым
+для активации и управления мониторингом событий.
+
+При выполнении программ происходят события, которые могут представлять интерес
+для инструментов, которые контролируют выполнение.Пространство имен
+sys.monitoring предоставляет средства для получения обратного вызова при
+возникновении событий, представляющих интерес.
+
+API мониторинга состоит из трех компонентов:
+
+Идентификаторы инструментов
+|python-doc-library-sys.monitoring--tool-identifiers|
+
+События
+|python-doc-library-sys.monitoring--events|
+
+Callbacks
+|python-doc-library-sys.monitoring|
+
+*python-doc-library-sys.monitoring--tool-identifiers*
+
+Идентификаторы инструментов
+
+Идентификатор инструмента — это целое число и связанное с ним имя.
+Идентификаторы инструмента используются для того, чтобы препятствовать
+инструментам мешать друг другу и позволять нескольким инструментам работать
+одновременно. В настоящее время инструменты полностью независимы и не могут
+использоваться для мониторинга друг друга. Это ограничение может быть снято в
+будущем.
+
+Перед регистрацией или активацией событий инструмент должен выбрать
+идентификатор.Идентификаторы представляют собой целые числа в диапазоне от 0
+до 5 включительно.
+
+*python-doc-library-sys.monitoring--registering-and-using-tools*
+
+Регистрация и использование инструментов
+
+*python-api-sys.monitoring.use_tool_id*
+
+sys.monitoring.use_tool_id(tool_id: int, name: str, /) → None
+
+Необходимо вызвать tool_id до того, как он будет использован. tool_id должен
+находиться в диапазоне от 0 до 5 включительно. Поднимает ValueError, если
+используется tool_id.
+|python-api-ValueError|
+
+*python-api-sys.monitoring.clear_tool_id*
+
+sys.monitoring.clear_tool_id(tool_id: int, /) → None
+
+Отмените регистрацию всех событий и функций обратного вызова, связанных с
+tool_id.
+
+Добавлено в версии 3.14.
+
+*python-api-sys.monitoring.free_tool_id*
+
+sys.monitoring.free_tool_id(tool_id: int, /) → None
+
+Должен быть назван один раз, когда инструмент больше не требует tool_id.
+Позвонит clear_tool_id(), прежде чем выпустить tool_id.
+|python-api-sys.monitoring.clear_tool_id|
+
+Изменено в версии 3.14: Теперь звонит clear_tool_id() перед выпуском tool_id.
+Ранее он не отключал глобальные или локальные события, связанные с tool_id, и
+не отключал какие-либо функции обратного вызова.
+|python-api-sys.monitoring.clear_tool_id|
+
+*python-api-sys.monitoring.get_tool*
+
+sys.monitoring.get_tool(tool_id: int, /) → str | None
+
+Возвращает название инструмента, если используется tool_id, в противном случае
+он возвращает None. tool_id должен находиться в диапазоне от 0 до 5
+включительно.
+
+Все идентификаторы рассматриваются ВМ одинаково в отношении событий, но
+следующие идентификаторы предварительно определены, чтобы облегчить
+сотрудничество с инструментами:
+
+>
+    sys.monitoring.DEBUGGER_ID = 0
+    sys.monitoring.COVERAGE_ID = 1
+    sys.monitoring.PROFILER_ID = 2
+    sys.monitoring.OPTIMIZER_ID = 5
+<
+
+*python-doc-library-sys.monitoring--events*
+
+События
+
+Поддерживаются следующие мероприятия:
+
+sys.monitoring.events.BRANCH_LEFT
+
+Условная ветвь уходит влево.
+
+Именно от инструмента зависит, как именно будут представлены «левые» и
+«правые» ветви. Нет гарантии, какая ветвь «левая» и какая «правая», за
+исключением того, что она будет последовательной на протяжении всего срока
+действия программы.
+
+sys.monitoring.events.BRANCH_RIGHT
+
+Условная ветвь идет правильно.
+
+sys.monitoring.events.CALL
+
+Звонок в коде Python (событие происходит до звонка).
+
+sys.monitoring.events.C_RAISE
+
+Исключение, возникающее из любого вызывающего, кроме функций Python (событие
+происходит после выхода).
+
+sys.monitoring.events.C_RETURN
+
+Возвращение с любого вызывающего, кроме функций Python (событие происходит
+после возврата).
+
+sys.monitoring.events.EXCEPTION_HANDLED
+
+Исключением занимается.
+
+sys.monitoring.events.INSTRUCTION
+
+В настоящее время готовится к исполнению инструкция VM.
+
+sys.monitoring.events.JUMP
+
+Произведен безусловный скачок в графе управляющего потока.
+
+sys.monitoring.events.LINE
+
+В ближайшее время будет выполнена инструкция, которая имеет номер строки,
+отличный от предыдущей инструкции.
+
+sys.monitoring.events.PY_RESUME
+
+Возобновление функции Python (для генераторных и корутинных функций), за
+исключением вызовов throw().
+
+sys.monitoring.events.PY_RETURN
+
+Возвращение из функции Python (происходит непосредственно перед возвращением,
+кадр вызывающего вызова будет на стеке).
+
+sys.monitoring.events.PY_START
+
+Запуск функции Python (происходит сразу после звонка, кадр вызывающего будет
+на стеке)
+
+sys.monitoring.events.PY_THROW
+
+Функция Python возобновляется вызовом throw().
+
+sys.monitoring.events.PY_UNWIND
+
+Выход из функции Python во время раскручивания исключений. Это включает в себя
+исключения, поднятые непосредственно в функции и которые разрешено продолжать
+распространяться.
+
+sys.monitoring.events.PY_YIELD
+
+Удобство от функции Python (происходит непосредственно перед выходом, кадр
+вызывающего вызова будет на стеке).
+
+sys.monitoring.events.RAISE
+
+Исключение составляют те, которые вызывают событие STOP_ITERATION.
+|python-doc-library-sys.monitoring|
+
+sys.monitoring.events.RERAISE
+
+Исключение повторно повышается, например, в конце блока finally.
+|python-doc-reference-compound_stmts|
+
+sys.monitoring.events.STOP_ITERATION
+
+Поднят искусственный StopIteration; см. Событие STOP_ITERATION.
+|python-api-StopIteration|
+|python-doc-library-sys.monitoring--the-stop-iteration-event|
+
+В будущем можно будет добавить больше событий.
+
+Эти события являются атрибутами пространства имен sys.monitoring.events.
+Каждое событие представлено как мощность 2-целочисленной константы. Для
+определения множества событий просто по биту или отдельных событий вместе.
+Например, для указания как событий PY_RETURN, так и событий PY_START,
+используют выражение PY_RETURN | PY_START.
+|python-doc-library-sys.monitoring|
+
+sys.monitoring.events.NO_EVENTS
+
+Фамилия для 0, чтобы пользователи могли делать явные сравнения, такие как:
+
+>
+    if get_events(DEBUGGER_ID) == NO_EVENTS:
+        ...
+<
+
+Установка этого события деактивирует все события.
+
+*python-doc-library-sys.monitoring--local-events*
+
+Местные события
+
+Местные события связаны с нормальным исполнением программы и происходят в
+четко определенных местах. Все местные события могут быть отключены в
+зависимости от местоположения. Местные события:
+
+PY_START
+|python-doc-library-sys.monitoring|
+
+PY_RESUME
+|python-doc-library-sys.monitoring|
+
+PY_RETURN
+|python-doc-library-sys.monitoring|
+
+PY_YIELD
+|python-doc-library-sys.monitoring|
+
+CALL
+|python-doc-library-sys.monitoring|
+
+LINE
+|python-doc-library-sys.monitoring|
+
+INSTRUCTION
+|python-doc-library-sys.monitoring|
+
+JUMP
+|python-doc-library-sys.monitoring|
+
+BRANCH_LEFT
+|python-doc-library-sys.monitoring|
+
+BRANCH_RIGHT
+|python-doc-library-sys.monitoring|
+
+STOP_ITERATION
+|python-doc-library-sys.monitoring|
+
+*python-doc-library-sys.monitoring--deprecated-event*
+
+Непреднамеренное событие
+
+BRANCH
+
+Событие BRANCH обесценивается в 3.14. Использование событий BRANCH_LEFT и
+BRANCH_RIGHT даст гораздо лучшую производительность, поскольку они могут быть
+отключены независимо.
+|python-doc-library-sys.monitoring|
+
+*python-doc-library-sys.monitoring--ancillary-events*
+
+Вспомогательные события
+
+Вспомогательные события могут контролироваться, как и другие события, но
+контролируются другим событием:
+
+C_RAISE
+|python-doc-library-sys.monitoring|
+
+C_RETURN
+|python-doc-library-sys.monitoring|
+
+События C_RETURN и C_RAISE контролируются событием CALL. События C_RETURN и
+C_RAISE будут видны только при мониторинге соответствующего события CALL.
+|python-doc-library-sys.monitoring|
+
+*python-doc-library-sys.monitoring--other-events*
+
+Другие события
+
+Другие события не обязательно привязаны к определенному месту в программе и не
+могут быть индивидуально отключены в зависимости от местоположения.
+
+Другие события, которые можно контролировать:
+
+PY_THROW
+|python-doc-library-sys.monitoring|
+
+PY_UNWIND
+|python-doc-library-sys.monitoring|
+
+RAISE
+|python-doc-library-sys.monitoring|
+
+EXCEPTION_HANDLED
+|python-doc-library-sys.monitoring|
+
+RERAISE
+|python-doc-library-sys.monitoring|
+
+Изменено в версии 3.15: Другие события теперь могут быть включены и отключены
+на основе каждого объекта кода. Возвращение DISABLE из обратного вызова
+отключает событие для всего объекта кода (для текущего инструмента).
+|python-api-sys.monitoring.DISABLE|
+
+*python-doc-library-sys.monitoring--the-stop-iteration-event*
+
+Событие STOP_ITERATION
+
+PEP 380 указывает, что исключение StopIteration повышается при возврате
+значения из генератора или корутина.Однако это очень неэффективный способ
+вернуть значение, поэтому некоторые реализации Python, в частности CPython
+3.12+, не поднимают исключение, если оно не будет видно для другого кода.
+|python-api-StopIteration|
+
+Для того чтобы инструменты могли отслеживать реальные исключения без
+замедления генераторов и корутин, предусмотрено событие STOP_ITERATION.
+STOP_ITERATION может быть локально отключен.
+|python-doc-library-sys.monitoring|
+
+Обратите внимание, что событие STOP_ITERATION и событие RAISE для исключения
+StopIteration эквивалентны и рассматриваются как взаимозаменяемые при
+генерации событий. Реализации будут благоприятствовать STOP_ITERATION по
+причинам производительности, но могут генерировать событие RAISE с
+StopIteration.
+|python-doc-library-sys.monitoring| |python-api-StopIteration|
+
+*python-doc-library-sys.monitoring--turning-events-on-and-off*
+
+Включение и выключение событий
+
+Для того чтобы следить за событием, его необходимо включить и
+зарегистрироваться соответствующий обратный вызов. События могут быть включены
+или выключены путем настройки событий либо глобально, либо для конкретного
+объекта кода. Событие запустится только один раз, даже если оно включено как
+глобально, так и локально.
+
+*python-doc-library-sys.monitoring--setting-events-globally*
+
+Устанавливать события глобально
+
+События могут контролироваться глобально, изменяя набор отслеживаемых событий.
+
+*python-api-sys.monitoring.get_events*
+
+sys.monitoring.get_events(tool_id: int, /) → int
+
+Возвращает int, представляющий все активные события.
+
+*python-api-sys.monitoring.set_events*
+
+sys.monitoring.set_events(tool_id: int, event_set: int, /) → None
+
+Активирует все события, которые установлены в event_set. Поднимает ValueError,
+если tool_id не используется.
+|python-api-ValueError|
+
+Никакие события не активны по умолчанию.
+
+*python-doc-library-sys.monitoring--per-code-object-events*
+
+В случае с объектом кода
+
+Функции, определенные ниже, которые принимают types.CodeType, должны быть
+готовы принять похожий объект из функций, которые не определены в Python (см.
+Мониторинг C API).
+|python-api-types.CodeType| |python-doc-c-api-monitoring|
+
+*python-api-sys.monitoring.get_local_events*
+
+sys.monitoring.get_local_events(tool_id: int, code: CodeType, /) → int
+
+Вернуть все Местные события для code
+|python-doc-library-sys.monitoring|
+
+*python-api-sys.monitoring.set_local_events*
+
+sys.monitoring.set_local_events(tool_id: int, code: CodeType, event_set: int,
+/) → None
+
+Активирует все Местные события для code, которые установлены в event_set.
+повышает ValueError, если tool_id не используется.
+|python-doc-library-sys.monitoring| |python-api-ValueError|
+
+*python-doc-library-sys.monitoring--disabling-events*
+
+Инвалидные события
+
+*python-api-sys.monitoring.DISABLE*
+
+sys.monitoring.DISABLE
+
+Специальное значение, которое может быть возвращено из функции обратного
+вызова для отключения событий для текущего местоположения кода.
+
+Местные события может быть отключен для определенного местоположения кода
+путем возврата sys.monitoring.DISABLE из функции обратного вызова. Это не
+изменяет, какие события установлены, или любые другие местоположения кода для
+того же события.
+|python-doc-library-sys.monitoring| |python-api-sys.monitoring.DISABLE|
+
+Другие события может быть отключен на основе каждого объекта кода путем
+возврата sys.monitoring.DISABLE из функции обратного вызова. Это отключает
+событие для всего объекта кода (для текущего инструмента).
+|python-doc-library-sys.monitoring| |python-api-sys.monitoring.DISABLE|
+
+Отключение событий для конкретных мест очень важно для мониторинга высокой
+производительности. Например, программа может быть запущена под отладчиком без
+накладных расходов, если отладчик отключает весь мониторинг, за исключением
+нескольких точек останова.
+
+*python-api-sys.monitoring.restart_events*
+
+sys.monitoring.restart_events() → None
+
+Включите все события, которые были отключены sys.monitoring.DISABLE для всех
+инструментов.
+|python-api-sys.monitoring.DISABLE|
+
+*python-doc-library-sys.monitoring--registering-callback-functions*
+
+Регистрация функций обратного вызова
+
+*python-api-sys.monitoring.register_callback*
+
+sys.monitoring.register_callback(tool_id: int, event: int, func: Callable |
+None, /) → Callable | None
+
+Регистрирует вызывающий func для event с данным tool_id
+
+Если для данного tool_id и event был зарегистрирован другой обратный вызов, он
+незарегистрирован и возвращен. В противном случае register_callback()
+возвращает None.
+
+Поднимает событие аудита sys.monitoring.register_callback с аргументом func.
+|python-doc-library-sys|
+
+Функции могут быть незарегистрированы по вызову
+sys.monitoring.register_callback(tool_id, event, None).
+
+Функции обратного вызова могут быть зарегистрированы и незарегистрированы в
+любое время.
+
+Обратные вызовы вызываются только один раз, независимо от того, включено ли
+событие как глобально, так и локально. Таким образом, если событие может быть
+включено как для глобальных, так и для локальных событий вашим кодом, то
+обратный вызов должен быть написан для обработки любого триггера.
+
+*python-doc-library-sys.monitoring--callback-function-arguments*
+
+Функция обратной связи аргументы
+
+*python-api-sys.monitoring.MISSING*
+
+sys.monitoring.MISSING
+
+Специальное значение, которое передается функции обратного вызова, чтобы
+указать, что нет никаких аргументов для вызова.
+
+Когда происходит активное событие, называется зарегистрированная функция
+обратного вызова. Функции обратного вызова, возвращающие объект, отличный от
+DISABLE, не будут иметь эффекта. Различные события обеспечат функцию обратного
+вызова различными аргументами, следующими образом:
+|python-api-sys.monitoring.DISABLE|
+
+PY_START и PY_RESUME:
+|python-doc-library-sys.monitoring|
+
+>
+    func(code: CodeType, instruction_offset: int) -> object
+<
+
+PY_RETURN и PY_YIELD:
+|python-doc-library-sys.monitoring|
+
+>
+    func(code: CodeType, instruction_offset: int, retval: object) -> object
+<
+
+CALL, C_RAISE и C_RETURN (arg0 может быть MISSING):
+|python-doc-library-sys.monitoring| |python-api-sys.monitoring.MISSING|
+
+>
+    func(code: CodeType, instruction_offset: int, callable: object, arg0: object) -> object
+<
+
+code представляет объект кода, где производится вызов, в то время как callable
+является объектом, который вот-вот будет вызван (и, таким образом,
+спровоцировал событие).Если нет аргументов, arg0 устанавливается на
+sys.monitoring.MISSING.
+|python-api-sys.monitoring.MISSING|
+
+Например, методы, callable будут объектом функции, как найдено на классе с
+arg0, установленным на экземпляр (т.е. аргумент self к методу).
+
+RAISE, RERAISE, EXCEPTION_HANDLED, PY_UNWIND, PY_THROW и STOP_ITERATION:
+|python-doc-library-sys.monitoring|
+
+>
+    func(code: CodeType, instruction_offset: int, exception: BaseException) -> object
+<
+
+LINE:
+|python-doc-library-sys.monitoring|
+
+>
+    func(code: CodeType, line_number: int) -> object
+<
+
+BRANCH_LEFT, BRANCH_RIGHT и JUMP:
+|python-doc-library-sys.monitoring|
+
+>
+    func(code: CodeType, instruction_offset: int, destination_offset: int) -> object
+<
+
+Обратите внимание, что destination_offset - это то, где код будет выполняться
+в следующий раз.
+
+INSTRUCTION:
+|python-doc-library-sys.monitoring|
+
+>
+    func(code: CodeType, instruction_offset: int) -> object
+<
+
+vim:tw=78:ts=8:ft=help:norl:
