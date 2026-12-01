@@ -1,0 +1,4258 @@
+*go-api-module-log/slog*
+Пакет log/slog · Go 1.27.4
+
+|go-help|  |go-api-index|
+
+Пакетный слог обеспечивает структурированную запись, в которой записи
+журнала включают сообщение, уровень серьезности и различные другие атрибуты,
+выраженные в виде пар ключевых значений.
+
+Package slog provides structured logging, in which log records include a
+message, a severity level, and various other attributes expressed as
+key-value pairs.
+
+It defines a type, Logger, which provides several methods (such as
+Logger.Info and Logger.Error) for reporting events of interest.
+
+|go-api-log/slog.Logger|  |go-api-log/slog.Logger.Info|
+|go-api-log/slog.Logger.Error|
+
+Each Logger is associated with a Handler. A Logger output method creates a
+Record from the method arguments and passes it to the Handler, which decides
+how to handle it. There is a default Logger accessible through top-level
+functions (such as Info and Error) that call the corresponding Logger
+methods.
+
+|go-api-log/slog.Handler|  |go-api-log/slog.Record|  |go-api-log/slog.Info|
+|go-api-log/slog.Error|
+
+A log record consists of a time, a level, a message, and a set of key-value
+pairs, where the keys are strings and the values may be of any type. As an
+example,
+
+>
+    slog.Info("hello", "count", 3)
+<
+
+creates a record containing the time of the call, a level of Info, the
+message "hello", and a single pair with key "count" and value 3.
+
+The Info top-level function calls the Logger.Info method on the default
+Logger. In addition to Logger.Info, there are methods for Debug, Warn and
+Error levels. Besides these convenience methods for common levels, there is
+also a Logger.Log method which takes the level as an argument. Each of these
+methods has a corresponding top-level function that uses the default logger.
+
+|go-api-log/slog.Info|  |go-api-log/slog.Logger.Info|
+|go-api-log/slog.Logger.Log|
+
+The default handler formats the log record's message, time, level, and
+attributes as a string and passes it to the log package.
+
+|go-api-module-log|
+
+>
+    2022/11/08 15:28:26 INFO hello count=3
+<
+
+For more control over the output format, create a logger with a different
+handler. This statement uses New to create a new logger with a TextHandler
+that writes structured records in text form to standard error:
+
+|go-api-log/slog.New|  |go-api-log/slog.TextHandler|
+
+>
+    logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+<
+
+TextHandler output is a sequence of key=value pairs, easily and
+unambiguously parsed by machine. This statement:
+
+|go-api-log/slog.TextHandler|
+
+>
+    logger.Info("hello", "count", 3)
+<
+
+produces this output:
+
+>
+    time=2022-11-08T15:28:26.000-05:00 level=INFO msg=hello count=3
+<
+
+The package also provides JSONHandler, whose output is line-delimited JSON:
+
+|go-api-log/slog.JSONHandler|
+
+>
+    logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+    logger.Info("hello", "count", 3)
+<
+
+produces this output:
+
+>
+    {"time":"2022-11-08T15:28:26.000000000-05:00","level":"INFO","msg":"hello","count":3}
+<
+
+Both TextHandler and JSONHandler can be configured with HandlerOptions.
+There are options for setting the minimum level (see Levels, below),
+displaying the source file and line of the log call, and modifying
+attributes before they are logged.
+
+|go-api-log/slog.TextHandler|  |go-api-log/slog.JSONHandler|
+|go-api-log/slog.HandlerOptions|
+
+Setting a logger as the default with
+
+>
+    slog.SetDefault(logger)
+<
+
+will cause the top-level functions like Info to use it. SetDefault also
+updates the default logger used by the log package, so that existing
+applications that use log.Printf and related functions will send log records
+to the logger's handler without needing to be rewritten.
+
+|go-api-log/slog.Info|  |go-api-log/slog.SetDefault|  |go-api-module-log|
+|go-api-log.Printf|
+
+Some attributes are common to many log calls. For example, you may wish to
+include the URL or trace identifier of a server request with all log events
+arising from the request. Rather than repeat the attribute with every log
+call, you can use Logger.With to construct a new Logger containing the
+attributes:
+
+|go-api-log/slog.Logger.With|
+
+>
+    logger2 := logger.With("url", r.URL)
+<
+
+The arguments to With are the same key-value pairs used in Logger.Info. The
+result is a new Logger with the same handler as the original, but additional
+attributes that will appear in the output of every call.
+
+|go-api-log/slog.Logger.Info|
+
+# Levels
+
+A Level is an integer representing the importance or severity of a log
+event. The higher the level, the more severe the event. This package defines
+constants for the most common levels, but any int can be used as a level.
+
+|go-api-log/slog.Level|
+
+In an application, you may wish to log messages only at a certain level or
+greater. One common configuration is to log messages at Info or higher
+levels, suppressing debug logging until it is needed. The built-in handlers
+can be configured with the minimum level to output by setting
+HandlerOptions.Level. The program's `main` function typically does this. The
+default value is LevelInfo.
+
+|go-api-log/slog.HandlerOptions.Level|
+
+Setting the HandlerOptions.Level field to a Level value fixes the handler's
+minimum level throughout its lifetime. Setting it to a LevelVar allows the
+level to be varied dynamically. A LevelVar holds a Level and is safe to read
+or write from multiple goroutines. To vary the level dynamically for an
+entire program, first initialize a global LevelVar:
+
+|go-api-log/slog.HandlerOptions.Level|  |go-api-log/slog.Level|
+|go-api-log/slog.LevelVar|
+
+>
+    var programLevel = new(slog.LevelVar) // Info by default
+<
+
+Then use the LevelVar to construct a handler, and make it the default:
+
+>
+    h := slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: programLevel})
+    slog.SetDefault(slog.New(h))
+<
+
+Now the program can change its logging level with a single statement:
+
+>
+    programLevel.Set(slog.LevelDebug)
+<
+
+# Groups
+
+Attributes can be collected into groups. A group has a name that is used to
+qualify the names of its attributes. How this qualification is displayed
+depends on the handler. TextHandler separates the group and attribute names
+with a dot. JSONHandler treats each group as a separate JSON object, with
+the group name as the key.
+
+|go-api-log/slog.TextHandler|  |go-api-log/slog.JSONHandler|
+
+Use Group to create a Group attribute from a name and a list of key-value
+pairs:
+
+|go-api-log/slog.Group|
+
+>
+    slog.Group("request",
+        "method", r.Method,
+        "url", r.URL)
+<
+
+TextHandler would display this group as
+
+>
+    request.method=GET request.url=http://localhost
+<
+
+JSONHandler would display it as
+
+>
+    "request":{"method":"GET","url":"http://localhost"}
+<
+
+Use Logger.WithGroup to qualify all of a Logger's output with a group name.
+Calling WithGroup on a Logger results in a new Logger with the same Handler
+as the original, but with all its attributes qualified by the group name.
+
+|go-api-log/slog.Logger.WithGroup|
+
+This can help prevent duplicate attribute keys in large systems, where
+subsystems might use the same keys. Pass each subsystem a different Logger
+with its own group name so that potential duplicates are qualified:
+
+>
+    logger := slog.Default().With("id", systemID)
+    parserLogger := logger.WithGroup("parser")
+    parseInput(input, parserLogger)
+<
+
+When parseInput logs with parserLogger, its keys will be qualified with
+"parser", so even if it uses the common key "id", the log line will have
+distinct keys.
+
+# Contexts
+
+Some handlers may wish to include information from the context.Context that
+is available at the call site. One example of such information is the
+identifier for the current span when tracing is enabled.
+
+|go-api-context.Context|
+
+The Logger.Log and Logger.LogAttrs methods take a context as a first
+argument, as do their corresponding top-level functions.
+
+|go-api-log/slog.Logger.Log|  |go-api-log/slog.Logger.LogAttrs|
+
+Although the convenience methods on Logger (Info and so on) and the
+corresponding top-level functions do not take a context, the alternatives
+ending in "Context" do. For example,
+
+>
+    slog.InfoContext(ctx, "message")
+<
+
+It is recommended to pass a context to an output method if one is available.
+
+# Attrs and Values
+
+An Attr is a key-value pair. The Logger output methods accept Attrs as well
+as alternating keys and values. The statement
+
+|go-api-log/slog.Attr|
+
+>
+    slog.Info("hello", slog.Int("count", 3))
+<
+
+behaves the same as
+
+>
+    slog.Info("hello", "count", 3)
+<
+
+There are convenience constructors for Attr such as Int, String, and Bool
+for common types, as well as the function Any for constructing Attrs of any
+type.
+
+|go-api-log/slog.Attr|  |go-api-log/slog.Int|  |go-api-log/slog.String|
+|go-api-log/slog.Bool|  |go-api-log/slog.Any|
+
+The value part of an Attr is a type called Value. Like an [any], a Value can
+hold any Go value, but it can represent typical values, including all
+numbers and strings, without an allocation.
+
+|go-api-log/slog.Value|
+
+For the most efficient log output, use Logger.LogAttrs. It is similar to
+Logger.Log but accepts only Attrs, not alternating keys and values; this
+allows it, too, to avoid allocation.
+
+|go-api-log/slog.Logger.LogAttrs|  |go-api-log/slog.Logger.Log|
+
+The call
+
+>
+    logger.LogAttrs(ctx, slog.LevelInfo, "hello", slog.Int("count", 3))
+<
+
+is the most efficient way to achieve the same output as
+
+>
+    slog.InfoContext(ctx, "hello", "count", 3)
+<
+
+# Customizing a type's logging behavior
+
+If a type implements the LogValuer interface, the Value returned from its
+LogValue method is used for logging. You can use this to control how values
+of the type appear in logs. For example, you can redact secret information
+like passwords, or gather a struct's fields in a Group. See the examples
+under LogValuer for details.
+
+|go-api-log/slog.LogValuer|  |go-api-log/slog.Value|
+
+A LogValue method may return a Value that itself implements LogValuer. The
+Value.Resolve method handles these cases carefully, avoiding infinite loops
+and unbounded recursion. Handler authors and others may wish to use
+Value.Resolve instead of calling LogValue directly.
+
+|go-api-log/slog.LogValuer|  |go-api-log/slog.Value.Resolve|
+
+# Wrapping output methods
+
+The logger functions use reflection over the call stack to find the file
+name and line number of the logging call within the application. This can
+produce incorrect source information for functions that wrap slog. For
+instance, if you define this function in file mylog.go:
+
+>
+    func Infof(logger *slog.Logger, format string, args ...any) {
+        logger.Info(fmt.Sprintf(format, args...))
+    }
+<
+
+and you call it like this in main.go:
+
+>
+    Infof(slog.Default(), "hello, %s", "world")
+<
+
+then slog will report the source file as mylog.go, not main.go.
+
+A correct implementation of Infof will obtain the source location (pc) and
+pass it to NewRecord. The Infof function in the package-level example called
+"wrapping" demonstrates how to do this.
+
+# Working with Records
+
+Sometimes a Handler will need to modify a Record before passing it on to
+another Handler or backend. A Record contains a mixture of simple public
+fields (e.g. Time, Level, Message) and hidden fields that refer to state
+(such as attributes) indirectly. This means that modifying a simple copy of
+a Record (e.g. by calling Record.Add or Record.AddAttrs to add attributes)
+may have unexpected effects on the original. Before modifying a Record, use
+Record.Clone to create a copy that shares no state with the original, or
+create a new Record with NewRecord and build up its Attrs by traversing the
+old ones with Record.Attrs.
+
+|go-api-log/slog.Record.Add|  |go-api-log/slog.Record.AddAttrs|
+|go-api-log/slog.Record.Clone|  |go-api-log/slog.NewRecord|
+|go-api-log/slog.Record.Attrs|
+
+# Performance considerations
+
+If profiling your application demonstrates that logging is taking
+significant time, the following suggestions may help.
+
+If many log lines have a common attribute, use Logger.With to create a
+Logger with that attribute. The built-in handlers will format that attribute
+only once, at the call to Logger.With. The Handler interface is designed to
+allow that optimization, and a well-written Handler should take advantage of
+it.
+
+|go-api-log/slog.Logger.With|  |go-api-log/slog.Handler|
+
+The arguments to a log call are always evaluated, even if the log event is
+discarded. If possible, defer computation so that it happens only if the
+value is actually logged. For example, consider the call
+
+>
+    slog.Info("starting request", "url", r.URL.String())  // may compute String unnecessarily
+<
+
+The URL.String method will be called even if the logger discards Info-level
+events. Instead, pass the URL directly:
+
+>
+    slog.Info("starting request", "url", &r.URL) // calls URL.String only if needed
+<
+
+The built-in TextHandler will call its String method, but only if the log
+event is enabled. Avoiding the call to String also preserves the structure
+of the underlying value. For example JSONHandler emits the components of the
+parsed URL as a JSON object. If you want to avoid eagerly paying the cost of
+the String call without causing the handler to potentially inspect the
+structure of the value, wrap the value in a fmt.Stringer implementation that
+hides its Marshal methods.
+
+|go-api-log/slog.TextHandler|  |go-api-log/slog.JSONHandler|
+
+You can also use the LogValuer interface to avoid unnecessary work in
+disabled log calls. Say you need to log some expensive value:
+
+|go-api-log/slog.LogValuer|
+
+>
+    slog.Debug("frobbing", "value", computeExpensiveValue(arg))
+<
+
+Even if this line is disabled, computeExpensiveValue will be called. To
+avoid that, define a type implementing LogValuer:
+
+>
+    type expensive struct { arg int }
+<
+
+>
+    func (e expensive) LogValue() slog.Value {
+        return slog.AnyValue(computeExpensiveValue(e.arg))
+    }
+<
+
+Then use a value of that type in log calls:
+
+>
+    slog.Debug("frobbing", "value", expensive{arg})
+<
+
+Now computeExpensiveValue will only be called when the line is enabled.
+
+The built-in handlers acquire a lock before calling io.Writer.Write to
+ensure that exactly one Record is written at a time in its entirety.
+Although each log record has a timestamp, the built-in handlers do not use
+that time to sort the written records. User-defined handlers are responsible
+for their own locking and sorting.
+
+|go-api-io.Writer.Write|  |go-api-log/slog.Record|
+
+# Writing a handler
+
+For a guide to writing a custom handler, see
+
+СОСТАВ ПАКЕТА ~
+
+  |go-api-log/slog.Any|  функция
+  |go-api-log/slog.AnyValue|  функция
+  |go-api-log/slog.Attr|  тип
+  |go-api-log/slog.Bool|  функция
+  |go-api-log/slog.BoolValue|  функция
+  |go-api-log/slog.Debug|  функция
+  |go-api-log/slog.DebugContext|  функция
+  |go-api-log/slog.Default|  функция
+  |go-api-log/slog.DiscardHandler|  переменная
+  |go-api-log/slog.Duration|  функция
+  |go-api-log/slog.DurationValue|  функция
+  |go-api-log/slog.Error|  функция
+  |go-api-log/slog.ErrorContext|  функция
+  |go-api-log/slog.Float64|  функция
+  |go-api-log/slog.Float64Value|  функция
+  |go-api-log/slog.Group|  функция
+  |go-api-log/slog.GroupAttrs|  функция
+  |go-api-log/slog.GroupValue|  функция
+  |go-api-log/slog.Handler|  тип
+  |go-api-log/slog.HandlerOptions|  тип
+  |go-api-log/slog.Info|  функция
+  |go-api-log/slog.InfoContext|  функция
+  |go-api-log/slog.Int|  функция
+  |go-api-log/slog.Int64|  функция
+  |go-api-log/slog.Int64Value|  функция
+  |go-api-log/slog.IntValue|  функция
+  |go-api-log/slog.JSONHandler|  тип
+  |go-api-log/slog.Kind|  тип
+  |go-api-log/slog.KindAny|  константа
+  |go-api-log/slog.KindBool|  константа
+  |go-api-log/slog.KindDuration|  константа
+  |go-api-log/slog.KindFloat64|  константа
+  |go-api-log/slog.KindGroup|  константа
+  |go-api-log/slog.KindInt64|  константа
+  |go-api-log/slog.KindLogValuer|  константа
+  |go-api-log/slog.KindString|  константа
+  |go-api-log/slog.KindTime|  константа
+  |go-api-log/slog.KindUint64|  константа
+  |go-api-log/slog.Level|  тип
+  |go-api-log/slog.LevelDebug|  константа
+  |go-api-log/slog.LevelError|  константа
+  |go-api-log/slog.LevelInfo|  константа
+  |go-api-log/slog.LevelKey|  константа
+  |go-api-log/slog.LevelVar|  тип
+  |go-api-log/slog.LevelWarn|  константа
+  |go-api-log/slog.Leveler|  тип
+  |go-api-log/slog.Log|  функция
+  |go-api-log/slog.LogAttrs|  функция
+  |go-api-log/slog.LogValuer|  тип
+  |go-api-log/slog.Logger|  тип
+  |go-api-log/slog.MessageKey|  константа
+  |go-api-log/slog.MultiHandler|  тип
+  |go-api-log/slog.New|  функция
+  |go-api-log/slog.NewJSONHandler|  функция
+  |go-api-log/slog.NewLogLogger|  функция
+  |go-api-log/slog.NewMultiHandler|  функция
+  |go-api-log/slog.NewRecord|  функция
+  |go-api-log/slog.NewTextHandler|  функция
+  |go-api-log/slog.Record|  тип
+  |go-api-log/slog.SetDefault|  функция
+  |go-api-log/slog.SetLogLoggerLevel|  функция
+  |go-api-log/slog.Source|  тип
+  |go-api-log/slog.SourceKey|  константа
+  |go-api-log/slog.String|  функция
+  |go-api-log/slog.StringValue|  функция
+  |go-api-log/slog.TextHandler|  тип
+  |go-api-log/slog.Time|  функция
+  |go-api-log/slog.TimeKey|  константа
+  |go-api-log/slog.TimeValue|  функция
+  |go-api-log/slog.Uint64|  функция
+  |go-api-log/slog.Uint64Value|  функция
+  |go-api-log/slog.Value|  тип
+  |go-api-log/slog.Warn|  функция
+  |go-api-log/slog.WarnContext|  функция
+  |go-api-log/slog.With|  функция
+
+============================================================================
+*go-api-log/slog.Any*
+log/slog.Any
+
+В перечне API с Go 1.21.
+
+>
+    func Any(key string, value any) Attr
+<
+
+Любой возвращает Аттр для поставляемой стоимости. См. AnyValue для того, как
+обрабатываются значения.
+
+Any returns an Attr for the supplied value. See AnyValue for how values are
+treated.
+
+|go-api-log/slog.AnyValue|
+
+Исходник: src/log/slog/attr.go
+
+============================================================================
+*go-api-log/slog.AnyValue*
+log/slog.AnyValue
+
+В перечне API с Go 1.21.
+
+>
+    func AnyValue(v any) Value
+<
+
+AnyValue возвращает значение для поставляемой стоимости.
+
+AnyValue returns a Value for the supplied value.
+
+|go-api-log/slog.Value|
+
+If the supplied value is of type Value, it is returned unmodified.
+
+Given a value of one of Go's predeclared string, bool, or (non-complex)
+numeric types, AnyValue returns a Value of kind KindString, KindBool,
+KindUint64, KindInt64, or KindFloat64. The width of the original numeric
+type is not preserved.
+
+|go-api-log/slog.KindString|  |go-api-log/slog.KindBool|
+|go-api-log/slog.KindUint64|  |go-api-log/slog.KindInt64|
+|go-api-log/slog.KindFloat64|
+
+Given a time.Time or time.Duration value, AnyValue returns a Value of kind
+KindTime or KindDuration. The monotonic time is not preserved.
+
+|go-api-time.Time|  |go-api-time.Duration|  |go-api-log/slog.KindTime|
+|go-api-log/slog.KindDuration|
+
+For nil, or values of all other types, including named types whose
+underlying type is numeric, AnyValue returns a value of kind KindAny.
+
+|go-api-log/slog.KindAny|
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Attr*
+log/slog.Attr
+
+Поля и методы ~
+
+|go-api-log/slog.Attr.Equal|  |go-api-log/slog.Attr.Key|
+|go-api-log/slog.Attr.String|  |go-api-log/slog.Attr.Value|
+
+В перечне API с Go 1.21.
+
+>
+    type Attr struct {
+        Key   string
+        Value Value
+    }
+<
+
+Attr — это пара ключевых значений.
+
+An Attr is a key-value pair.
+
+Исходник: src/log/slog/attr.go
+
+============================================================================
+*go-api-log/slog.Attr.Equal*
+log/slog.Attr.Equal
+
+В перечне API с Go 1.21.
+
+>
+    func (a Attr) Equal(b Attr) bool
+<
+
+Равные отчеты о том, имеют ли а и б одинаковые ключи и значения.
+
+Equal reports whether a and b have equal keys and values.
+
+Исходник: src/log/slog/attr.go
+
+============================================================================
+*go-api-log/slog.Attr.Key*
+log/slog.Attr.Key
+
+В перечне API с Go 1.21.
+
+>
+    Key string
+<
+
+Исходник: src/log/slog/attr.go
+
+============================================================================
+*go-api-log/slog.Attr.String*
+log/slog.Attr.String
+
+В перечне API с Go 1.21.
+
+>
+    func (a Attr) String() string
+<
+
+Исходник: src/log/slog/attr.go
+
+============================================================================
+*go-api-log/slog.Attr.Value*
+log/slog.Attr.Value
+
+В перечне API с Go 1.21.
+
+>
+    Value Value
+<
+
+Исходник: src/log/slog/attr.go
+
+============================================================================
+*go-api-log/slog.Bool*
+log/slog.Bool
+
+В перечне API с Go 1.21.
+
+>
+    func Bool(key string, v bool) Attr
+<
+
+Бул возвращает Аттр за бул.
+
+Bool returns an Attr for a bool.
+
+Исходник: src/log/slog/attr.go
+
+============================================================================
+*go-api-log/slog.BoolValue*
+log/slog.BoolValue
+
+В перечне API с Go 1.21.
+
+>
+    func BoolValue(v bool) Value
+<
+
+BoolValue возвращает значение для бол.
+
+BoolValue returns a Value for a bool.
+
+|go-api-log/slog.Value|
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Debug*
+log/slog.Debug
+
+В перечне API с Go 1.21.
+
+>
+    func Debug(msg string, args ...any)
+<
+
+Debug вызывает Logger.Debug на регистраторе по умолчанию. Он использует
+context.Background внутри; для указания контекста используйте DebugContext.
+
+Debug calls Logger.Debug on the default logger. It uses context.Background
+internally; to specify the context, use DebugContext.
+
+|go-api-log/slog.Logger.Debug|  |go-api-context.Background|
+|go-api-log/slog.DebugContext|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.DebugContext*
+log/slog.DebugContext
+
+В перечне API с Go 1.21.
+
+>
+    func DebugContext(ctx context.Context, msg string, args ...any)
+<
+
+DebugContext вызывает Logger.DebugContext на регистраторе по умолчанию.
+
+DebugContext calls Logger.DebugContext on the default logger.
+
+|go-api-log/slog.Logger.DebugContext|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.Default*
+log/slog.Default
+
+В перечне API с Go 1.21.
+
+>
+    func Default() *Logger
+<
+
+Default возвращает логгер по умолчанию.
+
+Default returns the default Logger.
+
+|go-api-log/slog.Logger|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.DiscardHandler*
+log/slog.DiscardHandler
+
+В перечне API с Go 1.24.
+
+>
+    var DiscardHandler Handler
+<
+
+DiscardHandler отбрасывает весь выход журнала. DiscardHandler.Enabled
+возвращает false для всех Уровней.
+
+DiscardHandler discards all log output. DiscardHandler.Enabled returns false
+for all Levels.
+
+Исходник: src/log/slog/handler.go
+
+============================================================================
+*go-api-log/slog.Duration*
+log/slog.Duration
+
+В перечне API с Go 1.21.
+
+>
+    func Duration(key string, v time.Duration) Attr
+<
+
+Продолжительность возвращает Attr для time.Duration.
+
+Duration returns an Attr for a time.Duration.
+
+|go-api-time.Duration|
+
+Исходник: src/log/slog/attr.go
+
+============================================================================
+*go-api-log/slog.DurationValue*
+log/slog.DurationValue
+
+В перечне API с Go 1.21.
+
+>
+    func DurationValue(v time.Duration) Value
+<
+
+DurationValue возвращает значение для time.Duration.
+
+DurationValue returns a Value for a time.Duration.
+
+|go-api-log/slog.Value|  |go-api-time.Duration|
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Error*
+log/slog.Error
+
+В перечне API с Go 1.21.
+
+>
+    func Error(msg string, args ...any)
+<
+
+Ошибка вызывает Logger.Error на регистраторе по умолчанию. Он использует
+context.Background внутренне; для указания контекста используйте
+ErrorContext.
+
+Error calls Logger.Error on the default logger. It uses context.Background
+internally; to specify the context, use ErrorContext.
+
+|go-api-log/slog.Logger.Error|  |go-api-context.Background|
+|go-api-log/slog.ErrorContext|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.ErrorContext*
+log/slog.ErrorContext
+
+В перечне API с Go 1.21.
+
+>
+    func ErrorContext(ctx context.Context, msg string, args ...any)
+<
+
+ErrorContext вызывает Logger.ErrorContext на регистраторе по умолчанию.
+
+ErrorContext calls Logger.ErrorContext on the default logger.
+
+|go-api-log/slog.Logger.ErrorContext|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.Float64*
+log/slog.Float64
+
+В перечне API с Go 1.21.
+
+>
+    func Float64(key string, v float64) Attr
+<
+
+Float64 возвращает Attr для числа с плавающей точкой.
+
+Float64 returns an Attr for a floating-point number.
+
+Исходник: src/log/slog/attr.go
+
+============================================================================
+*go-api-log/slog.Float64Value*
+log/slog.Float64Value
+
+В перечне API с Go 1.21.
+
+>
+    func Float64Value(v float64) Value
+<
+
+Float64Value возвращает значение для числа с плавающей точкой.
+
+Float64Value returns a Value for a floating-point number.
+
+|go-api-log/slog.Value|
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Group*
+log/slog.Group
+
+В перечне API с Go 1.21.
+
+>
+    func Group(key string, args ...any) Attr
+<
+
+Группа возвращает Аттр для групповой стоимости.Первый аргумент является
+ключевым; остальные аргументы преобразуются в Аттр, как в Logger.Log.
+
+Group returns an Attr for a Group Value. The first argument is the key; the
+remaining arguments are converted to Attrs as in Logger.Log.
+
+|go-api-log/slog.Value|  |go-api-log/slog.Logger.Log|
+
+Use Group to collect several key-value pairs under a single key on a log
+line, or as the result of LogValue in order to log a single value as
+multiple Attrs.
+
+Исходник: src/log/slog/attr.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "log/slog"
+        "net/http"
+        "os"
+        "time"
+    )
+    
+    func main() {
+        r, _ := http.NewRequest("GET", "localhost", nil)
+        // ...
+    
+        logger := slog.New(
+            slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
+                ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+                    if a.Key == slog.TimeKey && len(groups) == 0 {
+                        return slog.Attr{}
+                    }
+                    return a
+                },
+            }),
+        )
+        logger.Info("finished",
+            slog.Group("req",
+                slog.String("method", r.Method),
+                slog.String("url", r.URL.String())),
+            slog.Int("status", http.StatusOK),
+            slog.Duration("duration", time.Second))
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    level=INFO msg=finished req.method=GET req.url=localhost status=200 duration=1s
+<
+
+============================================================================
+*go-api-log/slog.GroupAttrs*
+log/slog.GroupAttrs
+
+В перечне API с Go 1.25.
+
+>
+    func GroupAttrs(key string, attrs ...Attr) Attr
+<
+
+GroupAttrs возвращает Attr для групповой стоимости, состоящей из данных
+Attrs.
+
+GroupAttrs returns an Attr for a Group Value consisting of the given Attrs.
+
+|go-api-log/slog.Value|
+
+GroupAttrs is a more efficient version of Group that accepts only Attr
+values.
+
+|go-api-log/slog.Group|  |go-api-log/slog.Attr|
+
+Исходник: src/log/slog/attr.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "context"
+        "log/slog"
+        "net/http"
+        "os"
+    )
+    
+    func main() {
+        r, _ := http.NewRequest("POST", "localhost", http.NoBody)
+        // ...
+    
+        logger := slog.New(
+            slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
+                Level: slog.LevelDebug,
+                ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+                    if a.Key == slog.TimeKey && len(groups) == 0 {
+                        return slog.Attr{}
+                    }
+                    return a
+                },
+            }),
+        )
+    
+        // Use []slog.Attr to accumulate attributes.
+        attrs := []slog.Attr{slog.String("method", r.Method)}
+        attrs = append(attrs, slog.String("url", r.URL.String()))
+    
+        if r.Method == "POST" {
+            attrs = append(attrs, slog.Int("content-length", int(r.ContentLength)))
+        }
+    
+        // Group the attributes under a key.
+        logger.LogAttrs(context.Background(), slog.LevelInfo,
+            "finished",
+            slog.Int("status", http.StatusOK),
+            slog.GroupAttrs("req", attrs...),
+        )
+    
+        // Groups with empty keys are inlined.
+        logger.LogAttrs(context.Background(), slog.LevelInfo,
+            "finished",
+            slog.Int("status", http.StatusOK),
+            slog.GroupAttrs("", attrs...),
+        )
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    level=INFO msg=finished status=200 req.method=POST req.url=localhost req.content-length=0
+    level=INFO msg=finished status=200 method=POST url=localhost content-length=0
+<
+
+============================================================================
+*go-api-log/slog.GroupValue*
+log/slog.GroupValue
+
+В перечне API с Go 1.21.
+
+>
+    func GroupValue(as ...Attr) Value
+<
+
+GroupValue возвращает новое значение для списка Аттров.Звонящий не должен
+впоследствии мутировать кусочек аргумента.
+
+GroupValue returns a new Value for a list of Attrs. The caller must not
+subsequently mutate the argument slice.
+
+|go-api-log/slog.Value|
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Handler*
+log/slog.Handler
+
+Поля и методы ~
+
+|go-api-log/slog.Handler.Enabled|  |go-api-log/slog.Handler.Handle|
+|go-api-log/slog.Handler.WithAttrs|  |go-api-log/slog.Handler.WithGroup|
+
+В перечне API с Go 1.21.
+
+>
+    type Handler interface {
+        Enabled(context.Context, Level) bool
+    
+        Handle(context.Context, Record) error
+    
+        WithAttrs(attrs []Attr) Handler
+    
+        WithGroup(name string) Handler
+    }
+<
+
+Хендлер обрабатывает записи журнала, созданные логгером.
+
+A Handler handles log records produced by a Logger.
+
+A typical handler may print log records to standard error, or write them to
+a file or database, or perhaps augment them with additional attributes and
+pass them on to another handler.
+
+Any of the Handler's methods may be called concurrently with itself or with
+other methods. It is the responsibility of the Handler to manage this
+concurrency.
+
+Users of the slog package should not invoke Handler methods directly. They
+should use the methods of Logger instead.
+
+|go-api-log/slog.Logger|
+
+Before implementing your own handler, consult
+
+Исходник: src/log/slog/handler.go
+
+Пример из исходников Go ~
+
+This example shows how to Use a LevelHandler to change the level of an
+existing Handler while preserving its other behavior.
+
+This example demonstrates increasing the log level to reduce a logger's
+output.
+
+Another typical use would be to decrease the log level (to LevelDebug, say)
+during a part of the program that was suspected of containing a bug.
+
+>
+    package main
+    
+    import (
+        "context"
+        "log/slog"
+        "os"
+    )
+    
+    // A LevelHandler wraps a Handler with an Enabled method
+    // that returns false for levels below a minimum.
+    type LevelHandler struct {
+        level   slog.Leveler
+        handler slog.Handler
+    }
+    
+    // NewLevelHandler returns a LevelHandler with the given level.
+    // All methods except Enabled delegate to h.
+    func NewLevelHandler(level slog.Leveler, h slog.Handler) *LevelHandler {
+        // Optimization: avoid chains of LevelHandlers.
+        if lh, ok := h.(*LevelHandler); ok {
+            h = lh.Handler()
+        }
+        return &LevelHandler{level, h}
+    }
+    
+    // Enabled implements Handler.Enabled by reporting whether
+    // level is at least as large as h's level.
+    func (h *LevelHandler) Enabled(_ context.Context, level slog.Level) bool {
+        return level >= h.level.Level()
+    }
+    
+    // Handle implements Handler.Handle.
+    func (h *LevelHandler) Handle(ctx context.Context, r slog.Record) error {
+        return h.handler.Handle(ctx, r)
+    }
+    
+    // WithAttrs implements Handler.WithAttrs.
+    func (h *LevelHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+        return NewLevelHandler(h.level, h.handler.WithAttrs(attrs))
+    }
+    
+    // WithGroup implements Handler.WithGroup.
+    func (h *LevelHandler) WithGroup(name string) slog.Handler {
+        return NewLevelHandler(h.level, h.handler.WithGroup(name))
+    }
+    
+    // Handler returns the Handler wrapped by h.
+    func (h *LevelHandler) Handler() slog.Handler {
+        return h.handler
+    }
+    
+    // This example shows how to Use a LevelHandler to change the level of an
+    // existing Handler while preserving its other behavior.
+    //
+    // This example demonstrates increasing the log level to reduce a logger's
+    // output.
+    //
+    // Another typical use would be to decrease the log level (to LevelDebug, say)
+    // during a part of the program that was suspected of containing a bug.
+    func main() {
+        removeTime := func(groups []string, a slog.Attr) slog.Attr {
+            if a.Key == slog.TimeKey && len(groups) == 0 {
+                return slog.Attr{}
+            }
+            return a
+        }
+        th := slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{ReplaceAttr: removeTime})
+        logger := slog.New(NewLevelHandler(slog.LevelWarn, th))
+        logger.Info("not printed")
+        logger.Warn("printed")
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    level=WARN msg=printed
+<
+
+============================================================================
+*go-api-log/slog.Handler.Enabled*
+log/slog.Handler.Enabled
+
+В перечне API с Go 1.21.
+
+>
+    Enabled(context.Context, Level) bool
+<
+
+Включенный сообщает, обрабатывает ли обработчик записи на данном уровне.
+Обработчик игнорирует записи, уровень которых ниже. Он называется ранним, до
+обработки любых аргументов, чтобы сэкономить усилия, если событие журнала
+должно быть отброшено. Если вызывается из метода Logger, первым аргументом
+является контекст, переданный этому методу, или context.Background (), если
+nil был пройден или метод не принимает контекст. Контекст пройден, поэтому
+Enabled может использовать свои значения для принятия решения.
+
+Enabled reports whether the handler handles records at the given level. The
+handler ignores records whose level is lower. It is called early, before any
+arguments are processed, to save effort if the log event should be
+discarded. If called from a Logger method, the first argument is the context
+passed to that method, or context.Background() if nil was passed or the
+method does not take a context. The context is passed so Enabled can use its
+values to make a decision.
+
+Исходник: src/log/slog/handler.go
+
+============================================================================
+*go-api-log/slog.Handler.Handle*
+log/slog.Handler.Handle
+
+В перечне API с Go 1.21.
+
+>
+    Handle(context.Context, Record) error
+<
+
+Handle обрабатывает запись. Она будет называться только тогда, когда Enabled
+возвращает true. Контекстный аргумент так же, как и для Enabled. Он
+присутствует исключительно для предоставления Handlers доступа к значениям
+контекста. Отмена контекста не должна влиять на обработку записей. (среди
+прочего, сообщения журнала могут быть необходимы для отладки проблемы,
+связанной с отменой).
+
+Handle handles the Record. It will only be called when Enabled returns true.
+The Context argument is as for Enabled. It is present solely to provide
+Handlers access to the context's values. Canceling the context should not
+affect record processing. (Among other things, log messages may be necessary
+to debug a cancellation-related problem.)
+
+Handle methods that produce output should observe the following rules:
+
+>
+    - If r.Time is the zero time, ignore the time.
+    - If r.PC is zero, ignore it.
+    - Attr's values should be resolved.
+    - If an Attr's key and value are both the zero value, ignore the Attr.
+      This can be tested with attr.Equal(Attr{}).
+    - If a group's key is empty, inline the group's Attrs.
+    - If a group has no Attrs (even if it has a non-empty key),
+      ignore it.
+<
+
+Logger discards any errors from Handle. Wrap the Handle method to process
+any errors from Handlers.
+
+|go-api-log/slog.Logger|
+
+Исходник: src/log/slog/handler.go
+
+============================================================================
+*go-api-log/slog.Handler.WithAttrs*
+log/slog.Handler.WithAttrs
+
+В перечне API с Go 1.21.
+
+>
+    WithAttrs(attrs []Attr) Handler
+<
+
+WithAttrs возвращает нового Хэндлера, атрибуты которого состоят как из
+атрибутов получателя, так и из аргументов.Хэндлер владеет срезом: он может
+сохранить, изменить или отбросить его.
+
+WithAttrs returns a new Handler whose attributes consist of both the
+receiver's attributes and the arguments. The Handler owns the slice: it may
+retain, modify or discard it.
+
+Исходник: src/log/slog/handler.go
+
+============================================================================
+*go-api-log/slog.Handler.WithGroup*
+log/slog.Handler.WithGroup
+
+В перечне API с Go 1.21.
+
+>
+    WithGroup(name string) Handler
+<
+
+WithGroup возвращает нового Хэндлера с данной группой, приложенной к
+существующим группам получателя.Ключи всех последующих атрибутов,
+добавленных С или в Записи, должны быть квалифицированы последовательностью
+названий групп.
+
+WithGroup returns a new Handler with the given group appended to the
+receiver's existing groups. The keys of all subsequent attributes, whether
+added by With or in a Record, should be qualified by the sequence of group
+names.
+
+How this qualification happens is up to the Handler, so long as this
+Handler's attribute keys differ from those of another Handler with a
+different sequence of group names.
+
+A Handler should treat WithGroup as starting a Group of Attrs that ends at
+the end of the log event. That is,
+
+>
+    logger.WithGroup("s").LogAttrs(ctx, level, msg, slog.Int("a", 1), slog.Int("b", 2))
+<
+
+should behave like
+
+>
+    logger.LogAttrs(ctx, level, msg, slog.Group("s", slog.Int("a", 1), slog.Int("b", 2)))
+<
+
+If the name is empty, WithGroup returns the receiver.
+
+Исходник: src/log/slog/handler.go
+
+============================================================================
+*go-api-log/slog.HandlerOptions*
+log/slog.HandlerOptions
+
+Поля и методы ~
+
+|go-api-log/slog.HandlerOptions.AddSource|
+|go-api-log/slog.HandlerOptions.Level|
+|go-api-log/slog.HandlerOptions.ReplaceAttr|
+
+В перечне API с Go 1.21.
+
+>
+    type HandlerOptions struct {
+        AddSource bool
+    
+        Level Leveler
+    
+        ReplaceAttr func(groups []string, a Attr) Attr
+    }
+<
+
+HandlerOptions — это опции для TextHandler или JSONHandler.Нулевой
+HandlerOptions полностью состоит из значений по умолчанию.
+
+HandlerOptions are options for a TextHandler or JSONHandler. A zero
+HandlerOptions consists entirely of default values.
+
+|go-api-log/slog.TextHandler|  |go-api-log/slog.JSONHandler|
+
+Исходник: src/log/slog/handler.go
+
+Пример из исходников Go ~
+
+This example demonstrates using custom log levels and custom log level
+names. In addition to the default log levels, it introduces Trace, Notice,
+and Emergency levels. The ReplaceAttr changes the way levels are printed for
+both the standard log levels and the custom log levels.
+
+>
+    package main
+    
+    import (
+        "context"
+        "log/slog"
+        "os"
+    )
+    
+    func main() {
+        // Exported constants from a custom logging package.
+        const (
+            LevelTrace     = slog.Level(-8)
+            LevelDebug     = slog.LevelDebug
+            LevelInfo      = slog.LevelInfo
+            LevelNotice    = slog.Level(2)
+            LevelWarning   = slog.LevelWarn
+            LevelError     = slog.LevelError
+            LevelEmergency = slog.Level(12)
+        )
+    
+        th := slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
+            // Set a custom level to show all log output. The default value is
+            // LevelInfo, which would drop Debug and Trace logs.
+            Level: LevelTrace,
+    
+            ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+                // Remove time from the output for predictable test output.
+                if a.Key == slog.TimeKey {
+                    return slog.Attr{}
+                }
+    
+                // Customize the name of the level key and the output string, including
+                // custom level values.
+                if a.Key == slog.LevelKey {
+                    // Rename the level key from "level" to "sev".
+                    a.Key = "sev"
+    
+                    // Handle custom level values.
+                    level := a.Value.Any().(slog.Level)
+    
+                    // This could also look up the name from a map or other structure, but
+                    // this demonstrates using a switch statement to rename levels. For
+                    // maximum performance, the string values should be constants, but this
+                    // example uses the raw strings for readability.
+                    switch {
+                    case level < LevelDebug:
+                        a.Value = slog.StringValue("TRACE")
+                    case level < LevelInfo:
+                        a.Value = slog.StringValue("DEBUG")
+                    case level < LevelNotice:
+                        a.Value = slog.StringValue("INFO")
+                    case level < LevelWarning:
+                        a.Value = slog.StringValue("NOTICE")
+                    case level < LevelError:
+                        a.Value = slog.StringValue("WARNING")
+                    case level < LevelEmergency:
+                        a.Value = slog.StringValue("ERROR")
+                    default:
+                        a.Value = slog.StringValue("EMERGENCY")
+                    }
+                }
+    
+                return a
+            },
+        })
+    
+        logger := slog.New(th)
+        ctx := context.Background()
+        logger.Log(ctx, LevelEmergency, "missing pilots")
+        logger.Error("failed to start engines", "err", "missing fuel")
+        logger.Warn("falling back to default value")
+        logger.Log(ctx, LevelNotice, "all systems are running")
+        logger.Info("initiating launch")
+        logger.Debug("starting background job")
+        logger.Log(ctx, LevelTrace, "button clicked")
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    sev=EMERGENCY msg="missing pilots"
+    sev=ERROR msg="failed to start engines" err="missing fuel"
+    sev=WARNING msg="falling back to default value"
+    sev=NOTICE msg="all systems are running"
+    sev=INFO msg="initiating launch"
+    sev=DEBUG msg="starting background job"
+    sev=TRACE msg="button clicked"
+<
+
+============================================================================
+*go-api-log/slog.HandlerOptions.AddSource*
+log/slog.HandlerOptions.AddSource
+
+В перечне API с Go 1.21.
+
+>
+    AddSource bool
+<
+
+AddSource заставляет обработчика вычислять положение исходного кода в
+выписке журнала и добавлять атрибут SourceKey к выходу.
+
+AddSource causes the handler to compute the source code position of the log
+statement and add a SourceKey attribute to the output.
+
+Исходник: src/log/slog/handler.go
+
+============================================================================
+*go-api-log/slog.HandlerOptions.Level*
+log/slog.HandlerOptions.Level
+
+В перечне API с Go 1.21.
+
+>
+    Level Leveler
+<
+
+Уровень сообщает минимальный уровень записи, который будет зарегистрирован.
+Обработчик отбрасывает записи с более низкими уровнями. Если Уровень nil,
+обработчик принимает LevelInfo. Обработчик вызывает Level.Level для каждой
+обрабатываемой записи; для динамической настройки минимального уровня
+используйте LevelVar.
+
+Level reports the minimum record level that will be logged. The handler
+discards records with lower levels. If Level is nil, the handler assumes
+LevelInfo. The handler calls Level.Level for each record processed; to
+adjust the minimum level dynamically, use a LevelVar.
+
+Исходник: src/log/slog/handler.go
+
+============================================================================
+*go-api-log/slog.HandlerOptions.ReplaceAttr*
+log/slog.HandlerOptions.ReplaceAttr
+
+В перечне API с Go 1.21.
+
+>
+    ReplaceAttr func(groups []string, a Attr) Attr
+<
+
+ReplaceAttr вызывается переписать каждый негрупповой атрибут перед его
+входом в систему. Значение атрибута было решено (см. Value.Resolve). Если
+ReplaceAttr возвращает нулевой Attr, атрибут отбрасывается.
+
+ReplaceAttr is called to rewrite each non-group attribute before it is
+logged. The attribute's value has been resolved (see Value.Resolve). If
+ReplaceAttr returns a zero Attr, the attribute is discarded.
+
+|go-api-log/slog.Value.Resolve|
+
+The built-in attributes with keys "time", "level", "source", and "msg" are
+passed to this function, except that time is omitted if zero, and source is
+omitted if AddSource is false.
+
+The first argument is a list of currently open groups that contain the Attr.
+It must not be retained or modified. ReplaceAttr is never called for Group
+attributes, only their contents. For example, the attribute list
+
+>
+    Int("a", 1), Group("g", Int("b", 2)), Int("c", 3)
+<
+
+results in consecutive calls to ReplaceAttr with the following arguments:
+
+>
+    nil, Int("a", 1)
+    []string{"g"}, Int("b", 2)
+    nil, Int("c", 3)
+<
+
+ReplaceAttr can be used to change the default keys of the built-in
+attributes, convert types (for example, to replace a `time.Time` with the
+integer seconds since the Unix epoch), sanitize personal information, or
+remove attributes from the output.
+
+Исходник: src/log/slog/handler.go
+
+============================================================================
+*go-api-log/slog.Info*
+log/slog.Info
+
+В перечне API с Go 1.21.
+
+>
+    func Info(msg string, args ...any)
+<
+
+Info вызывает Logger.Info на регистраторе по умолчанию. Он использует
+context.Background внутри; для указания контекста используйте InfoContext.
+
+Info calls Logger.Info on the default logger. It uses context.Background
+internally; to specify the context, use InfoContext.
+
+|go-api-log/slog.Logger.Info|  |go-api-context.Background|
+|go-api-log/slog.InfoContext|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.InfoContext*
+log/slog.InfoContext
+
+В перечне API с Go 1.21.
+
+>
+    func InfoContext(ctx context.Context, msg string, args ...any)
+<
+
+InfoContext вызывает Logger.InfoContext на регистраторе по умолчанию.
+
+InfoContext calls Logger.InfoContext on the default logger.
+
+|go-api-log/slog.Logger.InfoContext|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.Int*
+log/slog.Int
+
+В перечне API с Go 1.21.
+
+>
+    func Int(key string, value int) Attr
+<
+
+Int преобразует int в int64 и возвращает Attr с этим значением.
+
+Int converts an int to an int64 and returns an Attr with that value.
+
+Исходник: src/log/slog/attr.go
+
+============================================================================
+*go-api-log/slog.Int64*
+log/slog.Int64
+
+В перечне API с Go 1.21.
+
+>
+    func Int64(key string, value int64) Attr
+<
+
+Int64 возвращает Attr для int64.
+
+Int64 returns an Attr for an int64.
+
+Исходник: src/log/slog/attr.go
+
+============================================================================
+*go-api-log/slog.Int64Value*
+log/slog.Int64Value
+
+В перечне API с Go 1.21.
+
+>
+    func Int64Value(v int64) Value
+<
+
+Int64Value возвращает значение для int64.
+
+Int64Value returns a Value for an int64.
+
+|go-api-log/slog.Value|
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.IntValue*
+log/slog.IntValue
+
+В перечне API с Go 1.21.
+
+>
+    func IntValue(v int) Value
+<
+
+IntValue возвращает значение для int.
+
+IntValue returns a Value for an int.
+
+|go-api-log/slog.Value|
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.JSONHandler*
+log/slog.JSONHandler
+
+Поля и методы ~
+
+|go-api-log/slog.JSONHandler.Enabled|  |go-api-log/slog.JSONHandler.Handle|
+|go-api-log/slog.JSONHandler.WithAttrs|
+|go-api-log/slog.JSONHandler.WithGroup|
+
+В перечне API с Go 1.21.
+
+>
+    type JSONHandler struct {
+    }
+<
+
+JSONHandler - это Handler, который пишет записи для io.Writer в качестве
+линейных объектов JSON.
+
+JSONHandler is a Handler that writes Records to an io.Writer as
+line-delimited JSON objects.
+
+|go-api-log/slog.Handler|  |go-api-io.Writer|
+
+Исходник: src/log/slog/json_handler.go
+
+============================================================================
+*go-api-log/slog.JSONHandler.Enabled*
+log/slog.JSONHandler.Enabled
+
+В перечне API с Go 1.21.
+
+>
+    func (h *JSONHandler) Enabled(_ context.Context, level Level) bool
+<
+
+Включенный сообщает, обрабатывает ли обработчик записи на данном уровне.
+Обработчик игнорирует записи, уровень которых ниже.
+
+Enabled reports whether the handler handles records at the given level. The
+handler ignores records whose level is lower.
+
+Исходник: src/log/slog/json_handler.go
+
+============================================================================
+*go-api-log/slog.JSONHandler.Handle*
+log/slog.JSONHandler.Handle
+
+В перечне API с Go 1.21.
+
+>
+    func (h *JSONHandler) Handle(_ context.Context, r Record) error
+<
+
+Handle форматирует свой аргумент Record как объект JSON на одной строке.
+
+Handle formats its argument Record as a JSON object on a single line.
+
+|go-api-log/slog.Record|
+
+If the Record's time is zero, the time is omitted. Otherwise, the key is
+"time" and the value is output as with json.Marshal.
+
+The level's key is "level" and its value is the result of calling
+Level.String.
+
+|go-api-log/slog.Level.String|
+
+If the AddSource option is set and source information is available, the key
+is "source", and the value is a record of type Source.
+
+|go-api-log/slog.Source|
+
+The message's key is "msg".
+
+To modify these or other attributes, or remove them from the output, use
+HandlerOptions.ReplaceAttr.
+
+|go-api-log/slog.HandlerOptions.ReplaceAttr|
+
+Values are formatted as with an encoding/json.Encoder with
+SetEscapeHTML(false), with two exceptions.
+
+|go-api-encoding/json.Encoder|
+
+First, an Attr whose Value is of type error is formatted as a string, by
+calling its Error method. Only errors in Attrs receive this special
+treatment, not errors embedded in structs, slices, maps or other data
+structures that are processed by the encoding/json package.
+
+|go-api-module-encoding/json|
+
+Second, an encoding failure does not cause Handle to return an error.
+Instead, the error message is formatted as a string.
+
+Each call to Handle results in a single serialized call to io.Writer.Write.
+
+Исходник: src/log/slog/json_handler.go
+
+============================================================================
+*go-api-log/slog.JSONHandler.WithAttrs*
+log/slog.JSONHandler.WithAttrs
+
+В перечне API с Go 1.21.
+
+>
+    func (h *JSONHandler) WithAttrs(attrs []Attr) Handler
+<
+
+WithAttrs возвращает новый JSONHandler, атрибуты которого состоят из
+атрибутов h, за которыми следуют аттры.
+
+WithAttrs returns a new JSONHandler whose attributes consists of h's
+attributes followed by attrs.
+
+|go-api-log/slog.JSONHandler|
+
+Исходник: src/log/slog/json_handler.go
+
+============================================================================
+*go-api-log/slog.JSONHandler.WithGroup*
+log/slog.JSONHandler.WithGroup
+
+В перечне API с Go 1.21.
+
+>
+    func (h *JSONHandler) WithGroup(name string) Handler
+<
+
+Исходник: src/log/slog/json_handler.go
+
+============================================================================
+*go-api-log/slog.Kind*
+log/slog.Kind
+
+Поля и методы ~
+
+|go-api-log/slog.Kind.String|
+
+В перечне API с Go 1.21.
+
+>
+    type Kind int
+<
+
+Добро — это вид ценности.
+
+Kind is the kind of a Value.
+
+|go-api-log/slog.Value|
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Kind.String*
+log/slog.Kind.String
+
+В перечне API с Go 1.21.
+
+>
+    func (k Kind) String() string
+<
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.KindAny*
+log/slog.KindAny
+
+В перечне API с Go 1.21.
+
+>
+    const KindAny Kind = iota
+<
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.KindBool*
+log/slog.KindBool
+
+В перечне API с Go 1.21.
+
+>
+    const KindBool
+<
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.KindDuration*
+log/slog.KindDuration
+
+В перечне API с Go 1.21.
+
+>
+    const KindDuration
+<
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.KindFloat64*
+log/slog.KindFloat64
+
+В перечне API с Go 1.21.
+
+>
+    const KindFloat64
+<
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.KindGroup*
+log/slog.KindGroup
+
+В перечне API с Go 1.21.
+
+>
+    const KindGroup
+<
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.KindInt64*
+log/slog.KindInt64
+
+В перечне API с Go 1.21.
+
+>
+    const KindInt64
+<
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.KindLogValuer*
+log/slog.KindLogValuer
+
+В перечне API с Go 1.21.
+
+>
+    const KindLogValuer
+<
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.KindString*
+log/slog.KindString
+
+В перечне API с Go 1.21.
+
+>
+    const KindString
+<
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.KindTime*
+log/slog.KindTime
+
+В перечне API с Go 1.21.
+
+>
+    const KindTime
+<
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.KindUint64*
+log/slog.KindUint64
+
+В перечне API с Go 1.21.
+
+>
+    const KindUint64
+<
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Level*
+log/slog.Level
+
+Поля и методы ~
+
+|go-api-log/slog.Level.AppendText|  |go-api-log/slog.Level.Level|
+|go-api-log/slog.Level.MarshalJSON|  |go-api-log/slog.Level.MarshalText|
+|go-api-log/slog.Level.String|  |go-api-log/slog.Level.UnmarshalJSON|
+|go-api-log/slog.Level.UnmarshalText|
+
+В перечне API с Go 1.21.
+
+>
+    type Level int
+<
+
+Уровень - это важность или серьезность события журнала. Чем выше уровень,
+тем важнее или серьезнее событие.
+
+A Level is the importance or severity of a log event. The higher the level,
+the more important or severe the event.
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.Level.AppendText*
+log/slog.Level.AppendText
+
+В перечне API с Go 1.24.
+
+>
+    func (l Level) AppendText(b []byte) ([]byte, error)
+<
+
+AppendText реализует encoding.TextAppender, вызывая Level.String.
+
+AppendText implements encoding.TextAppender by calling Level.String.
+
+|go-api-encoding.TextAppender|  |go-api-log/slog.Level.String|
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.Level.Level*
+log/slog.Level.Level
+
+В перечне API с Go 1.21.
+
+>
+    func (l Level) Level() Level
+<
+
+Уровень возвращает приемник. Он реализует Leveler.
+
+Level returns the receiver. It implements Leveler.
+
+|go-api-log/slog.Leveler|
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.Level.MarshalJSON*
+log/slog.Level.MarshalJSON
+
+В перечне API с Go 1.21.
+
+>
+    func (l Level) MarshalJSON() ([]byte, error)
+<
+
+MarshalJSON реализует encoding/json.Marshaler, цитируя выход Level.String.
+
+MarshalJSON implements encoding/json.Marshaler by quoting the output of
+Level.String.
+
+|go-api-encoding/json.Marshaler|  |go-api-log/slog.Level.String|
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.Level.MarshalText*
+log/slog.Level.MarshalText
+
+В перечне API с Go 1.21.
+
+>
+    func (l Level) MarshalText() ([]byte, error)
+<
+
+MarshalText реализует encoding.TextMarshaler, вызывая Level.AppendText.
+
+MarshalText implements encoding.TextMarshaler by calling Level.AppendText.
+
+|go-api-encoding.TextMarshaler|  |go-api-log/slog.Level.AppendText|
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.Level.String*
+log/slog.Level.String
+
+В перечне API с Go 1.21.
+
+>
+    func (l Level) String() string
+<
+
+Струна возвращает имя уровня. Если уровень имеет имя, то это имя в верхнем
+регистре возвращается. Если уровень находится между названными значениями,
+то к верхнему регистру прилагается целое число. Примеры:
+
+String returns a name for the level. If the level has a name, then that name
+in uppercase is returned. If the level is between named values, then an
+integer is appended to the uppercased name. Examples:
+
+>
+    LevelWarn.String() => "WARN"
+    (LevelInfo+2).String() => "INFO+2"
+<
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.Level.UnmarshalJSON*
+log/slog.Level.UnmarshalJSON
+
+В перечне API с Go 1.21.
+
+>
+    func (l *Level) UnmarshalJSON(data []byte) error
+<
+
+UnmarshalJSON реализует encoding/json.Unmarshaler Он принимает любую строку,
+произведенную Level.MarshalJSON, игнорируя случай. Он также принимает
+числовые смещения, которые приведут к другой строке на выходе. Например,
+«Ошибка-8» будет маршалом как «INFO».
+
+UnmarshalJSON implements encoding/json.Unmarshaler It accepts any string
+produced by Level.MarshalJSON, ignoring case. It also accepts numeric
+offsets that would result in a different string on output. For example,
+"Error-8" would marshal as "INFO".
+
+|go-api-encoding/json.Unmarshaler|  |go-api-log/slog.Level.MarshalJSON|
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.Level.UnmarshalText*
+log/slog.Level.UnmarshalText
+
+В перечне API с Go 1.21.
+
+>
+    func (l *Level) UnmarshalText(data []byte) error
+<
+
+UnmarshalText реализует encoding.TextUnmarshaler. Он принимает любую строку,
+произведенную Level.MarshalText, игнорируя случай. Он также принимает
+числовые смещения, которые приведут к другой строке на выходе. Например,
+«Ошибка-8» будет маршалом как «INFO».
+
+UnmarshalText implements encoding.TextUnmarshaler. It accepts any string
+produced by Level.MarshalText, ignoring case. It also accepts numeric
+offsets that would result in a different string on output. For example,
+"Error-8" would marshal as "INFO".
+
+|go-api-encoding.TextUnmarshaler|  |go-api-log/slog.Level.MarshalText|
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.LevelDebug*
+log/slog.LevelDebug
+
+В перечне API с Go 1.21.
+
+>
+    const LevelDebug Level = -4
+<
+
+Имена для общих уровней.
+
+Names for common levels.
+
+Level numbers are inherently arbitrary, but we picked them to satisfy three
+constraints. Any system can map them to another numbering scheme if it
+wishes.
+
+First, we wanted the default level to be Info, Since Levels are ints, Info
+is the default value for int, zero.
+
+Second, we wanted to make it easy to use levels to specify logger verbosity.
+Since a larger level means a more severe event, a logger that accepts events
+with smaller (or more negative) level means a more verbose logger. Logger
+verbosity is thus the negation of event severity, and the default verbosity
+of 0 accepts all events at least as severe as INFO.
+
+Third, we wanted some room between levels to accommodate schemes with named
+levels between ours. For example, Google Cloud Logging defines a Notice
+level between Info and Warn. Since there are only a few of these
+intermediate levels, the gap between the numbers need not be large. Our gap
+of 4 matches OpenTelemetry's mapping. Subtracting 9 from an OpenTelemetry
+level in the DEBUG, INFO, WARN and ERROR ranges converts it to the
+corresponding slog Level range. OpenTelemetry also has the names TRACE and
+FATAL, which slog does not. But those OpenTelemetry levels can still be
+represented as slog Levels by using the appropriate integers.
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.LevelError*
+log/slog.LevelError
+
+В перечне API с Go 1.21.
+
+>
+    const LevelError Level = 8
+<
+
+Имена для общих уровней.
+
+Names for common levels.
+
+Level numbers are inherently arbitrary, but we picked them to satisfy three
+constraints. Any system can map them to another numbering scheme if it
+wishes.
+
+First, we wanted the default level to be Info, Since Levels are ints, Info
+is the default value for int, zero.
+
+Second, we wanted to make it easy to use levels to specify logger verbosity.
+Since a larger level means a more severe event, a logger that accepts events
+with smaller (or more negative) level means a more verbose logger. Logger
+verbosity is thus the negation of event severity, and the default verbosity
+of 0 accepts all events at least as severe as INFO.
+
+Third, we wanted some room between levels to accommodate schemes with named
+levels between ours. For example, Google Cloud Logging defines a Notice
+level between Info and Warn. Since there are only a few of these
+intermediate levels, the gap between the numbers need not be large. Our gap
+of 4 matches OpenTelemetry's mapping. Subtracting 9 from an OpenTelemetry
+level in the DEBUG, INFO, WARN and ERROR ranges converts it to the
+corresponding slog Level range. OpenTelemetry also has the names TRACE and
+FATAL, which slog does not. But those OpenTelemetry levels can still be
+represented as slog Levels by using the appropriate integers.
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.LevelInfo*
+log/slog.LevelInfo
+
+В перечне API с Go 1.21.
+
+>
+    const LevelInfo Level = 0
+<
+
+Имена для общих уровней.
+
+Names for common levels.
+
+Level numbers are inherently arbitrary, but we picked them to satisfy three
+constraints. Any system can map them to another numbering scheme if it
+wishes.
+
+First, we wanted the default level to be Info, Since Levels are ints, Info
+is the default value for int, zero.
+
+Second, we wanted to make it easy to use levels to specify logger verbosity.
+Since a larger level means a more severe event, a logger that accepts events
+with smaller (or more negative) level means a more verbose logger. Logger
+verbosity is thus the negation of event severity, and the default verbosity
+of 0 accepts all events at least as severe as INFO.
+
+Third, we wanted some room between levels to accommodate schemes with named
+levels between ours. For example, Google Cloud Logging defines a Notice
+level between Info and Warn. Since there are only a few of these
+intermediate levels, the gap between the numbers need not be large. Our gap
+of 4 matches OpenTelemetry's mapping. Subtracting 9 from an OpenTelemetry
+level in the DEBUG, INFO, WARN and ERROR ranges converts it to the
+corresponding slog Level range. OpenTelemetry also has the names TRACE and
+FATAL, which slog does not. But those OpenTelemetry levels can still be
+represented as slog Levels by using the appropriate integers.
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.LevelKey*
+log/slog.LevelKey
+
+В перечне API с Go 1.21.
+
+>
+    const LevelKey = "level"
+<
+
+LevelKey — это ключ, используемый встроенными обработчиками для уровня
+вызова журнала.
+
+LevelKey is the key used by the built-in handlers for the level of the log
+call. The associated value is a Level.
+
+|go-api-log/slog.Level|
+
+Исходник: src/log/slog/handler.go
+
+============================================================================
+*go-api-log/slog.LevelVar*
+log/slog.LevelVar
+
+Поля и методы ~
+
+|go-api-log/slog.LevelVar.AppendText|  |go-api-log/slog.LevelVar.Level|
+|go-api-log/slog.LevelVar.MarshalText|  |go-api-log/slog.LevelVar.Set|
+|go-api-log/slog.LevelVar.String|  |go-api-log/slog.LevelVar.UnmarshalText|
+
+В перечне API с Go 1.21.
+
+>
+    type LevelVar struct {
+    }
+<
+
+LevelVar — переменная уровня, позволяющая динамически изменять уровень
+Handler. В ней реализованы Leveler, а также метод Set, и он безопасен для
+использования несколькими горутинами. Нулевой LevelVar соответствует
+LevelInfo.
+
+A LevelVar is a Level variable, to allow a Handler level to change
+dynamically. It implements Leveler as well as a Set method, and it is safe
+for use by multiple goroutines. The zero LevelVar corresponds to LevelInfo.
+
+|go-api-log/slog.Level|  |go-api-log/slog.Handler|
+|go-api-log/slog.Leveler|  |go-api-log/slog.LevelInfo|
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.LevelVar.AppendText*
+log/slog.LevelVar.AppendText
+
+В перечне API с Go 1.24.
+
+>
+    func (v *LevelVar) AppendText(b []byte) ([]byte, error)
+<
+
+AppendText реализует encoding.TextAppender, вызывая Level.AppendText.
+
+AppendText implements encoding.TextAppender by calling Level.AppendText.
+
+|go-api-encoding.TextAppender|  |go-api-log/slog.Level.AppendText|
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.LevelVar.Level*
+log/slog.LevelVar.Level
+
+В перечне API с Go 1.21.
+
+>
+    func (v *LevelVar) Level() Level
+<
+
+Уровень возвращает уровень v.
+
+Level returns v's level.
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.LevelVar.MarshalText*
+log/slog.LevelVar.MarshalText
+
+В перечне API с Go 1.21.
+
+>
+    func (v *LevelVar) MarshalText() ([]byte, error)
+<
+
+MarshalText реализует encoding.TextMarshaler, вызывая LevelVar.AppendText.
+
+MarshalText implements encoding.TextMarshaler by calling
+LevelVar.AppendText.
+
+|go-api-encoding.TextMarshaler|  |go-api-log/slog.LevelVar.AppendText|
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.LevelVar.Set*
+log/slog.LevelVar.Set
+
+В перечне API с Go 1.21.
+
+>
+    func (v *LevelVar) Set(l Level)
+<
+
+Установите уровень v на l.
+
+Set sets v's level to l.
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.LevelVar.String*
+log/slog.LevelVar.String
+
+В перечне API с Go 1.21.
+
+>
+    func (v *LevelVar) String() string
+<
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.LevelVar.UnmarshalText*
+log/slog.LevelVar.UnmarshalText
+
+В перечне API с Go 1.21.
+
+>
+    func (v *LevelVar) UnmarshalText(data []byte) error
+<
+
+UnmarshalText реализует encoding.TextUnmarshaler, вызывая
+Level.UnmarshalText.
+
+UnmarshalText implements encoding.TextUnmarshaler by calling
+Level.UnmarshalText.
+
+|go-api-encoding.TextUnmarshaler|  |go-api-log/slog.Level.UnmarshalText|
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.LevelWarn*
+log/slog.LevelWarn
+
+В перечне API с Go 1.21.
+
+>
+    const LevelWarn Level = 4
+<
+
+Имена для общих уровней.
+
+Names for common levels.
+
+Level numbers are inherently arbitrary, but we picked them to satisfy three
+constraints. Any system can map them to another numbering scheme if it
+wishes.
+
+First, we wanted the default level to be Info, Since Levels are ints, Info
+is the default value for int, zero.
+
+Second, we wanted to make it easy to use levels to specify logger verbosity.
+Since a larger level means a more severe event, a logger that accepts events
+with smaller (or more negative) level means a more verbose logger. Logger
+verbosity is thus the negation of event severity, and the default verbosity
+of 0 accepts all events at least as severe as INFO.
+
+Third, we wanted some room between levels to accommodate schemes with named
+levels between ours. For example, Google Cloud Logging defines a Notice
+level between Info and Warn. Since there are only a few of these
+intermediate levels, the gap between the numbers need not be large. Our gap
+of 4 matches OpenTelemetry's mapping. Subtracting 9 from an OpenTelemetry
+level in the DEBUG, INFO, WARN and ERROR ranges converts it to the
+corresponding slog Level range. OpenTelemetry also has the names TRACE and
+FATAL, which slog does not. But those OpenTelemetry levels can still be
+represented as slog Levels by using the appropriate integers.
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.Leveler*
+log/slog.Leveler
+
+Поля и методы ~
+
+|go-api-log/slog.Leveler.Level|
+
+В перечне API с Go 1.21.
+
+>
+    type Leveler interface {
+        Level() Level
+    }
+<
+
+Уровень обеспечивает значение уровня.
+
+A Leveler provides a Level value.
+
+|go-api-log/slog.Level|
+
+As Level itself implements Leveler, clients typically supply a Level value
+wherever a Leveler is needed, such as in HandlerOptions. Clients who need to
+vary the level dynamically can provide a more complex Leveler implementation
+such as *LevelVar.
+
+|go-api-log/slog.HandlerOptions|  |go-api-log/slog.LevelVar|
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.Leveler.Level*
+log/slog.Leveler.Level
+
+В перечне API с Go 1.21.
+
+>
+    Level() Level
+<
+
+Исходник: src/log/slog/level.go
+
+============================================================================
+*go-api-log/slog.Log*
+log/slog.Log
+
+В перечне API с Go 1.21.
+
+>
+    func Log(ctx context.Context, level Level, msg string, args ...any)
+<
+
+Журнал вызывает Logger.Log на регистраторе по умолчанию.
+
+Log calls Logger.Log on the default logger.
+
+|go-api-log/slog.Logger.Log|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.LogAttrs*
+log/slog.LogAttrs
+
+В перечне API с Go 1.21.
+
+>
+    func LogAttrs(ctx context.Context, level Level, msg string, attrs ...Attr)
+<
+
+LogAttrs вызывает Logger.LogAttrs на регистраторе по умолчанию.
+
+LogAttrs calls Logger.LogAttrs on the default logger.
+
+|go-api-log/slog.Logger.LogAttrs|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.LogValuer*
+log/slog.LogValuer
+
+Поля и методы ~
+
+|go-api-log/slog.LogValuer.LogValue|
+
+В перечне API с Go 1.21.
+
+>
+    type LogValuer interface {
+        LogValue() Value
+    }
+<
+
+LogValuer - это любое значение Go, которое может преобразовываться в
+значение для регистрации.
+
+A LogValuer is any Go value that can convert itself into a Value for
+logging.
+
+This mechanism may be used to defer expensive operations until they are
+needed, or to expand a single value into a sequence of components.
+
+Исходник: src/log/slog/value.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import "log/slog"
+    
+    type Name struct {
+        First, Last string
+    }
+    
+    // LogValue implements slog.LogValuer.
+    // It returns a group containing the fields of
+    // the Name, so that they appear together in the log output.
+    func (n Name) LogValue() slog.Value {
+        return slog.GroupValue(
+            slog.String("first", n.First),
+            slog.String("last", n.Last))
+    }
+    
+    func main() {
+        n := Name{"Perry", "Platypus"}
+        slog.Info("mission accomplished", "agent", n)
+    
+        // JSON Output would look in part like:
+        // {
+        //     ...
+        //     "msg": "mission accomplished",
+        //     "agent": {
+        //         "first": "Perry",
+        //         "last": "Platypus"
+        //     }
+        // }
+    }
+<
+
+Пример из исходников Go ~
+
+This example demonstrates a Value that replaces itself with an alternative
+representation to avoid revealing secrets.
+
+>
+    package main
+    
+    import (
+        "log/slog"
+        "os"
+    )
+    
+    // A token is a secret value that grants permissions.
+    type Token string
+    
+    // LogValue implements slog.LogValuer.
+    // It avoids revealing the token.
+    func (Token) LogValue() slog.Value {
+        return slog.StringValue("REDACTED_TOKEN")
+    }
+    
+    // This example demonstrates a Value that replaces itself
+    // with an alternative representation to avoid revealing secrets.
+    func main() {
+        t := Token("shhhh!")
+        removeTime := func(groups []string, a slog.Attr) slog.Attr {
+            if a.Key == slog.TimeKey && len(groups) == 0 {
+                return slog.Attr{}
+            }
+            return a
+        }
+        logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{ReplaceAttr: removeTime}))
+        logger.Info("permission granted", "user", "Perry", "token", t)
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    level=INFO msg="permission granted" user=Perry token=REDACTED_TOKEN
+<
+
+============================================================================
+*go-api-log/slog.LogValuer.LogValue*
+log/slog.LogValuer.LogValue
+
+В перечне API с Go 1.21.
+
+>
+    LogValue() Value
+<
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Logger*
+log/slog.Logger
+
+Поля и методы ~
+
+|go-api-log/slog.Logger.Debug|  |go-api-log/slog.Logger.DebugContext|
+|go-api-log/slog.Logger.Enabled|  |go-api-log/slog.Logger.Error|
+|go-api-log/slog.Logger.ErrorContext|  |go-api-log/slog.Logger.Handler|
+|go-api-log/slog.Logger.Info|  |go-api-log/slog.Logger.InfoContext|
+|go-api-log/slog.Logger.Log|  |go-api-log/slog.Logger.LogAttrs|
+|go-api-log/slog.Logger.Warn|  |go-api-log/slog.Logger.WarnContext|
+|go-api-log/slog.Logger.With|  |go-api-log/slog.Logger.WithGroup|
+
+В перечне API с Go 1.21.
+
+>
+    type Logger struct {
+    }
+<
+
+Логгер записывает структурированную информацию о каждом вызове в свой метод
+Log, Debug, Info, Warn и Error. Для каждого вызова он создает Запись и
+передает ее Хэндлеру.
+
+A Logger records structured information about each call to its Log, Debug,
+Info, Warn, and Error methods. For each call, it creates a Record and passes
+it to a Handler.
+
+|go-api-log/slog.Record|  |go-api-log/slog.Handler|
+
+To create a new Logger, call New or a Logger method that begins "With".
+
+|go-api-log/slog.New|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.Logger.Debug*
+log/slog.Logger.Debug
+
+В перечне API с Go 1.21.
+
+>
+    func (l *Logger) Debug(msg string, args ...any)
+<
+
+Отладочные журналы LevelDebug. Использует context.Background внутри; для
+указания контекста, использует Logger.DebugContext.
+
+Debug logs at LevelDebug. It uses context.Background internally; to specify
+the context, use Logger.DebugContext.
+
+|go-api-log/slog.LevelDebug|  |go-api-context.Background|
+|go-api-log/slog.Logger.DebugContext|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.Logger.DebugContext*
+log/slog.Logger.DebugContext
+
+В перечне API с Go 1.21.
+
+>
+    func (l *Logger) DebugContext(ctx context.Context, msg string, args ...any)
+<
+
+DebugContext логирует в LevelDebug с заданным контекстом.
+
+DebugContext logs at LevelDebug with the given context.
+
+|go-api-log/slog.LevelDebug|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.Logger.Enabled*
+log/slog.Logger.Enabled
+
+В перечне API с Go 1.21.
+
+>
+    func (l *Logger) Enabled(ctx context.Context, level Level) bool
+<
+
+Включает отчеты о том, издает ли l записи журнала в заданном контексте и
+уровне.
+
+Enabled reports whether l emits log records at the given context and level.
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.Logger.Error*
+log/slog.Logger.Error
+
+В перечне API с Go 1.21.
+
+>
+    func (l *Logger) Error(msg string, args ...any)
+<
+
+Журнал ошибок LevelError. Использует context.Background внутри; для указания
+контекста, использует Logger.ErrorContext.
+
+Error logs at LevelError. It uses context.Background internally; to specify
+the context, use Logger.ErrorContext.
+
+|go-api-log/slog.LevelError|  |go-api-context.Background|
+|go-api-log/slog.Logger.ErrorContext|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.Logger.ErrorContext*
+log/slog.Logger.ErrorContext
+
+В перечне API с Go 1.21.
+
+>
+    func (l *Logger) ErrorContext(ctx context.Context, msg string, args ...any)
+<
+
+ErrorContext логирует в LevelError с заданным контекстом.
+
+ErrorContext logs at LevelError with the given context.
+
+|go-api-log/slog.LevelError|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.Logger.Handler*
+log/slog.Logger.Handler
+
+В перечне API с Go 1.21.
+
+>
+    func (l *Logger) Handler() Handler
+<
+
+Хендлер возвращает мне Хэндлера.
+
+Handler returns l's Handler.
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.Logger.Info*
+log/slog.Logger.Info
+
+В перечне API с Go 1.21.
+
+>
+    func (l *Logger) Info(msg string, args ...any)
+<
+
+Журналы информации на LevelInfo. Он использует context.Background внутри;
+для указания контекста используйте Logger.InfoContext.
+
+Info logs at LevelInfo. It uses context.Background internally; to specify
+the context, use Logger.InfoContext.
+
+|go-api-log/slog.LevelInfo|  |go-api-context.Background|
+|go-api-log/slog.Logger.InfoContext|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.Logger.InfoContext*
+log/slog.Logger.InfoContext
+
+В перечне API с Go 1.21.
+
+>
+    func (l *Logger) InfoContext(ctx context.Context, msg string, args ...any)
+<
+
+InfoContext логирует в LevelInfo с заданным контекстом.
+
+InfoContext logs at LevelInfo with the given context.
+
+|go-api-log/slog.LevelInfo|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.Logger.Log*
+log/slog.Logger.Log
+
+В перечне API с Go 1.21.
+
+>
+    func (l *Logger) Log(ctx context.Context, level Level, msg string, args ...any)
+<
+
+Журнал издает запись журнала с текущим временем и заданным уровнем и
+сообщением.Аттры записи состоят из атрибутов Логера, за которыми следуют
+Аттры, указанные args.
+
+Log emits a log record with the current time and the given level and
+message. The Record's Attrs consist of the Logger's attributes followed by
+the Attrs specified by args.
+
+The attribute arguments are processed as follows:
+
+>
+    - If an argument is an Attr, it is used as is.
+    - If an argument is a string and this is not the last argument,
+      the following argument is treated as the value and the two are combined
+      into an Attr.
+    - Otherwise, the argument is treated as a value with key "!BADKEY".
+<
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.Logger.LogAttrs*
+log/slog.Logger.LogAttrs
+
+В перечне API с Go 1.21.
+
+>
+    func (l *Logger) LogAttrs(ctx context.Context, level Level, msg string, attrs ...Attr)
+<
+
+LogAttrs — более эффективная версия Logger.Log, которая принимает только
+Attrs.
+
+LogAttrs is a more efficient version of Logger.Log that accepts only Attrs.
+
+|go-api-log/slog.Logger.Log|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.Logger.Warn*
+log/slog.Logger.Warn
+
+В перечне API с Go 1.21.
+
+>
+    func (l *Logger) Warn(msg string, args ...any)
+<
+
+Во время работы с LevelWarn он использует context.Background внутри; для
+определения контекста, используйте Logger.WarnContext.
+
+Warn logs at LevelWarn. It uses context.Background internally; to specify
+the context, use Logger.WarnContext.
+
+|go-api-log/slog.LevelWarn|  |go-api-context.Background|
+|go-api-log/slog.Logger.WarnContext|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.Logger.WarnContext*
+log/slog.Logger.WarnContext
+
+В перечне API с Go 1.21.
+
+>
+    func (l *Logger) WarnContext(ctx context.Context, msg string, args ...any)
+<
+
+WarnContext логирует в LevelWarn с заданным контекстом.
+
+WarnContext logs at LevelWarn with the given context.
+
+|go-api-log/slog.LevelWarn|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.Logger.With*
+log/slog.Logger.With
+
+В перечне API с Go 1.21.
+
+>
+    func (l *Logger) With(args ...any) *Logger
+<
+
+С возвратом регистратора, который включает заданные атрибуты в каждой
+операции вывода. Аргументы преобразуются в атрибуты как бы по Logger.Log.
+
+With returns a Logger that includes the given attributes in each output
+operation. Arguments are converted to attributes as if by Logger.Log.
+
+|go-api-log/slog.Logger.Log|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.Logger.WithGroup*
+log/slog.Logger.WithGroup
+
+В перечне API с Go 1.21.
+
+>
+    func (l *Logger) WithGroup(name string) *Logger
+<
+
+WithGroup возвращает Logger, который запускает группу, если имя не пусто.
+Ключи всех атрибутов, добавленных в Logger, будут квалифицированы по данному
+имени. (Как происходит эта квалификация, зависит от метода Handler.WithGroup
+Handler Logger.)
+
+WithGroup returns a Logger that starts a group, if name is non-empty. The
+keys of all attributes added to the Logger will be qualified by the given
+name. (How that qualification happens depends on the Handler.WithGroup
+method of the Logger's Handler.)
+
+|go-api-log/slog.Handler.WithGroup|
+
+If name is empty, WithGroup returns the receiver.
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.MessageKey*
+log/slog.MessageKey
+
+В перечне API с Go 1.21.
+
+>
+    const MessageKey = "msg"
+<
+
+MessageKey — это ключ, используемый встроенными обработчиками для сообщения
+вызова журнала. Связанное значение — строка.
+
+MessageKey is the key used by the built-in handlers for the message of the
+log call. The associated value is a string.
+
+Исходник: src/log/slog/handler.go
+
+============================================================================
+*go-api-log/slog.MultiHandler*
+log/slog.MultiHandler
+
+Поля и методы ~
+
+|go-api-log/slog.MultiHandler.Enabled|
+|go-api-log/slog.MultiHandler.Handle|
+|go-api-log/slog.MultiHandler.WithAttrs|
+|go-api-log/slog.MultiHandler.WithGroup|
+
+В перечне API с Go 1.26.
+
+>
+    type MultiHandler struct {
+    }
+<
+
+MultiHandler - это Handler, который вызывает все данные Handlers. Его метод
+Enabled сообщает, возвращает ли любой из методов Enabled обработчиков true.
+Его методы Handle, WithAttrs и WithGroup называют соответствующий метод на
+каждом из включенных обработчиков.
+
+MultiHandler is a Handler that invokes all the given Handlers. Its Enabled
+method reports whether any of the handlers' Enabled methods return true. Its
+Handle, WithAttrs and WithGroup methods call the corresponding method on
+each of the enabled handlers.
+
+|go-api-log/slog.Handler|
+
+Исходник: src/log/slog/multi_handler.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "bytes"
+        "log/slog"
+        "os"
+    )
+    
+    func main() {
+        removeTime := func(groups []string, a slog.Attr) slog.Attr {
+            if a.Key == slog.TimeKey && len(groups) == 0 {
+                return slog.Attr{}
+            }
+            return a
+        }
+    
+        var textBuf, jsonBuf bytes.Buffer
+        textHandler := slog.NewTextHandler(&textBuf, &slog.HandlerOptions{ReplaceAttr: removeTime})
+        jsonHandler := slog.NewJSONHandler(&jsonBuf, &slog.HandlerOptions{ReplaceAttr: removeTime})
+    
+        multiHandler := slog.NewMultiHandler(textHandler, jsonHandler)
+        logger := slog.New(multiHandler)
+    
+        logger.Info("login",
+            slog.String("name", "whoami"),
+            slog.Int("id", 42),
+        )
+    
+        os.Stdout.WriteString(textBuf.String())
+        os.Stdout.WriteString(jsonBuf.String())
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    level=INFO msg=login name=whoami id=42
+    {"level":"INFO","msg":"login","name":"whoami","id":42}
+<
+
+============================================================================
+*go-api-log/slog.MultiHandler.Enabled*
+log/slog.MultiHandler.Enabled
+
+В перечне API с Go 1.26.
+
+>
+    func (h *MultiHandler) Enabled(ctx context.Context, l Level) bool
+<
+
+Исходник: src/log/slog/multi_handler.go
+
+============================================================================
+*go-api-log/slog.MultiHandler.Handle*
+log/slog.MultiHandler.Handle
+
+В перечне API с Go 1.26.
+
+>
+    func (h *MultiHandler) Handle(ctx context.Context, r Record) error
+<
+
+Исходник: src/log/slog/multi_handler.go
+
+============================================================================
+*go-api-log/slog.MultiHandler.WithAttrs*
+log/slog.MultiHandler.WithAttrs
+
+В перечне API с Go 1.26.
+
+>
+    func (h *MultiHandler) WithAttrs(attrs []Attr) Handler
+<
+
+Исходник: src/log/slog/multi_handler.go
+
+============================================================================
+*go-api-log/slog.MultiHandler.WithGroup*
+log/slog.MultiHandler.WithGroup
+
+В перечне API с Go 1.26.
+
+>
+    func (h *MultiHandler) WithGroup(name string) Handler
+<
+
+Исходник: src/log/slog/multi_handler.go
+
+============================================================================
+*go-api-log/slog.New*
+log/slog.New
+
+В перечне API с Go 1.21.
+
+>
+    func New(h Handler) *Logger
+<
+
+Новый создает новый Logger с данным не nil Handler.
+
+New creates a new Logger with the given non-nil Handler.
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.NewJSONHandler*
+log/slog.NewJSONHandler
+
+В перечне API с Go 1.21.
+
+>
+    func NewJSONHandler(w io.Writer, opts *HandlerOptions) *JSONHandler
+<
+
+NewJSONHandler создает JSONHandler, который пишет на w, используя заданные
+опции. Если опция nil, используются опции по умолчанию.
+
+NewJSONHandler creates a JSONHandler that writes to w, using the given
+options. If opts is nil, the default options are used.
+
+|go-api-log/slog.JSONHandler|
+
+Исходник: src/log/slog/json_handler.go
+
+============================================================================
+*go-api-log/slog.NewLogLogger*
+log/slog.NewLogLogger
+
+В перечне API с Go 1.21.
+
+>
+    func NewLogLogger(h Handler, level Level) *log.Logger
+<
+
+NewLogLogger возвращает новый log.Logger таким образом, что каждый вызов на
+его метод вывода отправляет запись указанному обработчику.Логгер действует
+как мост от старого журнала API к более новым структурированным обработчикам
+журналов.
+
+NewLogLogger returns a new log.Logger such that each call to its Output
+method dispatches a Record to the specified handler. The logger acts as a
+bridge from the older log API to newer structured logging handlers.
+
+|go-api-log.Logger|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.NewMultiHandler*
+log/slog.NewMultiHandler
+
+В перечне API с Go 1.26.
+
+>
+    func NewMultiHandler(handlers ...Handler) *MultiHandler
+<
+
+NewMultiHandler создает MultiHandler с помощью заданных Handlers.
+
+NewMultiHandler creates a MultiHandler with the given Handlers.
+
+|go-api-log/slog.MultiHandler|
+
+Исходник: src/log/slog/multi_handler.go
+
+============================================================================
+*go-api-log/slog.NewRecord*
+log/slog.NewRecord
+
+В перечне API с Go 1.21.
+
+>
+    func NewRecord(t time.Time, level Level, msg string, pc uintptr) Record
+<
+
+NewRecord создает Запись из приведенных аргументов. Используйте
+Record.AddAttrs для добавления атрибутов Записи.
+
+NewRecord creates a Record from the given arguments. Use Record.AddAttrs to
+add attributes to the Record.
+
+|go-api-log/slog.Record|  |go-api-log/slog.Record.AddAttrs|
+
+NewRecord is intended for logging APIs that want to support a Handler as a
+backend.
+
+|go-api-log/slog.Handler|
+
+Исходник: src/log/slog/record.go
+
+============================================================================
+*go-api-log/slog.NewTextHandler*
+log/slog.NewTextHandler
+
+В перечне API с Go 1.21.
+
+>
+    func NewTextHandler(w io.Writer, opts *HandlerOptions) *TextHandler
+<
+
+NewTextHandler создает TextHandler, который записывает в w, используя
+заданные опции. Если опция nil, используются опции по умолчанию.
+
+NewTextHandler creates a TextHandler that writes to w, using the given
+options. If opts is nil, the default options are used.
+
+|go-api-log/slog.TextHandler|
+
+Исходник: src/log/slog/text_handler.go
+
+============================================================================
+*go-api-log/slog.Record*
+log/slog.Record
+
+Поля и методы ~
+
+|go-api-log/slog.Record.Add|  |go-api-log/slog.Record.AddAttrs|
+|go-api-log/slog.Record.Attrs|  |go-api-log/slog.Record.Clone|
+|go-api-log/slog.Record.Level|  |go-api-log/slog.Record.Message|
+|go-api-log/slog.Record.NumAttrs|  |go-api-log/slog.Record.PC|
+|go-api-log/slog.Record.Source|  |go-api-log/slog.Record.Time|
+
+В перечне API с Go 1.21.
+
+>
+    type Record struct {
+        Time time.Time
+    
+        Message string
+    
+        Level Level
+    
+        PC uintptr
+    }
+<
+
+Запись содержит информацию о логовом событии. Копии состояния обмена
+записью. Не изменяйте запись после передачи ей копии. Позвоните NewRecord,
+чтобы создать новую запись. Используйте Record.Clone, чтобы создать копию
+без общего состояния.
+
+A Record holds information about a log event. Copies of a Record share
+state. Do not modify a Record after handing out a copy to it. Call NewRecord
+to create a new Record. Use Record.Clone to create a copy with no shared
+state.
+
+|go-api-log/slog.NewRecord|  |go-api-log/slog.Record.Clone|
+
+Исходник: src/log/slog/record.go
+
+============================================================================
+*go-api-log/slog.Record.Add*
+log/slog.Record.Add
+
+В перечне API с Go 1.21.
+
+>
+    func (r *Record) Add(args ...any)
+<
+
+Добавьте преобразование args в Attrs, как описано в Logger.Log, затем
+добавьте Attrs в список Record's.
+
+Add converts the args to Attrs as described in Logger.Log, then appends the
+Attrs to the Record's list of Attrs. It omits empty groups.
+
+|go-api-log/slog.Logger.Log|  |go-api-log/slog.Record|
+
+Исходник: src/log/slog/record.go
+
+============================================================================
+*go-api-log/slog.Record.AddAttrs*
+log/slog.Record.AddAttrs
+
+В перечне API с Go 1.21.
+
+>
+    func (r *Record) AddAttrs(attrs ...Attr)
+<
+
+AddAttrs добавляет данные Аттров в список Рекордов Аттров.
+
+AddAttrs appends the given Attrs to the Record's list of Attrs. It omits
+empty groups.
+
+|go-api-log/slog.Record|
+
+Исходник: src/log/slog/record.go
+
+============================================================================
+*go-api-log/slog.Record.Attrs*
+log/slog.Record.Attrs
+
+В перечне API с Go 1.21.
+
+>
+    func (r Record) Attrs(f func(Attr) bool)
+<
+
+Attrs вызывает f на каждом Attr в Записи. Итерация прекращается, если f
+возвращает false.
+
+Attrs calls f on each Attr in the Record. Iteration stops if f returns
+false.
+
+|go-api-log/slog.Record|
+
+Исходник: src/log/slog/record.go
+
+============================================================================
+*go-api-log/slog.Record.Clone*
+log/slog.Record.Clone
+
+В перечне API с Go 1.21.
+
+>
+    func (r Record) Clone() Record
+<
+
+Клон возвращает копию записи без общего состояния.Оригинальная запись и клон
+могут быть изменены без вмешательства друг в друга.
+
+Clone returns a copy of the record with no shared state. The original record
+and the clone can both be modified without interfering with each other.
+
+Исходник: src/log/slog/record.go
+
+============================================================================
+*go-api-log/slog.Record.Level*
+log/slog.Record.Level
+
+В перечне API с Go 1.21.
+
+>
+    Level Level
+<
+
+Уровень этого события.
+
+The level of the event.
+
+Исходник: src/log/slog/record.go
+
+============================================================================
+*go-api-log/slog.Record.Message*
+log/slog.Record.Message
+
+В перечне API с Go 1.21.
+
+>
+    Message string
+<
+
+Сообщение из журнала.
+
+The log message.
+
+Исходник: src/log/slog/record.go
+
+============================================================================
+*go-api-log/slog.Record.NumAttrs*
+log/slog.Record.NumAttrs
+
+В перечне API с Go 1.21.
+
+>
+    func (r Record) NumAttrs() int
+<
+
+NumAttrs возвращает количество атрибутов в Записи.
+
+NumAttrs returns the number of attributes in the Record.
+
+|go-api-log/slog.Record|
+
+Исходник: src/log/slog/record.go
+
+============================================================================
+*go-api-log/slog.Record.PC*
+log/slog.Record.PC
+
+В перечне API с Go 1.21.
+
+>
+    PC uintptr
+<
+
+Счетчик программы на момент создания записи определялся runtime.Callers.
+Если ноль, то счетчик программы не доступен.
+
+The program counter at the time the record was constructed, as determined by
+runtime.Callers. If zero, no program counter is available.
+
+The only valid use for this value is as an argument to
+runtime.CallersFrames. In particular, it must not be passed to
+runtime.FuncForPC.
+
+|go-api-runtime.CallersFrames|  |go-api-runtime.FuncForPC|
+
+Исходник: src/log/slog/record.go
+
+============================================================================
+*go-api-log/slog.Record.Source*
+log/slog.Record.Source
+
+В перечне API с Go 1.25.
+
+>
+    func (r Record) Source() *Source
+<
+
+Источник возвращает новый Источник для события журнала с использованием PC
+r. Если поле PC равно нулю, то есть Запись была создана без необходимой
+информации или местоположение недоступно, то nil возвращается.
+
+Source returns a new Source for the log event using r's PC. If the PC field
+is zero, meaning the Record was created without the necessary information or
+the location is unavailable, then nil is returned.
+
+Исходник: src/log/slog/record.go
+
+============================================================================
+*go-api-log/slog.Record.Time*
+log/slog.Record.Time
+
+В перечне API с Go 1.21.
+
+>
+    Time time.Time
+<
+
+Время, в которое был назван выходной метод (Log, Info и т.д.).
+
+The time at which the output method (Log, Info, etc.) was called.
+
+Исходник: src/log/slog/record.go
+
+============================================================================
+*go-api-log/slog.SetDefault*
+log/slog.SetDefault
+
+В перечне API с Go 1.21.
+
+>
+    func SetDefault(l *Logger)
+<
+
+SetDefault делает l по умолчанию Logger, который используется функциями
+верхнего уровня Info, Debug и т. д. После этого вызова вывод из пакета
+журнала по умолчанию Logger (как с log.Print и т. д.) будет зарегистрирован
+с помощью l's Handler на уровне, контролируемом SetLogLoggerLevel.
+
+SetDefault makes l the default Logger, which is used by the top-level
+functions Info, Debug and so on. After this call, output from the log
+package's default Logger (as with log.Print, etc.) will be logged using l's
+Handler, at a level controlled by SetLogLoggerLevel.
+
+|go-api-log/slog.Logger|  |go-api-log/slog.Info|  |go-api-log/slog.Debug|
+|go-api-log.Print|  |go-api-log/slog.SetLogLoggerLevel|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.SetLogLoggerLevel*
+log/slog.SetLogLoggerLevel
+
+В перечне API с Go 1.22.
+
+>
+    func SetLogLoggerLevel(level Level) (oldLevel Level)
+<
+
+SetLogLoggerLevel контролирует уровень для моста в лог-пакете.
+
+SetLogLoggerLevel controls the level for the bridge to the log package.
+
+|go-api-module-log|
+
+Before SetDefault is called, slog top-level logging functions call the
+default log.Logger. In that mode, SetLogLoggerLevel sets the minimum level
+for those calls. By default, the minimum level is Info, so calls to Debug
+(as well as top-level logging calls at lower levels) will not be passed to
+the log.Logger. After calling
+
+|go-api-log/slog.SetDefault|  |go-api-log.Logger|  |go-api-log/slog.Debug|
+
+>
+    slog.SetLogLoggerLevel(slog.LevelDebug)
+<
+
+calls to Debug will be passed to the log.Logger.
+
+|go-api-log/slog.Debug|
+
+After SetDefault is called, calls to the default log.Logger are passed to
+the slog default handler. In that mode, SetLogLoggerLevel sets the level at
+which those calls are logged. That is, after calling
+
+|go-api-log/slog.SetDefault|  |go-api-log.Logger|
+
+>
+    slog.SetLogLoggerLevel(slog.LevelDebug)
+<
+
+A call to log.Printf will result in output at level LevelDebug.
+
+|go-api-log.Printf|  |go-api-log/slog.LevelDebug|
+
+SetLogLoggerLevel returns the previous value.
+
+Исходник: src/log/slog/logger.go
+
+Пример из исходников Go ~
+
+This example shows how to use slog.SetLogLoggerLevel to change the minimal
+level of the internal default handler for slog package before calling
+slog.SetDefault.
+
+>
+    package main
+    
+    import (
+        "log"
+        "log/slog"
+        "os"
+    )
+    
+    func main() {
+        defer log.SetFlags(log.Flags()) // revert changes after the example
+        log.SetFlags(0)
+        defer log.SetOutput(log.Writer()) // revert changes after the example
+        log.SetOutput(os.Stdout)
+    
+        // Default logging level is slog.LevelInfo.
+        log.Print("log debug") // log debug
+        slog.Debug("debug")    // no output
+        slog.Info("info")      // INFO info
+    
+        // Set the default logging level to slog.LevelDebug.
+        currentLogLevel := slog.SetLogLoggerLevel(slog.LevelDebug)
+        defer slog.SetLogLoggerLevel(currentLogLevel) // revert changes after the example
+    
+        log.Print("log debug") // log debug
+        slog.Debug("debug")    // DEBUG debug
+        slog.Info("info")      // INFO info
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    log debug
+    INFO info
+    log debug
+    DEBUG debug
+    INFO info
+<
+
+Пример из исходников Go ~
+
+This example shows how to use slog.SetLogLoggerLevel to change the minimal
+level of the internal writer that uses the custom handler for log package
+after calling slog.SetDefault.
+
+>
+    package main
+    
+    import (
+        "log"
+        "log/slog"
+        "os"
+    )
+    
+    func main() {
+        // Set the default logging level to slog.LevelError.
+        currentLogLevel := slog.SetLogLoggerLevel(slog.LevelError)
+        defer slog.SetLogLoggerLevel(currentLogLevel) // revert changes after the example
+    
+        defer slog.SetDefault(slog.Default()) // revert changes after the example
+        removeTime := func(groups []string, a slog.Attr) slog.Attr {
+            if a.Key == slog.TimeKey && len(groups) == 0 {
+                return slog.Attr{}
+            }
+            return a
+        }
+        slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{ReplaceAttr: removeTime})))
+    
+        log.Print("error") // level=ERROR msg=error
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    level=ERROR msg=error
+<
+
+============================================================================
+*go-api-log/slog.Source*
+log/slog.Source
+
+Поля и методы ~
+
+|go-api-log/slog.Source.File|  |go-api-log/slog.Source.Function|
+|go-api-log/slog.Source.Line|
+
+В перечне API с Go 1.21.
+
+>
+    type Source struct {
+        Function string `json:"function"`
+    
+        File string `json:"file"`
+        Line int    `json:"line"`
+    }
+<
+
+Источник описывает местоположение строки исходного кода.
+
+Source describes the location of a line of source code.
+
+Исходник: src/log/slog/record.go
+
+============================================================================
+*go-api-log/slog.Source.File*
+log/slog.Source.File
+
+В перечне API с Go 1.21.
+
+>
+    File string
+<
+
+Файл и строка - имя файла и номер строки (1-базный) исходной строки. Они
+могут быть пустой строкой и нулем, соответственно, если не известны.
+
+File and Line are the file name and line number (1-based) of the source
+line. These may be the empty string and zero, respectively, if not known.
+
+Исходник: src/log/slog/record.go
+
+============================================================================
+*go-api-log/slog.Source.Function*
+log/slog.Source.Function
+
+В перечне API с Go 1.21.
+
+>
+    Function string
+<
+
+Функция - это имя функции, отвечающей требованиям пакета, содержащее
+исходную строку. Если она не пуста, эта строка однозначно идентифицирует
+одну функцию в программе. Это может быть пустая строка, если она не
+известна.
+
+Function is the package path-qualified function name containing the source
+line. If non-empty, this string uniquely identifies a single function in the
+program. This may be the empty string if not known.
+
+Исходник: src/log/slog/record.go
+
+============================================================================
+*go-api-log/slog.Source.Line*
+log/slog.Source.Line
+
+В перечне API с Go 1.21.
+
+>
+    Line int
+<
+
+Исходник: src/log/slog/record.go
+
+============================================================================
+*go-api-log/slog.SourceKey*
+log/slog.SourceKey
+
+В перечне API с Go 1.21.
+
+>
+    const SourceKey = "source"
+<
+
+SourceKey — это ключ, используемый встроенными обработчиками для исходного
+файла и строки вызова журнала.
+
+SourceKey is the key used by the built-in handlers for the source file and
+line of the log call. The associated value is a *Source.
+
+|go-api-log/slog.Source|
+
+Исходник: src/log/slog/handler.go
+
+============================================================================
+*go-api-log/slog.String*
+log/slog.String
+
+В перечне API с Go 1.21.
+
+>
+    func String(key, value string) Attr
+<
+
+Струна возвращает Attr для значения строки.
+
+String returns an Attr for a string value.
+
+Исходник: src/log/slog/attr.go
+
+============================================================================
+*go-api-log/slog.StringValue*
+log/slog.StringValue
+
+В перечне API с Go 1.21.
+
+>
+    func StringValue(value string) Value
+<
+
+StringValue возвращает новое значение для строки.
+
+StringValue returns a new Value for a string.
+
+|go-api-log/slog.Value|
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.TextHandler*
+log/slog.TextHandler
+
+Поля и методы ~
+
+|go-api-log/slog.TextHandler.Enabled|  |go-api-log/slog.TextHandler.Handle|
+|go-api-log/slog.TextHandler.WithAttrs|
+|go-api-log/slog.TextHandler.WithGroup|
+
+В перечне API с Go 1.21.
+
+>
+    type TextHandler struct {
+    }
+<
+
+TextHandler - это Handler, который записывает записи в io.Writer в виде
+последовательности пар ключа = значения, разделенных пространствами, а затем
+новой строкой.
+
+TextHandler is a Handler that writes Records to an io.Writer as a sequence
+of key=value pairs separated by spaces and followed by a newline.
+
+|go-api-log/slog.Handler|  |go-api-io.Writer|
+
+Исходник: src/log/slog/text_handler.go
+
+============================================================================
+*go-api-log/slog.TextHandler.Enabled*
+log/slog.TextHandler.Enabled
+
+В перечне API с Go 1.21.
+
+>
+    func (h *TextHandler) Enabled(_ context.Context, level Level) bool
+<
+
+Включенный сообщает, обрабатывает ли обработчик записи на данном уровне.
+Обработчик игнорирует записи, уровень которых ниже.
+
+Enabled reports whether the handler handles records at the given level. The
+handler ignores records whose level is lower.
+
+Исходник: src/log/slog/text_handler.go
+
+============================================================================
+*go-api-log/slog.TextHandler.Handle*
+log/slog.TextHandler.Handle
+
+В перечне API с Go 1.21.
+
+>
+    func (h *TextHandler) Handle(_ context.Context, r Record) error
+<
+
+Handle форматирует свой аргумент Record как единую строку разделённых по
+пространству ключевых = стоимостных элементов.
+
+Handle formats its argument Record as a single line of space-separated
+key=value items.
+
+|go-api-log/slog.Record|
+
+If the Record's time is zero, the time is omitted. Otherwise, the key is
+"time" and the value is output in RFC3339 format with millisecond precision.
+
+The level's key is "level" and its value is the result of calling
+Level.String.
+
+|go-api-log/slog.Level.String|
+
+If the AddSource option is set and source information is available, the key
+is "source" and the value is output as FILE:LINE.
+
+The message's key is "msg".
+
+To modify these or other attributes, or remove them from the output, use
+HandlerOptions.ReplaceAttr.
+
+|go-api-log/slog.HandlerOptions.ReplaceAttr|
+
+If a value implements encoding.TextMarshaler, the result of MarshalText is
+written. Otherwise, the result of fmt.Sprint is written.
+
+|go-api-encoding.TextMarshaler|  |go-api-fmt.Sprint|
+
+Keys and values are quoted with strconv.Quote if they contain Unicode space
+characters, non-printing characters, '"' or '='.
+
+|go-api-strconv.Quote|
+
+Keys inside groups consist of components (keys or group names) separated by
+dots. No further escaping is performed. Thus there is no way to determine
+from the key "a.b.c" whether there are two groups "a" and "b" and a key "c",
+or a single group "a.b" and a key "c", or single group "a" and a key "b.c".
+If it is necessary to reconstruct the group structure of a key even in the
+presence of dots inside components, use HandlerOptions.ReplaceAttr to encode
+that information in the key.
+
+|go-api-log/slog.HandlerOptions.ReplaceAttr|
+
+Each call to Handle results in a single serialized call to io.Writer.Write.
+
+Исходник: src/log/slog/text_handler.go
+
+============================================================================
+*go-api-log/slog.TextHandler.WithAttrs*
+log/slog.TextHandler.WithAttrs
+
+В перечне API с Go 1.21.
+
+>
+    func (h *TextHandler) WithAttrs(attrs []Attr) Handler
+<
+
+WithAttrs возвращает новый TextHandler, атрибуты которого состоят из
+атрибутов h, за которыми следуют аттры.
+
+WithAttrs returns a new TextHandler whose attributes consists of h's
+attributes followed by attrs.
+
+|go-api-log/slog.TextHandler|
+
+Исходник: src/log/slog/text_handler.go
+
+============================================================================
+*go-api-log/slog.TextHandler.WithGroup*
+log/slog.TextHandler.WithGroup
+
+В перечне API с Go 1.21.
+
+>
+    func (h *TextHandler) WithGroup(name string) Handler
+<
+
+Исходник: src/log/slog/text_handler.go
+
+============================================================================
+*go-api-log/slog.Time*
+log/slog.Time
+
+В перечне API с Go 1.21.
+
+>
+    func Time(key string, v time.Time) Attr
+<
+
+Время возвращает Аттр для time.Time. Оно отбрасывает монотонную часть.
+
+Time returns an Attr for a time.Time. It discards the monotonic portion.
+
+|go-api-time.Time|
+
+Исходник: src/log/slog/attr.go
+
+============================================================================
+*go-api-log/slog.TimeKey*
+log/slog.TimeKey
+
+В перечне API с Go 1.21.
+
+>
+    const TimeKey = "time"
+<
+
+TimeKey is the key used by the built-in handlers for the time when the log
+method is called. The associated Value is a time.Time.
+
+|go-api-time.Time|
+
+Исходник: src/log/slog/handler.go
+
+============================================================================
+*go-api-log/slog.TimeValue*
+log/slog.TimeValue
+
+В перечне API с Go 1.21.
+
+>
+    func TimeValue(v time.Time) Value
+<
+
+TimeValue возвращает значение для time.Time. Он отбрасывает монотонную
+часть.
+
+TimeValue returns a Value for a time.Time. It discards the monotonic
+portion.
+
+|go-api-log/slog.Value|  |go-api-time.Time|
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Uint64*
+log/slog.Uint64
+
+В перечне API с Go 1.21.
+
+>
+    func Uint64(key string, v uint64) Attr
+<
+
+Uint64 возвращает Attr для uint64.
+
+Uint64 returns an Attr for a uint64.
+
+Исходник: src/log/slog/attr.go
+
+============================================================================
+*go-api-log/slog.Uint64Value*
+log/slog.Uint64Value
+
+В перечне API с Go 1.21.
+
+>
+    func Uint64Value(v uint64) Value
+<
+
+Uint64Value возвращает значение для uint64.
+
+Uint64Value returns a Value for a uint64.
+
+|go-api-log/slog.Value|
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Value*
+log/slog.Value
+
+Поля и методы ~
+
+|go-api-log/slog.Value.Any|  |go-api-log/slog.Value.Bool|
+|go-api-log/slog.Value.Duration|  |go-api-log/slog.Value.Equal|
+|go-api-log/slog.Value.Float64|  |go-api-log/slog.Value.Group|
+|go-api-log/slog.Value.Int64|  |go-api-log/slog.Value.Kind|
+|go-api-log/slog.Value.LogValuer|  |go-api-log/slog.Value.Resolve|
+|go-api-log/slog.Value.String|  |go-api-log/slog.Value.Time|
+|go-api-log/slog.Value.Uint64|
+
+В перечне API с Go 1.21.
+
+>
+    type Value struct {
+    }
+<
+
+A Value can represent any Go value, but unlike type any, it can represent
+most small values without an allocation. The zero Value corresponds to nil.
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Value.Any*
+log/slog.Value.Any
+
+В перечне API с Go 1.21.
+
+>
+    func (v Value) Any() any
+<
+
+Любое возвращение v's значение как любое.
+
+Any returns v's value as an any.
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Value.Bool*
+log/slog.Value.Bool
+
+В перечне API с Go 1.21.
+
+>
+    func (v Value) Bool() bool
+<
+
+Бул возвращает значение v как бул. Он паникует, если v не бул.
+
+Bool returns v's value as a bool. It panics if v is not a bool.
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Value.Duration*
+log/slog.Value.Duration
+
+В перечне API с Go 1.21.
+
+>
+    func (v Value) Duration() time.Duration
+<
+
+Длительность возвращает значение v как time.Duration. Он паникует, если v не
+является time.Duration.
+
+Duration returns v's value as a time.Duration. It panics if v is not a
+time.Duration.
+
+|go-api-time.Duration|
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Value.Equal*
+log/slog.Value.Equal
+
+В перечне API с Go 1.21.
+
+>
+    func (v Value) Equal(w Value) bool
+<
+
+Равные отчеты о том, представляют ли v и w одно и то же значение Go.
+
+Equal reports whether v and w represent the same Go value.
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Value.Float64*
+log/slog.Value.Float64
+
+В перечне API с Go 1.21.
+
+>
+    func (v Value) Float64() float64
+<
+
+Float64 возвращает значение v как float64. Он паникует, если v не является
+float64.
+
+Float64 returns v's value as a float64. It panics if v is not a float64.
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Value.Group*
+log/slog.Value.Group
+
+В перечне API с Go 1.21.
+
+>
+    func (v Value) Group() []Attr
+<
+
+Группа возвращает значение v как [] Attr. Она паникует, если v's Kind не
+является KindGroup.
+
+Group returns v's value as a []Attr. It panics if v's Kind is not KindGroup.
+
+|go-api-log/slog.Kind|  |go-api-log/slog.KindGroup|
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Value.Int64*
+log/slog.Value.Int64
+
+В перечне API с Go 1.21.
+
+>
+    func (v Value) Int64() int64
+<
+
+Int64 возвращает значение v как int64. Он паникует, если v не является целым
+числом.
+
+Int64 returns v's value as an int64. It panics if v is not a signed integer.
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Value.Kind*
+log/slog.Value.Kind
+
+В перечне API с Go 1.21.
+
+>
+    func (v Value) Kind() Kind
+<
+
+Kind Returns V's Kind (альбом)
+
+Kind returns v's Kind.
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Value.LogValuer*
+log/slog.Value.LogValuer
+
+В перечне API с Go 1.21.
+
+>
+    func (v Value) LogValuer() LogValuer
+<
+
+LogValuer возвращает значение v как LogValuer. Он паникует, если v не
+является LogValuer.
+
+LogValuer returns v's value as a LogValuer. It panics if v is not a
+LogValuer.
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Value.Resolve*
+log/slog.Value.Resolve
+
+В перечне API с Go 1.21.
+
+>
+    func (v Value) Resolve() (rv Value)
+<
+
+Решите многократно вызывает LogValue на v, пока реализует LogValuer, и
+возвращает результат. Если v решается на группу, значения атрибутов группы
+не рекурсивно разрешаются. Если число вызовов LogValue превышает порог,
+возвращается значение, содержащее ошибку. Возвратное значение решения
+гарантировано не будет иметь вид KindLogValuer.
+
+Resolve repeatedly calls LogValue on v while it implements LogValuer, and
+returns the result. If v resolves to a group, the group's attributes' values
+are not recursively resolved. If the number of LogValue calls exceeds a
+threshold, a Value containing an error is returned. Resolve's return value
+is guaranteed not to be of Kind KindLogValuer.
+
+|go-api-log/slog.LogValuer|  |go-api-log/slog.KindLogValuer|
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Value.String*
+log/slog.Value.String
+
+В перечне API с Go 1.21.
+
+>
+    func (v Value) String() string
+<
+
+Струна возвращает значение Ценности как строка, отформатированная как
+fmt.Sprint. В отличие от методов Int64, Float64 и так далее, которые
+паникуют, если v не того рода, Струна никогда не паникует.
+
+String returns Value's value as a string, formatted like fmt.Sprint. Unlike
+the methods Int64, Float64, and so on, which panic if v is of the wrong
+kind, String never panics.
+
+|go-api-fmt.Sprint|
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Value.Time*
+log/slog.Value.Time
+
+В перечне API с Go 1.21.
+
+>
+    func (v Value) Time() time.Time
+<
+
+Время возвращает значение v как time.Time. Оно паникует, если v не является
+time.Time.
+
+Time returns v's value as a time.Time. It panics if v is not a time.Time.
+
+|go-api-time.Time|
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Value.Uint64*
+log/slog.Value.Uint64
+
+В перечне API с Go 1.21.
+
+>
+    func (v Value) Uint64() uint64
+<
+
+Uint64 возвращает значение v как uint64. Он паникует, если v не является
+целым числом без подписи.
+
+Uint64 returns v's value as a uint64. It panics if v is not an unsigned
+integer.
+
+Исходник: src/log/slog/value.go
+
+============================================================================
+*go-api-log/slog.Warn*
+log/slog.Warn
+
+В перечне API с Go 1.21.
+
+>
+    func Warn(msg string, args ...any)
+<
+
+Warn вызывает Logger.Warn на регистраторе по умолчанию. Он использует
+context.Background внутри; для указания контекста используйте WarnContext.
+
+Warn calls Logger.Warn on the default logger. It uses context.Background
+internally; to specify the context, use WarnContext.
+
+|go-api-log/slog.Logger.Warn|  |go-api-context.Background|
+|go-api-log/slog.WarnContext|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.WarnContext*
+log/slog.WarnContext
+
+В перечне API с Go 1.21.
+
+>
+    func WarnContext(ctx context.Context, msg string, args ...any)
+<
+
+WarnContext вызывает Logger.WarnContext на регистраторе по умолчанию.
+
+WarnContext calls Logger.WarnContext on the default logger.
+
+|go-api-log/slog.Logger.WarnContext|
+
+Исходник: src/log/slog/logger.go
+
+============================================================================
+*go-api-log/slog.With*
+log/slog.With
+
+В перечне API с Go 1.21.
+
+>
+    func With(args ...any) *Logger
+<
+
+С вызовами Logger.With на регистраторе по умолчанию.
+
+With calls Logger.With on the default logger.
+
+|go-api-log/slog.Logger.With|
+
+Исходник: src/log/slog/logger.go
+
+vim:tw=78:ft=help:norl:

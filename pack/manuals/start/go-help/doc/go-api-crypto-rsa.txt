@@ -1,0 +1,1335 @@
+*go-api-module-crypto/rsa*
+Пакет crypto/rsa · Go 1.27.4
+
+|go-help|  |go-api-index|
+
+Пакет rsa реализует шифрование RSA, как указано в PKCS #1 и RFC 8017.
+
+Package rsa implements RSA encryption as specified in PKCS #1 and RFC 8017.
+
+RSA is a single, fundamental operation that is used in this package to
+implement either public-key encryption or public-key signatures.
+
+The original specification for encryption and signatures with RSA is PKCS #1
+and the terms "RSA encryption" and "RSA signatures" by default refer to PKCS
+#1 version 1.5. However, that specification has flaws and new designs should
+use version 2, usually called by just OAEP and PSS, where possible.
+
+Two sets of interfaces are included in this package. When a more abstract
+interface isn't necessary, there are functions for encrypting/decrypting
+with v1.5/OAEP and signing/verifying with v1.5/PSS. If one needs to abstract
+over the public key primitive, the PrivateKey type implements the Decrypter
+and Signer interfaces from the crypto package.
+
+Operations involving private keys are implemented using constant-time
+algorithms, except for GenerateKey and for some operations involving
+deprecated multi-prime keys.
+
+|go-api-crypto/rsa.GenerateKey|
+
+# Minimum key size
+
+GenerateKey returns an error if a key of less than 1024 bits is requested,
+and all Sign, Verify, Encrypt, and Decrypt methods return an error if used
+with a key smaller than 1024 bits. Such keys are insecure and should not be
+used.
+
+|go-api-crypto/rsa.GenerateKey|
+
+The rsa1024min=0 GODEBUG setting suppresses this error, but we recommend
+doing so only in tests, if necessary. Tests can set this option using
+testing.T.Setenv or by including "//go:debug rsa1024min=0" in a *_test.go
+source file.
+
+|go-api-testing.T.Setenv|
+
+Alternatively, see the [GenerateKey (TestKey)] example for a pregenerated
+test-only 2048-bit key.
+
+[GenerateKey (TestKey)]:
+
+СОСТАВ ПАКЕТА ~
+
+  |go-api-crypto/rsa.CRTValue|  тип
+  |go-api-crypto/rsa.DecryptOAEP|  функция
+  |go-api-crypto/rsa.DecryptPKCS1v15|  функция
+  |go-api-crypto/rsa.DecryptPKCS1v15SessionKey|  функция
+  |go-api-crypto/rsa.EncryptOAEP|  функция
+  |go-api-crypto/rsa.EncryptOAEPWithOptions|  функция
+  |go-api-crypto/rsa.EncryptPKCS1v15|  функция
+  |go-api-crypto/rsa.ErrDecryption|  переменная
+  |go-api-crypto/rsa.ErrMessageTooLong|  переменная
+  |go-api-crypto/rsa.ErrVerification|  переменная
+  |go-api-crypto/rsa.GenerateKey|  функция
+  |go-api-crypto/rsa.GenerateMultiPrimeKey|  функция
+  |go-api-crypto/rsa.OAEPOptions|  тип
+  |go-api-crypto/rsa.PKCS1v15DecryptOptions|  тип
+  |go-api-crypto/rsa.PSSOptions|  тип
+  |go-api-crypto/rsa.PSSSaltLengthAuto|  константа
+  |go-api-crypto/rsa.PSSSaltLengthEqualsHash|  константа
+  |go-api-crypto/rsa.PrecomputedValues|  тип
+  |go-api-crypto/rsa.PrivateKey|  тип
+  |go-api-crypto/rsa.PublicKey|  тип
+  |go-api-crypto/rsa.SignPKCS1v15|  функция
+  |go-api-crypto/rsa.SignPSS|  функция
+  |go-api-crypto/rsa.VerifyPKCS1v15|  функция
+  |go-api-crypto/rsa.VerifyPSS|  функция
+
+============================================================================
+*go-api-crypto/rsa.CRTValue*
+crypto/rsa.CRTValue
+
+Поля и методы ~
+
+|go-api-crypto/rsa.CRTValue.Coeff|  |go-api-crypto/rsa.CRTValue.Exp|
+|go-api-crypto/rsa.CRTValue.R|
+
+>
+    type CRTValue struct {
+        Exp   *big.Int
+        Coeff *big.Int
+        R     *big.Int
+    }
+<
+
+CRTValue содержит вычисленные значения китайской остаточной теоремы.
+
+CRTValue contains the precomputed Chinese remainder theorem values.
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.CRTValue.Coeff*
+crypto/rsa.CRTValue.Coeff
+
+>
+    Coeff *big.Int
+<
+
+R·Coeff ≡ 1 mod Prime.
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.CRTValue.Exp*
+crypto/rsa.CRTValue.Exp
+
+>
+    Exp *big.Int
+<
+
+D mod (prime-1).
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.CRTValue.R*
+crypto/rsa.CRTValue.R
+
+>
+    R *big.Int
+<
+
+продукт простых чисел до этого (inc p и q).
+
+product of primes prior to this (inc p and q).
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.DecryptOAEP*
+crypto/rsa.DecryptOAEP
+
+>
+    func DecryptOAEP(hash hash.Hash, random io.Reader, priv *PrivateKey, ciphertext []byte, label []byte) ([]byte, error)
+<
+
+DecryptOAEP расшифровывает шифротекст с помощью RSA - OAEP.
+
+DecryptOAEP decrypts ciphertext using RSA-OAEP.
+
+OAEP is parameterised by a hash function that is used as a random oracle.
+Encryption and decryption of a given message must use the same hash function
+and sha256.New() is a reasonable choice.
+
+The random parameter is legacy and ignored, and it can be nil.
+
+The label parameter must match the value given when encrypting. See
+EncryptOAEP for details.
+
+|go-api-crypto/rsa.EncryptOAEP|
+
+Исходник: src/crypto/rsa/fips.go
+
+============================================================================
+*go-api-crypto/rsa.DecryptPKCS1v15*
+crypto/rsa.DecryptPKCS1v15
+
+>
+    func DecryptPKCS1v15(random io.Reader, priv *PrivateKey, ciphertext []byte) ([]byte, error)
+<
+
+DecryptPKCS1v15 расшифровывает простой текст с использованием RSA и схемы
+прокладки от PKCS #1 v1.5. Случайный параметр унаследован и проигнорирован,
+и это может быть nil.
+
+DecryptPKCS1v15 decrypts a plaintext using RSA and the padding scheme from
+PKCS #1 v1.5. The random parameter is legacy and ignored, and it can be nil.
+
+Deprecated: PKCS #1 v1.5 encryption is dangerous and should not be used.
+Whether this function returns an error or not discloses secret information.
+If an attacker can cause this function to run repeatedly and learn whether
+each instance returned an error then they can decrypt and forge signatures
+as if they had the private key. See [draft-irtf-cfrg-rsa-guidance-05] for
+more information. Use EncryptOAEP and DecryptOAEP instead.
+
+|go-api-crypto/rsa.EncryptOAEP|  |go-api-crypto/rsa.DecryptOAEP|
+
+[draft-irtf-cfrg-rsa-guidance-05]:
+
+Исходник: src/crypto/rsa/pkcs1v15.go
+
+============================================================================
+*go-api-crypto/rsa.DecryptPKCS1v15SessionKey*
+crypto/rsa.DecryptPKCS1v15SessionKey
+
+>
+    func DecryptPKCS1v15SessionKey(random io.Reader, priv *PrivateKey, ciphertext []byte, key []byte) error
+<
+
+DecryptPKCS1v15SessionKey расшифровывает сессионный ключ с помощью RSA и
+схемы прокладки из PKCS #1 v1.5. Случайный параметр унаследован и
+проигнорирован, и это может быть nil.
+
+DecryptPKCS1v15SessionKey decrypts a session key using RSA and the padding
+scheme from PKCS #1 v1.5. The random parameter is legacy and ignored, and it
+can be nil.
+
+DecryptPKCS1v15SessionKey returns an error if the ciphertext is the wrong
+length or if the ciphertext is greater than the public modulus. Otherwise,
+no error is returned. If the padding is valid, the resulting plaintext
+message is copied into key. Otherwise, key is unchanged. These alternatives
+occur in constant time. It is intended that the user of this function
+generate a random session key beforehand and continue the protocol with the
+resulting value.
+
+Note that if the session key is too small then it may be possible for an
+attacker to brute-force it. If they can do that then they can learn whether
+a random value was used (because it'll be different for the same ciphertext)
+and thus whether the padding was correct. This also defeats the point of
+this function. Using at least a 16-byte key will protect against this
+attack.
+
+This method implements protections against Bleichenbacher chosen ciphertext
+attacks [0] described in RFC 3218 Section 2.3.2 [1]. While these protections
+make a Bleichenbacher attack significantly more difficult, the protections
+are only effective if the rest of the protocol which uses
+DecryptPKCS1v15SessionKey is designed with these considerations in mind. In
+particular, if any subsequent operations which use the decrypted session key
+leak any information about the key (e.g. whether it is a static or random
+key) then the mitigations are defeated. This method must be used extremely
+carefully, and typically should only be used when absolutely necessary for
+compatibility with an existing protocol (such as TLS) that is designed with
+these properties in mind.
+
+>
+    - [0] “Chosen Ciphertext Attacks Against Protocols Based on the RSA Encryption
+      Standard PKCS #1”, Daniel Bleichenbacher, Advances in Cryptology (Crypto '98)
+    - [1] RFC 3218, Preventing the Million Message Attack on CMS,
+      http://localhost
+<
+
+Deprecated: PKCS #1 v1.5 encryption is dangerous and should not be used. The
+protections implemented by this function are limited and fragile, as
+explained above. See [draft-irtf-cfrg-rsa-guidance-05] for more information.
+Use EncryptOAEP and DecryptOAEP instead.
+
+|go-api-crypto/rsa.EncryptOAEP|  |go-api-crypto/rsa.DecryptOAEP|
+
+[draft-irtf-cfrg-rsa-guidance-05]:
+
+Исходник: src/crypto/rsa/pkcs1v15.go
+
+============================================================================
+*go-api-crypto/rsa.EncryptOAEP*
+crypto/rsa.EncryptOAEP
+
+>
+    func EncryptOAEP(hash hash.Hash, random io.Reader, pub *PublicKey, msg []byte, label []byte) ([]byte, error)
+<
+
+EncryptOAEP шифрует данное сообщение с помощью RSA - OAEP.
+
+EncryptOAEP encrypts the given message with RSA-OAEP.
+
+OAEP is parameterised by a hash function that is used as a random oracle.
+Encryption and decryption of a given message must use the same hash function
+and sha256.New() is a reasonable choice.
+
+The random parameter is used as a source of entropy to ensure that
+encrypting the same message twice doesn't result in the same ciphertext.
+Most applications should use crypto/rand.Reader as random.
+
+|go-api-crypto/rand.Reader|
+
+The label parameter may contain arbitrary data that will not be encrypted,
+but which gives important context to the message. For example, if a given
+public key is used to encrypt two types of messages then distinct label
+values could be used to ensure that a ciphertext for one purpose cannot be
+used for another by an attacker. If not required it can be empty.
+
+The message must be no longer than the length of the public modulus minus
+twice the hash length, minus a further 2.
+
+Исходник: src/crypto/rsa/fips.go
+
+============================================================================
+*go-api-crypto/rsa.EncryptOAEPWithOptions*
+crypto/rsa.EncryptOAEPWithOptions
+
+В перечне API с Go 1.26.
+
+>
+    func EncryptOAEPWithOptions(random io.Reader, pub *PublicKey, msg []byte, opts *OAEPOptions) ([]byte, error)
+<
+
+EncryptOAEPWithOptions шифрует данное сообщение с помощью RSA - OAEP с
+использованием предоставленных опций.
+
+EncryptOAEPWithOptions encrypts the given message with RSA-OAEP using the
+provided options.
+
+This function should only be used over EncryptOAEP when there is a need to
+specify the OAEP and MGF1 hashes separately.
+
+|go-api-crypto/rsa.EncryptOAEP|
+
+See EncryptOAEP for additional details.
+
+|go-api-crypto/rsa.EncryptOAEP|
+
+Исходник: src/crypto/rsa/fips.go
+
+============================================================================
+*go-api-crypto/rsa.EncryptPKCS1v15*
+crypto/rsa.EncryptPKCS1v15
+
+>
+    func EncryptPKCS1v15(random io.Reader, pub *PublicKey, msg []byte) ([]byte, error)
+<
+
+EncryptPKCS1v15 шифрует данное сообщение с помощью RSA и схемы прокладки от
+PKCS #1 v1.5. Сообщение должно быть не более длины публичного модуля минус
+байты 11.
+
+EncryptPKCS1v15 encrypts the given message with RSA and the padding scheme
+from PKCS #1 v1.5. The message must be no longer than the length of the
+public modulus minus 11 bytes.
+
+The random parameter is used as a source of entropy to ensure that
+encrypting the same message twice doesn't result in the same ciphertext.
+Since Go 1.26, a secure source of random bytes is always used, and the
+Reader is ignored unless GODEBUG=cryptocustomrand=1 is set. This setting
+will be removed in a future Go release. Instead, use
+testing/cryptotest.SetGlobalRandom.
+
+|go-api-testing/cryptotest.SetGlobalRandom|
+
+Deprecated: PKCS #1 v1.5 encryption is dangerous and should not be used. See
+[draft-irtf-cfrg-rsa-guidance-05] for more information. Use EncryptOAEP and
+DecryptOAEP instead.
+
+|go-api-crypto/rsa.EncryptOAEP|  |go-api-crypto/rsa.DecryptOAEP|
+
+[draft-irtf-cfrg-rsa-guidance-05]:
+
+Исходник: src/crypto/rsa/pkcs1v15.go
+
+============================================================================
+*go-api-crypto/rsa.ErrDecryption*
+crypto/rsa.ErrDecryption
+
+>
+    var ErrDecryption
+<
+
+ErrDecryption представляет собой неспособность расшифровать сообщение. Он
+намеренно расплывчат, чтобы избежать адаптивных атак.
+
+ErrDecryption represents a failure to decrypt a message. It is deliberately
+vague to avoid adaptive attacks.
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.ErrMessageTooLong*
+crypto/rsa.ErrMessageTooLong
+
+>
+    var ErrMessageTooLong
+<
+
+ErrMessageTooLong возвращается при попытке шифрования или подписи сообщения,
+которое слишком велико для размера ключа.При использовании SignPSS это также
+может быть возвращено, если размер соли слишком велик.
+
+ErrMessageTooLong is returned when attempting to encrypt or sign a message
+which is too large for the size of the key. When using SignPSS, this can
+also be returned if the size of the salt is too large.
+
+|go-api-crypto/rsa.SignPSS|
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.ErrVerification*
+crypto/rsa.ErrVerification
+
+>
+    var ErrVerification
+<
+
+ErrVerification представляет собой неспособность проверить подпись. Он
+намеренно расплывчат, чтобы избежать адаптивных атак.
+
+ErrVerification represents a failure to verify a signature. It is
+deliberately vague to avoid adaptive attacks.
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.GenerateKey*
+crypto/rsa.GenerateKey
+
+>
+    func GenerateKey(random io.Reader, bits int) (*PrivateKey, error)
+<
+
+GenerateKey генерирует случайный закрытый ключ RSA заданного размера бита.
+
+GenerateKey generates a random RSA private key of the given bit size.
+
+If bits is less than 1024, GenerateKey returns an error. See the "[Minimum
+key size]" section for further details.
+
+|go-api-crypto/rsa.GenerateKey|
+
+Since Go 1.26, a secure source of random bytes is always used, and the
+Reader is ignored unless GODEBUG=cryptocustomrand=1 is set. This setting
+will be removed in a future Go release. Instead, use
+testing/cryptotest.SetGlobalRandom.
+
+|go-api-testing/cryptotest.SetGlobalRandom|
+
+[Minimum key size]:
+
+Исходник: src/crypto/rsa/rsa.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "crypto/rand"
+        "crypto/rsa"
+        "crypto/x509"
+        "encoding/pem"
+        "fmt"
+        "os"
+    )
+    
+    func main() {
+        privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+        if err != nil {
+            fmt.Fprintf(os.Stderr, "Error generating RSA key: %s", err)
+            return
+        }
+    
+        der, err := x509.MarshalPKCS8PrivateKey(privateKey)
+        if err != nil {
+            fmt.Fprintf(os.Stderr, "Error marshalling RSA private key: %s", err)
+            return
+        }
+    
+        fmt.Printf("%s", pem.EncodeToMemory(&pem.Block{
+            Type:  "PRIVATE KEY",
+            Bytes: der,
+        }))
+    }
+<
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "crypto/x509"
+        "encoding/pem"
+        "fmt"
+        "strings"
+    )
+    
+    func main() {
+        // This is an insecure, test-only key from RFC 9500, Section 2.1.
+        // It can be used in tests to avoid slow key generation.
+        block, _ := pem.Decode([]byte(strings.ReplaceAll(
+            `-----BEGIN RSA TESTING KEY-----
+    MIIEowIBAAKCAQEAsPnoGUOnrpiSqt4XynxA+HRP7S+BSObI6qJ7fQAVSPtRkqso
+    tWxQYLEYzNEx5ZSHTGypibVsJylvCfuToDTfMul8b/CZjP2Ob0LdpYrNH6l5hvFE
+    89FU1nZQF15oVLOpUgA7wGiHuEVawrGfey92UE68mOyUVXGweJIVDdxqdMoPvNNU
+    l86BU02vlBiESxOuox+dWmuVV7vfYZ79Toh/LUK43YvJh+rhv4nKuF7iHjVjBd9s
+    B6iDjj70HFldzOQ9r8SRI+9NirupPTkF5AKNe6kUhKJ1luB7S27ZkvB3tSTT3P59
+    3VVJvnzOjaA1z6Cz+4+eRvcysqhrRgFlwI9TEwIDAQABAoIBAEEYiyDP29vCzx/+
+    dS3LqnI5BjUuJhXUnc6AWX/PCgVAO+8A+gZRgvct7PtZb0sM6P9ZcLrweomlGezI
+    FrL0/6xQaa8bBr/ve/a8155OgcjFo6fZEw3Dz7ra5fbSiPmu4/b/kvrg+Br1l77J
+    aun6uUAs1f5B9wW+vbR7tzbT/mxaUeDiBzKpe15GwcvbJtdIVMa2YErtRjc1/5B2
+    BGVXyvlJv0SIlcIEMsHgnAFOp1ZgQ08aDzvilLq8XVMOahAhP1O2A3X8hKdXPyrx
+    IVWE9bS9ptTo+eF6eNl+d7htpKGEZHUxinoQpWEBTv+iOoHsVunkEJ3vjLP3lyI/
+    fY0NQ1ECgYEA3RBXAjgvIys2gfU3keImF8e/TprLge1I2vbWmV2j6rZCg5r/AS0u
+    pii5CvJ5/T5vfJPNgPBy8B/yRDs+6PJO1GmnlhOkG9JAIPkv0RBZvR0PMBtbp6nT
+    Y3yo1lwamBVBfY6rc0sLTzosZh2aGoLzrHNMQFMGaauORzBFpY5lU50CgYEAzPHl
+    u5DI6Xgep1vr8QvCUuEesCOgJg8Yh1UqVoY/SmQh6MYAv1I9bLGwrb3WW/7kqIoD
+    fj0aQV5buVZI2loMomtU9KY5SFIsPV+JuUpy7/+VE01ZQM5FdY8wiYCQiVZYju9X
+    Wz5LxMNoz+gT7pwlLCsC4N+R8aoBk404aF1gum8CgYAJ7VTq7Zj4TFV7Soa/T1eE
+    k9y8a+kdoYk3BASpCHJ29M5R2KEA7YV9wrBklHTz8VzSTFTbKHEQ5W5csAhoL5Fo
+    qoHzFFi3Qx7MHESQb9qHyolHEMNx6QdsHUn7rlEnaTTyrXh3ifQtD6C0yTmFXUIS
+    CW9wKApOrnyKJ9nI0HcuZQKBgQCMtoV6e9VGX4AEfpuHvAAnMYQFgeBiYTkBKltQ
+    XwozhH63uMMomUmtSG87Sz1TmrXadjAhy8gsG6I0pWaN7QgBuFnzQ/HOkwTm+qKw
+    AsrZt4zeXNwsH7QXHEJCFnCmqw9QzEoZTrNtHJHpNboBuVnYcoueZEJrP8OnUG3r
+    UjmopwKBgAqB2KYYMUqAOvYcBnEfLDmyZv9BTVNHbR2lKkMYqv5LlvDaBxVfilE0
+    2riO4p6BaAdvzXjKeRrGNEKoHNBpOSfYCOM16NjL8hIZB1CaV3WbT5oY+jp7Mzd5
+    7d56RZOE+ERK2uz/7JX9VSsM/LbH9pJibd4e8mikDS9ntciqOH/3
+    -----END RSA TESTING KEY-----`, "TESTING KEY", "PRIVATE KEY")))
+        testRSA2048, _ := x509.ParsePKCS1PrivateKey(block.Bytes)
+    
+        fmt.Println("Private key bit size:", testRSA2048.N.BitLen())
+    }
+<
+
+============================================================================
+*go-api-crypto/rsa.GenerateMultiPrimeKey*
+crypto/rsa.GenerateMultiPrimeKey
+
+>
+    func GenerateMultiPrimeKey(random io.Reader, nprimes int, bits int) (*PrivateKey, error)
+<
+
+GenerateMultiPrimeKey генерирует многоосновную RSA-ключевую пару заданного
+размера бита и заданного случайного источника.
+
+GenerateMultiPrimeKey generates a multi-prime RSA keypair of the given bit
+size and the given random source.
+
+Table 1 in "[On the Security of Multi-prime RSA]" suggests maximum numbers
+of primes for a given bit size.
+
+Although the public keys are compatible (actually, indistinguishable) from
+the 2-prime case, the private keys are not. Thus it may not be possible to
+export multi-prime private keys in certain formats or to subsequently import
+them into other code.
+
+This package does not implement CRT optimizations for multi-prime RSA, so
+the keys with more than two primes will have worse performance.
+
+Since Go 1.26, a secure source of random bytes is always used, and the
+Reader is ignored unless GODEBUG=cryptocustomrand=1 is set. This setting
+will be removed in a future Go release. Instead, use
+testing/cryptotest.SetGlobalRandom.
+
+|go-api-testing/cryptotest.SetGlobalRandom|
+
+Deprecated: The use of this function with a number of primes different from
+two is not recommended for the above security, compatibility, and
+performance reasons. Use GenerateKey instead.
+
+|go-api-crypto/rsa.GenerateKey|
+
+[On the Security of Multi-prime RSA]:
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.OAEPOptions*
+crypto/rsa.OAEPOptions
+
+Поля и методы ~
+
+|go-api-crypto/rsa.OAEPOptions.Hash|  |go-api-crypto/rsa.OAEPOptions.Label|
+|go-api-crypto/rsa.OAEPOptions.MGFHash|
+
+В перечне API с Go 1.5.
+
+>
+    type OAEPOptions struct {
+        Hash crypto.Hash
+    
+        MGFHash crypto.Hash
+    
+        Label []byte
+    }
+<
+
+OAEPOptions позволяет передавать опции для шифрования и дешифрования OAEP
+через функции PrivateKey.Decrypt и EncryptOAEPWithOptions.
+
+OAEPOptions allows passing options to OAEP encryption and decryption through
+the PrivateKey.Decrypt and EncryptOAEPWithOptions functions.
+
+|go-api-crypto/rsa.PrivateKey.Decrypt|
+|go-api-crypto/rsa.EncryptOAEPWithOptions|
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.OAEPOptions.Hash*
+crypto/rsa.OAEPOptions.Hash
+
+В перечне API с Go 1.5.
+
+>
+    Hash crypto.Hash
+<
+
+Hash — это хеш-функция, которая будет использоваться при создании маски.
+
+Hash is the hash function that will be used when generating the mask.
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.OAEPOptions.Label*
+crypto/rsa.OAEPOptions.Label
+
+В перечне API с Go 1.5.
+
+>
+    Label []byte
+<
+
+Ярлык — это произвольная байтовая строка, которая должна быть равна
+значению, используемому при шифровании.
+
+Label is an arbitrary byte string that must be equal to the value used when
+encrypting.
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.OAEPOptions.MGFHash*
+crypto/rsa.OAEPOptions.MGFHash
+
+В перечне API с Go 1.20.
+
+>
+    MGFHash crypto.Hash
+<
+
+MGFHash — это хеш-функция, используемая для MGF1. Если используется ноль, то
+вместо него используется Hash.
+
+MGFHash is the hash function used for MGF1. If zero, Hash is used instead.
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PKCS1v15DecryptOptions*
+crypto/rsa.PKCS1v15DecryptOptions
+
+Поля и методы ~
+
+|go-api-crypto/rsa.PKCS1v15DecryptOptions.SessionKeyLen|
+
+В перечне API с Go 1.5.
+
+>
+    type PKCS1v15DecryptOptions struct {
+        SessionKeyLen int
+    }
+<
+
+PKCS1v15DecryptOptions предназначен для передачи опций для расшифровки PKCS
+#1 v1.5 с использованием интерфейса crypto.Decrypter.
+
+PKCS1v15DecryptOptions is for passing options to PKCS #1 v1.5 decryption
+using the crypto.Decrypter interface.
+
+|go-api-crypto.Decrypter|
+
+Deprecated: PKCS #1 v1.5 encryption is dangerous and should not be used. See
+[draft-irtf-cfrg-rsa-guidance-05] for more information. Use EncryptOAEP and
+DecryptOAEP instead.
+
+|go-api-crypto/rsa.EncryptOAEP|  |go-api-crypto/rsa.DecryptOAEP|
+
+[draft-irtf-cfrg-rsa-guidance-05]:
+
+Исходник: src/crypto/rsa/pkcs1v15.go
+
+============================================================================
+*go-api-crypto/rsa.PKCS1v15DecryptOptions.SessionKeyLen*
+crypto/rsa.PKCS1v15DecryptOptions.SessionKeyLen
+
+В перечне API с Go 1.5.
+
+>
+    SessionKeyLen int
+<
+
+SessionKeyLen — это длина расшифровываемого ключа сеанса. Если не ноль, то
+ошибка прокладки во время расшифровки вызовет возврат случайного простого
+текста этой длины, а не ошибку. Эти альтернативы происходят в постоянное
+время.
+
+SessionKeyLen is the length of the session key that is being decrypted. If
+not zero, then a padding error during decryption will cause a random
+plaintext of this length to be returned rather than an error. These
+alternatives happen in constant time.
+
+Исходник: src/crypto/rsa/pkcs1v15.go
+
+============================================================================
+*go-api-crypto/rsa.PSSOptions*
+crypto/rsa.PSSOptions
+
+Поля и методы ~
+
+|go-api-crypto/rsa.PSSOptions.Hash|  |go-api-crypto/rsa.PSSOptions.HashFunc|
+|go-api-crypto/rsa.PSSOptions.SaltLength|
+
+В перечне API с Go 1.2.
+
+>
+    type PSSOptions struct {
+        SaltLength int
+    
+        Hash crypto.Hash
+    }
+<
+
+PSSOptions содержит опции для создания и проверки подписей PSS.
+
+PSSOptions contains options for creating and verifying PSS signatures.
+
+Исходник: src/crypto/rsa/fips.go
+
+============================================================================
+*go-api-crypto/rsa.PSSOptions.Hash*
+crypto/rsa.PSSOptions.Hash
+
+В перечне API с Go 1.4.
+
+>
+    Hash crypto.Hash
+<
+
+Hash — это хеш-функция, используемая для создания дайджеста сообщений. Если
+не ноль, то она переопределяет хеш-функцию, переданную SignPSS. Это
+необходимо при использовании PrivateKey.Sign.
+
+Hash is the hash function used to generate the message digest. If not zero,
+it overrides the hash function passed to SignPSS. It's required when using
+PrivateKey.Sign.
+
+Исходник: src/crypto/rsa/fips.go
+
+============================================================================
+*go-api-crypto/rsa.PSSOptions.HashFunc*
+crypto/rsa.PSSOptions.HashFunc
+
+В перечне API с Go 1.4.
+
+>
+    func (opts *PSSOptions) HashFunc() crypto.Hash
+<
+
+HashFunc возвращает opts.Hash, чтобы PSSOptions реализовала
+crypto.SignerOpts.
+
+HashFunc returns opts.Hash so that PSSOptions implements crypto.SignerOpts.
+
+|go-api-crypto/rsa.PSSOptions|  |go-api-crypto.SignerOpts|
+
+Исходник: src/crypto/rsa/fips.go
+
+============================================================================
+*go-api-crypto/rsa.PSSOptions.SaltLength*
+crypto/rsa.PSSOptions.SaltLength
+
+В перечне API с Go 1.2.
+
+>
+    SaltLength int
+<
+
+SaltLength контролирует длину соли, используемой в подписи PSS. Это может
+быть либо положительное число байтов, либо одна из специальных констант
+PSSSaltLength.
+
+SaltLength controls the length of the salt used in the PSS signature. It can
+either be a positive number of bytes, or one of the special PSSSaltLength
+constants.
+
+Исходник: src/crypto/rsa/fips.go
+
+============================================================================
+*go-api-crypto/rsa.PSSSaltLengthAuto*
+crypto/rsa.PSSSaltLengthAuto
+
+В перечне API с Go 1.2.
+
+>
+    const PSSSaltLengthAuto = 0
+<
+
+PSSSaltLengthAuto делает соль в подписи PSS максимально большой при
+подписании и автоматически обнаруживается при проверке.
+
+PSSSaltLengthAuto causes the salt in a PSS signature to be as large as
+possible when signing, and to be auto-detected when verifying.
+
+When signing in FIPS 140-3 mode, the salt length is capped at the length of
+the hash function used in the signature.
+
+Исходник: src/crypto/rsa/fips.go
+
+============================================================================
+*go-api-crypto/rsa.PSSSaltLengthEqualsHash*
+crypto/rsa.PSSSaltLengthEqualsHash
+
+В перечне API с Go 1.2.
+
+>
+    const PSSSaltLengthEqualsHash = -1
+<
+
+PSSSaltLengthEqualsHash приводит к тому, что длина соли равна длине хэша,
+используемого в подписи.
+
+PSSSaltLengthEqualsHash causes the salt length to equal the length of the
+hash used in the signature.
+
+Исходник: src/crypto/rsa/fips.go
+
+============================================================================
+*go-api-crypto/rsa.PrecomputedValues*
+crypto/rsa.PrecomputedValues
+
+Поля и методы ~
+
+|go-api-crypto/rsa.PrecomputedValues.CRTValues|
+|go-api-crypto/rsa.PrecomputedValues.Dp|
+|go-api-crypto/rsa.PrecomputedValues.Dq|
+|go-api-crypto/rsa.PrecomputedValues.Qinv|
+
+>
+    type PrecomputedValues struct {
+        Dp, Dq *big.Int
+        Qinv   *big.Int
+    
+        CRTValues []CRTValue
+    }
+<
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PrecomputedValues.CRTValues*
+crypto/rsa.PrecomputedValues.CRTValues
+
+>
+    CRTValues []CRTValue
+<
+
+CRTValues используется для 3-го и последующих простых чисел.Из-за
+исторической аварии CRT для первых двух простых чисел обрабатывается
+по-разному в PKCS #1, и совместимость достаточно важна, чтобы мы отражали
+это.
+
+CRTValues is used for the 3rd and subsequent primes. Due to a historical
+accident, the CRT for the first two primes is handled differently in PKCS #1
+and interoperability is sufficiently important that we mirror this.
+
+Deprecated: These values are still filled in by Precompute for backwards
+compatibility but are not used. Multi-prime RSA is very rare, and is
+implemented by this package without CRT optimizations to limit complexity.
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PrecomputedValues.Dp*
+crypto/rsa.PrecomputedValues.Dp
+
+>
+    Dp *big.Int
+<
+
+D mod (P-1) (или mod Q-1)
+
+D mod (P-1) (or mod Q-1)
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PrecomputedValues.Dq*
+crypto/rsa.PrecomputedValues.Dq
+
+>
+    Dq *big.Int
+<
+
+D mod (P-1) (или mod Q-1)
+
+D mod (P-1) (or mod Q-1)
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PrecomputedValues.Qinv*
+crypto/rsa.PrecomputedValues.Qinv
+
+>
+    Qinv *big.Int
+<
+
+Q^-1 mod P
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PrivateKey*
+crypto/rsa.PrivateKey
+
+Поля и методы ~
+
+|go-api-crypto/rsa.PrivateKey.D|  |go-api-crypto/rsa.PrivateKey.Decrypt|
+|go-api-crypto/rsa.PrivateKey.Equal|
+|go-api-crypto/rsa.PrivateKey.Precompute|
+|go-api-crypto/rsa.PrivateKey.Precomputed|
+|go-api-crypto/rsa.PrivateKey.Primes|  |go-api-crypto/rsa.PrivateKey.Public|
+|go-api-crypto/rsa.PrivateKey.PublicKey|
+|go-api-crypto/rsa.PrivateKey.Sign|  |go-api-crypto/rsa.PrivateKey.Size|
+|go-api-crypto/rsa.PrivateKey.Validate|
+
+>
+    type PrivateKey struct {
+        PublicKey
+        D      *big.Int
+        Primes []*big.Int
+    
+        Precomputed PrecomputedValues
+    }
+<
+
+PrivateKey представляет собой RSA-ключ.
+
+A PrivateKey represents an RSA key.
+
+Its fields must not be modified after calling PrivateKey.Precompute, and
+should not be used directly as big.Int values for cryptographic purposes.
+
+|go-api-crypto/rsa.PrivateKey.Precompute|
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PrivateKey.D*
+crypto/rsa.PrivateKey.D
+
+>
+    D *big.Int
+<
+
+private exponent
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PrivateKey.Decrypt*
+crypto/rsa.PrivateKey.Decrypt
+
+В перечне API с Go 1.5.
+
+>
+    func (priv *PrivateKey) Decrypt(rand io.Reader, ciphertext []byte, opts crypto.DecrypterOpts) (plaintext []byte, err error)
+<
+
+Если опция nil или типа * PKCS1v15DecryptOptions, то выполняется расшифровка
+PKCS #1 v1.5. В противном случае опции должны иметь тип *OAEPOptions и OAEP
+расшифровка выполнена.
+
+Decrypt decrypts ciphertext with priv. If opts is nil or of type
+*PKCS1v15DecryptOptions then PKCS #1 v1.5 decryption is performed. Otherwise
+opts must have type *OAEPOptions and OAEP decryption is done.
+
+|go-api-crypto/rsa.PKCS1v15DecryptOptions|  |go-api-crypto/rsa.OAEPOptions|
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PrivateKey.Equal*
+crypto/rsa.PrivateKey.Equal
+
+В перечне API с Go 1.15.
+
+>
+    func (priv *PrivateKey) Equal(x crypto.PrivateKey) bool
+<
+
+Равные отчеты о том, имеют ли priv и x эквивалентные значения. Он игнорирует
+предвычисленные значения.
+
+Equal reports whether priv and x have equivalent values. It ignores
+Precomputed values.
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PrivateKey.Precompute*
+crypto/rsa.PrivateKey.Precompute
+
+>
+    func (priv *PrivateKey) Precompute()
+<
+
+Precompute выполняет некоторые вычисления, которые ускоряют операции с
+закрытыми ключами в будущем. Безопасно работать на непроверенных закрытых
+ключах, и он может ускорить будущие вызовы в PrivateKey.Validate для
+действительных ключей.
+
+Precompute performs some calculations that speed up private key operations
+in the future. It is safe to run on non-validated private keys, and it can
+speed up future calls to PrivateKey.Validate for valid keys.
+
+|go-api-crypto/rsa.PrivateKey.Validate|
+
+Precompute writes to the Precomputed field, so it must not be called
+concurrently with any other method.
+
+Precompute does not return an error. Applications should call
+PrivateKey.Validate after Precompute to check for any problems with the key,
+including any that would cause Precompute to fail.
+
+|go-api-crypto/rsa.PrivateKey.Validate|
+
+Calling Precompute on a key that has already been precomputed is a no-op.
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PrivateKey.Precomputed*
+crypto/rsa.PrivateKey.Precomputed
+
+>
+    Precomputed PrecomputedValues
+<
+
+Предвычисленные значения содержат предвычисленные значения, которые ускоряют
+операции RSA, если таковые имеются. Они должны генерироваться вызовом
+PrivateKey.Precompute и не должны быть изменены впоследствии.
+
+Precomputed contains precomputed values that speed up RSA operations, if
+available. It must be generated by calling PrivateKey.Precompute and must
+not be modified afterwards.
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PrivateKey.Primes*
+crypto/rsa.PrivateKey.Primes
+
+>
+    Primes []*big.Int
+<
+
+Основные факторы N, имеют >= 2 элемента.
+
+prime factors of N, has >= 2 elements.
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PrivateKey.Public*
+crypto/rsa.PrivateKey.Public
+
+В перечне API с Go 1.4.
+
+>
+    func (priv *PrivateKey) Public() crypto.PublicKey
+<
+
+Публика возвращает публичный ключ, соответствующий прививу.
+
+Public returns the public key corresponding to priv.
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PrivateKey.PublicKey*
+crypto/rsa.PrivateKey.PublicKey
+
+>
+    PublicKey
+<
+
+public part.
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PrivateKey.Sign*
+crypto/rsa.PrivateKey.Sign
+
+В перечне API с Go 1.4.
+
+>
+    func (priv *PrivateKey) Sign(rand io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error)
+<
+
+Признаки дайджеста с priv, считывание случайности из rand. Если опция
+*PSSOptions, то будет использоваться алгоритм PSS, в противном случае будет
+использоваться PKCS #1 v1.5. дайджест должен быть результатом хеширования
+входного сообщения с использованием opts.HashFunc ().
+
+Sign signs digest with priv, reading randomness from rand. If opts is a
+*PSSOptions then the PSS algorithm will be used, otherwise PKCS #1 v1.5 will
+be used. digest must be the result of hashing the input message using
+opts.HashFunc().
+
+|go-api-crypto/rsa.PSSOptions|
+
+This method implements crypto.Signer, which is an interface to support keys
+where the private part is kept in, for example, a hardware module. Common
+uses should use the Sign* functions in this package directly.
+
+|go-api-crypto.Signer|
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PrivateKey.Size*
+crypto/rsa.PrivateKey.Size
+
+В перечне API с Go 1.11.
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-crypto/rsa.PublicKey.Size|.
+
+============================================================================
+*go-api-crypto/rsa.PrivateKey.Validate*
+crypto/rsa.PrivateKey.Validate
+
+>
+    func (priv *PrivateKey) Validate() error
+<
+
+Валидат выполняет основные проверки здравомыслия на ключе. Он возвращает
+nil, если ключ действителен, или ошибку, описывающую проблему.
+
+Validate performs basic sanity checks on the key. It returns nil if the key
+is valid, or else an error describing a problem.
+
+It runs faster on valid keys if run after PrivateKey.Precompute.
+
+|go-api-crypto/rsa.PrivateKey.Precompute|
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PrivateKey.embedded*
+crypto/rsa.PrivateKey.embedded
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    type PrivateKey struct, embedded PublicKey
+<
+
+============================================================================
+*go-api-crypto/rsa.PublicKey*
+crypto/rsa.PublicKey
+
+Поля и методы ~
+
+|go-api-crypto/rsa.PublicKey.E|  |go-api-crypto/rsa.PublicKey.Equal|
+|go-api-crypto/rsa.PublicKey.N|  |go-api-crypto/rsa.PublicKey.Size|
+
+>
+    type PublicKey struct {
+        N *big.Int
+        E int
+    }
+<
+
+PublicKey представляет собой публичную часть ключа RSA.
+
+A PublicKey represents the public part of an RSA key.
+
+The values of N and E are not considered confidential, and may leak through
+side channels, or could be mathematically derived from other public values.
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PublicKey.E*
+crypto/rsa.PublicKey.E
+
+>
+    E int
+<
+
+public exponent
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PublicKey.Equal*
+crypto/rsa.PublicKey.Equal
+
+В перечне API с Go 1.15.
+
+>
+    func (pub *PublicKey) Equal(x crypto.PublicKey) bool
+<
+
+Равные отчеты о том, имеют ли паб и х одинаковое значение.
+
+Equal reports whether pub and x have the same value.
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PublicKey.N*
+crypto/rsa.PublicKey.N
+
+>
+    N *big.Int
+<
+
+modulus
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.PublicKey.Size*
+crypto/rsa.PublicKey.Size
+
+В перечне API с Go 1.11.
+
+>
+    func (pub *PublicKey) Size() int
+<
+
+Размер возвращает размер модуля в байтах. Сырые подписи и шифротексты для
+или с помощью этого открытого ключа будут иметь одинаковый размер.
+
+Size returns the modulus size in bytes. Raw signatures and ciphertexts for
+or by this public key will have the same size.
+
+Исходник: src/crypto/rsa/rsa.go
+
+============================================================================
+*go-api-crypto/rsa.SignPKCS1v15*
+crypto/rsa.SignPKCS1v15
+
+>
+    func SignPKCS1v15(random io.Reader, priv *PrivateKey, hash crypto.Hash, hashed []byte) ([]byte, error)
+<
+
+SignPKCS1v15 вычисляет подпись хэширования с помощью RSASSA - PKCS1 - V1_5 -
+SIGN из RSA PKCS #1 v1.5. Обратите внимание, что хеширование должно быть
+результатом хеширования входного сообщения с использованием заданной
+хеш-функции. Если хеш равен нулю, хеширование подписывается напрямую. Это не
+рекомендуется, за исключением функциональной совместимости.
+
+SignPKCS1v15 calculates the signature of hashed using RSASSA-PKCS1-V1_5-SIGN
+from RSA PKCS #1 v1.5. Note that hashed must be the result of hashing the
+input message using the given hash function. If hash is zero, hashed is
+signed directly. This isn't advisable except for interoperability.
+
+The random parameter is legacy and ignored, and it can be nil.
+
+This function is deterministic. Thus, if the set of possible messages is
+small, an attacker may be able to build a map from messages to signatures
+and identify the signed messages. As ever, signatures provide authenticity,
+not confidentiality.
+
+Исходник: src/crypto/rsa/fips.go
+
+============================================================================
+*go-api-crypto/rsa.SignPSS*
+crypto/rsa.SignPSS
+
+В перечне API с Go 1.2.
+
+>
+    func SignPSS(random io.Reader, priv *PrivateKey, hash crypto.Hash, digest []byte, opts *PSSOptions) ([]byte, error)
+<
+
+SignPSS вычисляет подпись дайджеста с помощью PSS.
+
+SignPSS calculates the signature of digest using PSS.
+
+digest must be the result of hashing the input message using the given hash
+function. The opts argument may be nil, in which case sensible defaults are
+used. If opts.Hash is set, it overrides hash.
+
+The signature is randomized depending on the message, key, and salt size,
+using bytes from random. Most applications should use crypto/rand.Reader as
+random.
+
+|go-api-crypto/rand.Reader|
+
+Исходник: src/crypto/rsa/fips.go
+
+============================================================================
+*go-api-crypto/rsa.VerifyPKCS1v15*
+crypto/rsa.VerifyPKCS1v15
+
+>
+    func VerifyPKCS1v15(pub *PublicKey, hash crypto.Hash, hashed []byte, sig []byte) error
+<
+
+VerifyPKCS1v15 проверяет подпись RSA PKCS #1 v1.5. хеширование является
+результатом хеширования входного сообщения с использованием данной
+хеш-функции, а sig - подписью. Действительная подпись указывается путем
+возврата ошибки nil. Если хеш равен нулю, то хеширование используется
+напрямую. Это не рекомендуется, за исключением функциональной совместимости.
+
+VerifyPKCS1v15 verifies an RSA PKCS #1 v1.5 signature. hashed is the result
+of hashing the input message using the given hash function and sig is the
+signature. A valid signature is indicated by returning a nil error. If hash
+is zero then hashed is used directly. This isn't advisable except for
+interoperability.
+
+The inputs are not considered confidential, and may leak through timing side
+channels, or if an attacker has control of part of the inputs.
+
+Исходник: src/crypto/rsa/fips.go
+
+============================================================================
+*go-api-crypto/rsa.VerifyPSS*
+crypto/rsa.VerifyPSS
+
+В перечне API с Go 1.2.
+
+>
+    func VerifyPSS(pub *PublicKey, hash crypto.Hash, digest []byte, sig []byte, opts *PSSOptions) error
+<
+
+VerifyPSS проверяет подпись PSS.
+
+VerifyPSS verifies a PSS signature.
+
+A valid signature is indicated by returning a nil error. digest must be the
+result of hashing the input message using the given hash function. The opts
+argument may be nil, in which case sensible defaults are used. opts.Hash is
+ignored.
+
+The inputs are not considered confidential, and may leak through timing side
+channels, or if an attacker has control of part of the inputs.
+
+Исходник: src/crypto/rsa/fips.go
+
+vim:tw=78:ft=help:norl:

@@ -1,0 +1,121 @@
+*python-doc-library-asyncio-extending*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-library-asyncio-extending--extending*
+
+расширять
+
+Основное направление для расширения asyncio — написание пользовательских
+классов цикла событий. У Asyncio есть помощники, которые можно было бы
+использовать для упрощения этой задачи.
+|python-api-module-asyncio|
+
+Примечание
+
+Третьим сторонам следует с осторожностью повторно использовать существующий
+код асинхронизации, новая версия Python может нарушить обратную совместимость
+в internal части API.
+
+*python-doc-library-asyncio-extending--writing-a-custom-event-loop*
+
+Написание пользовательского цикла событий
+
+asyncio.AbstractEventLoop объявляет очень много методов. См. Методы петли
+событий для полного списка. Реализация их всех с нуля - утомительная работа.
+|python-api-asyncio.AbstractEventLoop| |python-doc-library-asyncio-eventloop|
+
+Цепочка может получить множество распространенных методов реализации
+бесплатно, унаследовав от asyncio.BaseEventLoop.
+|python-api-asyncio.BaseEventLoop|
+
+В свою очередь, преемник должен реализовать кучу заявленных, но не
+реализованных в asyncio.BaseEventLoop методов private.
+|python-api-asyncio.BaseEventLoop|
+
+Например, loop.create_connection() проверяет аргументы, разрешает DNS-адреса и
+вызывает loop._make_socket_transport(), который должен быть реализован
+наследственным классом.Метод _make_socket_transport() не документирован и
+рассматривается как internal API.
+
+*python-doc-library-asyncio-extending--future-and-task-private-constructors*
+
+Будущее и задачи частных строителей
+
+asyncio.Future и asyncio.Task никогда не должны создаваться напрямую,
+используйте соответствующие фабрики loop.create_future() и loop.create_task()
+или asyncio.create_task().
+|python-api-asyncio.Future| |python-api-asyncio.Task|
+|python-api-asyncio.loop.create_future| |python-api-asyncio.loop.create_task|
+|python-api-asyncio.create_task|
+
+Однако сторонние циклы событий могут иметь reuse встроенные будущие и целевые
+реализации для получения сложного и высоко оптимизированного кода бесплатно.
+
+Для этого перечислены конструкторы private:
+
+*python-api-asyncio.Future.__init__*
+
+Future.__init__(*, loop=None)
+
+Создайте встроенный экземпляр будущего.
+
+loop является необязательным экземпляром цикла событий.
+
+*python-api-asyncio.Task.__init__*
+
+Task.__init__(coro, *, loop=None, name=None, context=None)
+
+Создайте встроенный экземпляр задачи.
+
+loop является необязательным экземпляром цикла событий. Остальные аргументы
+описаны в описании loop.create_task().
+|python-api-asyncio.loop.create_task|
+
+Изменено в версии 3.11: Добавлен аргумент context.
+
+*python-doc-library-asyncio-extending--task-lifetime-support*
+
+Поддержка на протяжении всей жизни
+
+Внедрение задач третьей стороной должно вызывать следующие функции для
+обеспечения видимости задачи asyncio.all_tasks() и asyncio.current_task():
+|python-api-asyncio.all_tasks| |python-api-asyncio.current_task|
+
+*python-api-asyncio._register_task*
+
+asyncio._register_task(task)
+
+Зарегистрируйте новый task, управляемый asyncio.
+
+Вызов функции от конструктора задач.
+
+*python-api-asyncio._unregister_task*
+
+asyncio._unregister_task(task)
+
+Отменить регистрацию task из внутренних структур asyncio.
+
+Функция должна быть вызвана, когда задача вот-вот закончится.
+
+*python-api-asyncio._enter_task*
+
+asyncio._enter_task(loop, task)
+
+Переключите текущую задачу на аргумент task.
+
+Вызовите функцию непосредственно перед выполнением части встроенного coroutine
+(coroutine.send() или coroutine.throw()).
+|python-api-coroutine.send| |python-api-coroutine.throw|
+
+*python-api-asyncio._leave_task*
+
+asyncio._leave_task(loop, task)
+
+Переключите текущую задачу обратно с task на None.
+
+Вызов функции сразу после выполнения coroutine.send() или coroutine.throw().
+|python-api-coroutine.send| |python-api-coroutine.throw|
+
+
+vim:tw=78:ts=8:ft=help:norl:

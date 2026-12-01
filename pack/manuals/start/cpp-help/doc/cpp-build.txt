@@ -1,0 +1,290 @@
+ПЕРВАЯ ПРОГРАММА И СБОРКА                   *cpp-build* *cpp-сборка*
+                                                       *cpp-компиляция*
+
+Сохраните код как hello.cpp. std::cout — стандартный поток вывода.
+main возвращает статус процесса. Вывод — «Привет, C++!».
+>
+    #include <iostream>
+
+    int main()
+    {
+        std::cout << "Привет, C++!\n";
+        return 0;
+    }
+<
+>
+    clang++ -std=c++23 -Wall -Wextra -Wpedantic hello.cpp -o hello
+    ./hello
+<
+Можно использовать g++ с теми же флагами, если его версия поддерживает
+-std=c++23. На этой macOS /usr/bin/g++ запускает Apple Clang.
+Узнайте конкретную реализацию через clang++ --version и g++ --version.
+
+  -std=c++23           Включить редакцию языка C++23.
+  -Wall -Wextra        Включить группы диагностик.
+  -Wpedantic           Диагностировать часть расширений языка.
+  -g                   Сохранить отладочную информацию.
+  -O0                  Упростить пошаговую отладку.
+  -O2                  Оптимизировать обычную сборку.
+  -Iinclude            Добавить путь поиска заголовков.
+  -DTRACE=1            Определить макрос для препроцессора.
+  -o hello             Задать имя результата.
+
+clang++ и g++ подключают стандартную библиотеку C++ при линковке.
+При использовании clang или gcc для этой стадии можно получить
+неразрешённые символы std:: и __cxa_*. См. |cpp-link|.
+
+ЭТАПЫ КОМПИЛЯЦИИ                                   *cpp-stages* *cpp-этапы*
+
+Каждый .cpp после обработки директив образует единицу трансляции.
+Пример использует hello.cpp из |cpp-build|.
+>
+    clang++ -std=c++23 -E hello.cpp -o hello.ii
+    clang++ -std=c++23 -S hello.cpp -o hello.s
+    clang++ -std=c++23 -c hello.cpp -o hello.o
+    clang++ hello.o -o hello
+    ./hello
+<
+  -E              Развернуть #include и макросы.
+  -S              Получить ассемблерный текст.
+  -c              Получить объектный файл без линковки.
+  clang++ hello.o Объединить объектный код и библиотеки в программу.
+
+clang++ -fsyntax-only hello.cpp проверяет исходник без создания бинаря.
+clang++ -### hello.cpp показывает вызовы инструментов. nm -C hello.o
+показывает имена символов в читаемом виде. Имя может иметь ведущий
+символ подчёркивания в объектных файлах Mach-O.
+
+НЕСКОЛЬКО ФАЙЛОВ И ЛИНКОВКА                       *cpp-link* *cpp-линковка*
+
+Сохраните три файла рядом. Заголовок объявляет twice. Определение
+хранится в math.cpp, его объектный файл передаётся компоновщику.
+
+math.hpp ~
+>
+    #ifndef EXAMPLE_MATH_HPP
+    #define EXAMPLE_MATH_HPP
+    int twice(int value);
+    #endif
+<
+math.cpp ~
+>
+    #include "math.hpp"
+
+    int twice(int value)
+    {
+        return value * 2;
+    }
+<
+main.cpp ~
+>
+    #include "math.hpp"
+    #include <iostream>
+
+    int main()
+    {
+        std::cout << twice(21) << '\n';
+    }
+<
+>
+    clang++ -std=c++23 -g -O0 -c main.cpp -o main.o
+    clang++ -std=c++23 -g -O0 -c math.cpp -o math.o
+    clang++ main.o math.o -o app
+    ./app
+<
+Вывод — 42. undefined symbol / undefined reference означает, что
+компоновщик не нашёл определение с подходящим именем и типом.
+Проверьте список файлов, пространства имён, сигнатуру и ABI.
+duplicate symbol / multiple definition означает несколько определений
+с одним внешним именем. Обычные функции определяйте один раз.
+Шаблоны и inline обычно определяются в заголовках с соблюдением ODR.
+>
+    ar rcs libmath.a math.o
+    clang++ main.o -L. -lmath -o app-static
+    ./app-static
+<
+Здесь -L. добавляет каталог, -lmath ищет библиотеку по имени math.
+Для динамической библиотеки используйте -dynamiclib на macOS либо
+-shared с объектами -fPIC на Linux. При сборке нескольких частей
+согласуйте компилятор, архитектуру, ABI и стандартную библиотеку.
+См. |cpp-modules| и |cpp-cmake|.
+
+MAKEFILE                                                   *cpp-make*
+
+Сохраните Makefile рядом с файлами из |cpp-link|. Рецепты начинаются
+одним Tab. make test запускает app и проверяет вывод «42».
+>
+    CXX := clang++
+    CXXFLAGS := -std=c++23 -g -O0 -Wall -Wextra -Wpedantic
+
+    .PHONY: all test
+    all: app
+
+    app: main.o math.o
+    	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+    main.o: main.cpp math.hpp
+    	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+
+    math.o: math.cpp math.hpp
+    	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+
+    test: app
+    	test "$$(./app)" = 42
+<
+Автоматические переменные: $@ — цель, $< — первая зависимость, $^ —
+все зависимости. Флаги -MMD -MP позволяют компилятору получить список
+заголовков. GNU Make подключает получившиеся .d через -include.
+
+CMAKE, CLANGD И ТЕСТЫ                                      *cpp-cmake*
+
+CMakeLists.txt использует три файла из |cpp-link|. Требуются CMake 3.20+
+и компилятор с поддержкой cxx_std_23. Сохраните рядом:
+>
+    cmake_minimum_required(VERSION 3.20)
+    project(example LANGUAGES CXX)
+    set(CMAKE_CXX_EXTENSIONS OFF)
+
+    add_library(math_ops STATIC math.cpp)
+    target_compile_features(math_ops PUBLIC cxx_std_23)
+    add_executable(app main.cpp)
+    target_link_libraries(app PRIVATE math_ops)
+
+    enable_testing()
+    add_test(NAME output COMMAND app)
+    set_tests_properties(output PROPERTIES PASS_REGULAR_EXPRESSION "^42")
+<
+Из корня проекта:
+>
+    cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++ \
+      -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+    cmake --build build
+    ctest --test-dir build --output-on-failure
+    ./build/app
+<
+Вывод программы — 42, CTest сообщает об одном пройденном тесте.
+Для генераторов с несколькими конфигурациями сборка использует
+--config Debug, тесты — -C Debug. Путь к бинарю зависит от генератора.
+
+Генераторы Makefiles и Ninja создают build/compile_commands.json.
+clangd использует оттуда стандарт, include-пути и определения.
+Для явного выбора каталога добавьте в .clangd в корне проекта:
+>
+    CompileFlags:
+      CompilationDatabase: build
+<
+В Neovim из корня проекта можно задать в буфере
+:setlocal makeprg=cmake\ --build\ build и вызвать :make. Для просмотра
+ошибок используйте :copen, для перехода к следующей — :cnext.
+
+МОДУЛИ C++                                   *cpp-modules* *cpp-модули*
+
+Именованные модули появились в C++20. Интерфейс в tiny.cppm:
+>
+    export module tiny;
+    export int twice(int value) { return value * 2; }
+<
+Потребитель use.cpp:
+>
+    #include <iostream>
+    import tiny;
+
+    int main()
+    {
+        std::cout << twice(21) << '\n';
+    }
+<
+Сборка на проверенном Apple Clang 21:
+>
+    clang++ -std=c++23 -fcxx-modules --precompile tiny.cppm -o tiny.pcm
+    clang++ -std=c++23 -fcxx-modules -c tiny.pcm -o tiny.o
+    clang++ -std=c++23 -fcxx-modules \
+      -fmodule-file=tiny=tiny.pcm use.cpp tiny.o -o app
+    ./app
+<
+Вывод — 42. .pcm хранит интерфейс модуля для компилятора, .o нужен
+компоновщику. LLVM Clang включает этот синтаксис в режиме C++20 и
+новее, поэтому там команды можно выполнять без -fcxx-modules.
+При смене версии компилятора или существенных флагов
+пересоберите оба файла. import std; и import std.compat; входят
+в C++23 и требуют подготовленных модулей от toolchain.
+std.compat дополнительно предоставляет глобальные имена из C.
+Именованный импорт не даёт макросы вроде assert. Для этих примеров
+с <iostream> достаточно обычных заголовков.
+См. |cpp-keyword-export|, |cpp-keyword-import|, |cpp-keyword-module|.
+
+СВЯЗЬ С C                                 *cpp-interop* *cpp-extern-c*
+
+Сохраните реализацию в sum.c, а потребитель в use.cpp.
+>
+    int sum(int a, int b) { return a + b; }
+<
+>
+    #include <iostream>
+    extern "C" int sum(int a, int b);
+
+    int main()
+    {
+        std::cout << sum(20, 22) << '\n';
+    }
+<
+>
+    clang -std=c17 -c sum.c -o sum.o
+    clang++ -std=c++23 use.cpp sum.o -o use
+    ./use
+<
+Вывод — 42. extern "C" в C++ задаёт языковое связывание C. Для общего
+заголовка оборачивайте объявления в extern "C" { ... } только под
+#ifdef __cplusplus. Согласуйте соглашение о вызове, типы и владение
+памятью. Через C-границу передавайте данные с подходящим ABI и
+преобразуйте исключения в код ошибки до возврата в C.
+
+СБОРКА В ВАШЕМ NEOVIM                                    *cpp-neovim*
+
+В обычном режиме для .cpp уже работают команды с заглавной C:
+
+  Space → C → b    Сохранить и собрать текущий файл.
+  Space → C → R    Собрать и запустить.
+  Space → C → q    Собрать и открыть диагностику в quickfix.
+  Space → C → d    Открыть LLDB для готового бинаря.
+  Space → C → l    Закрыть терминал сборки, запуска или отладки.
+
+Эти команды вызывают g++ -g -Wall -Wextra для одного исходника.
+Результат лежит рядом с исходником без суффикса .cpp. Для C++23,
+нескольких единиц трансляции и внешних библиотек используйте команды
+из |cpp-build|, |cpp-make| или |cpp-cmake|. Space → h → C открывает справку.
+
+LLDB И САНИТАЙЗЕРЫ                             *cpp-debug* *cpp-lldb*
+
+Используйте main.cpp и math.cpp из |cpp-link|.
+>
+    clang++ -std=c++23 -g -O0 main.cpp math.cpp -o app
+    lldb -- ./app
+<
+В приглашении (lldb) выполните:
+>
+    breakpoint set --name 'twice(int)'
+    run
+    frame variable value
+    thread backtrace
+    finish
+    continue
+    quit
+<
+value равен 21. Стек показывает twice и main. finish выходит из twice,
+continue приводит к выводу 42. При выводе std::vector и std::string
+LLDB может показывать форматированное представление контейнера.
+frame variable печатает текущие значения, expression может выполнить
+код программы. Команды step, next, finish и continue управляют
+выполнением. frame select 1 показывает вызывающий кадр.
+
+Для запуска с ASan и UBSan:
+>
+    clang++ -std=c++23 -g -O1 -fno-omit-frame-pointer \
+      -fsanitize=address,undefined main.cpp math.cpp -o app-san
+    ./app-san
+<
+Ожидается 42 без диагностики. При нескольких стадиях передавайте
+-fsanitize и компилятору, и драйверу линковки.
+
+vim:tw=78:ft=help:norl:

@@ -1,0 +1,933 @@
+*go-api-module-text/scanner*
+Пакет text/scanner · Go 1.27.4
+
+|go-help|  |go-api-index|
+
+Сканер пакетов предоставляет сканер и токенизатор для текста, кодируемого
+UTF-8. Он принимает io.Reader, обеспечивающий источник, который затем можно
+токенизировать посредством повторных вызовов функции Сканирования. Для
+совместимости с существующими инструментами символ NUL не допускается. Если
+первым символом в источнике является кодируемый знаком порядка байтов UTF-8
+(BOM), он отбрасывается.
+
+Package scanner provides a scanner and tokenizer for UTF-8-encoded text. It
+takes an io.Reader providing the source, which then can be tokenized through
+repeated calls to the Scan function. For compatibility with existing tools,
+the NUL character is not allowed. If the first character in the source is a
+UTF-8 encoded byte order mark (BOM), it is discarded.
+
+By default, a Scanner skips white space and Go comments and recognizes all
+literals as defined by the Go language specification. It may be customized
+to recognize only a subset of those literals and to recognize different
+identifier and white space characters.
+
+|go-api-text/scanner.Scanner|
+
+СОСТАВ ПАКЕТА ~
+
+  |go-api-text/scanner.Char|  константа
+  |go-api-text/scanner.Comment|  константа
+  |go-api-text/scanner.EOF|  константа
+  |go-api-text/scanner.Float|  константа
+  |go-api-text/scanner.GoTokens|  константа
+  |go-api-text/scanner.GoWhitespace|  константа
+  |go-api-text/scanner.Ident|  константа
+  |go-api-text/scanner.Int|  константа
+  |go-api-text/scanner.Position|  тип
+  |go-api-text/scanner.RawString|  константа
+  |go-api-text/scanner.ScanChars|  константа
+  |go-api-text/scanner.ScanComments|  константа
+  |go-api-text/scanner.ScanFloats|  константа
+  |go-api-text/scanner.ScanIdents|  константа
+  |go-api-text/scanner.ScanInts|  константа
+  |go-api-text/scanner.ScanRawStrings|  константа
+  |go-api-text/scanner.ScanStrings|  константа
+  |go-api-text/scanner.Scanner|  тип
+  |go-api-text/scanner.SkipComments|  константа
+  |go-api-text/scanner.String|  константа
+  |go-api-text/scanner.TokenString|  функция
+
+Пример пакета ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "strings"
+        "text/scanner"
+    )
+    
+    func main() {
+        const src = `
+    // This is scanned code.
+    if a > 10 {
+        someParsable = text
+    }`
+    
+        var s scanner.Scanner
+        s.Init(strings.NewReader(src))
+        s.Filename = "example"
+        for tok := s.Scan(); tok != scanner.EOF; tok = s.Scan() {
+            fmt.Printf("%s: %s\n", s.Position, s.TokenText())
+        }
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    example:3:1: if
+    example:3:4: a
+    example:3:6: >
+    example:3:8: 10
+    example:3:11: {
+    example:4:2: someParsable
+    example:4:15: =
+    example:4:17: text
+    example:5:1: }
+<
+
+============================================================================
+*go-api-text/scanner.Char*
+text/scanner.Char
+
+>
+    const Char
+<
+
+Результатом сканирования является один из этих токенов или символ Unicode.
+
+The result of Scan is one of these tokens or a Unicode character.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Comment*
+text/scanner.Comment
+
+>
+    const Comment
+<
+
+Результатом сканирования является один из этих токенов или символ Unicode.
+
+The result of Scan is one of these tokens or a Unicode character.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.EOF*
+text/scanner.EOF
+
+>
+    const EOF = -(iota + 1)
+<
+
+Результатом сканирования является один из этих токенов или символ Unicode.
+
+The result of Scan is one of these tokens or a Unicode character.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Float*
+text/scanner.Float
+
+>
+    const Float
+<
+
+Результатом сканирования является один из этих токенов или символ Unicode.
+
+The result of Scan is one of these tokens or a Unicode character.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.GoTokens*
+text/scanner.GoTokens
+
+>
+    const GoTokens = ScanIdents | ScanFloats | ScanChars | ScanStrings | ScanRawStrings | ScanComments | SkipComments
+<
+
+Например, для настройки сканера таким образом, чтобы он распознавал только
+идентификаторы (Go), целые числа и пропускает комментарии, установите поле
+режима Scanner для:
+
+Predefined mode bits to control recognition of tokens. For instance, to
+configure a Scanner such that it only recognizes (Go) identifiers, integers,
+and skips comments, set the Scanner's Mode field to:
+
+|go-api-text/scanner.Scanner|
+
+>
+    ScanIdents | ScanInts | ScanComments | SkipComments
+<
+
+With the exceptions of comments, which are skipped if SkipComments is set,
+unrecognized tokens are not ignored. Instead, the scanner simply returns the
+respective individual characters (or possibly sub-tokens). For instance, if
+the mode is ScanIdents (not ScanStrings), the string "foo" is scanned as the
+token sequence '"' Ident '"'.
+
+|go-api-text/scanner.Ident|
+
+Use GoTokens to configure the Scanner such that it accepts all Go literal
+tokens including Go identifiers. Comments will be skipped.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.GoWhitespace*
+text/scanner.GoWhitespace
+
+>
+    const GoWhitespace = 1<<'\t' | 1<<'\n' | 1<<'\r' | 1<<' '
+<
+
+GoWhitespace — значение по умолчанию для поля белого пространства Сканнера.
+Его значение выбирает символы белого пространства Го.
+
+GoWhitespace is the default value for the Scanner's Whitespace field. Its
+value selects Go's white space characters.
+
+|go-api-text/scanner.Scanner|
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Ident*
+text/scanner.Ident
+
+>
+    const Ident
+<
+
+Результатом сканирования является один из этих токенов или символ Unicode.
+
+The result of Scan is one of these tokens or a Unicode character.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Int*
+text/scanner.Int
+
+>
+    const Int
+<
+
+Результатом сканирования является один из этих токенов или символ Unicode.
+
+The result of Scan is one of these tokens or a Unicode character.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Position*
+text/scanner.Position
+
+Поля и методы ~
+
+|go-api-text/scanner.Position.Column|
+|go-api-text/scanner.Position.Filename|
+|go-api-text/scanner.Position.IsValid|  |go-api-text/scanner.Position.Line|
+|go-api-text/scanner.Position.Offset|  |go-api-text/scanner.Position.String|
+
+>
+    type Position struct {
+        Filename string
+        Offset   int
+        Line     int
+        Column   int
+    }
+<
+
+Позиция — это значение, которое представляет позицию источника. Позиция
+действительна, если линия > 0.
+
+Position is a value that represents a source position. A position is valid
+if Line > 0.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Position.Column*
+text/scanner.Position.Column
+
+>
+    Column int
+<
+
+номер столбца, начиная с 1 (счет символов на строку)
+
+column number, starting at 1 (character count per line)
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Position.Filename*
+text/scanner.Position.Filename
+
+>
+    Filename string
+<
+
+имя файла, если есть
+
+filename, if any
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Position.IsValid*
+text/scanner.Position.IsValid
+
+>
+    func (pos *Position) IsValid() bool
+<
+
+IsValid сообщает, является ли позиция действительной.
+
+IsValid reports whether the position is valid.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Position.Line*
+text/scanner.Position.Line
+
+>
+    Line int
+<
+
+номер строки, начиная с 1
+
+line number, starting at 1
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Position.Offset*
+text/scanner.Position.Offset
+
+>
+    Offset int
+<
+
+байтовый зачет, начинающийся с 0
+
+byte offset, starting at 0
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Position.String*
+text/scanner.Position.String
+
+>
+    func (pos Position) String() string
+<
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.RawString*
+text/scanner.RawString
+
+>
+    const RawString
+<
+
+Результатом сканирования является один из этих токенов или символ Unicode.
+
+The result of Scan is one of these tokens or a Unicode character.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.ScanChars*
+text/scanner.ScanChars
+
+>
+    const ScanChars = 1 << -Char
+<
+
+Например, для настройки сканера таким образом, чтобы он распознавал только
+идентификаторы (Go), целые числа и пропускает комментарии, установите поле
+режима Scanner для:
+
+Predefined mode bits to control recognition of tokens. For instance, to
+configure a Scanner such that it only recognizes (Go) identifiers, integers,
+and skips comments, set the Scanner's Mode field to:
+
+|go-api-text/scanner.Scanner|
+
+>
+    ScanIdents | ScanInts | ScanComments | SkipComments
+<
+
+With the exceptions of comments, which are skipped if SkipComments is set,
+unrecognized tokens are not ignored. Instead, the scanner simply returns the
+respective individual characters (or possibly sub-tokens). For instance, if
+the mode is ScanIdents (not ScanStrings), the string "foo" is scanned as the
+token sequence '"' Ident '"'.
+
+|go-api-text/scanner.Ident|
+
+Use GoTokens to configure the Scanner such that it accepts all Go literal
+tokens including Go identifiers. Comments will be skipped.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.ScanComments*
+text/scanner.ScanComments
+
+>
+    const ScanComments = 1 << -Comment
+<
+
+Например, для настройки сканера таким образом, чтобы он распознавал только
+идентификаторы (Go), целые числа и пропускает комментарии, установите поле
+режима Scanner для:
+
+Predefined mode bits to control recognition of tokens. For instance, to
+configure a Scanner such that it only recognizes (Go) identifiers, integers,
+and skips comments, set the Scanner's Mode field to:
+
+|go-api-text/scanner.Scanner|
+
+>
+    ScanIdents | ScanInts | ScanComments | SkipComments
+<
+
+With the exceptions of comments, which are skipped if SkipComments is set,
+unrecognized tokens are not ignored. Instead, the scanner simply returns the
+respective individual characters (or possibly sub-tokens). For instance, if
+the mode is ScanIdents (not ScanStrings), the string "foo" is scanned as the
+token sequence '"' Ident '"'.
+
+|go-api-text/scanner.Ident|
+
+Use GoTokens to configure the Scanner such that it accepts all Go literal
+tokens including Go identifiers. Comments will be skipped.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.ScanFloats*
+text/scanner.ScanFloats
+
+>
+    const ScanFloats = 1 << -Float
+<
+
+Включает в себя Ints и шестнадцатеричные поплавки
+
+includes Ints and hexadecimal floats
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.ScanIdents*
+text/scanner.ScanIdents
+
+>
+    const ScanIdents = 1 << -Ident
+<
+
+Например, для настройки сканера таким образом, чтобы он распознавал только
+идентификаторы (Go), целые числа и пропускает комментарии, установите поле
+режима Scanner для:
+
+Predefined mode bits to control recognition of tokens. For instance, to
+configure a Scanner such that it only recognizes (Go) identifiers, integers,
+and skips comments, set the Scanner's Mode field to:
+
+|go-api-text/scanner.Scanner|
+
+>
+    ScanIdents | ScanInts | ScanComments | SkipComments
+<
+
+With the exceptions of comments, which are skipped if SkipComments is set,
+unrecognized tokens are not ignored. Instead, the scanner simply returns the
+respective individual characters (or possibly sub-tokens). For instance, if
+the mode is ScanIdents (not ScanStrings), the string "foo" is scanned as the
+token sequence '"' Ident '"'.
+
+|go-api-text/scanner.Ident|
+
+Use GoTokens to configure the Scanner such that it accepts all Go literal
+tokens including Go identifiers. Comments will be skipped.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.ScanInts*
+text/scanner.ScanInts
+
+>
+    const ScanInts = 1 << -Int
+<
+
+Например, для настройки сканера таким образом, чтобы он распознавал только
+идентификаторы (Go), целые числа и пропускает комментарии, установите поле
+режима Scanner для:
+
+Predefined mode bits to control recognition of tokens. For instance, to
+configure a Scanner such that it only recognizes (Go) identifiers, integers,
+and skips comments, set the Scanner's Mode field to:
+
+|go-api-text/scanner.Scanner|
+
+>
+    ScanIdents | ScanInts | ScanComments | SkipComments
+<
+
+With the exceptions of comments, which are skipped if SkipComments is set,
+unrecognized tokens are not ignored. Instead, the scanner simply returns the
+respective individual characters (or possibly sub-tokens). For instance, if
+the mode is ScanIdents (not ScanStrings), the string "foo" is scanned as the
+token sequence '"' Ident '"'.
+
+|go-api-text/scanner.Ident|
+
+Use GoTokens to configure the Scanner such that it accepts all Go literal
+tokens including Go identifiers. Comments will be skipped.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.ScanRawStrings*
+text/scanner.ScanRawStrings
+
+>
+    const ScanRawStrings = 1 << -RawString
+<
+
+Например, для настройки сканера таким образом, чтобы он распознавал только
+идентификаторы (Go), целые числа и пропускает комментарии, установите поле
+режима Scanner для:
+
+Predefined mode bits to control recognition of tokens. For instance, to
+configure a Scanner such that it only recognizes (Go) identifiers, integers,
+and skips comments, set the Scanner's Mode field to:
+
+|go-api-text/scanner.Scanner|
+
+>
+    ScanIdents | ScanInts | ScanComments | SkipComments
+<
+
+With the exceptions of comments, which are skipped if SkipComments is set,
+unrecognized tokens are not ignored. Instead, the scanner simply returns the
+respective individual characters (or possibly sub-tokens). For instance, if
+the mode is ScanIdents (not ScanStrings), the string "foo" is scanned as the
+token sequence '"' Ident '"'.
+
+|go-api-text/scanner.Ident|
+
+Use GoTokens to configure the Scanner such that it accepts all Go literal
+tokens including Go identifiers. Comments will be skipped.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.ScanStrings*
+text/scanner.ScanStrings
+
+>
+    const ScanStrings = 1 << -String
+<
+
+Например, для настройки сканера таким образом, чтобы он распознавал только
+идентификаторы (Go), целые числа и пропускает комментарии, установите поле
+режима Scanner для:
+
+Predefined mode bits to control recognition of tokens. For instance, to
+configure a Scanner such that it only recognizes (Go) identifiers, integers,
+and skips comments, set the Scanner's Mode field to:
+
+|go-api-text/scanner.Scanner|
+
+>
+    ScanIdents | ScanInts | ScanComments | SkipComments
+<
+
+With the exceptions of comments, which are skipped if SkipComments is set,
+unrecognized tokens are not ignored. Instead, the scanner simply returns the
+respective individual characters (or possibly sub-tokens). For instance, if
+the mode is ScanIdents (not ScanStrings), the string "foo" is scanned as the
+token sequence '"' Ident '"'.
+
+|go-api-text/scanner.Ident|
+
+Use GoTokens to configure the Scanner such that it accepts all Go literal
+tokens including Go identifiers. Comments will be skipped.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Scanner*
+text/scanner.Scanner
+
+Поля и методы ~
+
+|go-api-text/scanner.Scanner.Error|
+|go-api-text/scanner.Scanner.ErrorCount|  |go-api-text/scanner.Scanner.Init|
+|go-api-text/scanner.Scanner.IsIdentRune|
+|go-api-text/scanner.Scanner.IsValid|  |go-api-text/scanner.Scanner.Mode|
+|go-api-text/scanner.Scanner.Next|  |go-api-text/scanner.Scanner.Peek|
+|go-api-text/scanner.Scanner.Pos|  |go-api-text/scanner.Scanner.Position|
+|go-api-text/scanner.Scanner.Scan|  |go-api-text/scanner.Scanner.String|
+|go-api-text/scanner.Scanner.TokenText|
+|go-api-text/scanner.Scanner.Whitespace|
+
+>
+    type Scanner struct {
+        Error func(s *Scanner, msg string)
+    
+        ErrorCount int
+    
+        Mode uint
+    
+        Whitespace uint64
+    
+        IsIdentRune func(ch rune, i int) bool
+    
+        Position
+    }
+<
+
+Сканнер реализует чтение символов и токенов Unicode из io.Reader.
+
+A Scanner implements reading of Unicode characters and tokens from an
+io.Reader.
+
+|go-api-io.Reader|
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Scanner.Error*
+text/scanner.Scanner.Error
+
+>
+    Error func(s *Scanner, msg string)
+<
+
+Ошибка вызывается для каждой обнаруженной ошибки.Если не установлена функция
+ошибки, ошибка сообщается в os.Stderr.
+
+Error is called for each error encountered. If no Error function is set, the
+error is reported to os.Stderr.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Scanner.ErrorCount*
+text/scanner.Scanner.ErrorCount
+
+>
+    ErrorCount int
+<
+
+ErrorCount увеличивается на одну для каждой обнаруженной ошибки.
+
+ErrorCount is incremented by one for each error encountered.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Scanner.Init*
+text/scanner.Scanner.Init
+
+>
+    func (s *Scanner) Init(src io.Reader) *Scanner
+<
+
+Init инициализирует сканер с новым источником и возвращает s. Scanner.Error
+установлен на nil, Scanner.ErrorCount установлен на 0, Scanner.Mode
+установлен на GoTokens, а Scanner.Whitespace установлен на GoWhitespace.
+
+Init initializes a Scanner with a new source and returns s. Scanner.Error is
+set to nil, Scanner.ErrorCount is set to 0, Scanner.Mode is set to GoTokens,
+and Scanner.Whitespace is set to GoWhitespace.
+
+|go-api-text/scanner.Scanner|  |go-api-text/scanner.Scanner.Error|
+|go-api-text/scanner.Scanner.ErrorCount|  |go-api-text/scanner.Scanner.Mode|
+|go-api-text/scanner.GoTokens|  |go-api-text/scanner.Scanner.Whitespace|
+|go-api-text/scanner.GoWhitespace|
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Scanner.IsIdentRune*
+text/scanner.Scanner.IsIdentRune
+
+В перечне API с Go 1.4.
+
+>
+    IsIdentRune func(ch rune, i int) bool
+<
+
+IsIdentRune — это предикат, управляющий символами, принятыми в качестве
+хеш-руны в идентификаторе. Набор действительных символов не должен
+пересекаться с набором символов белого пространства. Если не установлена
+функция IsIdentRune, вместо этого принимаются обычные идентификаторы Go.
+Поле может быть изменено в любое время.
+
+IsIdentRune is a predicate controlling the characters accepted as the ith
+rune in an identifier. The set of valid characters must not intersect with
+the set of white space characters. If no IsIdentRune function is set,
+regular Go identifiers are accepted instead. The field may be changed at any
+time.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Scanner.IsValid*
+text/scanner.Scanner.IsValid
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-text/scanner.Position.IsValid|.
+
+============================================================================
+*go-api-text/scanner.Scanner.Mode*
+text/scanner.Scanner.Mode
+
+>
+    Mode uint
+<
+
+Поле режима управляет распознаванием токенов. Например, для распознавания
+Ints установите бит ScanInts в режиме. Поле может быть изменено в любое
+время.
+
+The Mode field controls which tokens are recognized. For instance, to
+recognize Ints, set the ScanInts bit in Mode. The field may be changed at
+any time.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Scanner.Next*
+text/scanner.Scanner.Next
+
+>
+    func (s *Scanner) Next() rune
+<
+
+Далее читается и возвращается следующий символ Unicode. Он возвращает EOF в
+конце источника. Он сообщает об ошибке чтения, позвонив s.Error, если не
+nil; в противном случае он печатает сообщение об ошибке в os.Stderr. Далее
+не обновляется поле Scanner.Position; используйте Scanner.Pos () для
+получения текущей позиции.
+
+Next reads and returns the next Unicode character. It returns EOF at the end
+of the source. It reports a read error by calling s.Error, if not nil;
+otherwise it prints an error message to os.Stderr. Next does not update the
+Scanner.Position field; use Scanner.Pos() to get the current position.
+
+|go-api-text/scanner.EOF|  |go-api-os.Stderr|
+|go-api-text/scanner.Scanner.Position|  |go-api-text/scanner.Scanner.Pos|
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Scanner.Peek*
+text/scanner.Scanner.Peek
+
+>
+    func (s *Scanner) Peek() rune
+<
+
+Пик возвращает следующий символ Unicode в источнике без продвижения сканера.
+Он возвращает EOF, если положение сканера находится на последнем символе
+источника.
+
+Peek returns the next Unicode character in the source without advancing the
+scanner. It returns EOF if the scanner's position is at the last character
+of the source.
+
+|go-api-text/scanner.EOF|
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Scanner.Pos*
+text/scanner.Scanner.Pos
+
+>
+    func (s *Scanner) Pos() (pos Position)
+<
+
+Pos возвращает положение символа сразу после того, как символ или токен,
+возвращенный последним вызовом, в Scanner.Next или Scanner.Scan. Используйте
+поле Scanner.Position для стартовой позиции самого недавно отсканированного
+токена.
+
+Pos returns the position of the character immediately after the character or
+token returned by the last call to Scanner.Next or Scanner.Scan. Use the
+Scanner.Position field for the start position of the most recently scanned
+token.
+
+|go-api-text/scanner.Scanner.Next|  |go-api-text/scanner.Scanner.Scan|
+|go-api-text/scanner.Scanner.Position|
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Scanner.Position*
+text/scanner.Scanner.Position
+
+>
+    Position
+<
+
+Положение запуска самого недавно отсканированного токена; установлено Scan.
+Calling Init или Next делает недействительным положение (Line == 0). Поле
+имени файла всегда остается нетронутым сканером. Если сообщается об ошибке
+(через ошибку) и Позиция недействительна, сканер не находится внутри токена.
+Позвоните Pos получить положение ошибки в этом случае или получить положение
+сразу после самого последнего отсканированного токена.
+
+Start position of most recently scanned token; set by Scan. Calling Init or
+Next invalidates the position (Line == 0). The Filename field is always left
+untouched by the Scanner. If an error is reported (via Error) and Position
+is invalid, the scanner is not inside a token. Call Pos to obtain an error
+position in that case, or to obtain the position immediately after the most
+recently scanned token.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Scanner.Scan*
+text/scanner.Scanner.Scan
+
+>
+    func (s *Scanner) Scan() rune
+<
+
+Сканирование считывает следующий токен или символ Unicode из источника и
+возвращает его. Он распознает только токены t, для которых установлен
+соответствующий бит Scanner.Mode (1<<-t). Он возвращает EOF в конце
+источника. Он сообщает об ошибках сканера (ошибки чтения и токена), позвонив
+s.Error, если не nil; в противном случае он печатает сообщение об ошибке в
+os.Stderr.
+
+Scan reads the next token or Unicode character from source and returns it.
+It only recognizes tokens t for which the respective Scanner.Mode bit
+(1<<-t) is set. It returns EOF at the end of the source. It reports scanner
+errors (read and token errors) by calling s.Error, if not nil; otherwise it
+prints an error message to os.Stderr.
+
+|go-api-text/scanner.Scanner.Mode|  |go-api-text/scanner.EOF|
+|go-api-os.Stderr|
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Scanner.String*
+text/scanner.Scanner.String
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-text/scanner.Position.String|.
+
+============================================================================
+*go-api-text/scanner.Scanner.TokenText*
+text/scanner.Scanner.TokenText
+
+>
+    func (s *Scanner) TokenText() string
+<
+
+TokenText возвращает строку, соответствующую самому недавно отсканированному
+токену. Действует после вызова Scanner.Scan и в вызовах Scanner.Error.
+
+TokenText returns the string corresponding to the most recently scanned
+token. Valid after calling Scanner.Scan and in calls of Scanner.Error.
+
+|go-api-text/scanner.Scanner.Scan|  |go-api-text/scanner.Scanner.Error|
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Scanner.Whitespace*
+text/scanner.Scanner.Whitespace
+
+>
+    Whitespace uint64
+<
+
+Поле Whitespace управляет тем, какие символы распознаются как белое
+пространство. Для распознавания символа ch <= '' как белое пространство,
+установите бит ch' в Whitespace (поведение сканера не определено для
+значений ch > ''). Поле может быть изменено в любое время.
+
+The Whitespace field controls which characters are recognized as white
+space. To recognize a character ch <= ' ' as white space, set the ch'th bit
+in Whitespace (the Scanner's behavior is undefined for values ch > ' '). The
+field may be changed at any time.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.Scanner.embedded*
+text/scanner.Scanner.embedded
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    type Scanner struct, embedded Position
+<
+
+============================================================================
+*go-api-text/scanner.SkipComments*
+text/scanner.SkipComments
+
+>
+    const SkipComments = 1 << -skipComment
+<
+
+Если вы используете ScanComments, комментарии становятся белым
+пространством.
+
+if set with ScanComments, comments become white space
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.String*
+text/scanner.String
+
+>
+    const String
+<
+
+Результатом сканирования является один из этих токенов или символ Unicode.
+
+The result of Scan is one of these tokens or a Unicode character.
+
+Исходник: src/text/scanner/scanner.go
+
+============================================================================
+*go-api-text/scanner.TokenString*
+text/scanner.TokenString
+
+>
+    func TokenString(tok rune) string
+<
+
+TokenString возвращает печатающуюся строку для символа токена или Unicode.
+
+TokenString returns a printable string for a token or Unicode character.
+
+Исходник: src/text/scanner/scanner.go
+
+vim:tw=78:ft=help:norl:

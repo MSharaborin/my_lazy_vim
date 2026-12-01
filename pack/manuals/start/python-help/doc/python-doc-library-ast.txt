@@ -1,0 +1,3224 @@
+*python-doc-library-ast*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-ast*
+Перечень элементов: |python-members-api-module-ast|
+
+ast — абстрактные синтаксические деревья
+
+Источник: Lib/ast.py
+
+Модуль ast помогает приложениям Python обрабатывать деревья абстрактной
+синтаксической грамматики Python.Сам абстрактный синтаксис может меняться с
+каждым выпуском Python; этот модуль помогает программно узнать, как выглядит
+текущая грамматика.
+
+Абстрактное дерево синтаксиса может быть сформировано путем передачи
+ast.PyCF_ONLY_AST в качестве флага встроенной функции compile() или с помощью
+помощника parse(), предоставляемого в этом модуле. Результатом будет дерево
+объектов, классы которых все наследуют от ast.AST. Абстрактное дерево
+синтаксиса может быть скомпилировано в объект кода Python с использованием
+встроенной функции compile().
+|python-api-ast.PyCF_ONLY_AST| |python-api-compile| |python-api-ast.parse|
+|python-api-ast.AST|
+
+*python-doc-library-ast--abstract-grammar*
+
+Абстрактная грамматика
+
+В настоящее время абстрактная грамматика определяется следующим образом:
+
+>
+    -- ASDL's 4 builtin types are:
+    -- identifier, int, string, constant
+
+    module Python
+    {
+        mod = Module(stmt* body, type_ignore* type_ignores)
+            | Interactive(stmt* body)
+            | Expression(expr body)
+            | FunctionType(expr* argtypes, expr returns)
+
+        stmt = FunctionDef(identifier name, arguments args,
+                           stmt* body, expr* decorator_list, expr? returns,
+                           string? type_comment, type_param* type_params)
+              | AsyncFunctionDef(identifier name, arguments args,
+                                 stmt* body, expr* decorator_list, expr? returns,
+                                 string? type_comment, type_param* type_params)
+
+              | ClassDef(identifier name,
+                 expr* bases,
+                 keyword* keywords,
+                 stmt* body,
+                 expr* decorator_list,
+                 type_param* type_params)
+              | Return(expr? value)
+
+              | Delete(expr* targets)
+              | Assign(expr* targets, expr value, string? type_comment)
+              | TypeAlias(expr name, type_param* type_params, expr value)
+              | AugAssign(expr target, operator op, expr value)
+              -- 'simple' indicates that we annotate simple name without parens
+              | AnnAssign(expr target, expr annotation, expr? value, int simple)
+
+              -- use 'orelse' because else is a keyword in target languages
+              | For(expr target, expr iter, stmt* body, stmt* orelse, string? type_comment)
+              | AsyncFor(expr target, expr iter, stmt* body, stmt* orelse, string? type_comment)
+              | While(expr test, stmt* body, stmt* orelse)
+              | If(expr test, stmt* body, stmt* orelse)
+              | With(withitem* items, stmt* body, string? type_comment)
+              | AsyncWith(withitem* items, stmt* body, string? type_comment)
+
+              | Match(expr subject, match_case* cases)
+
+              | Raise(expr? exc, expr? cause)
+              | Try(stmt* body, excepthandler* handlers, stmt* orelse, stmt* finalbody)
+              | TryStar(stmt* body, excepthandler* handlers, stmt* orelse, stmt* finalbody)
+              | Assert(expr test, expr? msg)
+
+              | Import(alias* names, int? is_lazy)
+              | ImportFrom(identifier? module, alias* names, int? level, int? is_lazy)
+
+              | Global(identifier* names)
+              | Nonlocal(identifier* names)
+              | Expr(expr value)
+              | Pass | Break | Continue
+
+              -- col_offset is the byte offset in the utf8 string the parser uses
+              attributes (int lineno, int col_offset, int? end_lineno, int? end_col_offset)
+
+              -- BoolOp() can use left & right?
+        expr = BoolOp(boolop op, expr* values)
+             | NamedExpr(expr target, expr value)
+             | BinOp(expr left, operator op, expr right)
+             | UnaryOp(unaryop op, expr operand)
+             | Lambda(arguments args, expr body)
+             | IfExp(expr test, expr body, expr orelse)
+             | Dict(expr?* keys, expr* values)
+             | Set(expr* elts)
+             | ListComp(expr elt, comprehension* generators)
+             | SetComp(expr elt, comprehension* generators)
+             | DictComp(expr key, expr? value, comprehension* generators)
+             | GeneratorExp(expr elt, comprehension* generators)
+             -- the grammar constrains where yield expressions can occur
+             | Await(expr value)
+             | Yield(expr? value)
+             | YieldFrom(expr value)
+             -- need sequences for compare to distinguish between
+             -- x < 4 < 3 and (x < 4) < 3
+             | Compare(expr left, cmpop* ops, expr* comparators)
+             | Call(expr func, expr* args, keyword* keywords)
+             | FormattedValue(expr value, int conversion, expr? format_spec)
+             | Interpolation(expr value, constant str, int conversion, expr? format_spec)
+             | JoinedStr(expr* values)
+             | TemplateStr(expr* values)
+             | Constant(constant value, string? kind)
+
+             -- the following expression can appear in assignment context
+             | Attribute(expr value, identifier attr, expr_context ctx)
+             | Subscript(expr value, expr slice, expr_context ctx)
+             | Starred(expr value, expr_context ctx)
+             | Name(identifier id, expr_context ctx)
+             | List(expr* elts, expr_context ctx)
+             | Tuple(expr* elts, expr_context ctx)
+
+             -- can appear only in Subscript
+             | Slice(expr? lower, expr? upper, expr? step)
+
+              -- col_offset is the byte offset in the utf8 string the parser uses
+              attributes (int lineno, int col_offset, int? end_lineno, int? end_col_offset)
+
+        expr_context = Load | Store | Del
+
+        boolop = And | Or
+
+        operator = Add | Sub | Mult | MatMult | Div | Mod | Pow | LShift
+                     | RShift | BitOr | BitXor | BitAnd | FloorDiv
+
+        unaryop = Invert | Not | UAdd | USub
+
+        cmpop = Eq | NotEq | Lt | LtE | Gt | GtE | Is | IsNot | In | NotIn
+
+        comprehension = (expr target, expr iter, expr* ifs, int is_async)
+
+        excepthandler = ExceptHandler(expr? type, identifier? name, stmt* body)
+                        attributes (int lineno, int col_offset, int? end_lineno, int? end_col_offset)
+
+        arguments = (arg* posonlyargs, arg* args, arg? vararg, arg* kwonlyargs,
+                     expr?* kw_defaults, arg? kwarg, expr* defaults)
+
+        arg = (identifier arg, expr? annotation, string? type_comment)
+               attributes (int lineno, int col_offset, int? end_lineno, int? end_col_offset)
+
+        -- keyword arguments supplied to call (NULL identifier for **kwargs)
+        keyword = (identifier? arg, expr value)
+                   attributes (int lineno, int col_offset, int? end_lineno, int? end_col_offset)
+
+        -- import name with optional 'as' alias.
+        alias = (identifier name, identifier? asname)
+                 attributes (int lineno, int col_offset, int? end_lineno, int? end_col_offset)
+
+        withitem = (expr context_expr, expr? optional_vars)
+
+        match_case = (pattern pattern, expr? guard, stmt* body)
+
+        pattern = MatchValue(expr value)
+                | MatchSingleton(constant value)
+                | MatchSequence(pattern* patterns)
+                | MatchMapping(expr* keys, pattern* patterns, identifier? rest)
+                | MatchClass(expr cls, pattern* patterns, identifier* kwd_attrs, pattern* kwd_patterns)
+
+                | MatchStar(identifier? name)
+                -- The optional "rest" MatchMapping parameter handles capturing extra mapping keys
+
+                | MatchAs(pattern? pattern, identifier? name)
+                | MatchOr(pattern* patterns)
+
+                 attributes (int lineno, int col_offset, int end_lineno, int end_col_offset)
+
+        type_ignore = TypeIgnore(int lineno, string tag)
+
+        type_param = TypeVar(identifier name, expr? bound, expr? default_value)
+                   | ParamSpec(identifier name, expr? default_value)
+                   | TypeVarTuple(identifier name, expr? default_value)
+                   attributes (int lineno, int col_offset, int end_lineno, int end_col_offset)
+    }
+<
+
+*python-doc-library-ast--node-classes*
+
+Классы узлов
+
+*python-api-ast.AST*
+Перечень элементов: |python-members-api-ast.AST|
+
+class ast.AST
+
+Это абстрактная база всех классов узлов AST. Фактические классы узлов получены
+из файла Parser/Python.asdl, который воспроизводится above. Они определены в
+модуле _ast C и реэкспортированы в ast.
+|python-doc-library-ast--abstract-grammar|
+
+Существует один класс, определенный для каждого левостороннего символа в
+абстрактной грамматике (например, ast.stmt или ast.expr). Кроме того, для
+каждого конструктора на правой стороне определен один класс; эти классы
+наследуют от классов для левосторонних деревьев. Например, ast.BinOp наследует
+от ast.expr. Для правил производства с альтернативами (aka «sums»)
+левосторонний класс является абстрактным: когда-либо создаются только
+экземпляры конкретных узлов конструктора.
+|python-api-ast.BinOp|
+
+*python-api-ast.AST._fields*
+
+_fields
+
+Каждый конкретный класс имеет атрибут _fields, который дает имена всех узлов
+ребенка.
+
+Каждый экземпляр конкретного класса имеет один атрибут для каждого узла
+ребенка, типа, определенного в грамматике. Например, экземпляры ast.BinOp
+имеют атрибут left типа ast.expr.
+|python-api-ast.BinOp|
+
+Если эти атрибуты помечены как необязательные в грамматике (с использованием
+вопросительного знака), значение может быть None. Если атрибуты могут иметь
+нулевые или дополнительные значения (отмечены звездочкой), значения
+представлены в виде списков Python. Все возможные атрибуты должны
+присутствовать и иметь действительные значения при компиляции AST с compile().
+|python-api-compile|
+
+*python-api-ast.AST._field_types*
+
+_field_types
+
+Атрибут _field_types на каждом конкретном классе представляет собой словарное
+отображение полей (как также указано в _fields) их типов.
+|python-api-ast.AST._fields|
+
+>
+    >>> ast.TypeVar._field_types
+    {'name': <class 'str'>, 'bound': ast.expr | None, 'default_value': ast.expr | None}
+<
+
+Добавлено в версии 3.13.
+
+*python-api-ast.AST.lineno*
+
+lineno
+
+*python-api-ast.AST.col_offset*
+
+col_offset
+
+*python-api-ast.AST.end_lineno*
+
+end_lineno
+
+*python-api-ast.AST.end_col_offset*
+
+end_col_offset
+
+Случаи подклассов ast.expr и ast.stmt имеют атрибуты lineno, col_offset,
+end_lineno и end_col_offset. lineno и end_lineno являются первыми и последними
+номерами строк исходного текста (1-индексированный таким образом, первая
+строка является строкой 1) и col_offset и end_col_offset являются
+соответствующими смещением байтов UTF-8 первого и последнего токенов, которые
+генерировали узел. Смещение UTF-8 записывается, потому что парсер использует
+UTF-8 внутренне.
+|python-api-ast.AST.lineno| |python-api-ast.AST.col_offset|
+|python-api-ast.AST.end_lineno| |python-api-ast.AST.end_col_offset|
+
+Обратите внимание, что конечные позиции не требуются компилятором и поэтому
+являются необязательными.Конечное смещение является after последним символом,
+например, можно получить исходный сегмент однолинейного экспрессионного узла с
+использованием source_line[node.col_offset: node.end_col_offset].
+
+Конструктор класса ast.T разбирает свои аргументы следующим образом:
+
+Если есть позиционные аргументы, их должно быть столько, сколько есть
+элементов в T._fields; они будут назначены как атрибуты этих имен.
+
+Если есть аргументы ключевых слов, они будут устанавливать атрибуты одних и
+тех же имен для заданных значений.
+
+Например, для создания и заполнения узла ast.UnaryOp вы можете использовать
+|python-api-ast.UnaryOp|
+
+>
+    node = ast.UnaryOp(ast.USub(), ast.Constant(5, lineno=0, col_offset=0),
+                       lineno=0, col_offset=0)
+<
+
+Если поле, необязательное в грамматике, опущено из конструктора, оно по
+умолчанию None. Если поле списка опущено, оно по умолчанию пустому списку.
+Если поле типа ast.expr_context опущено, оно по умолчанию Load(). Если опущено
+любое другое поле, то поднимается DeprecationWarning и узел AST не будет иметь
+этого поля. В Python 3.15 это условие вызовет ошибку.
+|python-api-ast.Load| |python-api-DeprecationWarning|
+
+Изменено в версии 3.8: Класс ast.Constant используется для всех констант.
+|python-api-ast.Constant|
+
+Изменено в версии 3.9: Простые индексы представлены их значением, удлиненные
+ломтики представлены в виде кортежей.
+
+Изменено в версии 3.13: Конструкторы узлов AST были изменены, чтобы обеспечить
+разумные по умолчанию для опущенных полей: дополнительные поля теперь по
+умолчанию для None, поля списка по умолчанию для пустого списка и поля типа
+ast.expr_context по умолчанию для Load(). Раньше опущенные атрибуты не
+существовали бы на построенных узлах (доступ к ним поднял AttributeError).
+|python-api-ast.Load| |python-api-AttributeError|
+
+Изменено в версии 3.14: Выход __repr__() узлов AST включает значения полей
+узлов.
+|python-api-object.__repr__| |python-api-ast.AST|
+
+Устарело с версии 3.8, удалено в версии 3.14: Предыдущие версии Python
+предусматривали AST-классы ast.Num, ast.Str, ast.Bytes, ast.NameConstant и
+ast.Ellipsis, которые были убраны в Python 3.8. Эти классы были удалены в
+Python 3.14, а их функциональность заменена на ast.Constant.
+|python-api-ast.Constant|
+
+Устарело, начиная с версии 3.9: Старые классы ast.Index и ast.ExtSlice ещё
+доступны, но в будущих релизах Python они будут удалены. Тем временем, их
+инстанцирование вернёт экземпляр другого класса.
+
+Устарело с версии 3.13, удалено в версии 3.15: Предыдущие версии Python
+позволяли создавать узлы AST, в которых отсутствовали требуемые поля.
+Аналогично, конструкторы узлов AST допускали произвольные аргументы ключевых
+слов, которые были заданы как атрибуты узла AST, даже если они не
+соответствовали ни одному из полей узла AST. Эти случаи теперь поднимают
+TypeError.
+|python-api-TypeError|
+
+Устарело с версии 3.15, будет удалено в версии 3.20: В грамматика выше классы
+узлов AST, соответствующие правилам производства с вариантами (он же «суммы»),
+являются абстрактными классами. Предыдущие версии Python позволяли создавать
+прямые экземпляры этих классов абстрактных узлов. Такое поведение
+обесценивается и будет удалено в Python 3.20.
+|python-doc-library-ast--abstract-grammar|
+
+Примечание
+
+Описание конкретных классов узлов, представленных здесь, первоначально было
+адаптировано из фантастического проекта Змеи зеленого дерева и всех его
+участников.
+
+*python-doc-library-ast--root-nodes*
+
+Корневые узлы
+
+*python-api-ast.Module*
+
+class ast.Module(body, type_ignores)
+
+Модуль Python, как и в случае с файл ввода. Тип узла, генерируемый ast.parse()
+в по умолчанию "exec" mode.
+|python-doc-reference-toplevel_components--file-input| |python-api-ast.parse|
+
+body является list модуля Заявления.
+|python-api-list| |python-doc-library-ast|
+
+type_ignores - это list типа модуля, который игнорирует комментарии; см.
+ast.parse() для более подробной информации.
+|python-api-list| |python-api-ast.parse|
+
+>
+    >>> print(ast.dump(ast.parse('x = 1'), indent=4))
+    Module(
+        body=[
+            Assign(
+                targets=[
+                    Name(id='x', ctx=Store())],
+                value=Constant(value=1))])
+<
+
+*python-api-ast.Expression*
+
+class ast.Expression(body)
+
+Один тип узла Python выражение, генерируемый ast.parse(), когда mode является
+"eval".
+|python-doc-reference-toplevel_components--expression-input|
+|python-api-ast.parse|
+
+body — это один узел, один из Типы экспрессии.
+|python-doc-library-ast|
+
+>
+    >>> print(ast.dump(ast.parse('123', mode='eval'), indent=4))
+    Expression(
+        body=Constant(value=123))
+<
+
+*python-api-ast.Interactive*
+
+class ast.Interactive(body)
+
+Один интерактивный вход, как в Интерактивный режим. Тип узла, генерируемый
+ast.parse(), когда mode является "single".
+|python-doc-reference-toplevel_components| |python-doc-tutorial-appendix|
+|python-api-ast.parse|
+
+body является list из ноды для определения.
+|python-api-list| |python-doc-library-ast|
+
+>
+    >>> print(ast.dump(ast.parse('x = 1; y = 2', mode='single'), indent=4))
+    Interactive(
+        body=[
+            Assign(
+                targets=[
+                    Name(id='x', ctx=Store())],
+                value=Constant(value=1)),
+            Assign(
+                targets=[
+                    Name(id='y', ctx=Store())],
+                value=Constant(value=2))])
+<
+
+*python-api-ast.FunctionType*
+
+class ast.FunctionType(argtypes, returns)
+
+Представление комментариев старого типа для функций, поскольку версии Python
+до 3.5 не поддерживали аннотации PEP 484. Тип узла, генерируемый ast.parse(),
+когда mode является "func_type".
+|python-api-ast.parse|
+
+Такие комментарии будут выглядеть так:
+
+>
+    def sum_two_number(a, b):
+        # type: (int, int) -> int
+        return a + b
+<
+
+argtypes является list из узлы экспрессии.
+|python-api-list| |python-doc-library-ast|
+
+returns — это одиночный узел выражения.
+|python-doc-library-ast|
+
+>
+    >>> print(ast.dump(ast.parse('(int, str) -> List[int]', mode='func_type'), indent=4))
+    FunctionType(
+        argtypes=[
+            Name(id='int'),
+            Name(id='str')],
+        returns=Subscript(
+            value=Name(id='List'),
+            slice=Name(id='int')))
+<
+
+Добавлено в версии 3.8.
+
+*python-doc-library-ast--literals*
+
+литературные
+
+*python-api-ast.Constant*
+
+class ast.Constant(value, kind)
+
+Атрибут value буквального Constant содержит объект Python, который он
+представляет. Представленные значения могут быть экземплярами str, bytes, int,
+float, complex и bool, а также константами None и Ellipsis.
+|python-api-str| |python-api-bytes| |python-api-int| |python-api-float|
+|python-api-complex| |python-api-bool| |python-api-None| |python-api-Ellipsis|
+
+Атрибут kind — необязательная строка. Для строковых букв с префиксом u kind
+устанавливается на 'u'. Для всех остальных констант kind — None.
+
+>
+    >>> print(ast.dump(ast.parse('123', mode='eval'), indent=4))
+    Expression(
+        body=Constant(value=123))
+    >>> print(ast.dump(ast.parse("u'hello'", mode='eval'), indent=4))
+    Expression(
+        body=Constant(value='hello', kind='u'))
+<
+
+*python-api-ast.FormattedValue*
+
+class ast.FormattedValue(value, conversion, format_spec)
+
+Узел, представляющий одно поле форматирования в f-струне.Если строка содержит
+одно поле форматирования и ничего другого, узел может быть изолирован, иначе
+он появляется в JoinedStr.
+|python-api-ast.JoinedStr|
+
+value - любой узел выражения (например, буквальный, переменный или вызов
+функции).
+
+conversion является целым числом:
+
+1: отсутствие форматирования
+
+97 (ord('a')): форматирование!a ASCII
+|python-api-ascii|
+
+114 (ord('r')): форматирование!r repr()
+|python-api-repr|
+
+115 (ord('s')): форматирование!s string
+|python-api-str|
+
+format_spec — это узел JoinedStr, представляющий форматирование значения, или
+None, если формат не был указан.И conversion, и format_spec могут быть
+установлены одновременно.
+|python-api-ast.JoinedStr|
+
+*python-api-ast.JoinedStr*
+
+class ast.JoinedStr(values)
+
+f-струна, содержащая серию узлов FormattedValue и Constant.
+|python-api-ast.FormattedValue| |python-api-ast.Constant|
+
+>
+    >>> print(ast.dump(ast.parse('f"sin({a}) is {sin(a):.3}"', mode='eval'), indent=4))
+    Expression(
+        body=JoinedStr(
+            values=[
+                Constant(value='sin('),
+                FormattedValue(
+                    value=Name(id='a'),
+                    conversion=-1),
+                Constant(value=') is '),
+                FormattedValue(
+                    value=Call(
+                        func=Name(id='sin'),
+                        args=[
+                            Name(id='a')]),
+                    conversion=-1,
+                    format_spec=JoinedStr(
+                        values=[
+                            Constant(value='.3')]))]))
+<
+
+*python-api-ast.TemplateStr*
+
+class ast.TemplateStr(values, /)
+
+Добавлено в версии 3.14.
+
+Узел, представляющий строку шаблона в буквальном смысле, включающую ряд узлов
+Interpolation и Constant. Эти узлы могут быть любого порядка, и не нуждаются в
+переплетении.
+|python-api-ast.Interpolation| |python-api-ast.Constant|
+
+>
+    >>> expr = ast.parse('t"{name} finished {place:ordinal}"', mode='eval')
+    >>> print(ast.dump(expr, indent=4))
+    Expression(
+        body=TemplateStr(
+            values=[
+                Interpolation(
+                    value=Name(id='name'),
+                    str='name',
+                    conversion=-1),
+                Constant(value=' finished '),
+                Interpolation(
+                    value=Name(id='place'),
+                    str='place',
+                    conversion=-1,
+                    format_spec=JoinedStr(
+                        values=[
+                            Constant(value='ordinal')]))]))
+<
+
+*python-api-ast.Interpolation*
+
+class ast.Interpolation(value, str, conversion, format_spec=None)
+
+Добавлено в версии 3.14.
+
+Узел, представляющий одно поле интерполяции в строке шаблона в буквальном
+смысле.
+
+value - любой узел выражения (например, буквальный, переменный или вызов
+функции). Это имеет то же значение, что и FormattedValue.value.
+
+str — константа, содержащая текст интерполяционного выражения.
+
+Если str установлен на None, то value используется для генерации кода при
+вызове ast.unparse(). Это больше не гарантирует, что сгенерированный код
+идентичен оригиналу и предназначен для генерации кода.
+|python-api-ast.unparse|
+
+conversion является целым числом:
+
+1 - без конверсии
+
+97 (ord('a')):!a ASCII преобразование
+|python-api-ascii|
+
+114 (ord('r')): Преобразование!r repr()
+|python-api-repr|
+
+115 (ord('s')):!s string преобразование
+|python-api-str|
+
+Это имеет то же значение, что и FormattedValue.conversion.
+
+format_spec - это узел JoinedStr, представляющий форматирование значения, или
+None, если формат не был указан. И conversion, и format_spec могут быть
+установлены одновременно. Это имеет то же значение, что и
+FormattedValue.format_spec.
+|python-api-ast.JoinedStr|
+
+*python-api-ast.List*
+
+class ast.List(elts, ctx)
+
+*python-api-ast.Tuple*
+
+class ast.Tuple(elts, ctx)
+
+elts содержит список узлов, представляющих элементы. ctx - Store, если
+контейнер является целью назначения (т.е. (x,y)=something), и Load в противном
+случае.
+|python-api-ast.Store| |python-api-ast.Load|
+
+>
+    >>> print(ast.dump(ast.parse('[1, 2, 3]', mode='eval'), indent=4))
+    Expression(
+        body=List(
+            elts=[
+                Constant(value=1),
+                Constant(value=2),
+                Constant(value=3)]))
+    >>> print(ast.dump(ast.parse('(1, 2, 3)', mode='eval'), indent=4))
+    Expression(
+        body=Tuple(
+            elts=[
+                Constant(value=1),
+                Constant(value=2),
+                Constant(value=3)]))
+<
+
+*python-api-ast.Set*
+
+class ast.Set(elts)
+
+elts содержит список узлов, представляющих элементы набора.
+
+>
+    >>> print(ast.dump(ast.parse('{1, 2, 3}', mode='eval'), indent=4))
+    Expression(
+        body=Set(
+            elts=[
+                Constant(value=1),
+                Constant(value=2),
+                Constant(value=3)]))
+<
+
+*python-api-ast.Dict*
+
+class ast.Dict(keys, values)
+
+Словарь keys и values содержат списки узлов, представляющих ключи и значения
+соответственно, в порядке соответствия (что будет возвращено при вызове
+dictionary.keys() и dictionary.values()).
+
+При распаковке словаря с использованием словарных букв выражение, которое
+должно быть расширено, входит в список values, с None в соответствующей
+позиции в keys.
+
+>
+    >>> print(ast.dump(ast.parse('{"a":1, **d}', mode='eval'), indent=4))
+    Expression(
+        body=Dict(
+            keys=[
+                Constant(value='a'),
+                None],
+            values=[
+                Constant(value=1),
+                Name(id='d')]))
+<
+
+*python-doc-library-ast--variables*
+
+Переменные
+
+*python-api-ast.Name*
+
+class ast.Name(id, ctx)
+
+id содержит имя в виде строки, а ctx является одним из следующих типов.
+
+*python-api-ast.Load*
+
+class ast.Load
+
+*python-api-ast.Store*
+
+class ast.Store
+
+*python-api-ast.Del*
+
+class ast.Del
+
+Переменные ссылки могут использоваться для загрузки значения переменной,
+присвоения ей нового значения или ее удаления. Переменные ссылки приводятся в
+контексте для различения этих случаев.
+
+>
+    >>> print(ast.dump(ast.parse('a'), indent=4))
+    Module(
+        body=[
+            Expr(
+                value=Name(id='a'))])
+
+    >>> print(ast.dump(ast.parse('a = 1'), indent=4))
+    Module(
+        body=[
+            Assign(
+                targets=[
+                    Name(id='a', ctx=Store())],
+                value=Constant(value=1))])
+
+    >>> print(ast.dump(ast.parse('del a'), indent=4))
+    Module(
+        body=[
+            Delete(
+                targets=[
+                    Name(id='a', ctx=Del())])])
+<
+
+*python-api-ast.Starred*
+
+class ast.Starred(value, ctx)
+
+*var переменная ссылка. value удерживает переменную, как правило, узел Name.
+Этот тип должен использоваться при создании узла Call с *args.
+|python-api-ast.Name| |python-api-ast.Call|
+
+>
+    >>> print(ast.dump(ast.parse('a, *b = it'), indent=4))
+    Module(
+        body=[
+            Assign(
+                targets=[
+                    Tuple(
+                        elts=[
+                            Name(id='a', ctx=Store()),
+                            Starred(
+                                value=Name(id='b', ctx=Store()),
+                                ctx=Store())],
+                        ctx=Store())],
+                value=Name(id='it'))])
+<
+
+*python-doc-library-ast--expressions*
+
+Выражения
+
+*python-api-ast.Expr*
+
+class ast.Expr(value)
+
+Когда выражение, такое как вызов функции, появляется как самозаявление с его
+обратным значением, не используемым или не хранящимся, оно обернуто в этот
+контейнер. value удерживает один из других узлов в этом разделе, Constant,
+Name, Lambda, Yield или YieldFrom.
+|python-api-ast.Constant| |python-api-ast.Name| |python-api-ast.Lambda|
+|python-api-ast.Yield| |python-api-ast.YieldFrom|
+
+>
+    >>> print(ast.dump(ast.parse('-a'), indent=4))
+    Module(
+        body=[
+            Expr(
+                value=UnaryOp(
+                    op=USub(),
+                    operand=Name(id='a')))])
+<
+
+*python-api-ast.UnaryOp*
+
+class ast.UnaryOp(op, operand)
+
+op является оператором, а operand — любым узлом выражения.
+
+*python-api-ast.UAdd*
+
+class ast.UAdd
+
+*python-api-ast.USub*
+
+class ast.USub
+
+*python-api-ast.Not*
+
+class ast.Not
+
+*python-api-ast.Invert*
+
+class ast.Invert
+
+Токены унарного оператора. Not - ключевое слово not, Invert - оператор ~.
+
+>
+    >>> print(ast.dump(ast.parse('not x', mode='eval'), indent=4))
+    Expression(
+        body=UnaryOp(
+            op=Not(),
+            operand=Name(id='x')))
+<
+
+*python-api-ast.BinOp*
+
+class ast.BinOp(left, op, right)
+
+Бинарная операция (например, сложение или деление). op является оператором, а
+left и right являются любыми узлами выражения.
+
+>
+    >>> print(ast.dump(ast.parse('x + y', mode='eval'), indent=4))
+    Expression(
+        body=BinOp(
+            left=Name(id='x'),
+            op=Add(),
+            right=Name(id='y')))
+<
+
+*python-api-ast.Add*
+
+class ast.Add
+
+*python-api-ast.Sub*
+
+class ast.Sub
+
+*python-api-ast.Mult*
+
+class ast.Mult
+
+*python-api-ast.Div*
+
+class ast.Div
+
+*python-api-ast.FloorDiv*
+
+class ast.FloorDiv
+
+*python-api-ast.Mod*
+
+class ast.Mod
+
+*python-api-ast.Pow*
+
+class ast.Pow
+
+*python-api-ast.LShift*
+
+class ast.LShift
+
+*python-api-ast.RShift*
+
+class ast.RShift
+
+*python-api-ast.BitOr*
+
+class ast.BitOr
+
+*python-api-ast.BitXor*
+
+class ast.BitXor
+
+*python-api-ast.BitAnd*
+
+class ast.BitAnd
+
+*python-api-ast.MatMult*
+
+class ast.MatMult
+
+Токены бинарных операторов.
+
+*python-api-ast.BoolOp*
+
+class ast.BoolOp(op, values)
+
+Булева операция, «или» или «и». op - это Or или And. values - это вовлеченные
+значения. Последовательные операции с одним и тем же оператором, таким как a
+or b or c, сжимаются в один узел с несколькими значениями.
+|python-api-ast.Or| |python-api-ast.And|
+
+Это не относится к not, который является UnaryOp.
+|python-api-ast.UnaryOp|
+
+>
+    >>> print(ast.dump(ast.parse('x or y', mode='eval'), indent=4))
+    Expression(
+        body=BoolOp(
+            op=Or(),
+            values=[
+                Name(id='x'),
+                Name(id='y')]))
+<
+
+*python-api-ast.And*
+
+class ast.And
+
+*python-api-ast.Or*
+
+class ast.Or
+
+Булевы операторские токены.
+
+*python-api-ast.Compare*
+
+class ast.Compare(left, ops, comparators)
+
+left является первым значением в сравнении, ops — списком операторов, и
+comparators — списком значений после первого элемента в сравнении.
+
+>
+    >>> print(ast.dump(ast.parse('1 <= a < 10', mode='eval'), indent=4))
+    Expression(
+        body=Compare(
+            left=Constant(value=1),
+            ops=[
+                LtE(),
+                Lt()],
+            comparators=[
+                Name(id='a'),
+                Constant(value=10)]))
+<
+
+*python-api-ast.Eq*
+
+class ast.Eq
+
+*python-api-ast.NotEq*
+
+class ast.NotEq
+
+*python-api-ast.Lt*
+
+class ast.Lt
+
+*python-api-ast.LtE*
+
+class ast.LtE
+
+*python-api-ast.Gt*
+
+class ast.Gt
+
+*python-api-ast.GtE*
+
+class ast.GtE
+
+*python-api-ast.Is*
+
+class ast.Is
+
+*python-api-ast.IsNot*
+
+class ast.IsNot
+
+*python-api-ast.In*
+
+class ast.In
+
+*python-api-ast.NotIn*
+
+class ast.NotIn
+
+Токены оператора сравнения.
+
+*python-api-ast.Call*
+
+class ast.Call(func, args, keywords)
+
+Функция call. func - это функция, которая часто будет объектом Name или
+Attribute. Из аргументов:
+|python-api-ast.Name| |python-api-ast.Attribute|
+
+args содержит список аргументов, принятых позицией.
+
+keywords содержит список объектов keyword, представляющих аргументы,
+передаваемые ключевым словом.
+|python-api-ast.keyword|
+
+Аргументы args и keywords являются необязательными и по умолчанию пустыми
+списками.
+
+>
+    >>> print(ast.dump(ast.parse('func(a, b=c, *d, **e)', mode='eval'), indent=4))
+    Expression(
+        body=Call(
+            func=Name(id='func'),
+            args=[
+                Name(id='a'),
+                Starred(
+                    value=Name(id='d'))],
+            keywords=[
+                keyword(
+                    arg='b',
+                    value=Name(id='c')),
+                keyword(
+                    value=Name(id='e'))]))
+<
+
+*python-api-ast.keyword*
+
+class ast.keyword(arg, value)
+
+Аргумент ключевого слова для вызова функции или определения класса. arg - это
+сырая строка имени параметра, value - это узел для входа.
+
+*python-api-ast.IfExp*
+
+class ast.IfExp(test, body, orelse)
+
+выражением, таким как a if b else c Каждое поле содержит один узел, поэтому в
+следующем примере все три Name Узлы.
+|python-api-ast.Name|
+
+>
+    >>> print(ast.dump(ast.parse('a if b else c', mode='eval'), indent=4))
+    Expression(
+        body=IfExp(
+            test=Name(id='b'),
+            body=Name(id='a'),
+            orelse=Name(id='c')))
+<
+
+*python-api-ast.Attribute*
+
+class ast.Attribute(value, attr, ctx)
+
+Доступ к атрибутам, например d.keys. value является узлом, обычно Name. attr
+представляет собой голую строку, дающую имя атрибута, а ctx представляет собой
+Load, Store или Del в соответствии с тем, как атрибут действует.
+|python-api-ast.Name| |python-api-ast.Load| |python-api-ast.Store|
+|python-api-ast.Del|
+
+>
+    >>> print(ast.dump(ast.parse('snake.colour', mode='eval'), indent=4))
+    Expression(
+        body=Attribute(
+            value=Name(id='snake'),
+            attr='colour'))
+<
+
+*python-api-ast.NamedExpr*
+
+class ast.NamedExpr(target, value)
+
+Этот AST-узел производится оператором выражений назначения (также известным
+как оператор моржа). В отличие от узла Assign, в котором первый аргумент может
+быть множественным узлом, в этом случае и target, и value должны быть
+одиночными узлами.
+|python-api-ast.Assign|
+
+>
+    >>> print(ast.dump(ast.parse('(x := 4)', mode='eval'), indent=4))
+    Expression(
+        body=NamedExpr(
+            target=Name(id='x', ctx=Store()),
+            value=Constant(value=4)))
+<
+
+Добавлено в версии 3.8.
+
+*python-doc-library-ast--subscripting*
+
+Подписка
+
+*python-api-ast.Subscript*
+
+class ast.Subscript(value, slice, ctx)
+
+Подстрочный объект, такой как l[1]. value является подстрочным объектом
+(обычно последовательность или отображение). slice является индексом, срезом
+или ключом. Он может быть Tuple и содержать Slice. ctx является Load, Store
+или Del в соответствии с действием, выполняемым с подстрочным текстом.
+|python-api-ast.Tuple| |python-api-ast.Slice| |python-api-ast.Load|
+|python-api-ast.Store| |python-api-ast.Del|
+
+>
+    >>> print(ast.dump(ast.parse('l[1:2, 3]', mode='eval'), indent=4))
+    Expression(
+        body=Subscript(
+            value=Name(id='l'),
+            slice=Tuple(
+                elts=[
+                    Slice(
+                        lower=Constant(value=1),
+                        upper=Constant(value=2)),
+                    Constant(value=3)])))
+<
+
+*python-api-ast.Slice*
+
+class ast.Slice(lower, upper, step)
+
+Регулярная нарезка (по форме lower:upper или lower:upper:step) может
+происходить только внутри поля slice Subscript, либо непосредственно, либо как
+элемент Tuple.
+|python-api-ast.Subscript| |python-api-ast.Tuple|
+
+>
+    >>> print(ast.dump(ast.parse('l[1:2]', mode='eval'), indent=4))
+    Expression(
+        body=Subscript(
+            value=Name(id='l'),
+            slice=Slice(
+                lower=Constant(value=1),
+                upper=Constant(value=2))))
+<
+
+*python-doc-library-ast--comprehensions*
+
+Понимание
+
+*python-api-ast.ListComp*
+
+class ast.ListComp(elt, generators)
+
+*python-api-ast.SetComp*
+
+class ast.SetComp(elt, generators)
+
+*python-api-ast.GeneratorExp*
+
+class ast.GeneratorExp(elt, generators)
+
+*python-api-ast.DictComp*
+
+class ast.DictComp(key, value, generators)
+
+elt (или key и value) - это один узел, представляющий часть, которая будет
+оцениваться для каждого элемента.
+
+Для понимания словаря с помощью распаковки, например {**item for item in
+items}, выражение, которое должно быть расширено, идет в key, а value - None.
+
+generators — это список узлов comprehension.
+|python-api-ast.comprehension|
+
+>
+    >>> print(ast.dump(
+    ...     ast.parse('[x for x in numbers]', mode='eval'),
+    ...     indent=4,
+    ... ))
+    Expression(
+        body=ListComp(
+            elt=Name(id='x'),
+            generators=[
+                comprehension(
+                    target=Name(id='x', ctx=Store()),
+                    iter=Name(id='numbers'),
+                    is_async=0)]))
+    >>> print(ast.dump(
+    ...     ast.parse('{x: x**2 for x in numbers}', mode='eval'),
+    ...     indent=4,
+    ... ))
+    Expression(
+        body=DictComp(
+            key=Name(id='x'),
+            value=BinOp(
+                left=Name(id='x'),
+                op=Pow(),
+                right=Constant(value=2)),
+            generators=[
+                comprehension(
+                    target=Name(id='x', ctx=Store()),
+                    iter=Name(id='numbers'),
+                    is_async=0)]))
+    >>> print(ast.dump(
+    ...     ast.parse('{x for x in numbers}', mode='eval'),
+    ...     indent=4,
+    ... ))
+    Expression(
+        body=SetComp(
+            elt=Name(id='x'),
+            generators=[
+                comprehension(
+                    target=Name(id='x', ctx=Store()),
+                    iter=Name(id='numbers'),
+                    is_async=0)]))
+<
+
+*python-api-ast.comprehension*
+
+class ast.comprehension(target, iter, ifs, is_async)
+
+Один for Оговорка в понимании. target является ссылкой на использование для
+каждого элемента - обычно Name или Tuple Узел. iter Это объект для повторения.
+ifs Список тестовых выражений: каждый for Условие может иметь несколько ifs.
+|python-api-ast.Name| |python-api-ast.Tuple|
+
+is_async указывает, что понимание является асинхронным (используя async for
+вместо for). Значение представляет собой целое число (0 или 1).
+
+>
+    >>> print(ast.dump(ast.parse('[ord(c) for line in file for c in line]', mode='eval'),
+    ...                indent=4)) # Multiple comprehensions in one.
+    Expression(
+        body=ListComp(
+            elt=Call(
+                func=Name(id='ord'),
+                args=[
+                    Name(id='c')]),
+            generators=[
+                comprehension(
+                    target=Name(id='line', ctx=Store()),
+                    iter=Name(id='file'),
+                    is_async=0),
+                comprehension(
+                    target=Name(id='c', ctx=Store()),
+                    iter=Name(id='line'),
+                    is_async=0)]))
+
+    >>> print(ast.dump(ast.parse('(n**2 for n in it if n>5 if n<10)', mode='eval'),
+    ...                indent=4)) # generator comprehension
+    Expression(
+        body=GeneratorExp(
+            elt=BinOp(
+                left=Name(id='n'),
+                op=Pow(),
+                right=Constant(value=2)),
+            generators=[
+                comprehension(
+                    target=Name(id='n', ctx=Store()),
+                    iter=Name(id='it'),
+                    ifs=[
+                        Compare(
+                            left=Name(id='n'),
+                            ops=[
+                                Gt()],
+                            comparators=[
+                                Constant(value=5)]),
+                        Compare(
+                            left=Name(id='n'),
+                            ops=[
+                                Lt()],
+                            comparators=[
+                                Constant(value=10)])],
+                    is_async=0)]))
+
+    >>> print(ast.dump(ast.parse('[i async for i in soc]', mode='eval'),
+    ...                indent=4)) # Async comprehension
+    Expression(
+        body=ListComp(
+            elt=Name(id='i'),
+            generators=[
+                comprehension(
+                    target=Name(id='i', ctx=Store()),
+                    iter=Name(id='soc'),
+                    is_async=1)]))
+<
+
+*python-doc-library-ast--statements*
+
+Заявления
+
+*python-api-ast.Assign*
+Перечень элементов: |python-members-api-ast.Assign|
+
+class ast.Assign(targets, value, type_comment)
+
+targets - это список узлов, а value - это один узел.
+
+Несколько узлов в targets представляют собой назначение одного и того же
+значения для каждого.Распаковка представлена путем размещения Tuple или List в
+targets.
+|python-api-ast.Tuple| |python-api-ast.List|
+
+*python-api-ast.Assign.type_comment*
+
+type_comment
+
+type_comment является необязательной строкой с аннотацией типа в качестве
+комментария.
+
+>
+    >>> print(ast.dump(ast.parse('a = b = 1'), indent=4)) # Multiple assignment
+    Module(
+        body=[
+            Assign(
+                targets=[
+                    Name(id='a', ctx=Store()),
+                    Name(id='b', ctx=Store())],
+                value=Constant(value=1))])
+
+    >>> print(ast.dump(ast.parse('a,b = c'), indent=4)) # Unpacking
+    Module(
+        body=[
+            Assign(
+                targets=[
+                    Tuple(
+                        elts=[
+                            Name(id='a', ctx=Store()),
+                            Name(id='b', ctx=Store())],
+                        ctx=Store())],
+                value=Name(id='c'))])
+<
+
+*python-api-ast.AnnAssign*
+
+class ast.AnnAssign(target, annotation, value, simple)
+
+target является одним узлом и может быть Name, Attribute или Subscript.
+annotation является аннотацией, такой как узел Constant или Name. value
+является одним дополнительным узлом.
+|python-api-ast.Name| |python-api-ast.Attribute| |python-api-ast.Subscript|
+|python-api-ast.Constant|
+
+simple всегда либо 0 (указывает на «сложную» цель), либо 1 (указывает на
+«простую» цель). Name Узел, который не появляется между скобками; все
+остальные цели считаются сложными. __annotations__ Словарь модулей и классов.
+|python-api-ast.Name| |python-api-object.__annotations__|
+
+>
+    >>> print(ast.dump(ast.parse('c: int'), indent=4))
+    Module(
+        body=[
+            AnnAssign(
+                target=Name(id='c', ctx=Store()),
+                annotation=Name(id='int'),
+                simple=1)])
+
+    >>> print(ast.dump(ast.parse('(a): int = 1'), indent=4)) # Annotation with parenthesis
+    Module(
+        body=[
+            AnnAssign(
+                target=Name(id='a', ctx=Store()),
+                annotation=Name(id='int'),
+                value=Constant(value=1),
+                simple=0)])
+
+    >>> print(ast.dump(ast.parse('a.b: int'), indent=4)) # Attribute annotation
+    Module(
+        body=[
+            AnnAssign(
+                target=Attribute(
+                    value=Name(id='a'),
+                    attr='b',
+                    ctx=Store()),
+                annotation=Name(id='int'),
+                simple=0)])
+
+    >>> print(ast.dump(ast.parse('a[1]: int'), indent=4)) # Subscript annotation
+    Module(
+        body=[
+            AnnAssign(
+                target=Subscript(
+                    value=Name(id='a'),
+                    slice=Constant(value=1),
+                    ctx=Store()),
+                annotation=Name(id='int'),
+                simple=0)])
+<
+
+*python-api-ast.AugAssign*
+
+class ast.AugAssign(target, op, value)
+
+Дополненное назначение, такое как a += 1. В следующем примере target является
+узлом Name для x (с контекстом Store), op - Add, а value - Constant со
+значением 1.
+|python-api-ast.Name| |python-api-ast.Store| |python-api-ast.Add|
+|python-api-ast.Constant|
+
+Атрибут target не может быть класса Tuple или List, в отличие от целей Assign.
+|python-api-ast.Tuple| |python-api-ast.List| |python-api-ast.Assign|
+
+>
+    >>> print(ast.dump(ast.parse('x += 2'), indent=4))
+    Module(
+        body=[
+            AugAssign(
+                target=Name(id='x', ctx=Store()),
+                op=Add(),
+                value=Constant(value=2))])
+<
+
+*python-api-ast.Raise*
+
+class ast.Raise(exc, cause)
+
+A raise Заявление. exc является объектом исключения, который должен быть
+поднят, как правило, Call или Name или None для самостоятельного raise. cause
+является факультативной частью для y в raise x from y.
+|python-api-ast.Call| |python-api-ast.Name|
+
+>
+    >>> print(ast.dump(ast.parse('raise x from y'), indent=4))
+    Module(
+        body=[
+            Raise(
+                exc=Name(id='x'),
+                cause=Name(id='y'))])
+<
+
+*python-api-ast.Assert*
+
+class ast.Assert(test, msg)
+
+test удерживает условие, такое как узел Compare. msg удерживает сообщение о
+сбое.
+|python-api-ast.Compare|
+
+>
+    >>> print(ast.dump(ast.parse('assert x,y'), indent=4))
+    Module(
+        body=[
+            Assert(
+                test=Name(id='x'),
+                msg=Name(id='y'))])
+<
+
+*python-api-ast.Delete*
+
+class ast.Delete(targets)
+
+Представляет собой a del Заявление. targets Это список узлов, таких как Name,
+Attribute или Subscript Узлы.
+|python-api-ast.Name| |python-api-ast.Attribute| |python-api-ast.Subscript|
+
+>
+    >>> print(ast.dump(ast.parse('del x,y,z'), indent=4))
+    Module(
+        body=[
+            Delete(
+                targets=[
+                    Name(id='x', ctx=Del()),
+                    Name(id='y', ctx=Del()),
+                    Name(id='z', ctx=Del())])])
+<
+
+*python-api-ast.Pass*
+
+class ast.Pass
+
+Заявление pass.
+
+>
+    >>> print(ast.dump(ast.parse('pass'), indent=4))
+    Module(
+        body=[
+            Pass()])
+<
+
+*python-api-ast.TypeAlias*
+
+class ast.TypeAlias(name, type_params, value)
+
+тип псевдонима, созданный через утверждение type. name - это имя псевдонима,
+type_params - список Типовые параметры, а value - значение псевдонима типа.
+|python-doc-library-typing--type-aliases| |python-doc-reference-simple_stmts|
+|python-doc-library-ast|
+
+>
+    >>> print(ast.dump(ast.parse('type Alias = int'), indent=4))
+    Module(
+        body=[
+            TypeAlias(
+                name=Name(id='Alias', ctx=Store()),
+                value=Name(id='int'))])
+<
+
+Добавлено в версии 3.12.
+
+Другие утверждения, которые применимы только внутри функций или циклов,
+описаны в других разделах.
+
+*python-doc-library-ast--imports*
+
+импорт
+
+*python-api-ast.Import*
+
+class ast.Import(names)
+
+Заявление об импорте. names - это список узлов alias.
+|python-api-ast.alias|
+
+>
+    >>> print(ast.dump(ast.parse('import x,y,z'), indent=4))
+    Module(
+        body=[
+            Import(
+                names=[
+                    alias(name='x'),
+                    alias(name='y'),
+                    alias(name='z')],
+                is_lazy=0)])
+<
+
+*python-api-ast.ImportFrom*
+
+class ast.ImportFrom(module, names, level)
+
+from x import y.module представляет собой сырую строку из названия «от», без
+каких-либо ведущих точек, или None для таких утверждений, как from. import
+foo. level представляет собой целое число, удерживающее уровень относительного
+импорта (0 означает абсолютный импорт).
+
+>
+    >>> print(ast.dump(ast.parse('from y import x,y,z'), indent=4))
+    Module(
+        body=[
+            ImportFrom(
+                module='y',
+                names=[
+                    alias(name='x'),
+                    alias(name='y'),
+                    alias(name='z')],
+                level=0,
+                is_lazy=0)])
+<
+
+*python-api-ast.alias*
+
+class ast.alias(name, asname)
+
+Оба параметра являются необработанными строками имен. asname может быть None,
+если используется обычное имя.
+
+>
+    >>> print(ast.dump(ast.parse('from ..foo.bar import a as b, c'), indent=4))
+    Module(
+        body=[
+            ImportFrom(
+                module='foo.bar',
+                names=[
+                    alias(name='a', asname='b'),
+                    alias(name='c')],
+                level=2,
+                is_lazy=0)])
+<
+
+*python-doc-library-ast--control-flow*
+
+Контрольный поток
+
+Примечание
+
+Дополнительные пункты, такие как else, хранятся в виде пустого списка, если
+они отсутствуют.
+
+*python-api-ast.If*
+
+class ast.If(test, body, orelse)
+
+if утверждение. test содержит один узел, такой как узел Compare. body и orelse
+каждый содержат список узлов.
+|python-api-ast.Compare|
+
+elif-условия не имеют специального представления в AST, а скорее отображаются
+как дополнительные узлы If в разделе orelse предыдущего.
+
+>
+    >>> print(ast.dump(ast.parse("""
+    ... if x:
+    ...    ...
+    ... elif y:
+    ...    ...
+    ... else:
+    ...    ...
+    ... """), indent=4))
+    Module(
+        body=[
+            If(
+                test=Name(id='x'),
+                body=[
+                    Expr(
+                        value=Constant(value=Ellipsis))],
+                orelse=[
+                    If(
+                        test=Name(id='y'),
+                        body=[
+                            Expr(
+                                value=Constant(value=Ellipsis))],
+                        orelse=[
+                            Expr(
+                                value=Constant(value=Ellipsis))])])])
+<
+
+*python-api-ast.For*
+Перечень элементов: |python-members-api-ast.For|
+
+class ast.For(target, iter, body, orelse, type_comment)
+
+for-петля. target удерживает переменную(ы), которую(ые) цикл присваивает, как
+один узел Name, Tuple, List, Attribute или Subscript. iter удерживает элемент,
+который должен быть перепет, снова как один узел. body и orelse содержат
+списки узлов для выполнения. Те, которые в orelse выполнены, если цикл
+заканчивается нормально, а не через утверждение break.
+|python-api-ast.Name| |python-api-ast.Tuple| |python-api-ast.List|
+|python-api-ast.Attribute| |python-api-ast.Subscript|
+
+*python-api-ast.For.type_comment*
+
+type_comment
+
+type_comment является необязательной строкой с аннотацией типа в качестве
+комментария.
+
+>
+    >>> print(ast.dump(ast.parse("""
+    ... for x in y:
+    ...     ...
+    ... else:
+    ...     ...
+    ... """), indent=4))
+    Module(
+        body=[
+            For(
+                target=Name(id='x', ctx=Store()),
+                iter=Name(id='y'),
+                body=[
+                    Expr(
+                        value=Constant(value=Ellipsis))],
+                orelse=[
+                    Expr(
+                        value=Constant(value=Ellipsis))])])
+<
+
+*python-api-ast.While*
+
+class ast.While(test, body, orelse)
+
+while-петля. test удерживает условие, например, узел Compare.
+|python-api-ast.Compare|
+
+>
+    >>> print(ast.dump(ast.parse("""
+    ... while x:
+    ...    ...
+    ... else:
+    ...    ...
+    ... """), indent=4))
+    Module(
+        body=[
+            While(
+                test=Name(id='x'),
+                body=[
+                    Expr(
+                        value=Constant(value=Ellipsis))],
+                orelse=[
+                    Expr(
+                        value=Constant(value=Ellipsis))])])
+<
+
+*python-api-ast.Break*
+
+class ast.Break
+
+*python-api-ast.Continue*
+
+class ast.Continue
+
+Заявления break и continue.
+
+>
+    >>> print(ast.dump(ast.parse("""\
+    ... for a in b:
+    ...     if a > 5:
+    ...         break
+    ...     else:
+    ...         continue
+    ...
+    ... """), indent=4))
+    Module(
+        body=[
+            For(
+                target=Name(id='a', ctx=Store()),
+                iter=Name(id='b'),
+                body=[
+                    If(
+                        test=Compare(
+                            left=Name(id='a'),
+                            ops=[
+                                Gt()],
+                            comparators=[
+                                Constant(value=5)]),
+                        body=[
+                            Break()],
+                        orelse=[
+                            Continue()])])])
+<
+
+*python-api-ast.Try*
+
+class ast.Try(body, handlers, orelse, finalbody)
+
+try Все атрибуты - это список узлов для выполнения, за исключением handlers
+который является списком ExceptHandler Узлы.
+|python-api-ast.ExceptHandler|
+
+>
+    >>> print(ast.dump(ast.parse("""
+    ... try:
+    ...    ...
+    ... except Exception:
+    ...    ...
+    ... except OtherException as e:
+    ...    ...
+    ... else:
+    ...    ...
+    ... finally:
+    ...    ...
+    ... """), indent=4))
+    Module(
+        body=[
+            Try(
+                body=[
+                    Expr(
+                        value=Constant(value=Ellipsis))],
+                handlers=[
+                    ExceptHandler(
+                        type=Name(id='Exception'),
+                        body=[
+                            Expr(
+                                value=Constant(value=Ellipsis))]),
+                    ExceptHandler(
+                        type=Name(id='OtherException'),
+                        name='e',
+                        body=[
+                            Expr(
+                                value=Constant(value=Ellipsis))])],
+                orelse=[
+                    Expr(
+                        value=Constant(value=Ellipsis))],
+                finalbody=[
+                    Expr(
+                        value=Constant(value=Ellipsis))])])
+<
+
+*python-api-ast.TryStar*
+
+class ast.TryStar(body, handlers, orelse, finalbody)
+
+try блоки, за которыми следуют except* пункты. атрибуты такие же, как для Try,
+но ExceptHandler узлы в handlers интерпретируются как except* блоков, а не
+except.
+|python-api-ast.Try| |python-api-ast.ExceptHandler|
+
+>
+    >>> print(ast.dump(ast.parse("""
+    ... try:
+    ...    ...
+    ... except* Exception:
+    ...    ...
+    ... """), indent=4))
+    Module(
+        body=[
+            TryStar(
+                body=[
+                    Expr(
+                        value=Constant(value=Ellipsis))],
+                handlers=[
+                    ExceptHandler(
+                        type=Name(id='Exception'),
+                        body=[
+                            Expr(
+                                value=Constant(value=Ellipsis))])])])
+<
+
+Добавлено в версии 3.11.
+
+*python-api-ast.ExceptHandler*
+
+class ast.ExceptHandler(type, name, body)
+
+Одинокий except пункт. type является исключением, которое будет
+соответствовать, как правило, Name узел (или None для всех except: пункт).
+name является сырой строкой для названия, чтобы содержать исключение, или None
+Если в статье нет as foo. body Это список узлов.
+|python-api-ast.Name|
+
+>
+    >>> print(ast.dump(ast.parse("""\
+    ... try:
+    ...     a + 1
+    ... except TypeError:
+    ...     pass
+    ... """), indent=4))
+    Module(
+        body=[
+            Try(
+                body=[
+                    Expr(
+                        value=BinOp(
+                            left=Name(id='a'),
+                            op=Add(),
+                            right=Constant(value=1)))],
+                handlers=[
+                    ExceptHandler(
+                        type=Name(id='TypeError'),
+                        body=[
+                            Pass()])])])
+<
+
+*python-api-ast.With*
+Перечень элементов: |python-members-api-ast.With|
+
+class ast.With(items, body, type_comment)
+
+with-блок items представляет собой список узлов withitem, представляющих
+менеджеры контекста, а body представляет собой индентированный блок внутри
+контекста.
+|python-api-ast.withitem|
+
+*python-api-ast.With.type_comment*
+
+type_comment
+
+type_comment является необязательной строкой с аннотацией типа в качестве
+комментария.
+
+*python-api-ast.withitem*
+
+class ast.withitem(context_expr, optional_vars)
+
+Контекстный менеджер в одном with Блок. context_expr Контекстный менеджер,
+часто Call Узел. optional_vars это Name, Tuple или List для as foo часть или
+None Если это не используется.
+|python-api-ast.Call| |python-api-ast.Name| |python-api-ast.Tuple|
+|python-api-ast.List|
+
+>
+    >>> print(ast.dump(ast.parse("""\
+    ... with a as b, c as d:
+    ...    something(b, d)
+    ... """), indent=4))
+    Module(
+        body=[
+            With(
+                items=[
+                    withitem(
+                        context_expr=Name(id='a'),
+                        optional_vars=Name(id='b', ctx=Store())),
+                    withitem(
+                        context_expr=Name(id='c'),
+                        optional_vars=Name(id='d', ctx=Store()))],
+                body=[
+                    Expr(
+                        value=Call(
+                            func=Name(id='something'),
+                            args=[
+                                Name(id='b'),
+                                Name(id='d')]))])])
+<
+
+*python-doc-library-ast--pattern-matching*
+
+Совпадение шаблонов
+
+*python-api-ast.Match*
+
+class ast.Match(subject, cases)
+
+A match Заявление. subject - держит предмет матча (объект, который
+сопоставляется с делами) и cases содержит многократный match_case Узлы с
+разными случаями.
+|python-api-ast.match_case|
+
+Добавлено в версии 3.10.
+
+*python-api-ast.match_case*
+
+class ast.match_case(pattern, guard, body)
+
+Один случайный паттерн в утверждении match. pattern содержит шаблон
+соответствия, с которым будет сопоставляться субъект. Обратите внимание, что
+узлы AST, созданные для шаблонов, отличаются от тех, которые созданы для
+выражений, даже когда они имеют один и тот же синтаксис.
+|python-api-ast.AST|
+
+Атрибут guard содержит выражение, которое будет оцениваться, если шаблон
+соответствует объекту.
+
+body содержит список узлов для выполнения, если шаблон совпадает и результат
+оценки защитного выражения является истинным.
+
+>
+    >>> print(ast.dump(ast.parse("""
+    ... match x:
+    ...     case [x] if x>0:
+    ...         ...
+    ...     case tuple():
+    ...         ...
+    ... """), indent=4))
+    Module(
+        body=[
+            Match(
+                subject=Name(id='x'),
+                cases=[
+                    match_case(
+                        pattern=MatchSequence(
+                            patterns=[
+                                MatchAs(name='x')]),
+                        guard=Compare(
+                            left=Name(id='x'),
+                            ops=[
+                                Gt()],
+                            comparators=[
+                                Constant(value=0)]),
+                        body=[
+                            Expr(
+                                value=Constant(value=Ellipsis))]),
+                    match_case(
+                        pattern=MatchClass(
+                            cls=Name(id='tuple')),
+                        body=[
+                            Expr(
+                                value=Constant(value=Ellipsis))])])])
+<
+
+Добавлено в версии 3.10.
+
+*python-api-ast.MatchValue*
+
+class ast.MatchValue(value)
+
+Буквальный или ценностный шаблон матча, который сравнивается по равенству.
+value - это узел выражения. Разрешенные узлы значений ограничены, как описано
+в документации к выписке матча. Этот шаблон удаётся, если предмет матча равен
+оцениваемому значению.
+
+>
+    >>> print(ast.dump(ast.parse("""
+    ... match x:
+    ...     case "Relevant":
+    ...         ...
+    ... """), indent=4))
+    Module(
+        body=[
+            Match(
+                subject=Name(id='x'),
+                cases=[
+                    match_case(
+                        pattern=MatchValue(
+                            value=Constant(value='Relevant')),
+                        body=[
+                            Expr(
+                                value=Constant(value=Ellipsis))])])])
+<
+
+Добавлено в версии 3.10.
+
+*python-api-ast.MatchSingleton*
+
+class ast.MatchSingleton(value)
+
+Буквальный шаблон соответствия, который сравнивается по идентичности. value -
+это синглтон, который сравнивается с: None, True или False. Этот шаблон
+удаётся, если субъект соответствия является заданной константой.
+
+>
+    >>> print(ast.dump(ast.parse("""
+    ... match x:
+    ...     case None:
+    ...         ...
+    ... """), indent=4))
+    Module(
+        body=[
+            Match(
+                subject=Name(id='x'),
+                cases=[
+                    match_case(
+                        pattern=MatchSingleton(value=None),
+                        body=[
+                            Expr(
+                                value=Constant(value=Ellipsis))])])])
+<
+
+Добавлено в версии 3.10.
+
+*python-api-ast.MatchSequence*
+
+class ast.MatchSequence(patterns)
+
+patterns содержит шаблоны, которые должны быть сопоставлены с элементами
+субъекта, если субъект является последовательностью. Сопоставляет
+последовательность переменной длины, если один из подпаттернов является узлом
+MatchStar, в противном случае соответствует фиксированной последовательности
+длины.
+
+>
+    >>> print(ast.dump(ast.parse("""
+    ... match x:
+    ...     case [1, 2]:
+    ...         ...
+    ... """), indent=4))
+    Module(
+        body=[
+            Match(
+                subject=Name(id='x'),
+                cases=[
+                    match_case(
+                        pattern=MatchSequence(
+                            patterns=[
+                                MatchValue(
+                                    value=Constant(value=1)),
+                                MatchValue(
+                                    value=Constant(value=2))]),
+                        body=[
+                            Expr(
+                                value=Constant(value=Ellipsis))])])])
+<
+
+Добавлено в версии 3.10.
+
+*python-api-ast.MatchStar*
+
+class ast.MatchStar(name)
+
+Соответствует остальной части последовательности в шаблоне последовательностей
+с переменной длиной. Если name не является None, список, содержащий оставшиеся
+элементы последовательности, связан с этим именем, если общий шаблон
+последовательностей является успешным.
+
+>
+    >>> print(ast.dump(ast.parse("""
+    ... match x:
+    ...     case [1, 2, *rest]:
+    ...         ...
+    ...     case [*_]:
+    ...         ...
+    ... """), indent=4))
+    Module(
+        body=[
+            Match(
+                subject=Name(id='x'),
+                cases=[
+                    match_case(
+                        pattern=MatchSequence(
+                            patterns=[
+                                MatchValue(
+                                    value=Constant(value=1)),
+                                MatchValue(
+                                    value=Constant(value=2)),
+                                MatchStar(name='rest')]),
+                        body=[
+                            Expr(
+                                value=Constant(value=Ellipsis))]),
+                    match_case(
+                        pattern=MatchSequence(
+                            patterns=[
+                                MatchStar()]),
+                        body=[
+                            Expr(
+                                value=Constant(value=Ellipsis))])])])
+<
+
+Добавлено в версии 3.10.
+
+*python-api-ast.MatchMapping*
+
+class ast.MatchMapping(keys, patterns, rest)
+
+keys - это последовательность узлов экспрессии. patterns - соответствующая
+последовательность узлов шаблона. rest - это дополнительное имя, которое может
+быть указано для захвата оставшихся элементов картирования. Разрешенные
+ключевые выражения ограничены, как описано в документации заявления о матче.
+
+Этот паттерн удаётся, если субъектом является картографирование, все
+оцениваемые ключевые выражения присутствуют в картографировании, а значение,
+соответствующее каждому ключу, соответствует соответствующему подпаттерну.Если
+rest не является None, дикт, содержащий оставшиеся элементы картографирования,
+связан с этим именем, если общий паттерн картирования удачен.
+
+>
+    >>> print(ast.dump(ast.parse("""
+    ... match x:
+    ...     case {1: _, 2: _}:
+    ...         ...
+    ...     case {**rest}:
+    ...         ...
+    ... """), indent=4))
+    Module(
+        body=[
+            Match(
+                subject=Name(id='x'),
+                cases=[
+                    match_case(
+                        pattern=MatchMapping(
+                            keys=[
+                                Constant(value=1),
+                                Constant(value=2)],
+                            patterns=[
+                                MatchAs(),
+                                MatchAs()]),
+                        body=[
+                            Expr(
+                                value=Constant(value=Ellipsis))]),
+                    match_case(
+                        pattern=MatchMapping(rest='rest'),
+                        body=[
+                            Expr(
+                                value=Constant(value=Ellipsis))])])])
+<
+
+Добавлено в версии 3.10.
+
+*python-api-ast.MatchClass*
+
+class ast.MatchClass(cls, patterns, kwd_attrs, kwd_patterns)
+
+cls - это выражение, дающее номинальный класс, который должен быть согласован.
+patterns - это последовательность узлов шаблона, которые должны быть
+сопоставлены с классом, определенной последовательностью атрибутов,
+соответствующих шаблону. kwd_attrs - это последовательность дополнительных
+атрибутов, которые должны быть сопоставлены (указаны как аргументы ключевых
+слов в шаблоне класса), kwd_patterns - соответствующие шаблоны (указаны как
+значения ключевых слов в шаблоне класса).
+
+Этот шаблон удаётся, если субъект является экземпляром назначенного класса,
+все позиционные шаблоны соответствуют соответствующим атрибутам, определенным
+классом, и любые заданные атрибуты ключевых слов соответствуют их
+соответствующему шаблону.
+
+Примечание: классы могут определять свойство, которое возвращает себя, чтобы
+соответствовать узлу шаблона против совпадающего экземпляра. Несколько
+встроенных типов также совпадают таким образом, как описано в документации
+заявления о матче.
+
+>
+    >>> print(ast.dump(ast.parse("""
+    ... match x:
+    ...     case Point2D(0, 0):
+    ...         ...
+    ...     case Point3D(x=0, y=0, z=0):
+    ...         ...
+    ... """), indent=4))
+    Module(
+        body=[
+            Match(
+                subject=Name(id='x'),
+                cases=[
+                    match_case(
+                        pattern=MatchClass(
+                            cls=Name(id='Point2D'),
+                            patterns=[
+                                MatchValue(
+                                    value=Constant(value=0)),
+                                MatchValue(
+                                    value=Constant(value=0))]),
+                        body=[
+                            Expr(
+                                value=Constant(value=Ellipsis))]),
+                    match_case(
+                        pattern=MatchClass(
+                            cls=Name(id='Point3D'),
+                            kwd_attrs=[
+                                'x',
+                                'y',
+                                'z'],
+                            kwd_patterns=[
+                                MatchValue(
+                                    value=Constant(value=0)),
+                                MatchValue(
+                                    value=Constant(value=0)),
+                                MatchValue(
+                                    value=Constant(value=0))]),
+                        body=[
+                            Expr(
+                                value=Constant(value=Ellipsis))])])])
+<
+
+Добавлено в версии 3.10.
+
+*python-api-ast.MatchAs*
+
+class ast.MatchAs(pattern, name)
+
+Матч «как шаблон», шаблон захвата или шаблон wildcard. pattern содержит шаблон
+соответствия, с которым будет сопоставлен объект. Если шаблон None, узел
+представляет собой шаблон захвата (т.е. голое имя) и всегда будет иметь успех.
+
+Атрибут name содержит имя, которое будет связано, если шаблон будет успешным.
+Если name - None, pattern также должен быть None, а узел представляет собой
+шаблон wildcard.
+
+>
+    >>> print(ast.dump(ast.parse("""
+    ... match x:
+    ...     case [x] as y:
+    ...         ...
+    ...     case _:
+    ...         ...
+    ... """), indent=4))
+    Module(
+        body=[
+            Match(
+                subject=Name(id='x'),
+                cases=[
+                    match_case(
+                        pattern=MatchAs(
+                            pattern=MatchSequence(
+                                patterns=[
+                                    MatchAs(name='x')]),
+                            name='y'),
+                        body=[
+                            Expr(
+                                value=Constant(value=Ellipsis))]),
+                    match_case(
+                        pattern=MatchAs(),
+                        body=[
+                            Expr(
+                                value=Constant(value=Ellipsis))])])])
+<
+
+Добавлено в версии 3.10.
+
+*python-api-ast.MatchOr*
+
+class ast.MatchOr(patterns)
+
+Матч «или-паттерн». Атрибут или-паттерн соответствует каждому из своих
+подпаттернов, в свою очередь, субъекту, пока один не преуспеет. Затем
+считается, что удачный или-паттерн. Если ни один из подпаттернов не
+преуспевает, или-паттерн не удается. Атрибут patterns содержит список узлов
+шаблона матча, которые будут сопоставлены с субъектом.
+
+>
+    >>> print(ast.dump(ast.parse("""
+    ... match x:
+    ...     case [x] | (y):
+    ...         ...
+    ... """), indent=4))
+    Module(
+        body=[
+            Match(
+                subject=Name(id='x'),
+                cases=[
+                    match_case(
+                        pattern=MatchOr(
+                            patterns=[
+                                MatchSequence(
+                                    patterns=[
+                                        MatchAs(name='x')]),
+                                MatchAs(name='y')]),
+                        body=[
+                            Expr(
+                                value=Constant(value=Ellipsis))])])])
+<
+
+Добавлено в версии 3.10.
+
+*python-doc-library-ast--type-annotations*
+
+Тип аннотации
+
+*python-api-ast.TypeIgnore*
+
+class ast.TypeIgnore(lineno, tag)
+
+Комментарий # type: ignore, расположенный по адресу lineno. tag, является
+необязательным тегом, указанным в форме # type: ignore <tag>.
+
+>
+    >>> print(ast.dump(ast.parse('x = 1 # type: ignore', type_comments=True), indent=4))
+    Module(
+        body=[
+            Assign(
+                targets=[
+                    Name(id='x', ctx=Store())],
+                value=Constant(value=1))],
+        type_ignores=[
+            TypeIgnore(lineno=1, tag='')])
+    >>> print(ast.dump(ast.parse('x: bool = 1 # type: ignore[assignment]', type_comments=True), indent=4))
+    Module(
+        body=[
+            AnnAssign(
+                target=Name(id='x', ctx=Store()),
+                annotation=Name(id='bool'),
+                value=Constant(value=1),
+                simple=1)],
+        type_ignores=[
+            TypeIgnore(lineno=1, tag='[assignment]')])
+<
+
+Примечание
+
+Узлы TypeIgnore не генерируются, когда параметр type_comments установлен на
+False (по умолчанию). См. ast.parse() для более подробной информации.
+|python-api-ast.parse|
+
+Добавлено в версии 3.8.
+
+*python-doc-library-ast--type-parameters*
+
+Типовые параметры
+
+Типовые параметры может существовать на классах, функциях и псевдонимах типов.
+|python-doc-reference-compound_stmts|
+
+*python-api-ast.TypeVar*
+
+class ast.TypeVar(name, bound, default_value)
+
+typing.TypeVar. name - это имя переменной типа. bound - это граница или
+ограничения, если таковые имеются. Если bound - это Tuple, то это означает
+ограничения; в противном случае это означает границу. default_value - это
+значение по умолчанию; если TypeVar не имеет по умолчанию, этот атрибут будет
+установлен на None.
+|python-api-typing.TypeVar| |python-api-ast.Tuple|
+
+>
+    >>> print(ast.dump(ast.parse("type Alias[T: int = bool] = list[T]"), indent=4))
+    Module(
+        body=[
+            TypeAlias(
+                name=Name(id='Alias', ctx=Store()),
+                type_params=[
+                    TypeVar(
+                        name='T',
+                        bound=Name(id='int'),
+                        default_value=Name(id='bool'))],
+                value=Subscript(
+                    value=Name(id='list'),
+                    slice=Name(id='T')))])
+<
+
+Добавлено в версии 3.12.
+
+Изменено в версии 3.13: Добавлен параметр default_value.
+
+*python-api-ast.ParamSpec*
+
+class ast.ParamSpec(name, default_value)
+
+typing.ParamSpec. name - это имя спецификации параметров. default_value -
+значение по умолчанию; если ParamSpec не имеет по умолчанию, этот атрибут
+будет установлен на None.
+|python-api-typing.ParamSpec|
+
+>
+    >>> print(ast.dump(ast.parse("type Alias[**P = [int, str]] = Callable[P, int]"), indent=4))
+    Module(
+        body=[
+            TypeAlias(
+                name=Name(id='Alias', ctx=Store()),
+                type_params=[
+                    ParamSpec(
+                        name='P',
+                        default_value=List(
+                            elts=[
+                                Name(id='int'),
+                                Name(id='str')]))],
+                value=Subscript(
+                    value=Name(id='Callable'),
+                    slice=Tuple(
+                        elts=[
+                            Name(id='P'),
+                            Name(id='int')])))])
+<
+
+Добавлено в версии 3.12.
+
+Изменено в версии 3.13: Добавлен параметр default_value.
+
+*python-api-ast.TypeVarTuple*
+
+class ast.TypeVarTuple(name, default_value)
+
+typing.TypeVarTuple. name - это имя переменной кортежа типа. default_value -
+значение по умолчанию; если TypeVarTuple не имеет по умолчанию, этот атрибут
+будет установлен на None.
+|python-api-typing.TypeVarTuple|
+
+>
+    >>> print(ast.dump(ast.parse("type Alias[*Ts = ()] = tuple[*Ts]"), indent=4))
+    Module(
+        body=[
+            TypeAlias(
+                name=Name(id='Alias', ctx=Store()),
+                type_params=[
+                    TypeVarTuple(name='Ts', default_value=Tuple())],
+                value=Subscript(
+                    value=Name(id='tuple'),
+                    slice=Tuple(
+                        elts=[
+                            Starred(
+                                value=Name(id='Ts'))])))])
+<
+
+Добавлено в версии 3.12.
+
+Изменено в версии 3.13: Добавлен параметр default_value.
+
+*python-doc-library-ast--function-and-class-definitions*
+
+Определения функций и классов
+
+*python-api-ast.FunctionDef*
+Перечень элементов: |python-members-api-ast.FunctionDef|
+
+class ast.FunctionDef(name, args, body, decorator_list, returns, type_comment,
+type_params)
+
+Определение функции.
+
+name — это строка имени функции.
+
+args является узлом arguments.
+|python-api-ast.arguments|
+
+body — это список узлов внутри функции.
+
+decorator_list - это список декораторов, которые будут применяться, храниться
+в первую очередь (т.е. первый в списке будет применяться в последнюю очередь).
+
+returns — это обратная аннотация.
+
+type_params — это список Типовые параметры.
+|python-doc-library-ast|
+
+*python-api-ast.FunctionDef.type_comment*
+
+type_comment
+
+type_comment является необязательной строкой с аннотацией типа в качестве
+комментария.
+
+Изменено в версии 3.12: Добавлено type_params.
+
+*python-api-ast.Lambda*
+
+class ast.Lambda(args, body)
+
+lambda — это минимальное определение функции, которое может использоваться
+внутри выражения.В отличие от FunctionDef, body содержит один узел.
+|python-api-ast.FunctionDef|
+
+>
+    >>> print(ast.dump(ast.parse('lambda x,y: ...'), indent=4))
+    Module(
+        body=[
+            Expr(
+                value=Lambda(
+                    args=arguments(
+                        args=[
+                            arg(arg='x'),
+                            arg(arg='y')]),
+                    body=Constant(value=Ellipsis)))])
+<
+
+*python-api-ast.arguments*
+
+class ast.arguments(posonlyargs, args, vararg, kwonlyargs, kw_defaults, kwarg,
+defaults)
+
+Аргументы в пользу функции.
+
+posonlyargs, args и kwonlyargs являются списками узлов arg.
+|python-api-ast.arg|
+
+vararg и kwarg являются едиными узлами arg, относящимися к параметрам *args,
+**kwargs.
+|python-api-ast.arg|
+
+kw_defaults — это список значений по умолчанию для аргументов только для
+ключевых слов.Если один из них None, то требуется соответствующий аргумент.
+
+defaults — это список значений по умолчанию для аргументов, которые могут быть
+переданы позиционно.Если по умолчанию меньше, они соответствуют последним n
+аргументам.
+
+*python-api-ast.arg*
+Перечень элементов: |python-members-api-ast.arg|
+
+class ast.arg(arg, annotation, type_comment)
+
+arg - это сырая строка имени аргумента; annotation - его аннотация, такая как
+узел Name.
+|python-api-ast.Name|
+
+*python-api-ast.arg.type_comment*
+
+type_comment
+
+type_comment - это дополнительная строка с аннотацией типа в качестве
+комментария.
+
+>
+    >>> print(ast.dump(ast.parse("""\
+    ... @decorator1
+    ... @decorator2
+    ... def f(a: 'annotation', b=1, c=2, *d, e, f=3, **g) -> 'return annotation':
+    ...     pass
+    ... """), indent=4))
+    Module(
+        body=[
+            FunctionDef(
+                name='f',
+                args=arguments(
+                    args=[
+                        arg(
+                            arg='a',
+                            annotation=Constant(value='annotation')),
+                        arg(arg='b'),
+                        arg(arg='c')],
+                    vararg=arg(arg='d'),
+                    kwonlyargs=[
+                        arg(arg='e'),
+                        arg(arg='f')],
+                    kw_defaults=[
+                        None,
+                        Constant(value=3)],
+                    kwarg=arg(arg='g'),
+                    defaults=[
+                        Constant(value=1),
+                        Constant(value=2)]),
+                body=[
+                    Pass()],
+                decorator_list=[
+                    Name(id='decorator1'),
+                    Name(id='decorator2')],
+                returns=Constant(value='return annotation'))])
+<
+
+*python-api-ast.Return*
+
+class ast.Return(value)
+
+Заявление return.
+
+>
+    >>> print(ast.dump(ast.parse('return 4'), indent=4))
+    Module(
+        body=[
+            Return(
+                value=Constant(value=4))])
+<
+
+*python-api-ast.Yield*
+
+class ast.Yield(value)
+
+*python-api-ast.YieldFrom*
+
+class ast.YieldFrom(value)
+
+Выражение yield или yield from. Поскольку это выражения, они должны быть
+завернуты в узел Expr, если значение, отправленное обратно, не используется.
+|python-api-ast.Expr|
+
+>
+    >>> print(ast.dump(ast.parse('yield x'), indent=4))
+    Module(
+        body=[
+            Expr(
+                value=Yield(
+                    value=Name(id='x')))])
+
+    >>> print(ast.dump(ast.parse('yield from x'), indent=4))
+    Module(
+        body=[
+            Expr(
+                value=YieldFrom(
+                    value=Name(id='x')))])
+<
+
+*python-api-ast.Global*
+
+class ast.Global(names)
+
+*python-api-ast.Nonlocal*
+
+class ast.Nonlocal(names)
+
+global и nonlocal утверждения. names — список сырых строк.
+
+>
+    >>> print(ast.dump(ast.parse('global x,y,z'), indent=4))
+    Module(
+        body=[
+            Global(
+                names=[
+                    'x',
+                    'y',
+                    'z'])])
+
+    >>> print(ast.dump(ast.parse('nonlocal x,y,z'), indent=4))
+    Module(
+        body=[
+            Nonlocal(
+                names=[
+                    'x',
+                    'y',
+                    'z'])])
+<
+
+*python-api-ast.ClassDef*
+
+class ast.ClassDef(name, bases, keywords, body, decorator_list, type_params)
+
+Определение класса.
+
+name - это сырая строка для названия класса.
+
+bases - это список узлов для явно определенных базовых классов.
+
+keywords - это список узлов keyword, в основном для «метакласса». Другие
+ключевые слова будут переданы метаклассу, согласно PEP 3115.
+|python-api-ast.keyword|
+
+body - это список узлов, представляющих код в определении класса.
+
+decorator_list — это список узлов, как в FunctionDef.
+|python-api-ast.FunctionDef|
+
+type_params — это список Типовые параметры.
+|python-doc-library-ast|
+
+>
+    >>> print(ast.dump(ast.parse("""\
+    ... @decorator1
+    ... @decorator2
+    ... class Foo(base1, base2, metaclass=meta):
+    ...     pass
+    ... """), indent=4))
+    Module(
+        body=[
+            ClassDef(
+                name='Foo',
+                bases=[
+                    Name(id='base1'),
+                    Name(id='base2')],
+                keywords=[
+                    keyword(
+                        arg='metaclass',
+                        value=Name(id='meta'))],
+                body=[
+                    Pass()],
+                decorator_list=[
+                    Name(id='decorator1'),
+                    Name(id='decorator2')])])
+<
+
+Изменено в версии 3.12: Добавлено type_params.
+
+*python-doc-library-ast--async-and-await*
+
+Асинк и ждать
+
+*python-api-ast.AsyncFunctionDef*
+
+class ast.AsyncFunctionDef(name, args, body, decorator_list, returns,
+type_comment, type_params)
+
+Функция async def имеет те же поля, что и FunctionDef.
+|python-api-ast.FunctionDef|
+
+Изменено в версии 3.12: Добавлено type_params.
+
+*python-api-ast.Await*
+
+class ast.Await(value)
+
+Выражение await. value - это то, что он ждет. Действует только в теле
+AsyncFunctionDef.
+|python-api-ast.AsyncFunctionDef|
+
+>
+    >>> print(ast.dump(ast.parse("""\
+    ... async def f():
+    ...     await other_func()
+    ... """), indent=4))
+    Module(
+        body=[
+            AsyncFunctionDef(
+                name='f',
+                args=arguments(),
+                body=[
+                    Expr(
+                        value=Await(
+                            value=Call(
+                                func=Name(id='other_func'))))])])
+<
+
+*python-api-ast.AsyncFor*
+
+class ast.AsyncFor(target, iter, body, orelse, type_comment)
+
+*python-api-ast.AsyncWith*
+
+class ast.AsyncWith(items, body, type_comment)
+
+async for-петли и async with-контекстные менеджеры. Они имеют те же поля, что
+и For и With соответственно. Действительны только в корпусе AsyncFunctionDef.
+|python-api-ast.For| |python-api-ast.With| |python-api-ast.AsyncFunctionDef|
+
+Примечание
+
+При разборе строки на ast.parse() операторские узлы (подклассы ast.operator,
+ast.unaryop, ast.cmpop, ast.boolop и ast.expr_context) на возвращаемом дереве
+будут однотонными.Изменения на одну будут отражаться во всех других
+встречающихся явлениях одинакового значения (например, ast.Add).
+|python-api-ast.parse| |python-api-ast.Add|
+
+*python-doc-library-ast--ast-helpers*
+
+ast помощники
+
+Помимо классов узлов, модуль ast определяет эти функции и классы для
+пересечения абстрактных синтаксических деревьев:
+
+*python-api-ast.parse*
+
+ast.parse(source, filename='<unknown>', mode='exec', *, type_comments=False,
+feature_version=None, optimize=-1, module=None)
+
+Проведите парсинг источника в узел AST, эквивалентный compile(source,
+filename, mode, flags=FLAGS_VALUE, optimize=optimize, module=module), где
+FLAGS_VALUE - ast.PyCF_ONLY_AST, если optimize <= 0 и ast.PyCF_OPTIMIZED_AST
+иначе.
+
+Если type_comments=True дан, парсер изменяется для проверки и возврата
+комментариев типа, как указано PEP 484 и PEP 526. Это эквивалентно добавлению
+ast.PyCF_TYPE_COMMENTS к флагам, переданным compile(). Это будет сообщать об
+ошибках синтаксиса для неуместных комментариев типа. Без этого флага
+комментарии типа будут игнорироваться, а поле type_comment на выбранных узлах
+AST всегда будет None. Кроме того, местоположения комментариев # type: ignore
+будут возвращены как атрибут type_ignores Module (иначе это всегда пустой
+список).
+|python-api-ast.PyCF_TYPE_COMMENTS| |python-api-compile|
+|python-api-ast.Module|
+
+Кроме того, если mode является 'func_type', то входной синтаксис изменяется в
+соответствии с PEP 484 «комментариями типа подписи», например (str, int) ->
+List[str].
+
+Настройка feature_version на кортеж (major, minor) приведет к попытке
+«наилучшего результата» с помощью грамматики этой версии Python. Например,
+установка feature_version=(3, 9) попытается запретить разбор утверждений
+match. В настоящее время major должна равняться 3. Самая низкая поддерживаемая
+версия - (3, 7) (и это может увеличиться в будущих версиях Python); самая
+высокая - sys.version_info[0:2]. Попытка «Лучшего результата» означает, что
+нет никакой гарантии, что разбор (или успех разбора) такой же, как при запуске
+на версии Python, соответствующей feature_version.
+|python-doc-reference-compound_stmts|
+
+Если источник содержит нулевой символ (\0), то ValueError поднимается.
+|python-api-ValueError|
+
+Предупреждение
+
+Обратите внимание, что успешное разбор исходного кода в объекте AST не
+гарантирует, что предоставленный исходный код является действительным кодом
+Python, который может быть выполнен, поскольку этап компиляции может привести
+к дополнительным исключениям SyntaxError. Например, источник return 42
+генерирует действительный узел AST для обратной записи, но он не может быть
+скомпилирован в одиночку (он должен быть внутри узла функции).
+|python-api-SyntaxError|
+
+В частности, ast.parse() не будет выполнять проверки на определение
+местоположения, что и делает этап компиляции.
+
+Предупреждение
+
+Можно сломать интерпретатор Python с достаточно большой/сложной строкой из-за
+ограничений глубины стека в компиляторе AST Python.
+
+Изменено в версии 3.8: Добавлены type_comments, mode='func_type' и
+feature_version.
+
+Изменено в версии 3.13: Минимально поддерживаемая версия для feature_version
+теперь (3, 7).Довод optimize был добавлен.
+
+Добавлено в версии 3.15: Добавлен параметр module.
+
+*python-api-ast.unparse*
+
+ast.unparse(ast_obj)
+
+Отсоедините объект ast.AST и сгенерируйте строку с кодом, которая будет
+производить эквивалентный объект ast.AST, если его разобрать обратно с
+ast.parse().
+|python-api-ast.AST| |python-api-ast.parse|
+
+Предупреждение
+
+Производимая строка кода не обязательно будет равна исходному коду, который
+генерировал объект ast.AST (без каких-либо оптимизаций компилятора, таких как
+постоянные связки / фрозенсеты).
+|python-api-ast.AST|
+
+Предупреждение
+
+Попытка разобрать очень сложное выражение приведет к RecursionError.
+|python-api-RecursionError|
+
+Добавлено в версии 3.9.
+
+*python-api-ast.literal_eval*
+
+ast.literal_eval(node_or_string)
+
+Оцените узел выражения или строку, содержащую только буквальный или
+контейнерный дисплей Python.Предоставленная строка или узел может состоять
+только из следующих буквальных структур Python: строки, байты, числа, кортежи,
+списки, дикты, наборы, булевы, None и Ellipsis.
+
+Это может быть использовано для оценки строк, содержащих значения Python, без
+необходимости самостоятельного разбора значений.Он не способен оценивать
+произвольно сложные выражения, например с участием операторов или индексации.
+
+Эта функция была задокументирована как «безопасная» в прошлом, не определяя,
+что это означает. Это было вводящим в заблуждение. Это специально разработано,
+чтобы не выполнять код Python, в отличие от более общего eval(). Нет
+пространства имен, нет поиска имен или возможности вызывать. Но она не
+свободна от атаки: относительно небольшой вход может привести к истощению
+памяти или к истощению стека C, что приводит к сбою процесса. Существует также
+возможность чрезмерного отказа в обслуживании процессора на некоторых входах.
+Называть его на ненадежных данных, таким образом, не рекомендуется.
+|python-api-eval|
+
+Предупреждение
+
+Возможно сбой интерпретатора Python из-за ограничений глубины стека в
+компиляторе AST Python.
+
+Он может поднимать ValueError, TypeError, SyntaxError, MemoryError и
+RecursionError в зависимости от неправильного ввода.
+|python-api-ValueError| |python-api-TypeError| |python-api-SyntaxError|
+|python-api-MemoryError| |python-api-RecursionError|
+
+Изменено в версии 3.2: Теперь позволяет байты и набор букв.
+
+Изменено в версии 3.9: Теперь поддерживается создание пустых наборов с
+'set()'.
+
+Изменено в версии 3.10: Для струнных входов ведущие пространства и вкладки
+теперь разрезаны.
+
+*python-api-ast.get_docstring*
+
+ast.get_docstring(node, clean=True)
+
+Верните докструнку данного node (которая должна быть узелом FunctionDef,
+AsyncFunctionDef, ClassDef или Module) или None, если у него нет докструн.
+Если clean соответствует действительности, очистите вмятину докструн с помощью
+inspect.cleandoc().
+|python-api-ast.FunctionDef| |python-api-ast.AsyncFunctionDef|
+|python-api-ast.ClassDef| |python-api-ast.Module|
+|python-api-inspect.cleandoc|
+
+Изменено в версии 3.5: AsyncFunctionDef теперь поддерживается.
+|python-api-ast.AsyncFunctionDef|
+
+*python-api-ast.get_source_segment*
+
+ast.get_source_segment(source, node, *, padded=False)
+
+Получите исходный код сегмента source, который генерировал node. Если какая-то
+информация о местоположении (lineno, end_lineno, col_offset или
+end_col_offset) отсутствует, верните None.
+|python-api-ast.AST.lineno| |python-api-ast.AST.end_lineno|
+|python-api-ast.AST.col_offset| |python-api-ast.AST.end_col_offset|
+
+Если padded является True, первая линия многострочной формулы будет заполнена
+пробелами, соответствующими ее первоначальному положению.
+
+Добавлено в версии 3.8.
+
+*python-api-ast.fix_missing_locations*
+
+ast.fix_missing_locations(node)
+
+Когда вы компилируете дерево узлов с compile(), компилятор ожидает атрибутов
+lineno и col_offset для каждого узла, который их поддерживает. Это довольно
+утомительно заполнять для генерируемых узлов, поэтому этот помощник добавляет
+эти атрибуты рекурсивно, где еще не установлен, путем установки их на значения
+родительского узла. Он работает рекурсивно, начиная с node.
+|python-api-compile| |python-api-ast.AST.lineno|
+|python-api-ast.AST.col_offset|
+
+*python-api-ast.increment_lineno*
+
+ast.increment_lineno(node, n=1)
+
+Увеличьте номер строки и номер конечной строки каждого узла в дереве, начиная
+с node на n. Это полезно для «переместить код» в другое место в файле.
+
+*python-api-ast.copy_location*
+
+ast.copy_location(new_node, old_node)
+
+Скопируйте исходное местоположение (lineno, col_offset, end_lineno и
+end_col_offset) от old_node до new_node, если это возможно, и верните
+new_node.
+|python-api-ast.AST.lineno| |python-api-ast.AST.col_offset|
+|python-api-ast.AST.end_lineno| |python-api-ast.AST.end_col_offset|
+
+*python-api-ast.iter_fields*
+
+ast.iter_fields(node)
+
+Выдайте набор (fieldname, value) для каждого поля в node._fields, которое
+присутствует на node.
+
+*python-api-ast.iter_child_nodes*
+
+ast.iter_child_nodes(node)
+
+Удаляйте все прямые дочерние узлы node, то есть все поля, которые являются
+узлами, и все элементы полей, которые являются списками узлов.
+
+*python-api-ast.walk*
+
+ast.walk(node)
+
+Рекурсивно выдавать все узлы потомков в дереве, начиная с node (включая сам
+node), в не указанном порядке.Это полезно, если вы хотите только изменить узлы
+на месте и не заботитесь о контексте.
+
+*python-api-ast.NodeVisitor*
+Перечень элементов: |python-members-api-ast.NodeVisitor|
+
+class ast.NodeVisitor
+
+Базовый класс посетителя узла, который проходит по абстрактному дереву
+синтаксиса и вызывает функцию посетителя для каждого найденного узла. Эта
+функция может возвращать значение, которое пересылается методом visit().
+|python-api-ast.NodeVisitor.visit|
+
+Этот класс предназначен для подкласса, с добавлением подкласса методов
+посетителя.
+
+*python-api-ast.NodeVisitor.visit*
+
+visit(node)
+
+Реализация по умолчанию вызывает метод под названием self.visit_classname, где
+classname является именем класса узла, или generic_visit(), если этот метод не
+существует.
+|python-api-ast.NodeVisitor.generic_visit|
+
+*python-api-ast.NodeVisitor.generic_visit*
+
+generic_visit(node)
+
+Этот посетитель вызывает visit() на всех детей узла.
+|python-api-ast.NodeVisitor.visit|
+
+Обратите внимание, что узлы детей, которые имеют пользовательский метод
+посетителя, не будут посещены, если посетитель не позвонит generic_visit() или
+не посетит их сам.
+
+*python-api-ast.NodeVisitor.visit_Constant*
+
+visit_Constant(node)
+
+Обрабатывает все постоянные узлы.
+
+Не используйте NodeVisitor, если вы хотите применить изменения к узлам во
+время прохождения.Для этого существует специальный посетитель
+(NodeTransformer), который допускает изменения.
+|python-api-ast.NodeTransformer|
+
+Устарело с версии 3.8, удалено в версии 3.14: Методы visit_Num(), visit_Str(),
+visit_Bytes(), visit_NameConstant() и visit_Ellipsis() не будут называться
+Python 3.14+. Добавьте метод visit_Constant() вместо этого для обработки всех
+постоянных узлов.
+|python-api-ast.NodeVisitor.visit_Constant|
+
+*python-api-ast.NodeTransformer*
+
+class ast.NodeTransformer
+
+Подкласс NodeVisitor, который проходит по абстрактному дереву синтаксиса и
+позволяет модифицировать узлы.
+|python-api-ast.NodeVisitor|
+
+NodeTransformer будет ходить по AST и использовать возвращаемое значение
+методов посетителя для замены или удаления старого узла. Если возвращаемое
+значение метода посетителя None, узел будет удален из своего местоположения, в
+противном случае он будет заменен на возвращаемое значение. Возвращаемое
+значение может быть исходным узлом, в этом случае замена не происходит.
+
+Вот пример трансформатора, который переписывает все случаи поиска имен (foo)
+на data['foo']:
+
+>
+    class RewriteName(NodeTransformer):
+
+        def visit_Name(self, node):
+            return Subscript(
+                value=Name(id='data'),
+                slice=Constant(value=node.id),
+                ctx=node.ctx
+            )
+<
+
+Имейте в виду, что если узел, на котором вы работаете, имеет дочерние узлы, вы
+должны либо преобразовать сами узлы ребенка, либо сначала позвонить в метод
+generic_visit() для узла.
+|python-api-ast.NodeVisitor.generic_visit|
+
+Для узлов, которые были частью набора утверждений (что относится ко всем узлам
+заявлений), посетитель может также вернуть список узлов, а не только один
+узел.
+
+Если NodeTransformer вводит новые узлы (которые не были частью исходного
+дерева), не предоставляя им информацию о местоположении (например, lineno),
+fix_missing_locations() следует вызвать с новым поддеревом для пересчета
+информации о местоположении:
+|python-api-ast.AST.lineno| |python-api-ast.fix_missing_locations|
+
+>
+    tree = ast.parse('foo', mode='eval')
+    new_tree = fix_missing_locations(RewriteName().visit(tree))
+<
+
+Обычно вы используете трансформатор:
+
+>
+    node = YourTransformer().visit(node)
+<
+
+*python-api-ast.dump*
+
+ast.dump(node, annotate_fields=True, include_attributes=False, *, color=False,
+indent=None, show_empty=False)
+
+Возврат отформатированного свалки дерева в node. Это в основном полезно для
+целей отладки. Если annotate_fields соответствует действительности (по
+умолчанию), возвращенная строка покажет имена и значения для полей. Если
+annotate_fields ложно, то результирующая строка будет более компактной,
+опустив однозначные названия полей. Атрибуты, такие как номера строк и
+смещения столбцов, по умолчанию не сбрасываются. Если это необходимо,
+include_attributes может быть установлен на истинность.
+
+Если color — True, то возвращаемая строка синтаксисно выделена с
+использованием ANSI-последовательности выхода.Если False (по умолчанию),
+цветной вывод всегда отключен.
+
+Если indent является неотрицательным целым числом или строкой, то дерево будет
+красиво напечатано с этим уровнем отступов. Уровень отступов 0, отрицательный
+или "" будет вставлять только новые строки. None (по умолчанию) выбирает
+представление одной строки. Используя положительные целые отступы отступов,
+которые много пространств на уровень. Если indent является строкой (например,
+"\t"), эта строка используется для отступов каждого уровня.
+
+Если show_empty ложные (по умолчанию), необязательные пустые списки и Load()
+значения будут опущены из выходного значения. None Ценности всегда опускаются.
+
+>
+    >>> tree = ast.parse('print(None)', '?', 'eval')
+    >>> print(ast.dump(tree, indent=4))
+    Expression(
+        body=Call(
+            func=Name(id='print'),
+            args=[
+                Constant(value=None)]))
+    >>> print(ast.dump(tree, indent=4, show_empty=True))
+    Expression(
+        body=Call(
+            func=Name(id='print', ctx=Load()),
+            args=[
+                Constant(value=None)],
+            keywords=[]))
+<
+
+Изменено в версии 3.9: Добавлен вариант indent.
+
+Изменено в версии 3.13: Добавлен вариант show_empty.
+
+Изменено в версии 3.15: Опустить необязательные значения Load() по умолчанию.
+
+Изменено в версии 3.15: Добавлен параметр color.
+
+*python-api-ast.compare*
+
+ast.compare(a, b, /, *, compare_attributes=False)
+
+Рекурсивно сравнивают два АСТ.
+
+compare_attributes влияет на то, рассматриваются ли атрибуты AST в сравнении.
+Если compare_attributes — False (по умолчанию), то атрибуты игнорируются. В
+противном случае они все должны быть равны. Этот вариант полезен для проверки
+того, являются ли AST структурно равными, но отличаются ли они белым
+пространством или аналогичными деталями. Атрибуты включают номера строк и
+смещения столбцов.
+
+Добавлено в версии 3.14.
+
+*python-doc-library-ast--compiler-flags*
+
+Флаги компиляторов
+
+Следующие флаги могут быть переданы compile() для изменения эффектов на
+компиляцию программы:
+|python-api-compile|
+
+*python-api-ast.PyCF_ALLOW_TOP_LEVEL_AWAIT*
+
+ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
+
+Позволяет поддерживать await, async for, async with и асинхронные понимания.
+
+Добавлено в версии 3.8.
+
+*python-api-ast.PyCF_ONLY_AST*
+
+ast.PyCF_ONLY_AST
+
+Генерирует и возвращает абстрактное синтаксическое дерево вместо того, чтобы
+возвращать скомпилированный объект кода.
+
+*python-api-ast.PyCF_OPTIMIZED_AST*
+
+ast.PyCF_OPTIMIZED_AST
+
+Возвращаемый AST оптимизирован в соответствии с аргументом optimize в
+compile() или ast.parse().
+|python-api-compile| |python-api-ast.parse|
+
+Добавлено в версии 3.13.
+
+*python-api-ast.PyCF_TYPE_COMMENTS*
+
+ast.PyCF_TYPE_COMMENTS
+
+Поддерживает комментарии типа PEP 484 и PEP 526 (# type: <type>, # type:
+ignore <stuff>).
+
+Добавлено в версии 3.8.
+
+*python-doc-library-ast--command-line-usage*
+
+Использование командной строки
+
+Добавлено в версии 3.9.
+
+Изменено в версии 3.15: Выходной сигнал теперь синтаксис выделен по умолчанию.
+Это может быть Контролируемые с использованием переменных среды.
+
+Модуль ast может быть выполнен в виде скрипта из командной строки. Он так же
+прост, как:
+
+>
+    python -m ast [-m <mode>] [-a] [infile]
+<
+
+Принимаются следующие варианты:
+
+-h, --help
+
+Покажите сообщение о помощи и выходе.
+
+-m <mode>
+
+--mode <mode>
+
+Укажите, какой код должен быть составлен, например, аргумент mode в parse().
+|python-api-ast.parse|
+
+--no-type-comments
+
+Не разборчивые комментарии типа.
+
+-a, --include-attributes
+
+Включает такие атрибуты, как номера строк и смещения столбцов.
+
+-i <indent>
+
+--indent <indent>
+
+Выемка узлов в AST (количество пространств).
+
+--feature-version <version>
+
+Версия Python в формате 3.x (например, 3.10). По умолчанию к текущей версии
+интерпретатора.
+
+Добавлено в версии 3.14.
+
+-O <level>
+
+--optimize <level>
+
+Оптимизация для парсера. Дефолты без оптимизации.
+
+Добавлено в версии 3.14.
+
+--show-empty
+
+Показать пустые списки и поля, которые являются None. По умолчанию не
+показывать пустые объекты.
+
+Добавлено в версии 3.14.
+
+Если infile указан, его содержимое разбирается до AST и сбрасывается в stdout.
+В противном случае содержимое считывается со stdin.
+
+См. также
+
+Змеи зеленого дерева, внешний ресурс документации, имеет хорошие детали работы
+с Python AST.
+
+ASTTokens аннотирует AST Python с положениями токенов и текста в исходном
+коде, который их генерировал. Это полезно для инструментов, которые делают
+преобразования исходного кода.
+
+©Ast.py объединяет основанные на токенах и основанные на разрезе представления
+программ python, вставляя двусторонние ссылки между токенами и узлами ast.
+
+LibCST парсирует код как бетонное синтаксическое дерево, которое выглядит как
+дерево муравьев и сохраняет все детали форматирования. Это полезно для
+создания автоматизированных приложений рефакторинга (codemod) и литер.
+
+Parso - это парсер Python, который поддерживает восстановление ошибок и
+круговой разбор для разных версий Python (в нескольких версиях Python). Parso
+также может перечислять несколько синтаксических ошибок в вашем файле Python.
+
+
+vim:tw=78:ts=8:ft=help:norl:

@@ -1,0 +1,5369 @@
+Rust 1.100.0  |rust-help|  |rust-coverage|
+
+============================================================================
+*rust-api-module-alloc::collections::binary_heap*
+alloc::collections::binary_heap
+
+Очередь приоритетов, реализованная с помощью бинарной кучи.
+
+Содержимое модуля ~
+
+A priority queue implemented with a binary heap.
+
+Insertion and popping the largest element have O(log(n)) time complexity.
+Checking the largest element is O(1). Converting a vector to a binary heap
+can be done in-place, and has O(n) complexity. A binary heap can also be
+converted to a sorted vector in-place, allowing it to be used for an O(n *
+log(n)) in-place heapsort.
+
+Примеры ~
+
+This is a larger example that implements Dijkstra’s algorithm to solve the
+shortest path problem on a directed graph. It shows how to use BinaryHeap
+with custom types.
+
+|rust-api-alloc::collections::binary_heap::BinaryHeap|
+
+>
+    use std::cmp::Ordering;
+    use std::collections::BinaryHeap;
+    
+    #[derive(Copy, Clone, Eq, PartialEq)]
+    struct State {
+        cost: usize,
+        position: usize,
+    }
+    
+    // The priority queue depends on `Ord`.
+    // Explicitly implement the trait so the queue becomes a min-heap
+    // instead of a max-heap.
+    impl Ord for State {
+        fn cmp(&self, other: &Self) -> Ordering {
+            // Notice that we flip the ordering on costs.
+            // In case of a tie we compare positions - this step is necessary
+            // to make implementations of `PartialEq` and `Ord` consistent.
+            other.cost.cmp(&self.cost)
+                .then_with(|| self.position.cmp(&other.position))
+        }
+    }
+    
+    // `PartialOrd` needs to be implemented as well.
+    impl PartialOrd for State {
+        fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+            Some(self.cmp(other))
+        }
+    }
+    
+    // Each node is represented as a `usize`, for a shorter implementation.
+    struct Edge {
+        node: usize,
+        cost: usize,
+    }
+    
+    // Dijkstra's shortest path algorithm.
+    
+    // Start at `start` and use `dist` to track the current shortest distance
+    // to each node. This implementation isn't memory-efficient as it may leave duplicate
+    // nodes in the queue. It also uses `usize::MAX` as a sentinel value,
+    // for a simpler implementation.
+    fn shortest_path(adj_list: &Vec<Vec<Edge>>, start: usize, goal: usize) -> Option<usize> {
+        // dist[node] = current shortest distance from `start` to `node`
+        let mut dist: Vec<_> = (0..adj_list.len()).map(|_| usize::MAX).collect();
+    
+        let mut heap = BinaryHeap::new();
+    
+        // We're at `start`, with a zero cost
+        dist[start] = 0;
+        heap.push(State { cost: 0, position: start });
+    
+        // Examine the frontier with lower cost nodes first (min-heap)
+        while let Some(State { cost, position }) = heap.pop() {
+            // Alternatively we could have continued to find all shortest paths
+            if position == goal { return Some(cost); }
+    
+            // Important as we may have already found a better way
+            if cost > dist[position] { continue; }
+    
+            // For each node we can reach, see if we can find a way with
+            // a lower cost going through this node
+            for edge in &adj_list[position] {
+                let next = State { cost: cost + edge.cost, position: edge.node };
+    
+                // If so, add it to the frontier and continue
+                if next.cost < dist[next.position] {
+                    heap.push(next);
+                    // Relaxation, we have now found a better way
+                    dist[next.position] = next.cost;
+                }
+            }
+        }
+    
+        // Goal not reachable
+        None
+    }
+    
+    fn main() {
+        // This is the directed graph we're going to use.
+        // The node numbers correspond to the different states,
+        // and the edge weights symbolize the cost of moving
+        // from one node to another.
+        // Note that the edges are one-way.
+        //
+        //                  7
+        //          +-----------------+
+        //          |                 |
+        //          v   1        2    |  2
+        //          0 -----> 1 -----> 3 ---> 4
+        //          |        ^        ^      ^
+        //          |        | 1      |      |
+        //          |        |        | 3    | 1
+        //          +------> 2 -------+      |
+        //           10      |               |
+        //                   +---------------+
+        //
+        // The graph is represented as an adjacency list where each index,
+        // corresponding to a node value, has a list of outgoing edges.
+        // Chosen for its efficiency.
+        let graph = vec![
+            // Node 0
+            vec![Edge { node: 2, cost: 10 },
+                 Edge { node: 1, cost: 1 }],
+            // Node 1
+            vec![Edge { node: 3, cost: 2 }],
+            // Node 2
+            vec![Edge { node: 1, cost: 1 },
+                 Edge { node: 3, cost: 3 },
+                 Edge { node: 4, cost: 1 }],
+            // Node 3
+            vec![Edge { node: 0, cost: 7 },
+                 Edge { node: 4, cost: 2 }],
+            // Node 4
+            vec![]];
+    
+        assert_eq!(shortest_path(&graph, 0, 1), Some(1));
+        assert_eq!(shortest_path(&graph, 0, 3), Some(3));
+        assert_eq!(shortest_path(&graph, 3, 0), Some(7));
+        assert_eq!(shortest_path(&graph, 0, 4), Some(5));
+        assert_eq!(shortest_path(&graph, 4, 0), None);
+    }
+<
+
+Структуры ~
+
+|rust-api-alloc::collections::binary_heap::BinaryHeap|
+
+A priority queue implemented with a binary heap.
+
+|rust-api-alloc::collections::binary_heap::Drain|
+
+A draining iterator over the elements of a BinaryHeap.
+
+|rust-api-alloc::collections::binary_heap::IntoIter|
+
+An owning iterator over the elements of a BinaryHeap.
+
+|rust-api-alloc::collections::binary_heap::Iter|
+
+An iterator over the elements of a BinaryHeap.
+
+|rust-api-alloc::collections::binary_heap::PeekMut|
+
+Structure wrapping a mutable reference to the greatest item on a BinaryHeap.
+
+|rust-api-alloc::collections::binary_heap::DrainSorted|
+
+A draining iterator over the elements of a BinaryHeap.
+
+|rust-api-alloc::collections::binary_heap::IntoIterSorted|
+
+============================================================================
+*rust-api-alloc::collections::binary_heap::BinaryHeap*
+alloc::collections::binary_heap::BinaryHeap
+
+Очередь приоритетов, реализованная с помощью бинарной кучи.
+
+Связанные элементы ~
+
+|rust-api-alloc::collections::binary_heap::BinaryHeap::new|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::with_capacity|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::new_in|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::with_capacity_in|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::from_raw_vec|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::allocator|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::append|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::as_mut_slice|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::as_slice|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::capacity|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::clear|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::drain|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::drain_sorted|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::into_iter_sorted|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::into_sorted_vec|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::into_vec|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::is_empty|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::iter|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::len|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::peek|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::peek_mut|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::pop|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::pop_if|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::push|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::reserve|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::reserve_exact|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::retain|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::shrink_to|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::shrink_to_fit|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::try_reserve|
+|rust-api-alloc::collections::binary_heap::BinaryHeap::try_reserve_exact|
+
+>
+    pub struct BinaryHeap<T, A: Allocator = Global> { /* private fields */ }
+<
+
+A priority queue implemented with a binary heap.
+
+This will be a max-heap.
+
+It is a logic error for an item to be modified in such a way that the item’s
+ordering relative to any other item, as determined by the Ord trait, changes
+while it is in the heap. This is normally only possible through interior
+mutability, global state, I/O, or unsafe code. The behavior resulting from
+such a logic error is not specified, but will be encapsulated to the
+BinaryHeap that observed the logic error and not result in undefined
+behavior. This could include panics, incorrect results, aborts, memory
+leaks, and non-termination.
+
+|rust-api-core::cmp::Ord.trait|
+
+As long as no elements change their relative order while being in the heap
+as described above, the API of BinaryHeap guarantees that the heap invariant
+remains intact i.e. its methods all behave as documented. For example if a
+method is documented as iterating in sorted order, that’s guaranteed to work
+as long as elements in the heap have not changed order, even in the presence
+of closures getting unwinded out of, iterators getting leaked, and similar
+foolishness.
+
+Примеры ~
+
+>
+    use std::collections::BinaryHeap;
+    
+    // Type inference lets us omit an explicit type signature (which
+    // would be `BinaryHeap<i32>` in this example).
+    let mut heap = BinaryHeap::new();
+    
+    // We can use peek to look at the next item in the heap. In this case,
+    // there's no items in there yet so we get None.
+    assert_eq!(heap.peek(), None);
+    
+    // Let's add some scores...
+    heap.push(1);
+    heap.push(5);
+    heap.push(2);
+    
+    // Now peek shows the most important item in the heap.
+    assert_eq!(heap.peek(), Some(&5));
+    
+    // We can check the length of a heap.
+    assert_eq!(heap.len(), 3);
+    
+    // We can iterate over the items in the heap, although they are returned in
+    // a random order.
+    for x in &heap {
+        println!("{x}");
+    }
+    
+    // If we instead pop these scores, they should come back in order.
+    assert_eq!(heap.pop(), Some(5));
+    assert_eq!(heap.pop(), Some(2));
+    assert_eq!(heap.pop(), Some(1));
+    assert_eq!(heap.pop(), None);
+    
+    // We can clear the heap of any remaining items.
+    heap.clear();
+    
+    // The heap should now be empty.
+    assert!(heap.is_empty())
+<
+
+A BinaryHeap with a known list of items can be initialized from an array:
+
+>
+    use std::collections::BinaryHeap;
+    
+    let heap = BinaryHeap::from([1, 5, 2]);
+<
+
+Min-heap ~
+
+Either core::cmp::Reverse or a custom Ord implementation can be used to make
+BinaryHeap a min-heap. This makes heap.pop() return the smallest value
+instead of the greatest one.
+
+|rust-api-core::cmp::Reverse|  |rust-api-core::cmp::Ord.trait|
+
+>
+    use std::collections::BinaryHeap;
+    use std::cmp::Reverse;
+    
+    let mut heap = BinaryHeap::new();
+    
+    // Wrap values in `Reverse`
+    heap.push(Reverse(1));
+    heap.push(Reverse(5));
+    heap.push(Reverse(2));
+    
+    // If we pop these scores now, they should come back in the reverse order.
+    assert_eq!(heap.pop(), Some(Reverse(1)));
+    assert_eq!(heap.pop(), Some(Reverse(2)));
+    assert_eq!(heap.pop(), Some(Reverse(5)));
+    assert_eq!(heap.pop(), None);
+<
+
+Time complexity ~
+
+push · pop · peek/peek_mut
+
+O(1)~ · O(log(n)) · O(1)
+
+The value for push is an expected cost; the method documentation gives a
+more detailed analysis.
+
+Реализации ~
+
+impl<T> BinaryHeap<T> ~
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::new*
+1.0.0 (const: 1.80.0)
+
+pub const fn new() -> BinaryHeap<T> ~
+
+Создает пустой BinaryHeap как максимальную кучу.
+
+Creates an empty BinaryHeap as a max-heap.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    let mut heap = BinaryHeap::new();
+    heap.push(4);
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::with_capacity*
+1.0.0
+
+pub fn with_capacity(capacity: usize) -> BinaryHeap<T> ~
+
+Создает пустой BinaryHeap с заданной емкостью.
+
+Creates an empty BinaryHeap with at least the specified capacity.
+
+The binary heap will be able to hold at least capacity elements without
+reallocating. This method is allowed to allocate for more elements than
+capacity. If capacity is zero, the binary heap will not allocate.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    let mut heap = BinaryHeap::with_capacity(10);
+    heap.push(4);
+<
+
+impl<T, A: Allocator> BinaryHeap<T, A> ~
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::new_in*
+pub const fn new_in(alloc: A) -> BinaryHeap<T, A> ~
+
+ ⁇  Это ночной эксперимент API. (allocator_ext # 163177)
+
+🔬This is a nightly-only experimental API. (allocator_ext #163177)
+
+Creates an empty BinaryHeap as a max-heap, using A as allocator.
+
+Примеры ~
+
+Basic usage:
+
+>
+    #![feature(allocator_ext)]
+    
+    use std::alloc::System;
+    use std::collections::BinaryHeap;
+    
+    let heap : BinaryHeap<i32, System> = BinaryHeap::new_in(System);
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::with_capacity_in*
+pub fn with_capacity_in(capacity: usize, alloc: A) -> BinaryHeap<T, A> ~
+
+ ⁇  Это ночной эксперимент API. (allocator_ext # 163177)
+
+🔬This is a nightly-only experimental API. (allocator_ext #163177)
+
+Creates an empty BinaryHeap with at least the specified capacity, using A as
+allocator.
+
+The binary heap will be able to hold at least capacity elements without
+reallocating. This method is allowed to allocate for more elements than
+capacity. If capacity is zero, the binary heap will not allocate.
+
+Примеры ~
+
+Basic usage:
+
+>
+    #![feature(allocator_ext)]
+    
+    use std::alloc::System;
+    use std::collections::BinaryHeap;
+    
+    let heap: BinaryHeap<i32, System> = BinaryHeap::with_capacity_in(10, System);
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::from_raw_vec*
+pub unsafe fn from_raw_vec(vec: Vec<T, A>) -> BinaryHeap<T, A> ~
+
+ ⁇  Это ночной эксперимент API. (binary_heap_from_raw_vec # 152500)
+
+🔬This is a nightly-only experimental API. (binary_heap_from_raw_vec #152500)
+
+Creates a BinaryHeap using the supplied vec. This does not rebuild the heap,
+so vec must already be a max-heap.
+
+Условия безопасности ~
+
+The supplied vec must be a max-heap, i.e. for all indices 0 < i < vec.len(),
+vec[(i - 1) / 2] >= vec[i].
+
+Примеры ~
+
+Basic usage:
+
+>
+    #![feature(binary_heap_from_raw_vec)]
+    
+    use std::collections::BinaryHeap;
+    let heap = BinaryHeap::from([1, 2, 3]);
+    let vec = heap.into_vec();
+    
+    // Safety: vec is the output of heap.from_vec(), so is a max-heap.
+    let mut new_heap = unsafe {
+        BinaryHeap::from_raw_vec(vec)
+    };
+    assert_eq!(new_heap.pop(), Some(3));
+    assert_eq!(new_heap.pop(), Some(2));
+    assert_eq!(new_heap.pop(), Some(1));
+    assert_eq!(new_heap.pop(), None);
+<
+
+impl<T: Ord, A: Allocator> BinaryHeap<T, A> ~
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::peek_mut*
+1.12.0
+
+pub fn peek_mut(&mut self) -> Option<PeekMut<'_, T, A>> ~
+
+Возвращает изменяемую ссылку на самый большой элемент в двоичной куче или
+None, если он пуст.
+
+Returns a mutable reference to the greatest item in the binary heap, or None
+if it is empty.
+
+Note: If the PeekMut value is leaked, some heap elements might get leaked
+along with it, but the remaining elements will remain a valid heap.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    let mut heap = BinaryHeap::new();
+    assert!(heap.peek_mut().is_none());
+    
+    heap.push(1);
+    heap.push(5);
+    heap.push(2);
+    if let Some(mut val) = heap.peek_mut() {
+        *val = 0;
+    }
+    assert_eq!(heap.peek(), Some(&2));
+<
+
+Time complexity ~
+
+If the item is modified then the worst case time complexity is O(log(n)),
+otherwise it’s O(1).
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::pop*
+1.0.0
+
+pub fn pop(&mut self) -> Option<T> ~
+
+Удалите самый большой элемент из бинарной кучи и верните его, или None, если
+он пуст.
+
+Removes the greatest item from the binary heap and returns it, or None if it
+is empty.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    let mut heap = BinaryHeap::from([1, 3]);
+    
+    assert_eq!(heap.pop(), Some(3));
+    assert_eq!(heap.pop(), Some(1));
+    assert_eq!(heap.pop(), None);
+<
+
+Time complexity ~
+
+The worst case cost of pop on a heap containing n elements is O(log(n)).
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::pop_if*
+pub fn pop_if(&mut self, predicate: impl FnOnce(&T) -> bool) -> Option<T> ~
+
+ ⁇  Это ночной эксперимент API. (binary_heap_pop_if # 151828)
+
+🔬This is a nightly-only experimental API. (binary_heap_pop_if #151828)
+
+Removes and returns the greatest item from the binary heap if the predicate
+returns true, or None if the predicate returns false or the heap is empty
+(the predicate will not be called in that case).
+
+|rust-api-core::option::Option::None|
+
+Примеры ~
+
+>
+    #![feature(binary_heap_pop_if)]
+    use std::collections::BinaryHeap;
+    let mut heap = BinaryHeap::from([1, 2]);
+    let pred = |x: &i32| *x % 2 == 0;
+    
+    assert_eq!(heap.pop_if(pred), Some(2));
+    assert_eq!(heap.as_slice(), [1]);
+    assert_eq!(heap.pop_if(pred), None);
+    assert_eq!(heap.as_slice(), [1]);
+<
+
+Time complexity ~
+
+The worst case cost of pop_if on a heap containing n elements is O(log(n)).
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::push*
+1.0.0
+
+pub fn push(&mut self, item: T) ~
+
+Направляет элемент на бинарную кучу.
+
+Pushes an item onto the binary heap.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    let mut heap = BinaryHeap::new();
+    heap.push(3);
+    heap.push(5);
+    heap.push(1);
+    
+    assert_eq!(heap.len(), 3);
+    assert_eq!(heap.peek(), Some(&5));
+<
+
+Time complexity ~
+
+The expected cost of push, averaged over every possible ordering of the
+elements being pushed, and over a sufficiently large number of pushes, is
+O(1). This is the most meaningful cost metric when pushing elements that are
+not already in any sorted pattern.
+
+The time complexity degrades if elements are pushed in predominantly
+ascending order. In the worst case, elements are pushed in ascending sorted
+order and the amortized cost per push is O(log(n)) against a heap containing
+n elements.
+
+The worst case cost of a single call to push is O(n). The worst case occurs
+when capacity is exhausted and needs a resize. The resize cost has been
+amortized in the previous figures.
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::into_sorted_vec*
+1.5.0
+
+pub fn into_sorted_vec(self) -> Vec<T, A> ~
+
+Потребляет BinaryHeap и возвращает вектор в сортированном (вознесенном)
+порядке.
+
+Consumes the BinaryHeap and returns a vector in sorted (ascending) order.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    
+    let mut heap = BinaryHeap::from([1, 2, 4, 5, 7]);
+    heap.push(6);
+    heap.push(3);
+    
+    let vec = heap.into_sorted_vec();
+    assert_eq!(vec, [1, 2, 3, 4, 5, 6, 7]);
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::append*
+1.11.0
+
+pub fn append(&mut self, other: &mut Self) ~
+
+Переместите все элементы в self, оставив другие пустыми.
+
+Moves all the elements of other into self, leaving other empty.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    
+    let mut a = BinaryHeap::from([-10, 1, 2, 3, 3]);
+    let mut b = BinaryHeap::from([-20, 5, 43]);
+    
+    a.append(&mut b);
+    
+    assert_eq!(a.into_sorted_vec(), [-20, -10, 1, 2, 3, 3, 5, 43]);
+    assert!(b.is_empty());
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::drain_sorted*
+pub fn drain_sorted(&mut self) -> DrainSorted<'_, T, A> ⓘ ~
+
+ ⁇  Это ночной эксперимент API. (binary_heap_drain_sorted # 59278)
+
+🔬This is a nightly-only experimental API. (binary_heap_drain_sorted #59278)
+
+Clears the binary heap, returning an iterator over the removed elements in
+heap order. If the iterator is dropped before being fully consumed, it drops
+the remaining elements in heap order.
+
+The returned iterator keeps a mutable borrow on the heap to optimize its
+implementation.
+
+Note:
+
+• .drain_sorted() is O(n * log(n)); much slower than .drain(). You should
+use the latter for most cases.
+
+Примеры ~
+
+Basic usage:
+
+>
+    #![feature(binary_heap_drain_sorted)]
+    use std::collections::BinaryHeap;
+    
+    let mut heap = BinaryHeap::from([1, 2, 3, 4, 5]);
+    assert_eq!(heap.len(), 5);
+    
+    drop(heap.drain_sorted()); // removes all elements in heap order
+    assert_eq!(heap.len(), 0);
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::retain*
+1.70.0
+
+pub fn retain<F>(&mut self, f: F)where F: FnMut(&T) -> bool, ~
+
+Сохраняет только элементы, указанные предикатом.
+
+Retains only the elements specified by the predicate.
+
+In other words, remove all elements e for which f(&e) returns false. The
+elements are visited in unsorted (and unspecified) order.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    
+    let mut heap = BinaryHeap::from([-10, -5, 1, 2, 4, 13]);
+    
+    heap.retain(|x| x % 2 == 0); // only keep even numbers
+    
+    assert_eq!(heap.into_sorted_vec(), [-10, 2, 4])
+<
+
+impl<T, A: Allocator> BinaryHeap<T, A> ~
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::iter*
+1.0.0
+
+pub fn iter(&self) -> Iter<'_, T> ⓘ ~
+
+Возвращает итератор, посещающий все значения в базовом векторе, в
+произвольном порядке.
+
+Returns an iterator visiting all values in the underlying vector, in
+arbitrary order.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    let heap = BinaryHeap::from([1, 2, 3, 4]);
+    
+    // Print 1, 2, 3, 4 in arbitrary order
+    for x in heap.iter() {
+        println!("{x}");
+    }
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::into_iter_sorted*
+pub fn into_iter_sorted(self) -> IntoIterSorted<T, A> ⓘ ~
+
+ ⁇  Это ночной эксперимент API. (binary_heap_into_iter_sorted # 59278)
+
+🔬This is a nightly-only experimental API. (binary_heap_into_iter_sorted
+#59278)
+
+Returns an iterator which retrieves elements in heap order.
+
+This method consumes the original heap.
+
+Примеры ~
+
+Basic usage:
+
+>
+    #![feature(binary_heap_into_iter_sorted)]
+    use std::collections::BinaryHeap;
+    let heap = BinaryHeap::from([1, 2, 3, 4, 5]);
+    
+    assert_eq!(heap.into_iter_sorted().take(2).collect::<Vec<_>>(), [5, 4]);
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::peek*
+1.0.0
+
+pub fn peek(&self) -> Option<&T> ~
+
+Возвращает самый большой элемент в двоичной куче, или None, если он пуст.
+
+Returns the greatest item in the binary heap, or None if it is empty.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    let mut heap = BinaryHeap::new();
+    assert_eq!(heap.peek(), None);
+    
+    heap.push(1);
+    heap.push(5);
+    heap.push(2);
+    assert_eq!(heap.peek(), Some(&5));
+<
+
+Time complexity ~
+
+Cost is O(1) in the worst case.
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::capacity*
+1.0.0
+
+pub fn capacity(&self) -> usize ~
+
+Возвращает количество элементов, которые может удерживать двоичная куча без
+перераспределения.
+
+Returns the number of elements the binary heap can hold without
+reallocating.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    let mut heap = BinaryHeap::with_capacity(100);
+    assert!(heap.capacity() >= 100);
+    heap.push(4);
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::reserve_exact*
+1.0.0
+
+pub fn reserve_exact(&mut self, additional: usize) ~
+
+Reserves the minimum capacity for at least additional elements more than the
+current length. Unlike reserve, this will not deliberately over-allocate to
+speculatively avoid frequent allocations. After calling reserve_exact,
+capacity will be greater than or equal to self.len() + additional. Does
+nothing if the capacity is already sufficient.
+
+Паники ~
+
+Panics if the new capacity overflows usize.
+
+|rust-api-core::usize|
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    let mut heap = BinaryHeap::new();
+    heap.reserve_exact(100);
+    assert!(heap.capacity() >= 100);
+    heap.push(4);
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::reserve*
+1.0.0
+
+pub fn reserve(&mut self, additional: usize) ~
+
+Запасная емкость по меньшей мере для дополнительных элементов больше текущей
+длины. Распределитель может зарезервировать больше места, чтобы спекулятивно
+избежать частых выделений. После вызова резерва емкость будет больше или
+равна self .len() + дополнительная. Ничего не делает, если емкость уже
+достаточна.
+
+Reserves capacity for at least additional elements more than the current
+length. The allocator may reserve more space to speculatively avoid frequent
+allocations. After calling reserve, capacity will be greater than or equal
+to self.len() + additional. Does nothing if capacity is already sufficient.
+
+Паники ~
+
+Panics if the new capacity overflows usize.
+
+|rust-api-core::usize|
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    let mut heap = BinaryHeap::new();
+    heap.reserve(100);
+    assert!(heap.capacity() >= 100);
+    heap.push(4);
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::try_reserve_exact*
+1.63.0
+
+pub fn try_reserve_exact( &mut self, additional: usize, ) -> Result<(), TryReserveError> ~
+
+Tries to reserve the minimum capacity for at least additional elements more
+than the current length. Unlike try_reserve, this will not deliberately
+over-allocate to speculatively avoid frequent allocations. After calling
+try_reserve_exact, capacity will be greater than or equal to self.len() +
+additional if it returns Ok(()). Does nothing if the capacity is already
+sufficient.
+
+Note that the allocator may give the collection more space than it requests.
+Therefore, capacity can not be relied upon to be precisely minimal. Prefer
+try_reserve if future insertions are expected.
+
+Ошибки ~
+
+If the capacity overflows, or the allocator reports a failure, then an error
+is returned.
+
+Примеры ~
+
+>
+    use std::collections::BinaryHeap;
+    use std::collections::TryReserveError;
+    
+    fn find_max_slow(data: &[u32]) -> Result<Option<u32>, TryReserveError> {
+        let mut heap = BinaryHeap::new();
+    
+        // Pre-reserve the memory, exiting if we can't
+        heap.try_reserve_exact(data.len())?;
+    
+        // Now we know this can't OOM in the middle of our complex work
+        heap.extend(data.iter());
+    
+        Ok(heap.pop())
+    }
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::try_reserve*
+1.63.0
+
+pub fn try_reserve(&mut self, additional: usize) -> Result<(), TryReserveError> ~
+
+Tries to reserve capacity for at least additional elements more than the
+current length. The allocator may reserve more space to speculatively avoid
+frequent allocations. After calling try_reserve, capacity will be greater
+than or equal to self.len() + additional if it returns Ok(()). Does nothing
+if capacity is already sufficient. This method preserves the contents even
+if an error occurs.
+
+Ошибки ~
+
+If the capacity overflows, or the allocator reports a failure, then an error
+is returned.
+
+Примеры ~
+
+>
+    use std::collections::BinaryHeap;
+    use std::collections::TryReserveError;
+    
+    fn find_max_slow(data: &[u32]) -> Result<Option<u32>, TryReserveError> {
+        let mut heap = BinaryHeap::new();
+    
+        // Pre-reserve the memory, exiting if we can't
+        heap.try_reserve(data.len())?;
+    
+        // Now we know this can't OOM in the middle of our complex work
+        heap.extend(data.iter());
+    
+        Ok(heap.pop())
+    }
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::shrink_to_fit*
+1.0.0
+
+pub fn shrink_to_fit(&mut self) ~
+
+Отбрасывает как можно больше дополнительных мощностей.
+
+Discards as much additional capacity as possible.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    let mut heap: BinaryHeap<i32> = BinaryHeap::with_capacity(100);
+    
+    assert!(heap.capacity() >= 100);
+    heap.shrink_to_fit();
+    assert!(heap.capacity() == 0);
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::shrink_to*
+1.56.0
+
+pub fn shrink_to(&mut self, min_capacity: usize) ~
+
+Отбрасывает емкость с нижней границей.
+
+Discards capacity with a lower bound.
+
+The capacity will remain at least as large as both the length and the
+supplied value.
+
+If the current capacity is less than the lower limit, this is a no-op.
+
+Примеры ~
+
+>
+    use std::collections::BinaryHeap;
+    let mut heap: BinaryHeap<i32> = BinaryHeap::with_capacity(100);
+    
+    assert!(heap.capacity() >= 100);
+    heap.shrink_to(10);
+    assert!(heap.capacity() >= 10);
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::as_slice*
+1.80.0
+
+pub fn as_slice(&self) -> &[T] ~
+
+Возвращает кусочек всех значений в основной вектор в произвольном порядке.
+
+Returns a slice of all values in the underlying vector, in arbitrary order.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    use std::io::{self, Write};
+    
+    let heap = BinaryHeap::from([1, 2, 3, 4, 5, 6, 7]);
+    
+    io::sink().write(heap.as_slice()).unwrap();
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::as_mut_slice*
+pub unsafe fn as_mut_slice(&mut self) -> &mut [T] ~
+
+ ⁇  Это ночной эксперимент API. (бинарный_heap_as_mut_slice # 154009)
+
+🔬This is a nightly-only experimental API. (binary_heap_as_mut_slice #154009)
+
+Returns a mutable slice of all values in the underlying vector.
+
+Условия безопасности ~
+
+The caller must ensure that the slice remains a max-heap, i.e. for all
+indices 0 < i < slice.len(), slice[(i - 1) / 2] >= slice[i], before the
+borrow ends and the binary heap is used.
+
+Примеры ~
+
+Basic usage:
+
+>
+    #![feature(binary_heap_as_mut_slice)]
+    
+    use std::collections::BinaryHeap;
+    
+    let mut heap = BinaryHeap::<u32>::from([1, 2, 3, 4, 5, 6, 7]);
+    
+    unsafe {
+        for value in heap.as_mut_slice() {
+            *value = (*value).saturating_mul(2);
+        }
+    }
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::into_vec*
+1.5.0
+
+pub fn into_vec(self) -> Vec<T, A> ~
+
+Потребляет BinaryHeap и возвращает основной вектор в произвольном порядке.
+
+Consumes the BinaryHeap and returns the underlying vector in arbitrary
+order.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    let heap = BinaryHeap::from([1, 2, 3, 4, 5, 6, 7]);
+    let vec = heap.into_vec();
+    
+    // Will print in some order
+    for x in vec {
+        println!("{x}");
+    }
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::allocator*
+pub fn allocator(&self) -> &A ~
+
+ ⁇  Это ночной эксперимент API. (allocator_ext # 163177)
+
+🔬This is a nightly-only experimental API. (allocator_ext #163177)
+
+Возвращает ссылку на основной распределитель.
+
+Returns a reference to the underlying allocator.
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::len*
+1.0.0
+
+pub fn len(&self) -> usize ~
+
+Возвращает длину бинарной кучи.
+
+Returns the length of the binary heap.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    let heap = BinaryHeap::from([1, 3]);
+    
+    assert_eq!(heap.len(), 2);
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::is_empty*
+1.0.0
+
+pub fn is_empty(&self) -> bool ~
+
+Проверяет, пуста ли двоичная куча.
+
+Checks if the binary heap is empty.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    let mut heap = BinaryHeap::new();
+    
+    assert!(heap.is_empty());
+    
+    heap.push(3);
+    heap.push(5);
+    heap.push(1);
+    
+    assert!(!heap.is_empty());
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::drain*
+1.6.0
+
+pub fn drain(&mut self) -> Drain<'_, T, A> ⓘwhere A: AllocatorNightly, ~
+
+Очищает двоичную кучу, возвращая итератор над удаленными элементами в
+произвольном порядке, если итератор сбрасывается до полного потребления, он
+сбрасывает оставшиеся элементы в произвольном порядке.
+
+Clears the binary heap, returning an iterator over the removed elements in
+arbitrary order. If the iterator is dropped before being fully consumed, it
+drops the remaining elements in arbitrary order.
+
+The returned iterator keeps a mutable borrow on the heap to optimize its
+implementation.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    let mut heap = BinaryHeap::from([1, 3]);
+    
+    assert!(!heap.is_empty());
+    
+    for x in heap.drain() {
+        println!("{x}");
+    }
+    
+    assert!(heap.is_empty());
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::clear*
+1.0.0
+
+pub fn clear(&mut self)where A: AllocatorNightly, ~
+
+Бросает все предметы из бинарной кучи.
+
+Drops all items from the binary heap.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    let mut heap = BinaryHeap::from([1, 3]);
+    
+    assert!(!heap.is_empty());
+    
+    heap.clear();
+    
+    assert!(heap.is_empty());
+<
+
+Реализации трейтов ~
+
+1.0.0
+
+impl<T: Clone, A: Allocator + Clone> Clone for BinaryHeap<T, A> ~
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::clone_from*
+fn clone_from(&mut self, source: &Self) ~
+
+Перезаписывает содержимое self с помощью клона содержимого источника.
+
+Overwrites the contents of self with a clone of the contents of source.
+
+This method is preferred over simply assigning source.clone() to self, as it
+avoids reallocation if possible.
+
+See Vec::clone_from() for more details.
+
+|rust-api-alloc::vec::Vec::clone_from|
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+1.4.0
+
+impl<T: Debug, A: Allocator> Debug for BinaryHeap<T, A> ~
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.0.0
+
+impl<T> Default for BinaryHeap<T> ~
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::default*
+fn default() -> BinaryHeap<T> ~
+
+Создает пустой BinaryHeap <T>.
+
+Creates an empty BinaryHeap<T>.
+
+1.2.0
+
+impl<'a, T: 'a + Ord + Copy, A: Allocator> Extend<&'a T> for BinaryHeap<T, A> ~
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::extend*
+fn extend<I: IntoIterator<Item = &'a T>>(&mut self, iter: I) ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::extend_one*
+fn extend_one(&mut self, item: &'a T) ~
+
+ ⁇  Это ночной эксперимент API. (расширение_one # 72631)
+
+🔬This is a nightly-only experimental API. (extend_one #72631)
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::extend_reserve*
+fn extend_reserve(&mut self, additional: usize) ~
+
+ ⁇  Это ночной эксперимент API. (расширение_one # 72631)
+
+🔬This is a nightly-only experimental API. (extend_one #72631)
+
+Read more
+
+1.0.0
+
+impl<T: Ord, A: Allocator> Extend<T> for BinaryHeap<T, A> ~
+
+fn extend<I: IntoIterator<Item = T>>(&mut self, iter: I) ~
+
+Read more
+
+fn extend_one(&mut self, item: T) ~
+
+ ⁇  Это ночной эксперимент API. (расширение_one # 72631)
+
+🔬This is a nightly-only experimental API. (extend_one #72631)
+
+fn extend_reserve(&mut self, additional: usize) ~
+
+ ⁇  Это ночной эксперимент API. (расширение_one # 72631)
+
+🔬This is a nightly-only experimental API. (extend_one #72631)
+
+Read more
+
+1.5.0
+
+impl<T, A: Allocator> From<BinaryHeap<T, A>> for Vec<T, A> ~
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::from*
+fn from(heap: BinaryHeap<T, A>) -> Vec<T, A> ~
+
+Преобразует BinaryHeap <T> в Vec<T>.
+
+Converts a BinaryHeap<T> into a Vec<T>.
+
+This conversion requires no data movement or allocation, and has constant
+time complexity.
+
+1.5.0
+
+impl<T: Ord, A: AllocatorNightly> From<Vec<T, A>> for BinaryHeap<T, A> ~
+
+fn from(vec: Vec<T, A>) -> BinaryHeap<T, A> ~
+
+Converts a Vec<T> into a BinaryHeap<T>.
+
+This conversion happens in-place, and has O(n) time complexity.
+
+1.56.0
+
+impl<T: Ord, const N: usize> From<[T; N]> for BinaryHeap<T> ~
+
+fn from(arr: [T; N]) -> Self ~
+
+>
+    use std::collections::BinaryHeap;
+    
+    let mut h1 = BinaryHeap::from([1, 4, 2, 3]);
+    let mut h2: BinaryHeap<_> = [1, 4, 2, 3].into();
+    while let Some((a, b)) = h1.pop().zip(h2.pop()) {
+        assert_eq!(a, b);
+    }
+<
+
+1.0.0
+
+impl<T: Ord> FromIterator<T> for BinaryHeap<T> ~
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::from_iter*
+fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> BinaryHeap<T> ~
+
+Read more
+
+1.0.0
+
+impl<T, A: Allocator> IntoIterator for BinaryHeap<T, A> ~
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::into_iter*
+fn into_iter(self) -> IntoIter<T, A> ⓘ ~
+
+Создает итератор потребления, то есть тот, который перемещает каждое
+значение из двоичной кучи в произвольном порядке.Двоичная куча не может быть
+использована после вызова этого.
+
+Creates a consuming iterator, that is, one that moves each value out of the
+binary heap in arbitrary order. The binary heap cannot be used after calling
+this.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::collections::BinaryHeap;
+    let heap = BinaryHeap::from([1, 2, 3, 4]);
+    
+    // Print 1, 2, 3, 4 in arbitrary order
+    for x in heap.into_iter() {
+        // x has type i32, not &i32
+        println!("{x}");
+    }
+<
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::Item*
+type Item = T ~
+
+*rust-api-alloc::collections::binary_heap::BinaryHeap::IntoIter*
+type IntoIter = IntoIter<T, A> ~
+
+1.0.0
+
+impl<'a, T, A: Allocator> IntoIterator for &'a BinaryHeap<T, A> ~
+
+type Item = &'a T ~
+
+type IntoIter = Iter<'a, T> ~
+
+fn into_iter(self) -> Iter<'a, T> ⓘ ~
+
+Read more
+
+============================================================================
+*rust-api-alloc::collections::binary_heap::Drain*
+alloc::collections::binary_heap::Drain
+
+Итератор для слива элементов `BinaryHeap`.
+
+Связанные элементы ~
+
+|rust-api-alloc::collections::binary_heap::Drain::allocator|
+
+>
+    pub struct Drain<'a, T: 'a, A: Allocator = Global> { /* private fields */ }
+<
+
+A draining iterator over the elements of a BinaryHeap.
+
+This struct is created by BinaryHeap::drain(). See its documentation for
+more.
+
+|rust-api-alloc::collections::binary_heap::BinaryHeap::drain|
+
+Реализации ~
+
+impl<T, A: Allocator> Drain<'_, T, A> ~
+
+*rust-api-alloc::collections::binary_heap::Drain::allocator*
+pub fn allocator(&self) -> &A ~
+
+ ⁇  Это ночной эксперимент API. (allocator_ext # 163177)
+
+🔬This is a nightly-only experimental API. (allocator_ext #163177)
+
+Возвращает ссылку на основной распределитель.
+
+Returns a reference to the underlying allocator.
+
+Реализации трейтов ~
+
+1.6.0
+
+impl<'a, T: Debug + 'a, A: Debug + Allocator> Debug for Drain<'a, T, A> ~
+
+*rust-api-alloc::collections::binary_heap::Drain::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.6.0
+
+impl<T, A: Allocator> DoubleEndedIterator for Drain<'_, T, A> ~
+
+*rust-api-alloc::collections::binary_heap::Drain::next_back*
+fn next_back(&mut self) -> Option<T> ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::next_chunk_back*
+fn next_chunk_back<const N: usize>( &mut self, ) -> Result<[Self::Item; N], IntoIter<Self::Item, N>>where Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_next_chunk # 98326)
+
+🔬This is a nightly-only experimental API. (iter_next_chunk #98326)
+
+N
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::advance_back_by*
+fn advance_back_by(&mut self, n: usize) -> Result<(), NonZero<usize>> ~
+
+ ⁇  Это ночной эксперимент API. (iter_advance_by # 77404)
+
+🔬This is a nightly-only experimental API. (iter_advance_by #77404)
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::nth_back*
+1.37.0 (const: unstable)
+
+fn nth_back(&mut self, n: usize) -> Option<Self::Item> ~
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::try_rfold*
+1.27.0 (const: unstable)
+
+fn try_rfold<B, F, R>(&mut self, init: B, f: F) -> Rwhere Self: Sized, F: FnMut(B, Self::Item) -> R, R: Try<Output = B>, ~
+
+Iterator::try_fold()
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::rfold*
+1.27.0 (const: unstable)
+
+fn rfold<B, F>(self, init: B, f: F) -> Bwhere Self: Sized, F: FnMut(B, Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::rfind*
+1.27.0 (const: unstable)
+
+fn rfind<P>(&mut self, predicate: P) -> Option<Self::Item>where Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+1.6.0
+
+impl<T, A: Allocator> ExactSizeIterator for Drain<'_, T, A> ~
+
+*rust-api-alloc::collections::binary_heap::Drain::is_empty*
+fn is_empty(&self) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (exact_size_is_empty # 35428)
+
+🔬This is a nightly-only experimental API. (exact_size_is_empty #35428)
+
+true
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::len*
+1.0.0
+
+fn len(&self) -> usize ~
+
+Read more
+
+1.26.0
+
+impl<T, A: Allocator> FusedIterator for Drain<'_, T, A> ~
+
+1.6.0
+
+impl<T, A: Allocator> Iterator for Drain<'_, T, A> ~
+
+*rust-api-alloc::collections::binary_heap::Drain::Item*
+type Item = T ~
+
+*rust-api-alloc::collections::binary_heap::Drain::next*
+fn next(&mut self) -> Option<T> ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::size_hint*
+fn size_hint(&self) -> (usize, Option<usize>) ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::next_chunk*
+fn next_chunk<const N: usize>( &mut self, ) -> Result<[Self::Item; N], IntoIter<Self::Item, N>>where Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_next_chunk # 98326)
+
+🔬This is a nightly-only experimental API. (iter_next_chunk #98326)
+
+N
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::count*
+1.0.0 (const: unstable)
+
+fn count(self) -> usizewhere Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::last*
+1.0.0 (const: unstable)
+
+fn last(self) -> Option<Self::Item>where Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::advance_by*
+fn advance_by(&mut self, n: usize) -> Result<(), NonZero<usize>> ~
+
+ ⁇  Это ночной эксперимент API. (iter_advance_by # 77404)
+
+🔬This is a nightly-only experimental API. (iter_advance_by #77404)
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::nth*
+1.0.0 (const: unstable)
+
+fn nth(&mut self, n: usize) -> Option<Self::Item> ~
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::step_by*
+1.28.0 (const: unstable)
+
+fn step_by(self, step: usize) -> StepBy<Self> ⓘwhere Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::chain*
+1.0.0 (const: unstable)
+
+fn chain<U>(self, other: U) -> Chain<Self, <U as IntoIterator>::IntoIter> ⓘwhere Self: Sized, U: IntoIterator<Item = Self::Item>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::zip*
+1.0.0 (const: unstable)
+
+fn zip<U>(self, other: U) -> Zip<Self, <U as IntoIterator>::IntoIter> ⓘwhere Self: Sized, U: IntoIterator, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::intersperse*
+fn intersperse(self, separator: Self::Item) -> Intersperse<Self> ⓘwhere Self: Sized, Self::Item: Clone, ~
+
+ ⁇  Это ночной эксперимент API. (iter_intersperse # 79524)
+
+🔬This is a nightly-only experimental API. (iter_intersperse #79524)
+
+separator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::intersperse_with*
+fn intersperse_with<G>(self, separator: G) -> IntersperseWith<Self, G> ⓘwhere Self: Sized, G: FnMut() -> Self::Item, ~
+
+ ⁇  Это ночной эксперимент API. (iter_intersperse # 79524)
+
+🔬This is a nightly-only experimental API. (iter_intersperse #79524)
+
+separator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::map*
+1.0.0 (const: unstable)
+
+fn map<B, F>(self, f: F) -> Map<Self, F> ⓘwhere Self: Sized, F: FnMut(Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::for_each*
+1.21.0 (const: unstable)
+
+fn for_each<F>(self, f: F)where Self: Sized, F: FnMut(Self::Item), ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::filter*
+1.0.0 (const: unstable)
+
+fn filter<P>(self, predicate: P) -> Filter<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::filter_map*
+1.0.0 (const: unstable)
+
+fn filter_map<B, F>(self, f: F) -> FilterMap<Self, F> ⓘwhere Self: Sized, F: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::enumerate*
+1.0.0 (const: unstable)
+
+fn enumerate(self) -> Enumerate<Self> ⓘwhere Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::peekable*
+1.0.0 (const: unstable)
+
+fn peekable(self) -> Peekable<Self> ⓘwhere Self: Sized, ~
+
+peek
+
+peek_mut
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::skip_while*
+1.0.0 (const: unstable)
+
+fn skip_while<P>(self, predicate: P) -> SkipWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+skip
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::take_while*
+1.0.0 (const: unstable)
+
+fn take_while<P>(self, predicate: P) -> TakeWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::map_while*
+1.57.0 (const: unstable)
+
+fn map_while<B, P>(self, predicate: P) -> MapWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::skip*
+1.0.0 (const: unstable)
+
+fn skip(self, n: usize) -> Skip<Self> ⓘwhere Self: Sized, ~
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::take*
+1.0.0 (const: unstable)
+
+fn take(self, n: usize) -> Take<Self> ⓘwhere Self: Sized, ~
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::scan*
+1.0.0 (const: unstable)
+
+fn scan<St, B, F>(self, initial_state: St, f: F) -> Scan<Self, St, F> ⓘwhere Self: Sized, F: FnMut(&mut St, Self::Item) -> Option<B>, ~
+
+fold
+
+fold
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::flat_map*
+1.0.0 (const: unstable)
+
+fn flat_map<U, F>(self, f: F) -> FlatMap<Self, U, F> ⓘwhere Self: Sized, U: IntoIterator, F: FnMut(Self::Item) -> U, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::flatten*
+1.29.0 (const: unstable)
+
+fn flatten(self) -> Flatten<Self> ⓘwhere Self: Sized, Self::Item: IntoIterator, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::map_windows*
+fn map_windows<F, R, const N: usize>(self, f: F) -> MapWindows<Self, F, N> ⓘwhere Self: Sized, F: FnMut(&[Self::Item; N]) -> R, ~
+
+ ⁇  Это ночной эксперимент API. (iter_map_windows # 87155)
+
+🔬This is a nightly-only experimental API. (iter_map_windows #87155)
+
+f
+
+N
+
+self
+
+f
+
+slice::windows()
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::fuse*
+1.0.0 (const: unstable)
+
+fn fuse(self) -> Fuse<Self> ⓘwhere Self: Sized, ~
+
+None
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::inspect*
+1.0.0 (const: unstable)
+
+fn inspect<F>(self, f: F) -> Inspect<Self, F> ⓘwhere Self: Sized, F: FnMut(&Self::Item), ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::by_ref*
+1.0.0 (const: unstable)
+
+fn by_ref(&mut self) -> &mut Selfwhere Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::collect*
+1.0.0 (const: unstable)
+
+fn collect<B>(self) -> Bwhere B: FromIterator<Self::Item>, Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::try_collect*
+fn try_collect<B>( &mut self, ) -> <<Self::Item as Try>::Residual as Residual<B>>::TryTypewhere Self: Sized, Self::Item: Try, <Self::Item as Try>::Residual: Residual<B>, B: FromIterator<<Self::Item as Try>::Output>, ~
+
+ ⁇  Это ночной эксперимент API. (iterator_try_collect # 94047)
+
+🔬This is a nightly-only experimental API. (iterator_try_collect #94047)
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::collect_into*
+fn collect_into<E>(self, collection: &mut E) -> &mut Ewhere E: Extend<Self::Item>, Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_collect_into # 94780)
+
+🔬This is a nightly-only experimental API. (iter_collect_into #94780)
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::partition*
+1.0.0 (const: unstable)
+
+fn partition<B, F>(self, f: F) -> (B, B)where Self: Sized, B: Default + Extend<Self::Item>, F: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::partition_in_place*
+fn partition_in_place<'a, T, P>(self, predicate: P) -> usizewhere T: 'a, Self: Sized + DoubleEndedIterator<Item = &'a mut T>, P: FnMut(&T) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_partition_in_place # 62543)
+
+🔬This is a nightly-only experimental API. (iter_partition_in_place #62543)
+
+true
+
+false
+
+true
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::is_partitioned*
+fn is_partitioned<P>(self, predicate: P) -> boolwhere Self: Sized, P: FnMut(Self::Item) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_is_partitioned # 62544)
+
+🔬This is a nightly-only experimental API. (iter_is_partitioned #62544)
+
+true
+
+false
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::try_fold*
+1.27.0 (const: unstable)
+
+fn try_fold<B, F, R>(&mut self, init: B, f: F) -> Rwhere Self: Sized, F: FnMut(B, Self::Item) -> R, R: Try<Output = B>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::try_for_each*
+1.27.0 (const: unstable)
+
+fn try_for_each<F, R>(&mut self, f: F) -> Rwhere Self: Sized, F: FnMut(Self::Item) -> R, R: Try<Output = ()>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::fold*
+1.0.0 (const: unstable)
+
+fn fold<B, F>(self, init: B, f: F) -> Bwhere Self: Sized, F: FnMut(B, Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::reduce*
+1.51.0 (const: unstable)
+
+fn reduce<F>(self, f: F) -> Option<Self::Item>where Self: Sized, F: FnMut(Self::Item, Self::Item) -> Self::Item, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::try_reduce*
+fn try_reduce<R>( &mut self, f: impl FnMut(Self::Item, Self::Item) -> R, ) -> <<R as Try>::Residual as Residual<Option<<R as Try>::Output>>>::TryTypewhere Self: Sized, R: Try<Output = Self::Item>, <R as Try>::Residual: Residual<Option<Self::Item>>, ~
+
+ ⁇  Это ночной эксперимент API. (iterator_try_reduce # 87053)
+
+🔬This is a nightly-only experimental API. (iterator_try_reduce #87053)
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::all*
+1.0.0 (const: unstable)
+
+fn all<F>(&mut self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::any*
+1.0.0 (const: unstable)
+
+fn any<F>(&mut self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::find*
+1.0.0 (const: unstable)
+
+fn find<P>(&mut self, predicate: P) -> Option<Self::Item>where Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::find_map*
+1.30.0 (const: unstable)
+
+fn find_map<B, F>(&mut self, f: F) -> Option<B>where Self: Sized, F: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::try_find*
+fn try_find<R>( &mut self, f: impl FnMut(&Self::Item) -> R, ) -> <<R as Try>::Residual as Residual<Option<Self::Item>>>::TryTypewhere Self: Sized, R: Try<Output = bool>, <R as Try>::Residual: Residual<Option<Self::Item>>, ~
+
+ ⁇  Это ночной эксперимент API. (try_find # 63178)
+
+🔬This is a nightly-only experimental API. (try_find #63178)
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::position*
+1.0.0 (const: unstable)
+
+fn position<P>(&mut self, predicate: P) -> Option<usize>where Self: Sized, P: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::rposition*
+1.0.0 (const: unstable)
+
+fn rposition<P>(&mut self, predicate: P) -> Option<usize>where P: FnMut(Self::Item) -> bool, Self: Sized + ExactSizeIterator + DoubleEndedIterator, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::max*
+1.0.0 (const: unstable)
+
+fn max(self) -> Option<Self::Item>where Self: Sized, Self::Item: Ord, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::min*
+1.0.0 (const: unstable)
+
+fn min(self) -> Option<Self::Item>where Self: Sized, Self::Item: Ord, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::max_by_key*
+1.6.0 (const: unstable)
+
+fn max_by_key<B, F>(self, f: F) -> Option<Self::Item>where B: Ord, Self: Sized, F: FnMut(&Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::max_by*
+1.15.0 (const: unstable)
+
+fn max_by<F>(self, compare: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> Ordering, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::min_by_key*
+1.6.0 (const: unstable)
+
+fn min_by_key<B, F>(self, f: F) -> Option<Self::Item>where B: Ord, Self: Sized, F: FnMut(&Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::min_by*
+1.15.0 (const: unstable)
+
+fn min_by<F>(self, compare: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> Ordering, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::rev*
+1.0.0 (const: unstable)
+
+fn rev(self) -> Rev<Self> ⓘwhere Self: Sized + DoubleEndedIterator, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::unzip*
+1.0.0 (const: unstable)
+
+fn unzip<A, B, FromA, FromB>(self) -> (FromA, FromB)where FromA: Default + Extend<A>, FromB: Default + Extend<B>, Self: Sized + Iterator<Item = (A, B)>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::copied*
+1.36.0 (const: unstable)
+
+fn copied<'a, T>(self) -> Copied<Self> ⓘwhere T: Copy + 'a, Self: Sized + Iterator<Item = &'a T>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::cloned*
+1.0.0 (const: unstable)
+
+fn cloned<'a, T>(self) -> Cloned<Self> ⓘwhere T: Clone + 'a, Self: Sized + Iterator<Item = &'a T>, ~
+
+clone
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::array_chunks*
+fn array_chunks<const N: usize>(self) -> ArrayChunks<Self, N> ⓘwhere Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_array_chunks # 100450)
+
+🔬This is a nightly-only experimental API. (iter_array_chunks #100450)
+
+N
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::sum*
+1.11.0 (const: unstable)
+
+fn sum<S>(self) -> Swhere Self: Sized, S: Sum<Self::Item>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::product*
+1.11.0 (const: unstable)
+
+fn product<P>(self) -> Pwhere Self: Sized, P: Product<Self::Item>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::cmp*
+1.5.0 (const: unstable)
+
+fn cmp<I>(self, other: I) -> Orderingwhere I: IntoIterator<Item = Self::Item>, Self::Item: Ord, Self: Sized, ~
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::cmp_by*
+fn cmp_by<I, F>(self, other: I, cmp: F) -> Orderingwhere Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> Ordering, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::partial_cmp*
+1.5.0 (const: unstable)
+
+fn partial_cmp<I>(self, other: I) -> Option<Ordering>where I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Lexicographically
+
+PartialOrd
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::partial_cmp_by*
+fn partial_cmp_by<I, F>(self, other: I, partial_cmp: F) -> Option<Ordering>where Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> Option<Ordering>, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::eq*
+1.5.0 (const: unstable)
+
+fn eq<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialEq<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::eq_by*
+fn eq_by<I, F>(self, other: I, eq: F) -> boolwhere Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::ne*
+1.5.0 (const: unstable)
+
+fn ne<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialEq<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::lt*
+1.5.0 (const: unstable)
+
+fn lt<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::le*
+1.5.0 (const: unstable)
+
+fn le<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::gt*
+1.5.0 (const: unstable)
+
+fn gt<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::ge*
+1.5.0 (const: unstable)
+
+fn ge<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::is_sorted*
+1.82.0 (const: unstable)
+
+fn is_sorted(self) -> boolwhere Self: Sized, Self::Item: PartialOrd, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::is_sorted_by*
+1.82.0 (const: unstable)
+
+fn is_sorted_by<F>(self, compare: F) -> boolwhere Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Drain::is_sorted_by_key*
+1.82.0 (const: unstable)
+
+fn is_sorted_by_key<F, K>(self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> K, K: PartialOrd, ~
+
+Read more
+
+============================================================================
+*rust-api-alloc::collections::binary_heap::DrainSorted*
+alloc::collections::binary_heap::DrainSorted
+
+Итератор для слива элементов `BinaryHeap`.
+
+Связанные элементы ~
+
+|rust-api-alloc::collections::binary_heap::DrainSorted::allocator|
+
+>
+    pub struct DrainSorted<'a, T: Ord, A: Allocator = Global> { /* private fields */ }
+<
+
+ ⁇  Это ночной эксперимент API. (binary_heap_drain_sorted # 59278)
+
+🔬This is a nightly-only experimental API. (binary_heap_drain_sorted #59278)
+
+A draining iterator over the elements of a BinaryHeap.
+
+This struct is created by BinaryHeap::drain_sorted(). See its documentation
+for more.
+
+|rust-api-alloc::collections::binary_heap::BinaryHeap::drain_sorted|
+
+Реализации ~
+
+impl<'a, T: Ord, A: Allocator> DrainSorted<'a, T, A> ~
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::allocator*
+pub fn allocator(&self) -> &A ~
+
+ ⁇  Это ночной эксперимент API. (allocator_ext # 163177)
+
+🔬This is a nightly-only experimental API. (allocator_ext #163177)
+
+Возвращает ссылку на основной распределитель.
+
+Returns a reference to the underlying allocator.
+
+Реализации трейтов ~
+
+impl<'a, T: Debug + Ord, A: Debug + Allocator> Debug for DrainSorted<'a, T, A> ~
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<'a, T: Ord, A: Allocator> Drop for DrainSorted<'a, T, A> ~
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::drop*
+fn drop(&mut self) ~
+
+Удаляет кучу элементов в кучном порядке.
+
+Removes heap elements in heap order.
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::pin_drop*
+fn pin_drop(self: Pin<&mut Self>) ~
+
+Это ночной эксперимент API. (pin_ergonomics # 130494)
+
+🔬This is a nightly-only experimental API. (pin_ergonomics #130494)
+
+Drop::drop
+
+self
+
+Read more
+
+impl<T: Ord, A: Allocator> ExactSizeIterator for DrainSorted<'_, T, A> ~
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::len*
+1.0.0
+
+fn len(&self) -> usize ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::is_empty*
+fn is_empty(&self) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (exact_size_is_empty # 35428)
+
+🔬This is a nightly-only experimental API. (exact_size_is_empty #35428)
+
+true
+
+Read more
+
+impl<T: Ord, A: Allocator> FusedIterator for DrainSorted<'_, T, A> ~
+
+impl<T: Ord, A: Allocator> Iterator for DrainSorted<'_, T, A> ~
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::Item*
+type Item = T ~
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::next*
+fn next(&mut self) -> Option<T> ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::size_hint*
+fn size_hint(&self) -> (usize, Option<usize>) ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::next_chunk*
+fn next_chunk<const N: usize>( &mut self, ) -> Result<[Self::Item; N], IntoIter<Self::Item, N>>where Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_next_chunk # 98326)
+
+🔬This is a nightly-only experimental API. (iter_next_chunk #98326)
+
+N
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::count*
+1.0.0 (const: unstable)
+
+fn count(self) -> usizewhere Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::last*
+1.0.0 (const: unstable)
+
+fn last(self) -> Option<Self::Item>where Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::advance_by*
+fn advance_by(&mut self, n: usize) -> Result<(), NonZero<usize>> ~
+
+ ⁇  Это ночной эксперимент API. (iter_advance_by # 77404)
+
+🔬This is a nightly-only experimental API. (iter_advance_by #77404)
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::nth*
+1.0.0 (const: unstable)
+
+fn nth(&mut self, n: usize) -> Option<Self::Item> ~
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::step_by*
+1.28.0 (const: unstable)
+
+fn step_by(self, step: usize) -> StepBy<Self> ⓘwhere Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::chain*
+1.0.0 (const: unstable)
+
+fn chain<U>(self, other: U) -> Chain<Self, <U as IntoIterator>::IntoIter> ⓘwhere Self: Sized, U: IntoIterator<Item = Self::Item>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::zip*
+1.0.0 (const: unstable)
+
+fn zip<U>(self, other: U) -> Zip<Self, <U as IntoIterator>::IntoIter> ⓘwhere Self: Sized, U: IntoIterator, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::intersperse*
+fn intersperse(self, separator: Self::Item) -> Intersperse<Self> ⓘwhere Self: Sized, Self::Item: Clone, ~
+
+ ⁇  Это ночной эксперимент API. (iter_intersperse # 79524)
+
+🔬This is a nightly-only experimental API. (iter_intersperse #79524)
+
+separator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::intersperse_with*
+fn intersperse_with<G>(self, separator: G) -> IntersperseWith<Self, G> ⓘwhere Self: Sized, G: FnMut() -> Self::Item, ~
+
+ ⁇  Это ночной эксперимент API. (iter_intersperse # 79524)
+
+🔬This is a nightly-only experimental API. (iter_intersperse #79524)
+
+separator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::map*
+1.0.0 (const: unstable)
+
+fn map<B, F>(self, f: F) -> Map<Self, F> ⓘwhere Self: Sized, F: FnMut(Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::for_each*
+1.21.0 (const: unstable)
+
+fn for_each<F>(self, f: F)where Self: Sized, F: FnMut(Self::Item), ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::filter*
+1.0.0 (const: unstable)
+
+fn filter<P>(self, predicate: P) -> Filter<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::filter_map*
+1.0.0 (const: unstable)
+
+fn filter_map<B, F>(self, f: F) -> FilterMap<Self, F> ⓘwhere Self: Sized, F: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::enumerate*
+1.0.0 (const: unstable)
+
+fn enumerate(self) -> Enumerate<Self> ⓘwhere Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::peekable*
+1.0.0 (const: unstable)
+
+fn peekable(self) -> Peekable<Self> ⓘwhere Self: Sized, ~
+
+peek
+
+peek_mut
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::skip_while*
+1.0.0 (const: unstable)
+
+fn skip_while<P>(self, predicate: P) -> SkipWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+skip
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::take_while*
+1.0.0 (const: unstable)
+
+fn take_while<P>(self, predicate: P) -> TakeWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::map_while*
+1.57.0 (const: unstable)
+
+fn map_while<B, P>(self, predicate: P) -> MapWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::skip*
+1.0.0 (const: unstable)
+
+fn skip(self, n: usize) -> Skip<Self> ⓘwhere Self: Sized, ~
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::take*
+1.0.0 (const: unstable)
+
+fn take(self, n: usize) -> Take<Self> ⓘwhere Self: Sized, ~
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::scan*
+1.0.0 (const: unstable)
+
+fn scan<St, B, F>(self, initial_state: St, f: F) -> Scan<Self, St, F> ⓘwhere Self: Sized, F: FnMut(&mut St, Self::Item) -> Option<B>, ~
+
+fold
+
+fold
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::flat_map*
+1.0.0 (const: unstable)
+
+fn flat_map<U, F>(self, f: F) -> FlatMap<Self, U, F> ⓘwhere Self: Sized, U: IntoIterator, F: FnMut(Self::Item) -> U, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::flatten*
+1.29.0 (const: unstable)
+
+fn flatten(self) -> Flatten<Self> ⓘwhere Self: Sized, Self::Item: IntoIterator, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::map_windows*
+fn map_windows<F, R, const N: usize>(self, f: F) -> MapWindows<Self, F, N> ⓘwhere Self: Sized, F: FnMut(&[Self::Item; N]) -> R, ~
+
+ ⁇  Это ночной эксперимент API. (iter_map_windows # 87155)
+
+🔬This is a nightly-only experimental API. (iter_map_windows #87155)
+
+f
+
+N
+
+self
+
+f
+
+slice::windows()
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::fuse*
+1.0.0 (const: unstable)
+
+fn fuse(self) -> Fuse<Self> ⓘwhere Self: Sized, ~
+
+None
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::inspect*
+1.0.0 (const: unstable)
+
+fn inspect<F>(self, f: F) -> Inspect<Self, F> ⓘwhere Self: Sized, F: FnMut(&Self::Item), ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::by_ref*
+1.0.0 (const: unstable)
+
+fn by_ref(&mut self) -> &mut Selfwhere Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::collect*
+1.0.0 (const: unstable)
+
+fn collect<B>(self) -> Bwhere B: FromIterator<Self::Item>, Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::try_collect*
+fn try_collect<B>( &mut self, ) -> <<Self::Item as Try>::Residual as Residual<B>>::TryTypewhere Self: Sized, Self::Item: Try, <Self::Item as Try>::Residual: Residual<B>, B: FromIterator<<Self::Item as Try>::Output>, ~
+
+ ⁇  Это ночной эксперимент API. (iterator_try_collect # 94047)
+
+🔬This is a nightly-only experimental API. (iterator_try_collect #94047)
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::collect_into*
+fn collect_into<E>(self, collection: &mut E) -> &mut Ewhere E: Extend<Self::Item>, Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_collect_into # 94780)
+
+🔬This is a nightly-only experimental API. (iter_collect_into #94780)
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::partition*
+1.0.0 (const: unstable)
+
+fn partition<B, F>(self, f: F) -> (B, B)where Self: Sized, B: Default + Extend<Self::Item>, F: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::is_partitioned*
+fn is_partitioned<P>(self, predicate: P) -> boolwhere Self: Sized, P: FnMut(Self::Item) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_is_partitioned # 62544)
+
+🔬This is a nightly-only experimental API. (iter_is_partitioned #62544)
+
+true
+
+false
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::try_fold*
+1.27.0 (const: unstable)
+
+fn try_fold<B, F, R>(&mut self, init: B, f: F) -> Rwhere Self: Sized, F: FnMut(B, Self::Item) -> R, R: Try<Output = B>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::try_for_each*
+1.27.0 (const: unstable)
+
+fn try_for_each<F, R>(&mut self, f: F) -> Rwhere Self: Sized, F: FnMut(Self::Item) -> R, R: Try<Output = ()>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::fold*
+1.0.0 (const: unstable)
+
+fn fold<B, F>(self, init: B, f: F) -> Bwhere Self: Sized, F: FnMut(B, Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::reduce*
+1.51.0 (const: unstable)
+
+fn reduce<F>(self, f: F) -> Option<Self::Item>where Self: Sized, F: FnMut(Self::Item, Self::Item) -> Self::Item, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::try_reduce*
+fn try_reduce<R>( &mut self, f: impl FnMut(Self::Item, Self::Item) -> R, ) -> <<R as Try>::Residual as Residual<Option<<R as Try>::Output>>>::TryTypewhere Self: Sized, R: Try<Output = Self::Item>, <R as Try>::Residual: Residual<Option<Self::Item>>, ~
+
+ ⁇  Это ночной эксперимент API. (iterator_try_reduce # 87053)
+
+🔬This is a nightly-only experimental API. (iterator_try_reduce #87053)
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::all*
+1.0.0 (const: unstable)
+
+fn all<F>(&mut self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::any*
+1.0.0 (const: unstable)
+
+fn any<F>(&mut self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::find*
+1.0.0 (const: unstable)
+
+fn find<P>(&mut self, predicate: P) -> Option<Self::Item>where Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::find_map*
+1.30.0 (const: unstable)
+
+fn find_map<B, F>(&mut self, f: F) -> Option<B>where Self: Sized, F: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::try_find*
+fn try_find<R>( &mut self, f: impl FnMut(&Self::Item) -> R, ) -> <<R as Try>::Residual as Residual<Option<Self::Item>>>::TryTypewhere Self: Sized, R: Try<Output = bool>, <R as Try>::Residual: Residual<Option<Self::Item>>, ~
+
+ ⁇  Это ночной эксперимент API. (try_find # 63178)
+
+🔬This is a nightly-only experimental API. (try_find #63178)
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::position*
+1.0.0 (const: unstable)
+
+fn position<P>(&mut self, predicate: P) -> Option<usize>where Self: Sized, P: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::max*
+1.0.0 (const: unstable)
+
+fn max(self) -> Option<Self::Item>where Self: Sized, Self::Item: Ord, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::min*
+1.0.0 (const: unstable)
+
+fn min(self) -> Option<Self::Item>where Self: Sized, Self::Item: Ord, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::max_by_key*
+1.6.0 (const: unstable)
+
+fn max_by_key<B, F>(self, f: F) -> Option<Self::Item>where B: Ord, Self: Sized, F: FnMut(&Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::max_by*
+1.15.0 (const: unstable)
+
+fn max_by<F>(self, compare: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> Ordering, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::min_by_key*
+1.6.0 (const: unstable)
+
+fn min_by_key<B, F>(self, f: F) -> Option<Self::Item>where B: Ord, Self: Sized, F: FnMut(&Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::min_by*
+1.15.0 (const: unstable)
+
+fn min_by<F>(self, compare: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> Ordering, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::unzip*
+1.0.0 (const: unstable)
+
+fn unzip<A, B, FromA, FromB>(self) -> (FromA, FromB)where FromA: Default + Extend<A>, FromB: Default + Extend<B>, Self: Sized + Iterator<Item = (A, B)>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::copied*
+1.36.0 (const: unstable)
+
+fn copied<'a, T>(self) -> Copied<Self> ⓘwhere T: Copy + 'a, Self: Sized + Iterator<Item = &'a T>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::cloned*
+1.0.0 (const: unstable)
+
+fn cloned<'a, T>(self) -> Cloned<Self> ⓘwhere T: Clone + 'a, Self: Sized + Iterator<Item = &'a T>, ~
+
+clone
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::array_chunks*
+fn array_chunks<const N: usize>(self) -> ArrayChunks<Self, N> ⓘwhere Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_array_chunks # 100450)
+
+🔬This is a nightly-only experimental API. (iter_array_chunks #100450)
+
+N
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::sum*
+1.11.0 (const: unstable)
+
+fn sum<S>(self) -> Swhere Self: Sized, S: Sum<Self::Item>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::product*
+1.11.0 (const: unstable)
+
+fn product<P>(self) -> Pwhere Self: Sized, P: Product<Self::Item>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::cmp*
+1.5.0 (const: unstable)
+
+fn cmp<I>(self, other: I) -> Orderingwhere I: IntoIterator<Item = Self::Item>, Self::Item: Ord, Self: Sized, ~
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::cmp_by*
+fn cmp_by<I, F>(self, other: I, cmp: F) -> Orderingwhere Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> Ordering, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::partial_cmp*
+1.5.0 (const: unstable)
+
+fn partial_cmp<I>(self, other: I) -> Option<Ordering>where I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Lexicographically
+
+PartialOrd
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::partial_cmp_by*
+fn partial_cmp_by<I, F>(self, other: I, partial_cmp: F) -> Option<Ordering>where Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> Option<Ordering>, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::eq*
+1.5.0 (const: unstable)
+
+fn eq<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialEq<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::eq_by*
+fn eq_by<I, F>(self, other: I, eq: F) -> boolwhere Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::ne*
+1.5.0 (const: unstable)
+
+fn ne<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialEq<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::lt*
+1.5.0 (const: unstable)
+
+fn lt<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::le*
+1.5.0 (const: unstable)
+
+fn le<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::gt*
+1.5.0 (const: unstable)
+
+fn gt<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::ge*
+1.5.0 (const: unstable)
+
+fn ge<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::is_sorted*
+1.82.0 (const: unstable)
+
+fn is_sorted(self) -> boolwhere Self: Sized, Self::Item: PartialOrd, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::is_sorted_by*
+1.82.0 (const: unstable)
+
+fn is_sorted_by<F>(self, compare: F) -> boolwhere Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::DrainSorted::is_sorted_by_key*
+1.82.0 (const: unstable)
+
+fn is_sorted_by_key<F, K>(self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> K, K: PartialOrd, ~
+
+Read more
+
+impl<T: Ord, A: Allocator> TrustedLen for DrainSorted<'_, T, A> ~
+
+============================================================================
+*rust-api-alloc::collections::binary_heap::IntoIter*
+alloc::collections::binary_heap::IntoIter
+
+Итератор владения над элементами `BinaryHeap`.
+
+Связанные элементы ~
+
+|rust-api-alloc::collections::binary_heap::IntoIter::allocator|
+
+>
+    pub struct IntoIter<T, A: Allocator = Global> { /* private fields */ }
+<
+
+An owning iterator over the elements of a BinaryHeap.
+
+This struct is created by BinaryHeap::into_iter() (provided by the
+IntoIterator trait). See its documentation for more.
+
+|rust-api-alloc::collections::binary_heap::BinaryHeap::into_iter|
+|rust-api-core::iter::traits::collect::IntoIterator|
+
+Реализации ~
+
+impl<T, A: Allocator> IntoIter<T, A> ~
+
+*rust-api-alloc::collections::binary_heap::IntoIter::allocator*
+pub fn allocator(&self) -> &A ~
+
+ ⁇  Это ночной эксперимент API. (allocator_ext # 163177)
+
+🔬This is a nightly-only experimental API. (allocator_ext #163177)
+
+Возвращает ссылку на основной распределитель.
+
+Returns a reference to the underlying allocator.
+
+Реализации трейтов ~
+
+1.0.0
+
+impl<T: Clone, A: Clone + Allocator> Clone for IntoIter<T, A> ~
+
+*rust-api-alloc::collections::binary_heap::IntoIter::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self) ~
+
+source
+
+Read more
+
+1.17.0
+
+impl<T: Debug, A: Allocator> Debug for IntoIter<T, A> ~
+
+*rust-api-alloc::collections::binary_heap::IntoIter::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.70.0
+
+impl<T> Default for IntoIter<T> ~
+
+*rust-api-alloc::collections::binary_heap::IntoIter::default*
+fn default() -> Self ~
+
+Создает пустой binary_heap::IntoIter.
+
+Creates an empty binary_heap::IntoIter.
+
+>
+    let iter: binary_heap::IntoIter<u8> = Default::default();
+    assert_eq!(iter.len(), 0);
+<
+
+1.0.0
+
+impl<T, A: Allocator> DoubleEndedIterator for IntoIter<T, A> ~
+
+*rust-api-alloc::collections::binary_heap::IntoIter::next_back*
+fn next_back(&mut self) -> Option<T> ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::next_chunk_back*
+fn next_chunk_back<const N: usize>( &mut self, ) -> Result<[Self::Item; N], IntoIter<Self::Item, N>>where Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_next_chunk # 98326)
+
+🔬This is a nightly-only experimental API. (iter_next_chunk #98326)
+
+N
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::advance_back_by*
+fn advance_back_by(&mut self, n: usize) -> Result<(), NonZero<usize>> ~
+
+ ⁇  Это ночной эксперимент API. (iter_advance_by # 77404)
+
+🔬This is a nightly-only experimental API. (iter_advance_by #77404)
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::nth_back*
+1.37.0 (const: unstable)
+
+fn nth_back(&mut self, n: usize) -> Option<Self::Item> ~
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::try_rfold*
+1.27.0 (const: unstable)
+
+fn try_rfold<B, F, R>(&mut self, init: B, f: F) -> Rwhere Self: Sized, F: FnMut(B, Self::Item) -> R, R: Try<Output = B>, ~
+
+Iterator::try_fold()
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::rfold*
+1.27.0 (const: unstable)
+
+fn rfold<B, F>(self, init: B, f: F) -> Bwhere Self: Sized, F: FnMut(B, Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::rfind*
+1.27.0 (const: unstable)
+
+fn rfind<P>(&mut self, predicate: P) -> Option<Self::Item>where Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+1.0.0
+
+impl<T, A: Allocator> ExactSizeIterator for IntoIter<T, A> ~
+
+*rust-api-alloc::collections::binary_heap::IntoIter::is_empty*
+fn is_empty(&self) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (exact_size_is_empty # 35428)
+
+🔬This is a nightly-only experimental API. (exact_size_is_empty #35428)
+
+true
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::len*
+1.0.0
+
+fn len(&self) -> usize ~
+
+Read more
+
+1.26.0
+
+impl<T, A: Allocator> FusedIterator for IntoIter<T, A> ~
+
+1.0.0
+
+impl<T, A: Allocator> Iterator for IntoIter<T, A> ~
+
+*rust-api-alloc::collections::binary_heap::IntoIter::Item*
+type Item = T ~
+
+*rust-api-alloc::collections::binary_heap::IntoIter::next*
+fn next(&mut self) -> Option<T> ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::size_hint*
+fn size_hint(&self) -> (usize, Option<usize>) ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::next_chunk*
+fn next_chunk<const N: usize>( &mut self, ) -> Result<[Self::Item; N], IntoIter<Self::Item, N>>where Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_next_chunk # 98326)
+
+🔬This is a nightly-only experimental API. (iter_next_chunk #98326)
+
+N
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::count*
+1.0.0 (const: unstable)
+
+fn count(self) -> usizewhere Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::last*
+1.0.0 (const: unstable)
+
+fn last(self) -> Option<Self::Item>where Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::advance_by*
+fn advance_by(&mut self, n: usize) -> Result<(), NonZero<usize>> ~
+
+ ⁇  Это ночной эксперимент API. (iter_advance_by # 77404)
+
+🔬This is a nightly-only experimental API. (iter_advance_by #77404)
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::nth*
+1.0.0 (const: unstable)
+
+fn nth(&mut self, n: usize) -> Option<Self::Item> ~
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::step_by*
+1.28.0 (const: unstable)
+
+fn step_by(self, step: usize) -> StepBy<Self> ⓘwhere Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::chain*
+1.0.0 (const: unstable)
+
+fn chain<U>(self, other: U) -> Chain<Self, <U as IntoIterator>::IntoIter> ⓘwhere Self: Sized, U: IntoIterator<Item = Self::Item>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::zip*
+1.0.0 (const: unstable)
+
+fn zip<U>(self, other: U) -> Zip<Self, <U as IntoIterator>::IntoIter> ⓘwhere Self: Sized, U: IntoIterator, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::intersperse*
+fn intersperse(self, separator: Self::Item) -> Intersperse<Self> ⓘwhere Self: Sized, Self::Item: Clone, ~
+
+ ⁇  Это ночной эксперимент API. (iter_intersperse # 79524)
+
+🔬This is a nightly-only experimental API. (iter_intersperse #79524)
+
+separator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::intersperse_with*
+fn intersperse_with<G>(self, separator: G) -> IntersperseWith<Self, G> ⓘwhere Self: Sized, G: FnMut() -> Self::Item, ~
+
+ ⁇  Это ночной эксперимент API. (iter_intersperse # 79524)
+
+🔬This is a nightly-only experimental API. (iter_intersperse #79524)
+
+separator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::map*
+1.0.0 (const: unstable)
+
+fn map<B, F>(self, f: F) -> Map<Self, F> ⓘwhere Self: Sized, F: FnMut(Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::for_each*
+1.21.0 (const: unstable)
+
+fn for_each<F>(self, f: F)where Self: Sized, F: FnMut(Self::Item), ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::filter*
+1.0.0 (const: unstable)
+
+fn filter<P>(self, predicate: P) -> Filter<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::filter_map*
+1.0.0 (const: unstable)
+
+fn filter_map<B, F>(self, f: F) -> FilterMap<Self, F> ⓘwhere Self: Sized, F: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::enumerate*
+1.0.0 (const: unstable)
+
+fn enumerate(self) -> Enumerate<Self> ⓘwhere Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::peekable*
+1.0.0 (const: unstable)
+
+fn peekable(self) -> Peekable<Self> ⓘwhere Self: Sized, ~
+
+peek
+
+peek_mut
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::skip_while*
+1.0.0 (const: unstable)
+
+fn skip_while<P>(self, predicate: P) -> SkipWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+skip
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::take_while*
+1.0.0 (const: unstable)
+
+fn take_while<P>(self, predicate: P) -> TakeWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::map_while*
+1.57.0 (const: unstable)
+
+fn map_while<B, P>(self, predicate: P) -> MapWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::skip*
+1.0.0 (const: unstable)
+
+fn skip(self, n: usize) -> Skip<Self> ⓘwhere Self: Sized, ~
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::take*
+1.0.0 (const: unstable)
+
+fn take(self, n: usize) -> Take<Self> ⓘwhere Self: Sized, ~
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::scan*
+1.0.0 (const: unstable)
+
+fn scan<St, B, F>(self, initial_state: St, f: F) -> Scan<Self, St, F> ⓘwhere Self: Sized, F: FnMut(&mut St, Self::Item) -> Option<B>, ~
+
+fold
+
+fold
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::flat_map*
+1.0.0 (const: unstable)
+
+fn flat_map<U, F>(self, f: F) -> FlatMap<Self, U, F> ⓘwhere Self: Sized, U: IntoIterator, F: FnMut(Self::Item) -> U, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::flatten*
+1.29.0 (const: unstable)
+
+fn flatten(self) -> Flatten<Self> ⓘwhere Self: Sized, Self::Item: IntoIterator, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::map_windows*
+fn map_windows<F, R, const N: usize>(self, f: F) -> MapWindows<Self, F, N> ⓘwhere Self: Sized, F: FnMut(&[Self::Item; N]) -> R, ~
+
+ ⁇  Это ночной эксперимент API. (iter_map_windows # 87155)
+
+🔬This is a nightly-only experimental API. (iter_map_windows #87155)
+
+f
+
+N
+
+self
+
+f
+
+slice::windows()
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::fuse*
+1.0.0 (const: unstable)
+
+fn fuse(self) -> Fuse<Self> ⓘwhere Self: Sized, ~
+
+None
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::inspect*
+1.0.0 (const: unstable)
+
+fn inspect<F>(self, f: F) -> Inspect<Self, F> ⓘwhere Self: Sized, F: FnMut(&Self::Item), ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::by_ref*
+1.0.0 (const: unstable)
+
+fn by_ref(&mut self) -> &mut Selfwhere Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::collect*
+1.0.0 (const: unstable)
+
+fn collect<B>(self) -> Bwhere B: FromIterator<Self::Item>, Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::try_collect*
+fn try_collect<B>( &mut self, ) -> <<Self::Item as Try>::Residual as Residual<B>>::TryTypewhere Self: Sized, Self::Item: Try, <Self::Item as Try>::Residual: Residual<B>, B: FromIterator<<Self::Item as Try>::Output>, ~
+
+ ⁇  Это ночной эксперимент API. (iterator_try_collect # 94047)
+
+🔬This is a nightly-only experimental API. (iterator_try_collect #94047)
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::collect_into*
+fn collect_into<E>(self, collection: &mut E) -> &mut Ewhere E: Extend<Self::Item>, Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_collect_into # 94780)
+
+🔬This is a nightly-only experimental API. (iter_collect_into #94780)
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::partition*
+1.0.0 (const: unstable)
+
+fn partition<B, F>(self, f: F) -> (B, B)where Self: Sized, B: Default + Extend<Self::Item>, F: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::partition_in_place*
+fn partition_in_place<'a, T, P>(self, predicate: P) -> usizewhere T: 'a, Self: Sized + DoubleEndedIterator<Item = &'a mut T>, P: FnMut(&T) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_partition_in_place # 62543)
+
+🔬This is a nightly-only experimental API. (iter_partition_in_place #62543)
+
+true
+
+false
+
+true
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::is_partitioned*
+fn is_partitioned<P>(self, predicate: P) -> boolwhere Self: Sized, P: FnMut(Self::Item) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_is_partitioned # 62544)
+
+🔬This is a nightly-only experimental API. (iter_is_partitioned #62544)
+
+true
+
+false
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::try_fold*
+1.27.0 (const: unstable)
+
+fn try_fold<B, F, R>(&mut self, init: B, f: F) -> Rwhere Self: Sized, F: FnMut(B, Self::Item) -> R, R: Try<Output = B>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::try_for_each*
+1.27.0 (const: unstable)
+
+fn try_for_each<F, R>(&mut self, f: F) -> Rwhere Self: Sized, F: FnMut(Self::Item) -> R, R: Try<Output = ()>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::fold*
+1.0.0 (const: unstable)
+
+fn fold<B, F>(self, init: B, f: F) -> Bwhere Self: Sized, F: FnMut(B, Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::reduce*
+1.51.0 (const: unstable)
+
+fn reduce<F>(self, f: F) -> Option<Self::Item>where Self: Sized, F: FnMut(Self::Item, Self::Item) -> Self::Item, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::try_reduce*
+fn try_reduce<R>( &mut self, f: impl FnMut(Self::Item, Self::Item) -> R, ) -> <<R as Try>::Residual as Residual<Option<<R as Try>::Output>>>::TryTypewhere Self: Sized, R: Try<Output = Self::Item>, <R as Try>::Residual: Residual<Option<Self::Item>>, ~
+
+ ⁇  Это ночной эксперимент API. (iterator_try_reduce # 87053)
+
+🔬This is a nightly-only experimental API. (iterator_try_reduce #87053)
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::all*
+1.0.0 (const: unstable)
+
+fn all<F>(&mut self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::any*
+1.0.0 (const: unstable)
+
+fn any<F>(&mut self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::find*
+1.0.0 (const: unstable)
+
+fn find<P>(&mut self, predicate: P) -> Option<Self::Item>where Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::find_map*
+1.30.0 (const: unstable)
+
+fn find_map<B, F>(&mut self, f: F) -> Option<B>where Self: Sized, F: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::try_find*
+fn try_find<R>( &mut self, f: impl FnMut(&Self::Item) -> R, ) -> <<R as Try>::Residual as Residual<Option<Self::Item>>>::TryTypewhere Self: Sized, R: Try<Output = bool>, <R as Try>::Residual: Residual<Option<Self::Item>>, ~
+
+ ⁇  Это ночной эксперимент API. (try_find # 63178)
+
+🔬This is a nightly-only experimental API. (try_find #63178)
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::position*
+1.0.0 (const: unstable)
+
+fn position<P>(&mut self, predicate: P) -> Option<usize>where Self: Sized, P: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::rposition*
+1.0.0 (const: unstable)
+
+fn rposition<P>(&mut self, predicate: P) -> Option<usize>where P: FnMut(Self::Item) -> bool, Self: Sized + ExactSizeIterator + DoubleEndedIterator, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::max*
+1.0.0 (const: unstable)
+
+fn max(self) -> Option<Self::Item>where Self: Sized, Self::Item: Ord, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::min*
+1.0.0 (const: unstable)
+
+fn min(self) -> Option<Self::Item>where Self: Sized, Self::Item: Ord, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::max_by_key*
+1.6.0 (const: unstable)
+
+fn max_by_key<B, F>(self, f: F) -> Option<Self::Item>where B: Ord, Self: Sized, F: FnMut(&Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::max_by*
+1.15.0 (const: unstable)
+
+fn max_by<F>(self, compare: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> Ordering, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::min_by_key*
+1.6.0 (const: unstable)
+
+fn min_by_key<B, F>(self, f: F) -> Option<Self::Item>where B: Ord, Self: Sized, F: FnMut(&Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::min_by*
+1.15.0 (const: unstable)
+
+fn min_by<F>(self, compare: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> Ordering, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::rev*
+1.0.0 (const: unstable)
+
+fn rev(self) -> Rev<Self> ⓘwhere Self: Sized + DoubleEndedIterator, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::unzip*
+1.0.0 (const: unstable)
+
+fn unzip<A, B, FromA, FromB>(self) -> (FromA, FromB)where FromA: Default + Extend<A>, FromB: Default + Extend<B>, Self: Sized + Iterator<Item = (A, B)>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::copied*
+1.36.0 (const: unstable)
+
+fn copied<'a, T>(self) -> Copied<Self> ⓘwhere T: Copy + 'a, Self: Sized + Iterator<Item = &'a T>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::cloned*
+1.0.0 (const: unstable)
+
+fn cloned<'a, T>(self) -> Cloned<Self> ⓘwhere T: Clone + 'a, Self: Sized + Iterator<Item = &'a T>, ~
+
+clone
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::cycle*
+1.0.0 (const: unstable)
+
+fn cycle(self) -> Cycle<Self> ⓘwhere Self: Sized + Clone, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::array_chunks*
+fn array_chunks<const N: usize>(self) -> ArrayChunks<Self, N> ⓘwhere Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_array_chunks # 100450)
+
+🔬This is a nightly-only experimental API. (iter_array_chunks #100450)
+
+N
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::sum*
+1.11.0 (const: unstable)
+
+fn sum<S>(self) -> Swhere Self: Sized, S: Sum<Self::Item>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::product*
+1.11.0 (const: unstable)
+
+fn product<P>(self) -> Pwhere Self: Sized, P: Product<Self::Item>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::cmp*
+1.5.0 (const: unstable)
+
+fn cmp<I>(self, other: I) -> Orderingwhere I: IntoIterator<Item = Self::Item>, Self::Item: Ord, Self: Sized, ~
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::cmp_by*
+fn cmp_by<I, F>(self, other: I, cmp: F) -> Orderingwhere Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> Ordering, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::partial_cmp*
+1.5.0 (const: unstable)
+
+fn partial_cmp<I>(self, other: I) -> Option<Ordering>where I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Lexicographically
+
+PartialOrd
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::partial_cmp_by*
+fn partial_cmp_by<I, F>(self, other: I, partial_cmp: F) -> Option<Ordering>where Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> Option<Ordering>, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::eq*
+1.5.0 (const: unstable)
+
+fn eq<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialEq<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::eq_by*
+fn eq_by<I, F>(self, other: I, eq: F) -> boolwhere Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::ne*
+1.5.0 (const: unstable)
+
+fn ne<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialEq<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::lt*
+1.5.0 (const: unstable)
+
+fn lt<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::le*
+1.5.0 (const: unstable)
+
+fn le<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::gt*
+1.5.0 (const: unstable)
+
+fn gt<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::ge*
+1.5.0 (const: unstable)
+
+fn ge<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::is_sorted*
+1.82.0 (const: unstable)
+
+fn is_sorted(self) -> boolwhere Self: Sized, Self::Item: PartialOrd, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::is_sorted_by*
+1.82.0 (const: unstable)
+
+fn is_sorted_by<F>(self, compare: F) -> boolwhere Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIter::is_sorted_by_key*
+1.82.0 (const: unstable)
+
+fn is_sorted_by_key<F, K>(self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> K, K: PartialOrd, ~
+
+Read more
+
+============================================================================
+*rust-api-alloc::collections::binary_heap::IntoIterSorted*
+alloc::collections::binary_heap::IntoIterSorted
+
+Документация API для структуры Rust `IntoIterSorted` в ящике `alloc`.
+
+Связанные элементы ~
+
+|rust-api-alloc::collections::binary_heap::IntoIterSorted::allocator|
+
+>
+    pub struct IntoIterSorted<T, A: Allocator = Global> { /* private fields */ }
+<
+
+ ⁇  Это ночной эксперимент API. (binary_heap_into_iter_sorted # 59278)
+
+🔬This is a nightly-only experimental API. (binary_heap_into_iter_sorted
+#59278)
+
+Реализации ~
+
+impl<T, A: Allocator> IntoIterSorted<T, A> ~
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::allocator*
+pub fn allocator(&self) -> &A ~
+
+ ⁇  Это ночной эксперимент API. (allocator_ext # 163177)
+
+🔬This is a nightly-only experimental API. (allocator_ext #163177)
+
+Возвращает ссылку на основной распределитель.
+
+Returns a reference to the underlying allocator.
+
+Реализации трейтов ~
+
+impl<T: Clone, A: Clone + Allocator> Clone for IntoIterSorted<T, A> ~
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self) ~
+
+source
+
+Read more
+
+impl<T: Debug, A: Debug + Allocator> Debug for IntoIterSorted<T, A> ~
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<T: Ord, A: Allocator> ExactSizeIterator for IntoIterSorted<T, A> ~
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::len*
+1.0.0
+
+fn len(&self) -> usize ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::is_empty*
+fn is_empty(&self) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (exact_size_is_empty # 35428)
+
+🔬This is a nightly-only experimental API. (exact_size_is_empty #35428)
+
+true
+
+Read more
+
+impl<T: Ord, A: Allocator> FusedIterator for IntoIterSorted<T, A> ~
+
+impl<T: Ord, A: Allocator> Iterator for IntoIterSorted<T, A> ~
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::Item*
+type Item = T ~
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::next*
+fn next(&mut self) -> Option<T> ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::size_hint*
+fn size_hint(&self) -> (usize, Option<usize>) ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::next_chunk*
+fn next_chunk<const N: usize>( &mut self, ) -> Result<[Self::Item; N], IntoIter<Self::Item, N>>where Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_next_chunk # 98326)
+
+🔬This is a nightly-only experimental API. (iter_next_chunk #98326)
+
+N
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::count*
+1.0.0 (const: unstable)
+
+fn count(self) -> usizewhere Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::last*
+1.0.0 (const: unstable)
+
+fn last(self) -> Option<Self::Item>where Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::advance_by*
+fn advance_by(&mut self, n: usize) -> Result<(), NonZero<usize>> ~
+
+ ⁇  Это ночной эксперимент API. (iter_advance_by # 77404)
+
+🔬This is a nightly-only experimental API. (iter_advance_by #77404)
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::nth*
+1.0.0 (const: unstable)
+
+fn nth(&mut self, n: usize) -> Option<Self::Item> ~
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::step_by*
+1.28.0 (const: unstable)
+
+fn step_by(self, step: usize) -> StepBy<Self> ⓘwhere Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::chain*
+1.0.0 (const: unstable)
+
+fn chain<U>(self, other: U) -> Chain<Self, <U as IntoIterator>::IntoIter> ⓘwhere Self: Sized, U: IntoIterator<Item = Self::Item>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::zip*
+1.0.0 (const: unstable)
+
+fn zip<U>(self, other: U) -> Zip<Self, <U as IntoIterator>::IntoIter> ⓘwhere Self: Sized, U: IntoIterator, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::intersperse*
+fn intersperse(self, separator: Self::Item) -> Intersperse<Self> ⓘwhere Self: Sized, Self::Item: Clone, ~
+
+ ⁇  Это ночной эксперимент API. (iter_intersperse # 79524)
+
+🔬This is a nightly-only experimental API. (iter_intersperse #79524)
+
+separator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::intersperse_with*
+fn intersperse_with<G>(self, separator: G) -> IntersperseWith<Self, G> ⓘwhere Self: Sized, G: FnMut() -> Self::Item, ~
+
+ ⁇  Это ночной эксперимент API. (iter_intersperse # 79524)
+
+🔬This is a nightly-only experimental API. (iter_intersperse #79524)
+
+separator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::map*
+1.0.0 (const: unstable)
+
+fn map<B, F>(self, f: F) -> Map<Self, F> ⓘwhere Self: Sized, F: FnMut(Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::for_each*
+1.21.0 (const: unstable)
+
+fn for_each<F>(self, f: F)where Self: Sized, F: FnMut(Self::Item), ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::filter*
+1.0.0 (const: unstable)
+
+fn filter<P>(self, predicate: P) -> Filter<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::filter_map*
+1.0.0 (const: unstable)
+
+fn filter_map<B, F>(self, f: F) -> FilterMap<Self, F> ⓘwhere Self: Sized, F: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::enumerate*
+1.0.0 (const: unstable)
+
+fn enumerate(self) -> Enumerate<Self> ⓘwhere Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::peekable*
+1.0.0 (const: unstable)
+
+fn peekable(self) -> Peekable<Self> ⓘwhere Self: Sized, ~
+
+peek
+
+peek_mut
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::skip_while*
+1.0.0 (const: unstable)
+
+fn skip_while<P>(self, predicate: P) -> SkipWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+skip
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::take_while*
+1.0.0 (const: unstable)
+
+fn take_while<P>(self, predicate: P) -> TakeWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::map_while*
+1.57.0 (const: unstable)
+
+fn map_while<B, P>(self, predicate: P) -> MapWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::skip*
+1.0.0 (const: unstable)
+
+fn skip(self, n: usize) -> Skip<Self> ⓘwhere Self: Sized, ~
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::take*
+1.0.0 (const: unstable)
+
+fn take(self, n: usize) -> Take<Self> ⓘwhere Self: Sized, ~
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::scan*
+1.0.0 (const: unstable)
+
+fn scan<St, B, F>(self, initial_state: St, f: F) -> Scan<Self, St, F> ⓘwhere Self: Sized, F: FnMut(&mut St, Self::Item) -> Option<B>, ~
+
+fold
+
+fold
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::flat_map*
+1.0.0 (const: unstable)
+
+fn flat_map<U, F>(self, f: F) -> FlatMap<Self, U, F> ⓘwhere Self: Sized, U: IntoIterator, F: FnMut(Self::Item) -> U, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::flatten*
+1.29.0 (const: unstable)
+
+fn flatten(self) -> Flatten<Self> ⓘwhere Self: Sized, Self::Item: IntoIterator, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::map_windows*
+fn map_windows<F, R, const N: usize>(self, f: F) -> MapWindows<Self, F, N> ⓘwhere Self: Sized, F: FnMut(&[Self::Item; N]) -> R, ~
+
+ ⁇  Это ночной эксперимент API. (iter_map_windows # 87155)
+
+🔬This is a nightly-only experimental API. (iter_map_windows #87155)
+
+f
+
+N
+
+self
+
+f
+
+slice::windows()
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::fuse*
+1.0.0 (const: unstable)
+
+fn fuse(self) -> Fuse<Self> ⓘwhere Self: Sized, ~
+
+None
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::inspect*
+1.0.0 (const: unstable)
+
+fn inspect<F>(self, f: F) -> Inspect<Self, F> ⓘwhere Self: Sized, F: FnMut(&Self::Item), ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::by_ref*
+1.0.0 (const: unstable)
+
+fn by_ref(&mut self) -> &mut Selfwhere Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::collect*
+1.0.0 (const: unstable)
+
+fn collect<B>(self) -> Bwhere B: FromIterator<Self::Item>, Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::try_collect*
+fn try_collect<B>( &mut self, ) -> <<Self::Item as Try>::Residual as Residual<B>>::TryTypewhere Self: Sized, Self::Item: Try, <Self::Item as Try>::Residual: Residual<B>, B: FromIterator<<Self::Item as Try>::Output>, ~
+
+ ⁇  Это ночной эксперимент API. (iterator_try_collect # 94047)
+
+🔬This is a nightly-only experimental API. (iterator_try_collect #94047)
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::collect_into*
+fn collect_into<E>(self, collection: &mut E) -> &mut Ewhere E: Extend<Self::Item>, Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_collect_into # 94780)
+
+🔬This is a nightly-only experimental API. (iter_collect_into #94780)
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::partition*
+1.0.0 (const: unstable)
+
+fn partition<B, F>(self, f: F) -> (B, B)where Self: Sized, B: Default + Extend<Self::Item>, F: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::is_partitioned*
+fn is_partitioned<P>(self, predicate: P) -> boolwhere Self: Sized, P: FnMut(Self::Item) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_is_partitioned # 62544)
+
+🔬This is a nightly-only experimental API. (iter_is_partitioned #62544)
+
+true
+
+false
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::try_fold*
+1.27.0 (const: unstable)
+
+fn try_fold<B, F, R>(&mut self, init: B, f: F) -> Rwhere Self: Sized, F: FnMut(B, Self::Item) -> R, R: Try<Output = B>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::try_for_each*
+1.27.0 (const: unstable)
+
+fn try_for_each<F, R>(&mut self, f: F) -> Rwhere Self: Sized, F: FnMut(Self::Item) -> R, R: Try<Output = ()>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::fold*
+1.0.0 (const: unstable)
+
+fn fold<B, F>(self, init: B, f: F) -> Bwhere Self: Sized, F: FnMut(B, Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::reduce*
+1.51.0 (const: unstable)
+
+fn reduce<F>(self, f: F) -> Option<Self::Item>where Self: Sized, F: FnMut(Self::Item, Self::Item) -> Self::Item, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::try_reduce*
+fn try_reduce<R>( &mut self, f: impl FnMut(Self::Item, Self::Item) -> R, ) -> <<R as Try>::Residual as Residual<Option<<R as Try>::Output>>>::TryTypewhere Self: Sized, R: Try<Output = Self::Item>, <R as Try>::Residual: Residual<Option<Self::Item>>, ~
+
+ ⁇  Это ночной эксперимент API. (iterator_try_reduce # 87053)
+
+🔬This is a nightly-only experimental API. (iterator_try_reduce #87053)
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::all*
+1.0.0 (const: unstable)
+
+fn all<F>(&mut self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::any*
+1.0.0 (const: unstable)
+
+fn any<F>(&mut self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::find*
+1.0.0 (const: unstable)
+
+fn find<P>(&mut self, predicate: P) -> Option<Self::Item>where Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::find_map*
+1.30.0 (const: unstable)
+
+fn find_map<B, F>(&mut self, f: F) -> Option<B>where Self: Sized, F: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::try_find*
+fn try_find<R>( &mut self, f: impl FnMut(&Self::Item) -> R, ) -> <<R as Try>::Residual as Residual<Option<Self::Item>>>::TryTypewhere Self: Sized, R: Try<Output = bool>, <R as Try>::Residual: Residual<Option<Self::Item>>, ~
+
+ ⁇  Это ночной эксперимент API. (try_find # 63178)
+
+🔬This is a nightly-only experimental API. (try_find #63178)
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::position*
+1.0.0 (const: unstable)
+
+fn position<P>(&mut self, predicate: P) -> Option<usize>where Self: Sized, P: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::max*
+1.0.0 (const: unstable)
+
+fn max(self) -> Option<Self::Item>where Self: Sized, Self::Item: Ord, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::min*
+1.0.0 (const: unstable)
+
+fn min(self) -> Option<Self::Item>where Self: Sized, Self::Item: Ord, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::max_by_key*
+1.6.0 (const: unstable)
+
+fn max_by_key<B, F>(self, f: F) -> Option<Self::Item>where B: Ord, Self: Sized, F: FnMut(&Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::max_by*
+1.15.0 (const: unstable)
+
+fn max_by<F>(self, compare: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> Ordering, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::min_by_key*
+1.6.0 (const: unstable)
+
+fn min_by_key<B, F>(self, f: F) -> Option<Self::Item>where B: Ord, Self: Sized, F: FnMut(&Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::min_by*
+1.15.0 (const: unstable)
+
+fn min_by<F>(self, compare: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> Ordering, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::unzip*
+1.0.0 (const: unstable)
+
+fn unzip<A, B, FromA, FromB>(self) -> (FromA, FromB)where FromA: Default + Extend<A>, FromB: Default + Extend<B>, Self: Sized + Iterator<Item = (A, B)>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::copied*
+1.36.0 (const: unstable)
+
+fn copied<'a, T>(self) -> Copied<Self> ⓘwhere T: Copy + 'a, Self: Sized + Iterator<Item = &'a T>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::cloned*
+1.0.0 (const: unstable)
+
+fn cloned<'a, T>(self) -> Cloned<Self> ⓘwhere T: Clone + 'a, Self: Sized + Iterator<Item = &'a T>, ~
+
+clone
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::cycle*
+1.0.0 (const: unstable)
+
+fn cycle(self) -> Cycle<Self> ⓘwhere Self: Sized + Clone, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::array_chunks*
+fn array_chunks<const N: usize>(self) -> ArrayChunks<Self, N> ⓘwhere Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_array_chunks # 100450)
+
+🔬This is a nightly-only experimental API. (iter_array_chunks #100450)
+
+N
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::sum*
+1.11.0 (const: unstable)
+
+fn sum<S>(self) -> Swhere Self: Sized, S: Sum<Self::Item>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::product*
+1.11.0 (const: unstable)
+
+fn product<P>(self) -> Pwhere Self: Sized, P: Product<Self::Item>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::cmp*
+1.5.0 (const: unstable)
+
+fn cmp<I>(self, other: I) -> Orderingwhere I: IntoIterator<Item = Self::Item>, Self::Item: Ord, Self: Sized, ~
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::cmp_by*
+fn cmp_by<I, F>(self, other: I, cmp: F) -> Orderingwhere Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> Ordering, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::partial_cmp*
+1.5.0 (const: unstable)
+
+fn partial_cmp<I>(self, other: I) -> Option<Ordering>where I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Lexicographically
+
+PartialOrd
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::partial_cmp_by*
+fn partial_cmp_by<I, F>(self, other: I, partial_cmp: F) -> Option<Ordering>where Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> Option<Ordering>, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::eq*
+1.5.0 (const: unstable)
+
+fn eq<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialEq<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::eq_by*
+fn eq_by<I, F>(self, other: I, eq: F) -> boolwhere Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::ne*
+1.5.0 (const: unstable)
+
+fn ne<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialEq<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::lt*
+1.5.0 (const: unstable)
+
+fn lt<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::le*
+1.5.0 (const: unstable)
+
+fn le<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::gt*
+1.5.0 (const: unstable)
+
+fn gt<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::ge*
+1.5.0 (const: unstable)
+
+fn ge<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::is_sorted*
+1.82.0 (const: unstable)
+
+fn is_sorted(self) -> boolwhere Self: Sized, Self::Item: PartialOrd, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::is_sorted_by*
+1.82.0 (const: unstable)
+
+fn is_sorted_by<F>(self, compare: F) -> boolwhere Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::IntoIterSorted::is_sorted_by_key*
+1.82.0 (const: unstable)
+
+fn is_sorted_by_key<F, K>(self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> K, K: PartialOrd, ~
+
+Read more
+
+impl<T: Ord, A: Allocator> TrustedLen for IntoIterSorted<T, A> ~
+
+============================================================================
+*rust-api-alloc::collections::binary_heap::Iter*
+alloc::collections::binary_heap::Iter
+
+Итератор над элементами `BinaryHeap`.
+
+>
+    pub struct Iter<'a, T: 'a> { /* private fields */ }
+<
+
+An iterator over the elements of a BinaryHeap.
+
+This struct is created by BinaryHeap::iter(). See its documentation for
+more.
+
+|rust-api-alloc::collections::binary_heap::BinaryHeap::iter|
+
+Реализации трейтов ~
+
+1.0.0
+
+impl<T> Clone for Iter<'_, T> ~
+
+*rust-api-alloc::collections::binary_heap::Iter::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self) ~
+
+source
+
+Read more
+
+1.17.0
+
+impl<T: Debug> Debug for Iter<'_, T> ~
+
+*rust-api-alloc::collections::binary_heap::Iter::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.82.0
+
+impl<T> Default for Iter<'_, T> ~
+
+*rust-api-alloc::collections::binary_heap::Iter::default*
+fn default() -> Self ~
+
+Создает пустой binary_heap::Iter.
+
+Creates an empty binary_heap::Iter.
+
+>
+    let iter: binary_heap::Iter<'_, u8> = Default::default();
+    assert_eq!(iter.len(), 0);
+<
+
+1.0.0
+
+impl<'a, T> DoubleEndedIterator for Iter<'a, T> ~
+
+*rust-api-alloc::collections::binary_heap::Iter::next_back*
+fn next_back(&mut self) -> Option<&'a T> ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::next_chunk_back*
+fn next_chunk_back<const N: usize>( &mut self, ) -> Result<[Self::Item; N], IntoIter<Self::Item, N>>where Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_next_chunk # 98326)
+
+🔬This is a nightly-only experimental API. (iter_next_chunk #98326)
+
+N
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::advance_back_by*
+fn advance_back_by(&mut self, n: usize) -> Result<(), NonZero<usize>> ~
+
+ ⁇  Это ночной эксперимент API. (iter_advance_by # 77404)
+
+🔬This is a nightly-only experimental API. (iter_advance_by #77404)
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::nth_back*
+1.37.0 (const: unstable)
+
+fn nth_back(&mut self, n: usize) -> Option<Self::Item> ~
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::try_rfold*
+1.27.0 (const: unstable)
+
+fn try_rfold<B, F, R>(&mut self, init: B, f: F) -> Rwhere Self: Sized, F: FnMut(B, Self::Item) -> R, R: Try<Output = B>, ~
+
+Iterator::try_fold()
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::rfold*
+1.27.0 (const: unstable)
+
+fn rfold<B, F>(self, init: B, f: F) -> Bwhere Self: Sized, F: FnMut(B, Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::rfind*
+1.27.0 (const: unstable)
+
+fn rfind<P>(&mut self, predicate: P) -> Option<Self::Item>where Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+1.0.0
+
+impl<T> ExactSizeIterator for Iter<'_, T> ~
+
+*rust-api-alloc::collections::binary_heap::Iter::is_empty*
+fn is_empty(&self) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (exact_size_is_empty # 35428)
+
+🔬This is a nightly-only experimental API. (exact_size_is_empty #35428)
+
+true
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::len*
+1.0.0
+
+fn len(&self) -> usize ~
+
+Read more
+
+1.26.0
+
+impl<T> FusedIterator for Iter<'_, T> ~
+
+1.0.0
+
+impl<'a, T> Iterator for Iter<'a, T> ~
+
+*rust-api-alloc::collections::binary_heap::Iter::Item*
+type Item = &'a T ~
+
+*rust-api-alloc::collections::binary_heap::Iter::next*
+fn next(&mut self) -> Option<&'a T> ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::size_hint*
+fn size_hint(&self) -> (usize, Option<usize>) ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::last*
+fn last(self) -> Option<&'a T> ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::next_chunk*
+fn next_chunk<const N: usize>( &mut self, ) -> Result<[Self::Item; N], IntoIter<Self::Item, N>>where Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_next_chunk # 98326)
+
+🔬This is a nightly-only experimental API. (iter_next_chunk #98326)
+
+N
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::count*
+1.0.0 (const: unstable)
+
+fn count(self) -> usizewhere Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::advance_by*
+fn advance_by(&mut self, n: usize) -> Result<(), NonZero<usize>> ~
+
+ ⁇  Это ночной эксперимент API. (iter_advance_by # 77404)
+
+🔬This is a nightly-only experimental API. (iter_advance_by #77404)
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::nth*
+1.0.0 (const: unstable)
+
+fn nth(&mut self, n: usize) -> Option<Self::Item> ~
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::step_by*
+1.28.0 (const: unstable)
+
+fn step_by(self, step: usize) -> StepBy<Self> ⓘwhere Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::chain*
+1.0.0 (const: unstable)
+
+fn chain<U>(self, other: U) -> Chain<Self, <U as IntoIterator>::IntoIter> ⓘwhere Self: Sized, U: IntoIterator<Item = Self::Item>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::zip*
+1.0.0 (const: unstable)
+
+fn zip<U>(self, other: U) -> Zip<Self, <U as IntoIterator>::IntoIter> ⓘwhere Self: Sized, U: IntoIterator, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::intersperse*
+fn intersperse(self, separator: Self::Item) -> Intersperse<Self> ⓘwhere Self: Sized, Self::Item: Clone, ~
+
+ ⁇  Это ночной эксперимент API. (iter_intersperse # 79524)
+
+🔬This is a nightly-only experimental API. (iter_intersperse #79524)
+
+separator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::intersperse_with*
+fn intersperse_with<G>(self, separator: G) -> IntersperseWith<Self, G> ⓘwhere Self: Sized, G: FnMut() -> Self::Item, ~
+
+ ⁇  Это ночной эксперимент API. (iter_intersperse # 79524)
+
+🔬This is a nightly-only experimental API. (iter_intersperse #79524)
+
+separator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::map*
+1.0.0 (const: unstable)
+
+fn map<B, F>(self, f: F) -> Map<Self, F> ⓘwhere Self: Sized, F: FnMut(Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::for_each*
+1.21.0 (const: unstable)
+
+fn for_each<F>(self, f: F)where Self: Sized, F: FnMut(Self::Item), ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::filter*
+1.0.0 (const: unstable)
+
+fn filter<P>(self, predicate: P) -> Filter<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::filter_map*
+1.0.0 (const: unstable)
+
+fn filter_map<B, F>(self, f: F) -> FilterMap<Self, F> ⓘwhere Self: Sized, F: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::enumerate*
+1.0.0 (const: unstable)
+
+fn enumerate(self) -> Enumerate<Self> ⓘwhere Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::peekable*
+1.0.0 (const: unstable)
+
+fn peekable(self) -> Peekable<Self> ⓘwhere Self: Sized, ~
+
+peek
+
+peek_mut
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::skip_while*
+1.0.0 (const: unstable)
+
+fn skip_while<P>(self, predicate: P) -> SkipWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+skip
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::take_while*
+1.0.0 (const: unstable)
+
+fn take_while<P>(self, predicate: P) -> TakeWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::map_while*
+1.57.0 (const: unstable)
+
+fn map_while<B, P>(self, predicate: P) -> MapWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::skip*
+1.0.0 (const: unstable)
+
+fn skip(self, n: usize) -> Skip<Self> ⓘwhere Self: Sized, ~
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::take*
+1.0.0 (const: unstable)
+
+fn take(self, n: usize) -> Take<Self> ⓘwhere Self: Sized, ~
+
+n
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::scan*
+1.0.0 (const: unstable)
+
+fn scan<St, B, F>(self, initial_state: St, f: F) -> Scan<Self, St, F> ⓘwhere Self: Sized, F: FnMut(&mut St, Self::Item) -> Option<B>, ~
+
+fold
+
+fold
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::flat_map*
+1.0.0 (const: unstable)
+
+fn flat_map<U, F>(self, f: F) -> FlatMap<Self, U, F> ⓘwhere Self: Sized, U: IntoIterator, F: FnMut(Self::Item) -> U, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::flatten*
+1.29.0 (const: unstable)
+
+fn flatten(self) -> Flatten<Self> ⓘwhere Self: Sized, Self::Item: IntoIterator, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::map_windows*
+fn map_windows<F, R, const N: usize>(self, f: F) -> MapWindows<Self, F, N> ⓘwhere Self: Sized, F: FnMut(&[Self::Item; N]) -> R, ~
+
+ ⁇  Это ночной эксперимент API. (iter_map_windows # 87155)
+
+🔬This is a nightly-only experimental API. (iter_map_windows #87155)
+
+f
+
+N
+
+self
+
+f
+
+slice::windows()
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::fuse*
+1.0.0 (const: unstable)
+
+fn fuse(self) -> Fuse<Self> ⓘwhere Self: Sized, ~
+
+None
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::inspect*
+1.0.0 (const: unstable)
+
+fn inspect<F>(self, f: F) -> Inspect<Self, F> ⓘwhere Self: Sized, F: FnMut(&Self::Item), ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::by_ref*
+1.0.0 (const: unstable)
+
+fn by_ref(&mut self) -> &mut Selfwhere Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::collect*
+1.0.0 (const: unstable)
+
+fn collect<B>(self) -> Bwhere B: FromIterator<Self::Item>, Self: Sized, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::try_collect*
+fn try_collect<B>( &mut self, ) -> <<Self::Item as Try>::Residual as Residual<B>>::TryTypewhere Self: Sized, Self::Item: Try, <Self::Item as Try>::Residual: Residual<B>, B: FromIterator<<Self::Item as Try>::Output>, ~
+
+ ⁇  Это ночной эксперимент API. (iterator_try_collect # 94047)
+
+🔬This is a nightly-only experimental API. (iterator_try_collect #94047)
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::collect_into*
+fn collect_into<E>(self, collection: &mut E) -> &mut Ewhere E: Extend<Self::Item>, Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_collect_into # 94780)
+
+🔬This is a nightly-only experimental API. (iter_collect_into #94780)
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::partition*
+1.0.0 (const: unstable)
+
+fn partition<B, F>(self, f: F) -> (B, B)where Self: Sized, B: Default + Extend<Self::Item>, F: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::partition_in_place*
+fn partition_in_place<'a, T, P>(self, predicate: P) -> usizewhere T: 'a, Self: Sized + DoubleEndedIterator<Item = &'a mut T>, P: FnMut(&T) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_partition_in_place # 62543)
+
+🔬This is a nightly-only experimental API. (iter_partition_in_place #62543)
+
+true
+
+false
+
+true
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::is_partitioned*
+fn is_partitioned<P>(self, predicate: P) -> boolwhere Self: Sized, P: FnMut(Self::Item) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_is_partitioned # 62544)
+
+🔬This is a nightly-only experimental API. (iter_is_partitioned #62544)
+
+true
+
+false
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::try_fold*
+1.27.0 (const: unstable)
+
+fn try_fold<B, F, R>(&mut self, init: B, f: F) -> Rwhere Self: Sized, F: FnMut(B, Self::Item) -> R, R: Try<Output = B>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::try_for_each*
+1.27.0 (const: unstable)
+
+fn try_for_each<F, R>(&mut self, f: F) -> Rwhere Self: Sized, F: FnMut(Self::Item) -> R, R: Try<Output = ()>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::fold*
+1.0.0 (const: unstable)
+
+fn fold<B, F>(self, init: B, f: F) -> Bwhere Self: Sized, F: FnMut(B, Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::reduce*
+1.51.0 (const: unstable)
+
+fn reduce<F>(self, f: F) -> Option<Self::Item>where Self: Sized, F: FnMut(Self::Item, Self::Item) -> Self::Item, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::try_reduce*
+fn try_reduce<R>( &mut self, f: impl FnMut(Self::Item, Self::Item) -> R, ) -> <<R as Try>::Residual as Residual<Option<<R as Try>::Output>>>::TryTypewhere Self: Sized, R: Try<Output = Self::Item>, <R as Try>::Residual: Residual<Option<Self::Item>>, ~
+
+ ⁇  Это ночной эксперимент API. (iterator_try_reduce # 87053)
+
+🔬This is a nightly-only experimental API. (iterator_try_reduce #87053)
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::all*
+1.0.0 (const: unstable)
+
+fn all<F>(&mut self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::any*
+1.0.0 (const: unstable)
+
+fn any<F>(&mut self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::find*
+1.0.0 (const: unstable)
+
+fn find<P>(&mut self, predicate: P) -> Option<Self::Item>where Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::find_map*
+1.30.0 (const: unstable)
+
+fn find_map<B, F>(&mut self, f: F) -> Option<B>where Self: Sized, F: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::try_find*
+fn try_find<R>( &mut self, f: impl FnMut(&Self::Item) -> R, ) -> <<R as Try>::Residual as Residual<Option<Self::Item>>>::TryTypewhere Self: Sized, R: Try<Output = bool>, <R as Try>::Residual: Residual<Option<Self::Item>>, ~
+
+ ⁇  Это ночной эксперимент API. (try_find # 63178)
+
+🔬This is a nightly-only experimental API. (try_find #63178)
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::position*
+1.0.0 (const: unstable)
+
+fn position<P>(&mut self, predicate: P) -> Option<usize>where Self: Sized, P: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::rposition*
+1.0.0 (const: unstable)
+
+fn rposition<P>(&mut self, predicate: P) -> Option<usize>where P: FnMut(Self::Item) -> bool, Self: Sized + ExactSizeIterator + DoubleEndedIterator, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::max*
+1.0.0 (const: unstable)
+
+fn max(self) -> Option<Self::Item>where Self: Sized, Self::Item: Ord, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::min*
+1.0.0 (const: unstable)
+
+fn min(self) -> Option<Self::Item>where Self: Sized, Self::Item: Ord, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::max_by_key*
+1.6.0 (const: unstable)
+
+fn max_by_key<B, F>(self, f: F) -> Option<Self::Item>where B: Ord, Self: Sized, F: FnMut(&Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::max_by*
+1.15.0 (const: unstable)
+
+fn max_by<F>(self, compare: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> Ordering, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::min_by_key*
+1.6.0 (const: unstable)
+
+fn min_by_key<B, F>(self, f: F) -> Option<Self::Item>where B: Ord, Self: Sized, F: FnMut(&Self::Item) -> B, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::min_by*
+1.15.0 (const: unstable)
+
+fn min_by<F>(self, compare: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> Ordering, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::rev*
+1.0.0 (const: unstable)
+
+fn rev(self) -> Rev<Self> ⓘwhere Self: Sized + DoubleEndedIterator, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::unzip*
+1.0.0 (const: unstable)
+
+fn unzip<A, B, FromA, FromB>(self) -> (FromA, FromB)where FromA: Default + Extend<A>, FromB: Default + Extend<B>, Self: Sized + Iterator<Item = (A, B)>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::copied*
+1.36.0 (const: unstable)
+
+fn copied<'a, T>(self) -> Copied<Self> ⓘwhere T: Copy + 'a, Self: Sized + Iterator<Item = &'a T>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::cloned*
+1.0.0 (const: unstable)
+
+fn cloned<'a, T>(self) -> Cloned<Self> ⓘwhere T: Clone + 'a, Self: Sized + Iterator<Item = &'a T>, ~
+
+clone
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::cycle*
+1.0.0 (const: unstable)
+
+fn cycle(self) -> Cycle<Self> ⓘwhere Self: Sized + Clone, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::array_chunks*
+fn array_chunks<const N: usize>(self) -> ArrayChunks<Self, N> ⓘwhere Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_array_chunks # 100450)
+
+🔬This is a nightly-only experimental API. (iter_array_chunks #100450)
+
+N
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::sum*
+1.11.0 (const: unstable)
+
+fn sum<S>(self) -> Swhere Self: Sized, S: Sum<Self::Item>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::product*
+1.11.0 (const: unstable)
+
+fn product<P>(self) -> Pwhere Self: Sized, P: Product<Self::Item>, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::cmp*
+1.5.0 (const: unstable)
+
+fn cmp<I>(self, other: I) -> Orderingwhere I: IntoIterator<Item = Self::Item>, Self::Item: Ord, Self: Sized, ~
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::cmp_by*
+fn cmp_by<I, F>(self, other: I, cmp: F) -> Orderingwhere Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> Ordering, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::partial_cmp*
+1.5.0 (const: unstable)
+
+fn partial_cmp<I>(self, other: I) -> Option<Ordering>where I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Lexicographically
+
+PartialOrd
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::partial_cmp_by*
+fn partial_cmp_by<I, F>(self, other: I, partial_cmp: F) -> Option<Ordering>where Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> Option<Ordering>, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::eq*
+1.5.0 (const: unstable)
+
+fn eq<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialEq<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::eq_by*
+fn eq_by<I, F>(self, other: I, eq: F) -> boolwhere Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::ne*
+1.5.0 (const: unstable)
+
+fn ne<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialEq<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::lt*
+1.5.0 (const: unstable)
+
+fn lt<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::le*
+1.5.0 (const: unstable)
+
+fn le<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::gt*
+1.5.0 (const: unstable)
+
+fn gt<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::ge*
+1.5.0 (const: unstable)
+
+fn ge<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::is_sorted*
+1.82.0 (const: unstable)
+
+fn is_sorted(self) -> boolwhere Self: Sized, Self::Item: PartialOrd, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::is_sorted_by*
+1.82.0 (const: unstable)
+
+fn is_sorted_by<F>(self, compare: F) -> boolwhere Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::Iter::is_sorted_by_key*
+1.82.0 (const: unstable)
+
+fn is_sorted_by_key<F, K>(self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> K, K: PartialOrd, ~
+
+Read more
+
+============================================================================
+*rust-api-alloc::collections::binary_heap::PeekMut*
+alloc::collections::binary_heap::PeekMut
+
+Структура, обертывающая изменяемую ссылку на самый большой элемент на
+`BinaryHeap`.
+
+Связанные элементы ~
+
+|rust-api-alloc::collections::binary_heap::PeekMut::pop|
+|rust-api-alloc::collections::binary_heap::PeekMut::refresh|
+
+>
+    pub struct PeekMut<'a, T: 'a + Ord, A: Allocator = Global> { /* private fields */ }
+<
+
+Structure wrapping a mutable reference to the greatest item on a BinaryHeap.
+
+This struct is created by the peek_mut method on BinaryHeap. See its
+documentation for more.
+
+|rust-api-alloc::collections::binary_heap::BinaryHeap::peek_mut|
+|rust-api-alloc::collections::binary_heap::BinaryHeap|
+
+Реализации ~
+
+impl<'a, T: Ord, A: Allocator> PeekMut<'a, T, A> ~
+
+*rust-api-alloc::collections::binary_heap::PeekMut::refresh*
+pub fn refresh(&mut self) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (binary_heap_peek_mut_refresh # 138355)
+
+🔬This is a nightly-only experimental API. (binary_heap_peek_mut_refresh
+#138355)
+
+Sifts the current element to its new position.
+
+Afterwards refers to the new element. Returns if the element changed.
+
+Примеры ~
+
+The condition can be used to upper bound all elements in the heap. When only
+few elements are affected, the heap’s sort ensures this is faster than a
+reconstruction from the raw element list and requires no additional
+allocation.
+
+>
+    #![feature(binary_heap_peek_mut_refresh)]
+    use std::collections::BinaryHeap;
+    
+    let mut heap: BinaryHeap<u32> = (0..128).collect();
+    let mut peek = heap.peek_mut().unwrap();
+    
+    loop {
+        *peek = 99;
+    
+        if !peek.refresh() {
+            break;
+        }
+    }
+    
+    // Post condition, this is now an upper bound.
+    assert!(*peek < 100);
+<
+
+When the element remains the maximum after modification, the peek remains
+unchanged:
+
+>
+    #![feature(binary_heap_peek_mut_refresh)]
+    use std::collections::BinaryHeap;
+    
+    let mut heap: BinaryHeap<u32> = [1, 2, 3].into();
+    let mut peek = heap.peek_mut().unwrap();
+    
+    assert_eq!(*peek, 3);
+    *peek = 42;
+    
+    // When we refresh, the peek is updated to the new maximum.
+    assert!(!peek.refresh(), "42 is even larger than 3");
+    assert_eq!(*peek, 42);
+<
+
+*rust-api-alloc::collections::binary_heap::PeekMut::pop*
+1.18.0
+
+pub fn pop(this: PeekMut<'a, T, A>) -> T ~
+
+Удалите заглянутое значение из кучи и верните его.
+
+Removes the peeked value from the heap and returns it.
+
+Реализации трейтов ~
+
+1.17.0
+
+impl<T: Ord + Debug, A: Allocator> Debug for PeekMut<'_, T, A> ~
+
+*rust-api-alloc::collections::binary_heap::PeekMut::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.12.0
+
+impl<T: Ord, A: Allocator> Deref for PeekMut<'_, T, A> ~
+
+*rust-api-alloc::collections::binary_heap::PeekMut::Target*
+type Target = T ~
+
+*rust-api-alloc::collections::binary_heap::PeekMut::deref*
+fn deref(&self) -> &T ~
+
+1.12.0
+
+impl<T: Ord, A: Allocator> DerefMut for PeekMut<'_, T, A> ~
+
+*rust-api-alloc::collections::binary_heap::PeekMut::deref_mut*
+fn deref_mut(&mut self) -> &mut T ~
+
+1.12.0
+
+impl<T: Ord, A: Allocator> Drop for PeekMut<'_, T, A> ~
+
+*rust-api-alloc::collections::binary_heap::PeekMut::drop*
+fn drop(&mut self) ~
+
+Read more
+
+*rust-api-alloc::collections::binary_heap::PeekMut::pin_drop*
+fn pin_drop(self: Pin<&mut Self>) ~
+
+Это ночной эксперимент API. (pin_ergonomics # 130494)
+
+🔬This is a nightly-only experimental API. (pin_ergonomics #130494)
+
+Drop::drop
+
+self
+
+Read more
+
+vim:tw=78:ft=help:norl:

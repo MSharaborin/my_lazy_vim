@@ -1,0 +1,232 @@
+ПЕРВЫЙ ПРОЕКТ                                          *unity-start* *unity-старт*
+
+Создайте учебный проект в Unity Hub с Editor 6000.6.11f1 и шаблоном 2D
+или 3D. Сохраните открытую сцену в Assets/Scenes. Проект Unity хранит
+ресурсы в Assets/, зависимости в Packages/, настройки в ProjectSettings/.
+Добавляйте .meta вместе с исходными ресурсами. Library/ —
+восстанавливаемый кеш импорта.
+
+В Assets/Scripts/Hello.cs сохраните следующий файл. Создайте пустой
+GameObject, прикрепите Hello через Add Component или перетащите скрипт,
+нажмите Play. В Console появится «Привет, Unity!» один раз.
+>
+    using UnityEngine;
+
+    public sealed class Hello : MonoBehaviour
+    {
+        private void Start()
+        {
+            Debug.Log("Привет, Unity!", this);
+        }
+    }
+<
+Имя файла совпадает с именем MonoBehaviour. Unity компилирует .cs после
+импорта. Исправляйте ошибки Console с первой строки и затем запускайте
+Play. Hooks Awake и Start вызываются движком. Точка входа Main нужна
+обычному .NET-приложению из |csharp-start|.
+
+Unity 6.6 использует Roslyn и C# 9.0. Обычно проект ориентирован на
+.NET Standard 2.1. Смена API Compatibility Level не добавляет поддержку
+.NET 11. Unity 6.6 оговаривает ограничения init-only setters, ковариантных
+возвращаемых типов и module initializers. Records для сериализуемых
+компонентов не подходят. Для них используйте обычные class и struct
+по правилам Unity. См. |csharp-help|, |unity-tools| и |unity-api-MonoBehaviour|.
+
+КОМПОНЕНТЫ И КАДРЫ                           *unity-lifecycle* *unity-компоненты*
+
+GameObject хранит компоненты. Transform описывает положение в дереве,
+а MonoBehaviour получает сообщения движка. Awake подходит для
+инициализации экземпляра, OnEnable для подключения слушателей,
+Start выполняет начальную настройку перед первым Update активного
+компонента. При временном выключении используйте OnDisable для
+отписки. OnDestroy освобождает принадлежащие компоненту ресурсы.
+
+Update работает по кадрам. FixedUpdate идёт с шагом физики, и за кадр
+может случиться несколько физических тиков или ни одного. LateUpdate
+удобен для камеры после движения. Для движения в Update умножайте
+скорость на Time.deltaTime. При записи скорости Rigidbody шаг уже
+учитывается физикой. Не полагайтесь на относительный порядок одинаковых
+callbacks у разных объектов без явной настройки или оркестрации.
+
+Положите Spin.cs на Cube. Во время Play объект вращается с заданной
+скоростью относительно собственной оси Y.
+>
+    using UnityEngine;
+
+    public sealed class Spin : MonoBehaviour
+    {
+        [SerializeField] private float degreesPerSecond = 45f;
+
+        private void Update()
+        {
+            transform.Rotate(Vector3.up, degreesPerSecond * Time.deltaTime);
+        }
+    }
+<
+Сохраняйте ссылки на компоненты через поля Inspector или получайте их
+один раз через GetComponent<T> или TryGetComponent<T>. Уничтоженный
+UnityEngine.Object может сравниваться с null через Unity-оператор, даже
+если управляемая обёртка ещё существует. Для Unity-ссылок проверяйте
+== null. Скрипты могут входить в asmdef-сборки с явными зависимостями.
+См. |unity-api-Component.GetComponent|, |unity-api-Time.deltaTime|
+и |unity-2d|.
+
+СЦЕНЫ И ПРЕФАБЫ                                      *unity-scenes* *unity-сцены*
+
+Prefab хранит шаблон GameObject с компонентами. Для упражнения
+перетащите Cube в Assets/Prefabs. Назначьте полученный prefab полю
+template у компонента SpawnOnce.cs на пустом GameObject.
+>
+    using UnityEngine;
+
+    public sealed class SpawnOnce : MonoBehaviour
+    {
+        [SerializeField] private GameObject template;
+
+        private void Start()
+        {
+            if (template == null)
+            {
+                Debug.LogError("Назначьте prefab", this);
+                return;
+            }
+
+            GameObject created = Instantiate(
+                template, transform.position, Quaternion.identity);
+            Destroy(created, 2f);
+        }
+    }
+<
+В Play появится экземпляр в позиции компонента и исчезнет через две
+секунды игрового времени. Instantiate создаёт и возвращает новый объект.
+Destroy планирует удаление. Для часто создаваемых объектов измерьте
+затраты и рассмотрите ObjectPool<T>.
+
+Сцена .unity хранит объекты и ссылки на ресурсы. Чтобы загрузить другую,
+добавьте её в Scene List рабочего Build Profile. SceneManager.LoadSceneAsync
+возвращает AsyncOperation. В стандартном режиме LoadSceneMode.Single
+предыдущая сцена выгружается. LoadSceneMode.Additive сохраняет обе,
+а выгрузку выполняют отдельно. Для одновременного использования сцен
+уточняйте активную сцену и области владения объектами.
+См. |unity-api-Object.Instantiate|, |unity-api-Object.Destroy|
+и |unity-api-SceneManager.LoadSceneAsync|.
+
+INPUT SYSTEM И ДВИЖЕНИЕ 2D                                  *unity-2d*
+
+В Package Manager установите Input System (com.unity.inputsystem).
+В Project Settings → Player выберите Active Input Handling со значением
+Input System Package или Both. В Input Actions создайте действие Move
+типа Value с Control Type Vector2 и 2D Vector Composite на WASD.
+Сохраните asset, назначьте это действие полю moveAction.
+
+Создайте Sprite с Rigidbody2D и Collider2D. Для вида сверху поставьте
+Gravity Scale 0 и заморозьте вращение по Z при необходимости.
+Для стены добавьте другой Collider2D без Rigidbody2D. Проверьте
+Physics 2D Layer Collision Matrix. Сохраните как Move2D.cs.
+>
+    using UnityEngine;
+    using UnityEngine.InputSystem;
+
+    [RequireComponent(typeof(Rigidbody2D))]
+    public sealed class Move2D : MonoBehaviour
+    {
+        [SerializeField] private InputActionReference moveAction;
+        [SerializeField] private float speed = 4f;
+
+        private Rigidbody2D body;
+        private InputAction move;
+
+        private void Awake()
+        {
+            body = GetComponent<Rigidbody2D>();
+            move = moveAction != null ? moveAction.action?.Clone() : null;
+        }
+
+        private void OnEnable() => move?.Enable();
+
+        private void FixedUpdate()
+        {
+            Vector2 axis = move != null ? move.ReadValue<Vector2>() : Vector2.zero;
+            body.linearVelocity = Vector2.ClampMagnitude(axis, 1f) * speed;
+        }
+
+        private void OnDisable() => move?.Disable();
+        private void OnDestroy() => move?.Dispose();
+    }
+<
+WASD двигают спрайт в плоскости XY. Clone даёт экземпляру своё действие.
+Убедитесь, что шаблон не отключает Input System для Game View и поле
+назначено. Для триггеров используйте Collider2D.isTrigger и
+OnTriggerEnter2D. Для платформера сохраняйте физическую вертикальную
+скорость вместо перезаписи обеих компонент.
+См. |unity-api-Rigidbody2D.linearVelocity| и |unity-lifecycle|.
+
+ДВИЖЕНИЕ И КАМЕРА 3D                                       *unity-3d*
+
+Создайте пол с Collider. На Capsule добавьте CharacterController.
+Удалите у Capsule лишний Collider, если его добавил примитив.
+Назначьте действие Move из |unity-2d|. Персонаж движется в XZ,
+а вертикальная скорость падает под действием заданной гравитации.
+CharacterController.Move получает смещение за кадр.
+Сохраните как Walk3D.cs.
+>
+    using UnityEngine;
+    using UnityEngine.InputSystem;
+
+    [RequireComponent(typeof(CharacterController))]
+    public sealed class Walk3D : MonoBehaviour
+    {
+        [SerializeField] private InputActionReference moveAction;
+        [SerializeField] private float speed = 4f;
+
+        private CharacterController body;
+        private InputAction move;
+        private float vertical;
+
+        private void Awake()
+        {
+            body = GetComponent<CharacterController>();
+            move = moveAction != null ? moveAction.action?.Clone() : null;
+        }
+
+        private void OnEnable() => move?.Enable();
+
+        private void Update()
+        {
+            float dt = Time.deltaTime;
+            Vector2 axis = move != null ? move.ReadValue<Vector2>() : Vector2.zero;
+            axis = Vector2.ClampMagnitude(axis, 1f);
+            vertical = body.isGrounded && vertical < 0f ? -1f : vertical - 12f * dt;
+            Vector3 velocity = new Vector3(axis.x * speed, vertical, axis.y * speed);
+            body.Move(velocity * dt);
+        }
+
+        private void OnDisable() => move?.Disable();
+        private void OnDestroy() => move?.Dispose();
+    }
+<
+Камера может следовать за игроком в LateUpdate. Добавьте FollowCam.cs
+на Camera и передайте персонажа как target.
+>
+    using UnityEngine;
+
+    public sealed class FollowCam : MonoBehaviour
+    {
+        [SerializeField] private Transform target;
+        [SerializeField] private Vector3 offset = new Vector3(0, 4, -6);
+
+        private void LateUpdate()
+        {
+            if (target == null)
+                return;
+
+            transform.position = target.position + offset;
+            transform.LookAt(target.position);
+        }
+    }
+<
+Поставьте Directional Light и проверьте ракурс. На сцене с Rigidbody
+вместо CharacterController применяйте силы или скорости в FixedUpdate.
+См. |unity-api-CharacterController.Move| и |unity-api-Transform.LookAt|.
+
+vim:tw=78:ft=help:norl:

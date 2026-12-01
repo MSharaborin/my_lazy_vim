@@ -1,0 +1,602 @@
+*go-api-module-unsafe*
+Пакет unsafe · Go 1.27.4
+
+|go-help|  |go-api-index|
+
+Пакет небезопасных содержит операции, которые шагают вокруг типа
+безопасности программ Go.
+
+Package unsafe contains operations that step around the type safety of Go
+programs.
+
+Пакеты, которые импортируют небезопасные, могут быть непортативными и не
+защищены руководящими принципами совместимости Go 1.
+
+Packages that import unsafe may be non-portable and are not protected by the
+Go 1 compatibility guidelines.
+
+СОСТАВ ПАКЕТА ~
+
+  |go-api-unsafe.Add|  функция
+  |go-api-unsafe.Alignof|  функция
+  |go-api-unsafe.ArbitraryType|  тип
+  |go-api-unsafe.IntegerType|  тип
+  |go-api-unsafe.Offsetof|  функция
+  |go-api-unsafe.Pointer|  тип
+  |go-api-unsafe.Sizeof|  функция
+  |go-api-unsafe.Slice|  функция
+  |go-api-unsafe.SliceData|  функция
+  |go-api-unsafe.String|  функция
+  |go-api-unsafe.StringData|  функция
+
+============================================================================
+*go-api-unsafe.Add*
+unsafe.Add
+
+>
+    func Add(ptr Pointer, len IntegerType) Pointer
+<
+
+Функция Add добавляет len к ptr и возвращает обновленный указатель
+Pointer(uintptr(ptr) + uintptr(len)). Аргумент len должен быть
+целочисленного типа или нетипированной постоянной. Аргумент постоянной len
+должен быть представлен значением типа int; если это нетипированная
+постоянная, то ему присваивается тип int. Правила для действительного
+использования Pointer все еще применяются.
+
+The function Add adds len to ptr and returns the updated pointer
+Pointer(uintptr(ptr) + uintptr(len)). The len argument must be of integer
+type or an untyped constant. A constant len argument must be representable
+by a value of type int; if it is an untyped constant it is given type int.
+The rules for valid uses of Pointer still apply.
+
+|go-api-unsafe.Pointer|
+
+Исходник: src/unsafe/unsafe.go
+
+============================================================================
+*go-api-unsafe.Alignof*
+unsafe.Alignof
+
+>
+    func Alignof(x ArbitraryType) uintptr
+<
+
+Alignof takes an expression x of any type and returns the required alignment
+of a hypothetical variable v as if v was declared via var v = x. It is the
+largest value m such that the address of v is always zero mod m. It is the
+same as the value returned by reflect.TypeOf(x).Align(). As a special case,
+if a variable s is of struct type and f is a field within that struct, then
+Alignof(s.f) will return the required alignment of a field of that type
+within a struct. This case is the same as the value returned by
+reflect.TypeOf(s.f).FieldAlign(). The return value of Alignof is a Go
+constant if the type of the argument does not have variable size. (See the
+description of Sizeof for a definition of variable sized types.)
+
+|go-api-reflect.TypeOf|  |go-api-unsafe.Sizeof|
+
+Исходник: src/unsafe/unsafe.go
+
+============================================================================
+*go-api-unsafe.ArbitraryType*
+unsafe.ArbitraryType
+
+>
+    type ArbitraryType int
+<
+
+ArbitraryType здесь только для целей документации и фактически не является
+частью небезопасного пакета. Он представляет собой тип произвольного
+выражения Go.
+
+ArbitraryType is here for the purposes of documentation only and is not
+actually part of the unsafe package. It represents the type of an arbitrary
+Go expression.
+
+Исходник: src/unsafe/unsafe.go
+
+============================================================================
+*go-api-unsafe.IntegerType*
+unsafe.IntegerType
+
+>
+    type IntegerType int
+<
+
+IntegerType здесь только для целей документации и фактически не является
+частью небезопасного пакета. Он представляет собой любой произвольный
+целочисленный тип.
+
+IntegerType is here for the purposes of documentation only and is not
+actually part of the unsafe package. It represents any arbitrary integer
+type.
+
+Исходник: src/unsafe/unsafe.go
+
+============================================================================
+*go-api-unsafe.Offsetof*
+unsafe.Offsetof
+
+>
+    func Offsetof(x ArbitraryType) uintptr
+<
+
+Offsetof возвращает смещение в пределах структуры поля, представленного x,
+которое должно быть формы structValue .field. Другими словами, он возвращает
+количество байтов между началом структуры и началом поля. Возвратное
+значение Offsetof является константой Go, если тип аргумента x не имеет
+переменного размера. (См. описание Sizeof для определения типов переменного
+размера.)
+
+Offsetof returns the offset within the struct of the field represented by x,
+which must be of the form structValue.field. In other words, it returns the
+number of bytes between the start of the struct and the start of the field.
+The return value of Offsetof is a Go constant if the type of the argument x
+does not have variable size. (See the description of Sizeof for a definition
+of variable sized types.)
+
+|go-api-unsafe.Sizeof|
+
+Исходник: src/unsafe/unsafe.go
+
+============================================================================
+*go-api-unsafe.Pointer*
+unsafe.Pointer
+
+>
+    type Pointer *ArbitraryType
+<
+
+Пойнтер представляет собой указатель произвольного типа. Для указателя типа
+доступны четыре специальные операции, которые недоступны для других типов:
+
+Pointer represents a pointer to an arbitrary type. There are four special
+operations available for type Pointer that are not available for other
+types:
+
+>
+    - A pointer value of any type can be converted to a Pointer.
+    - A Pointer can be converted to a pointer value of any type.
+    - A uintptr can be converted to a Pointer.
+    - A Pointer can be converted to a uintptr.
+<
+
+Пойнтер поэтому позволяет программе победить систему типов и читать и писать
+произвольную память.
+
+Pointer therefore allows a program to defeat the type system and read and
+write arbitrary memory. It should be used with extreme care.
+
+Следующие шаблоны с участием Пойнтера действительны. Код, не использующий
+эти шаблоны, вероятно, будет недействительным сегодня или станет
+недействительным в будущем. Даже действительные шаблоны ниже имеют важные
+оговорки.
+
+The following patterns involving Pointer are valid. Code not using these
+patterns is likely to be invalid today or to become invalid in the future.
+Even the valid patterns below come with important caveats.
+
+Запуск «Go vet» может помочь найти использование Pointer, которое не
+соответствует этим шаблонам, но молчание от «Go vet» не является гарантией
+того, что код действителен.
+
+Running "go vet" can help find uses of Pointer that do not conform to these
+patterns, but silence from "go vet" is not a guarantee that the code is
+valid.
+
+(1) Преобразование * T1 в указатель * T2.
+
+(1) Conversion of a *T1 to Pointer to *T2.
+
+Provided that T2 is no larger than T1 and that the two share an equivalent
+memory layout, this conversion allows reinterpreting data of one type as
+data of another type. An example is the implementation of math.Float64bits:
+
+>
+    func Float64bits(f float64) uint64 {
+        return *(*uint64)(unsafe.Pointer(&f))
+    }
+<
+
+2 Преобразование указателя в указатель (но не обратно в указатель).
+
+(2) Conversion of a Pointer to a uintptr (but not back to Pointer).
+
+Преобразование указателя в uintptr производит адрес памяти значения, на
+которое указывается, как целое число.Обычным использованием для такого
+uintptr является его печать.
+
+Converting a Pointer to a uintptr produces the memory address of the value
+pointed at, as an integer. The usual use for such a uintptr is to print it.
+
+Преобразование uintptr обратно в Pointer не является действительным в целом.
+
+Conversion of a uintptr back to Pointer is not valid in general.
+
+uintptr — целое число, а не ссылка. Преобразование указателя в uintptr
+создает целое значение без семантики указателей. Даже если uintptr содержит
+адрес какого-либо объекта, сборщик мусора не будет обновлять значение
+uintptr, если объект перемещается, и этот uintptr не будет удерживать объект
+от повторного использования.
+
+A uintptr is an integer, not a reference. Converting a Pointer to a uintptr
+creates an integer value with no pointer semantics. Even if a uintptr holds
+the address of some object, the garbage collector will not update that
+uintptr's value if the object moves, nor will that uintptr keep the object
+from being reclaimed.
+
+Остальные шаблоны перечисляют единственные действительные преобразования из
+uintptr в Pointer.
+
+The remaining patterns enumerate the only valid conversions from uintptr to
+Pointer.
+
+(3) Преобразование указателя в uintptr и обратно с помощью арифметики.
+
+(3) Conversion of a Pointer to a uintptr and back, with arithmetic.
+
+Если p указывает на выделенный объект, он может быть продвинут через объект
+путем преобразования в uintptr, добавления смещения и преобразования обратно
+в Pointer.
+
+If p points into an allocated object, it can be advanced through the object
+by conversion to uintptr, addition of an offset, and conversion back to
+Pointer.
+
+>
+    p = unsafe.Pointer(uintptr(p) + offset)
+<
+
+Наиболее распространенным использованием этого шаблона является доступ к
+полям в структуре или элементам массива:
+
+The most common use of this pattern is to access fields in a struct or
+elements of an array:
+
+>
+    // equivalent to f := unsafe.Pointer(&s.f)
+    f := unsafe.Pointer(uintptr(unsafe.Pointer(&s)) + unsafe.Offsetof(s.f))
+<
+
+>
+    // equivalent to e := unsafe.Pointer(&x[i])
+    e := unsafe.Pointer(uintptr(unsafe.Pointer(&x[0])) + i*unsafe.Sizeof(x[0]))
+<
+
+Это справедливо как для добавления, так и для вычитания смещений из
+указателя таким образом. Также допустимо использовать &^ для круглых
+указателей, обычно для выравнивания. Во всех случаях результат должен
+продолжать указывать на исходный выделенный объект.
+
+It is valid both to add and to subtract offsets from a pointer in this way.
+It is also valid to use &^ to round pointers, usually for alignment. In all
+cases, the result must continue to point into the original allocated object.
+
+В отличие от C, не имеет смысла продвигать указатель сразу после окончания
+первоначального распределения:
+
+Unlike in C, it is not valid to advance a pointer just beyond the end of its
+original allocation:
+
+>
+    // INVALID: end points outside allocated space.
+    var s thing
+    end = unsafe.Pointer(uintptr(unsafe.Pointer(&s)) + unsafe.Sizeof(s))
+<
+
+>
+    // INVALID: end points outside allocated space.
+    b := make([]byte, n)
+    end = unsafe.Pointer(uintptr(unsafe.Pointer(&b[0])) + uintptr(n))
+<
+
+Обратите внимание, что оба преобразования должны быть представлены в одном и
+том же выражении, только между ними должна быть промежуточная арифметика:
+
+Note that both conversions must appear in the same expression, with only the
+intervening arithmetic between them:
+
+>
+    // INVALID: uintptr cannot be stored in variable
+    // before conversion back to Pointer.
+    u := uintptr(p)
+    p = unsafe.Pointer(u + offset)
+<
+
+Обратите внимание, что указатель должен указывать на выделенный объект,
+поэтому он может не быть nil.
+
+Note that the pointer must point into an allocated object, so it may not be
+nil.
+
+>
+    // INVALID: conversion of nil pointer
+    u := unsafe.Pointer(nil)
+    p := unsafe.Pointer(uintptr(u) + offset)
+<
+
+(4) Преобразование указателя в uintptr при вызове функций, таких как
+syscall.Syscall.
+
+(4) Conversion of a Pointer to a uintptr when calling functions like
+syscall.Syscall.
+
+|go-api-syscall.Syscall|
+
+Функции Syscall в пакетном сисскалле передают свои аргументы uintptr
+непосредственно в операционную систему, которая затем может, в зависимости
+от деталей вызова, переосмыслить некоторые из них в качестве указателей.То
+есть реализация системного вызова неявно преобразует определенные аргументы
+обратно из uintptr в указатель.
+
+The Syscall functions in package syscall pass their uintptr arguments
+directly to the operating system, which then may, depending on the details
+of the call, reinterpret some of them as pointers. That is, the system call
+implementation is implicitly converting certain arguments back from uintptr
+to pointer.
+
+Если аргумент указателя должен быть преобразован в uintptr для использования
+в качестве аргумента, то это преобразование должно появиться в самом
+выражении вызова:
+
+If a pointer argument must be converted to uintptr for use as an argument,
+that conversion must appear in the call expression itself:
+
+>
+    syscall.Syscall(SYS_READ, uintptr(fd), uintptr(unsafe.Pointer(p)), uintptr(n))
+<
+
+Компилятор обрабатывает указатель, преобразованный в uintptr в списке
+аргументов вызова к функции, реализованной в сборке, устраивая, что
+упомянутый выделенный объект, если таковой имеется, сохраняется и не
+перемещается до завершения вызова, даже если из одних только типов окажется,
+что объект больше не нужен во время вызова.
+
+The compiler handles a Pointer converted to a uintptr in the argument list
+of a call to a function implemented in assembly by arranging that the
+referenced allocated object, if any, is retained and not moved until the
+call completes, even though from the types alone it would appear that the
+object is no longer needed during the call.
+
+Чтобы компилятор распознал этот шаблон, преобразование должно появиться в
+списке аргументов:
+
+For the compiler to recognize this pattern, the conversion must appear in
+the argument list:
+
+>
+    // INVALID: uintptr cannot be stored in variable
+    // before implicit conversion back to Pointer during system call.
+    u := uintptr(unsafe.Pointer(p))
+    syscall.Syscall(SYS_READ, uintptr(fd), u, uintptr(n))
+<
+
+(5) Преобразование результата reflect.Value.Pointer или
+reflect.Value.UnsafeAddr из uintptr в Pointer.
+
+(5) Conversion of the result of reflect.Value.Pointer or
+reflect.Value.UnsafeAddr from uintptr to Pointer.
+
+|go-api-reflect.Value.Pointer|  |go-api-reflect.Value.UnsafeAddr|
+
+В пакете отражены методы Value, названные Pointer и UnsafeAddr Return Type
+uintptr вместо unsafe.Pointer, чтобы не дать звонящим изменить результат на
+произвольный тип без предварительного импорта «небезопасный». Однако это
+означает, что результат является хрупким и должен быть преобразован в
+Pointer сразу после совершения вызова, в том же выражении:
+
+Package reflect's Value methods named Pointer and UnsafeAddr return type
+uintptr instead of unsafe.Pointer to keep callers from changing the result
+to an arbitrary type without first importing "unsafe". However, this means
+that the result is fragile and must be converted to Pointer immediately
+after making the call, in the same expression:
+
+>
+    p := (*int)(unsafe.Pointer(reflect.ValueOf(new(int)).Pointer()))
+<
+
+Как и в случаях, описанных выше, недействительно хранить результат до
+конверсии:
+
+As in the cases above, it is invalid to store the result before the
+conversion:
+
+>
+    // INVALID: uintptr cannot be stored in variable
+    // before conversion back to Pointer.
+    u := reflect.ValueOf(new(int)).Pointer()
+    p := (*int)(unsafe.Pointer(u))
+<
+
+(6) Преобразование поля данных reflect.SliceHeader или reflect.StringHeader
+в Pointer или из него.
+
+(6) Conversion of a reflect.SliceHeader or reflect.StringHeader Data field
+to or from Pointer.
+
+|go-api-reflect.SliceHeader|  |go-api-reflect.StringHeader|
+
+Как и в предыдущем случае, отражающие структуры данных SliceHeader и
+StringHeader объявляют поле Data uintptr, чтобы не дать абонентам изменять
+результат на произвольный тип без предварительного импорта
+«небезопасно».Однако это означает, что SliceHeader и StringHeader
+действительны только при интерпретации содержимого фактического значения
+среза или строки.
+
+As in the previous case, the reflect data structures SliceHeader and
+StringHeader declare the field Data as a uintptr to keep callers from
+changing the result to an arbitrary type without first importing "unsafe".
+However, this means that SliceHeader and StringHeader are only valid when
+interpreting the content of an actual slice or string value.
+
+>
+    var s string
+    hdr := (*reflect.StringHeader)(unsafe.Pointer(&s)) // case 1
+    hdr.Data = uintptr(unsafe.Pointer(p))              // case 6 (this case)
+    hdr.Len = n
+<
+
+В этом использовании hdr.Data является альтернативным способом ссылки на
+базовый указатель в заголовке строки, а не на саму переменную uintptr.
+
+In this usage hdr.Data is really an alternate way to refer to the underlying
+pointer in the string header, not a uintptr variable itself.
+
+В общем случае reflect.SliceHeader и reflect.StringHeader должны
+использоваться только как * reflect.SliceHeader и * reflect.StringHeader,
+указывающие на фактические срезы или строки, никогда не как простые
+структуры.
+
+In general, reflect.SliceHeader and reflect.StringHeader should be used only
+as *reflect.SliceHeader and *reflect.StringHeader pointing at actual slices
+or strings, never as plain structs. A program should not declare or allocate
+variables of these struct types.
+
+|go-api-reflect.SliceHeader|  |go-api-reflect.StringHeader|
+
+>
+    // INVALID: a directly-declared header will not hold Data as a reference.
+    var hdr reflect.StringHeader
+    hdr.Data = uintptr(unsafe.Pointer(p))
+    hdr.Len = n
+    s := *(*string)(unsafe.Pointer(&hdr)) // p possibly already lost
+<
+
+Исходник: src/unsafe/unsafe.go
+
+============================================================================
+*go-api-unsafe.Sizeof*
+unsafe.Sizeof
+
+>
+    func Sizeof(x ArbitraryType) uintptr
+<
+
+Sizeof takes an expression x of any type and returns the size in bytes of a
+hypothetical variable v as if v was declared via var v = x. The size does
+not include any memory possibly referenced by x. For instance, if x is a
+slice, Sizeof returns the size of the slice descriptor, not the size of the
+memory referenced by the slice; if x is an interface, Sizeof returns the
+size of the interface value itself, not the size of the value stored in the
+interface. For a struct, the size includes any padding introduced by field
+alignment. The return value of Sizeof is a Go constant if the type of the
+argument x does not have variable size. (A type has variable size if it is a
+type parameter or if it is an array or struct type with elements of variable
+size).
+
+Исходник: src/unsafe/unsafe.go
+
+============================================================================
+*go-api-unsafe.Slice*
+unsafe.Slice
+
+>
+    func Slice(ptr *ArbitraryType, len IntegerType) []ArbitraryType
+<
+
+Функция Slice возвращает срез, чей основной массив начинается с ptr, и чья
+длина и емкость являются len.
+
+The function Slice returns a slice whose underlying array starts at ptr and
+whose length and capacity are len. Slice(ptr, len) is equivalent to
+
+>
+    (*[len]ArbitraryType)(unsafe.Pointer(ptr))[:]
+<
+
+За исключением того, что в особом случае, если ptr является nil, а len равен
+нулю, Slice возвращает nil.
+
+except that, as a special case, if ptr is nil and len is zero, Slice returns
+nil.
+
+Аргумент len должен быть целочисленного типа или нетипированной постоянной.
+Аргумент постоянного len должен быть неотрицательным и представляться
+значением типа int; если это нетипированная постоянная, то ей присваивается
+тип int. Во время выполнения, если len отрицательный, или если ptr является
+nil и len не равен нулю, возникает паника во время выполнения.
+
+The len argument must be of integer type or an untyped constant. A constant
+len argument must be non-negative and representable by a value of type int;
+if it is an untyped constant it is given type int. At run time, if len is
+negative, or if ptr is nil and len is not zero, a run-time panic occurs.
+
+Исходник: src/unsafe/unsafe.go
+
+============================================================================
+*go-api-unsafe.SliceData*
+unsafe.SliceData
+
+>
+    func SliceData(slice []ArbitraryType) *ArbitraryType
+<
+
+SliceData возвращает указатель на основной массив аргумента.
+
+SliceData returns a pointer to the underlying array of the argument slice.
+
+>
+    - If cap(slice) > 0, SliceData returns &slice[:1][0].
+    - If slice == nil, SliceData returns nil.
+    - Otherwise, SliceData returns a non-nil pointer to an
+      unspecified memory address.
+<
+
+Исходник: src/unsafe/unsafe.go
+
+============================================================================
+*go-api-unsafe.String*
+unsafe.String
+
+>
+    func String(ptr *byte, len IntegerType) string
+<
+
+Струна возвращает значение строки, базовые байты которой начинаются с ptr и
+длина которой является len.
+
+String returns a string value whose underlying bytes start at ptr and whose
+length is len.
+
+Аргумент len должен быть целочисленного типа или нетипированной постоянной.
+Аргумент постоянного len должен быть неотрицательным и представляться
+значением типа int; если это нетипированная постоянная, то ей присваивается
+тип int. Во время выполнения, если len отрицательный, или если ptr является
+nil и len не равен нулю, возникает паника во время выполнения.
+
+The len argument must be of integer type or an untyped constant. A constant
+len argument must be non-negative and representable by a value of type int;
+if it is an untyped constant it is given type int. At run time, if len is
+negative, or if ptr is nil and len is not zero, a run-time panic occurs.
+
+Поскольку струны Go неизменны, байты, передаваемые в струну, не должны быть
+изменены, пока существует возвращаемое значение струны.
+
+Since Go strings are immutable, the bytes passed to String must not be
+modified as long as the returned string value exists.
+
+Исходник: src/unsafe/unsafe.go
+
+============================================================================
+*go-api-unsafe.StringData*
+unsafe.StringData
+
+>
+    func StringData(str string) *byte
+<
+
+StringData возвращает указатель на базовые байты строки.Для пустой строки
+значение возврата не указано и может быть nil.
+
+StringData returns a pointer to the underlying bytes of str. For an empty
+string the return value is unspecified, and may be nil.
+
+Поскольку строки Go неизменны, байты, возвращаемые StringData, не должны
+быть изменены.
+
+Since Go strings are immutable, the bytes returned by StringData must not be
+modified.
+
+Исходник: src/unsafe/unsafe.go
+
+vim:tw=78:ft=help:norl:

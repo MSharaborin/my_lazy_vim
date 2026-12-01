@@ -1,0 +1,137 @@
+ПОШАГОВАЯ ОТЛАДКА LLDB                       *c-lldb* *c-отладка* *c-debug*
+
+  |c-lldb-break|    Точки останова, аргументы и шаги
+  |c-lldb-memory|   Стек, чтение памяти, watchpoint
+  |c-lldb-batch|    Команды для повторяемого запуска
+  |c-sanitizers|    ASan и UBSan
+
+Запишите в debug.c. Функция twice получает 21, вычисляет 42 и меняет
+глобальную observed. Бинарь с отладочной информацией — debug.
+>
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    static int observed;
+
+    static int twice(int value)
+    {
+        int result = value * 2;
+        observed = result;
+        return result;
+    }
+
+    int main(void)
+    {
+        int value = 21;
+        printf("%d\n", twice(value));
+        return EXIT_SUCCESS;
+    }
+<
+В оболочке выполните команды. В вашей конфигурации Space → C → d
+тоже открывает LLDB для уже собранного debug. См. |c-neovim|.
+>
+    clang -std=c23 -g -O0 -Wall -Wextra -Wpedantic debug.c -o debug
+    lldb -- ./debug
+<
+
+ТОЧКИ ОСТАНОВА И ШАГИ                        *c-lldb-break* *c-breakpoint*
+
+Вводите команды в приглашении (lldb). После run остановка происходит
+в twice. frame variable value показывает 21, next вычисляет result,
+следующий frame variable result показывает 42.
+>
+    breakpoint set --name twice
+    run
+    frame variable value
+    next
+    frame variable result
+    continue
+    quit
+<
+После continue программа выводит 42 и завершает работу с кодом 0.
+
+  breakpoint set --file debug.c --line 9   Точка по строке исходника.
+  breakpoint set --name twice --condition 'value == 21'
+      Условие вычисляется при достижении места. Переменная должна быть
+      доступна в выбранной точке.
+  breakpoint list                          Номера и места остановки.
+  breakpoint disable 1                     Временно отключить.
+  breakpoint enable 1                      Включить.
+  breakpoint delete 1                      Удалить.
+  thread step-in   (step)                   Войти в вызываемую функцию.
+  thread step-over (next)                   Выполнить текущую строку.
+  thread step-out  (finish)                 Выйти из текущего вызова.
+  process continue (continue)              Продолжить процесс.
+
+Если ваша программа принимает аргументы, запускайте
+process launch -- arg1 arg2 или перед запуском укажите
+settings set target.run-args arg1 arg2. В демонстрационном debug.c
+используется main(void), аргументы ему не нужны.
+
+СТЕК, ПАМЯТЬ И WATCHPOINT                     *c-lldb-memory* *c-watchpoint*
+
+Запустите программу с точкой в twice. thread backtrace должен показать
+twice и main. Поднимитесь в main и вернитесь в текущий кадр.
+>
+    thread backtrace
+    frame select 1
+    frame variable value
+    frame select 0
+    frame variable value
+    next
+    expression -- result + 1
+    memory read --format x --size 1 --count 4 &result
+    watchpoint set variable observed
+    continue
+    watchpoint list
+    continue
+<
+expression должен дать 43. memory read показывает первые четыре байта
+result на macOS arm64. Порядок байтов зависит от архитектуры. В примере
+watchpoint останавливает выполнение при изменении observed с 0 до 42.
+Далее continue печатает 42.
+
+  frame variable                        Параметры и локальные значения.
+  thread list                           Потоки и причины остановки.
+  thread select <index>                 Переключить поток.
+  thread backtrace all                  Стеки всех потоков.
+  watchpoint delete 1                   Удалить наблюдение по номеру.
+
+Для просмотра выбирайте frame variable. expression может вызывать
+функции и менять состояние программы. Для адресов проверьте, что
+объект ещё существует. Число аппаратных watchpoints ограничено.
+
+ПОВТОРЯЕМЫЙ ЗАПУСК                                    *c-lldb-batch*
+
+Эта команда подходит для короткой проверки на том же debug.c.
+>
+    lldb --no-lldbinit --batch \
+      -o 'breakpoint set --name twice' \
+      -o 'run' \
+      -o 'frame variable value' \
+      -o 'next' \
+      -o 'frame variable result' \
+      -o 'continue' -- ./debug
+<
+--no-lldbinit исключает пользовательские команды из проверки.
+Диагностика unable to launch может относиться к правам запуска или
+отладки процесса. На macOS разрешения для отладки настраиваются для
+используемого инструмента. Сначала проверьте, что ./debug запускается
+из того же терминала, затем повторите запуск через LLDB.
+
+САНИТАЙЗЕРЫ                                  *c-sanitizers* *c-санитайзеры*
+
+Запустите корректный debug.c с инструментированием:
+>
+    clang -std=c23 -g -O1 -fno-omit-frame-pointer \
+      -fsanitize=address,undefined debug.c -o debug-san
+    ./debug-san
+<
+Вывод — 42. ASan проверяет, среди прочего, некоторые выходы за границы
+и использование освобождённой памяти. UBSan проверяет некоторые
+неопределённые операции, например знаковое переполнение. Диагностика
+полезна на входах, которые реально выполнили ошибочную ветку.
+При запуске под LLDB сначала изучите место ошибки или остановки, затем
+backtrace и frame variable. Поддержка санитайзеров зависит от toolchain.
+
+vim:tw=78:ft=help:norl:

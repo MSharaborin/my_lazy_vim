@@ -1,0 +1,4413 @@
+*wasm-instructions.txt*          WebAssembly 3.0 — индекс инструкций
+                                                         *wasm-instructions*
+Оглавление |wasm-help|. Синтаксис |wasm-wat|. Объём |wasm-coverage|.
+
+Из Appendix A.10 Core 3.0, W3C, 24 ноября 2026. Здесь есть все
+незарезервированные строки таблицы. Разные формы одной мнемоники
+показаны в одной статье. Для else/end приведён двоичный маркер.
+Формат [входы] → [выходы] обозначает эффект на стек. t — тип,
+t∗ — последовательность типов, at — тип адреса памяти/таблицы.
+x, y, l — индексы и метки, bt — тип блока. memarg содержит
+смещение и выравнивание, в текстовом формате см. |wasm-memory|.
+Запись с несколькими 0x.. показывает байты префикса и кода.
+
+Каждый компактный скалярный пример — самостоятельный модуль.
+Сохраните его как demo.wat, соберите wasm-tools parse demo.wat
+-o demo.wasm и вызовите exports.demo() по образцу |wasm-start|.
+При выполнении из JS результаты i64 представлены как BigInt.
+
+any.convert_extern  *wasm-api-any.convert_extern*
+
+    any.convert_extern    0xFB 0x1A
+    [(ref null extern)] → [(ref null any)]
+
+Переводит внешнюю ссылку в иерархию any.
+См. пример семейства |wasm-tables|.
+
+array.copy  *wasm-api-array.copy*
+
+    array.copy x y    0xFB 0x11
+    [(ref null x) i32 (ref null y) i32 i32] → []
+
+Копирует диапазон элементов, в том числе с перекрытием.
+См. пример семейства |wasm-advanced|.
+
+array.fill  *wasm-api-array.fill*
+
+    array.fill x    0xFB 0x10
+    [(ref null x) i32 t i32] → []
+
+Заполняет диапазон одинаковым элементом. Проверяет границы.
+См. пример семейства |wasm-advanced|.
+
+array.get  *wasm-api-array.get*
+
+    array.get x    0xFB 0x0B
+    [(ref null x) i32] → [t]
+
+Читает элемент массива. Неверный индекс или null дают trap.
+См. пример семейства |wasm-advanced|.
+
+array.get_s  *wasm-api-array.get_s*
+
+    array.get_s x    0xFB 0x0C
+    [(ref null x) i32] → [i32]
+
+Читает компактный элемент и расширяет знак. Проверяет границы.
+См. пример семейства |wasm-advanced|.
+
+array.get_u  *wasm-api-array.get_u*
+
+    array.get_u x    0xFB 0x0D
+    [(ref null x) i32] → [i32]
+
+Читает компактный элемент и дополняет нулями. Проверяет границы.
+См. пример семейства |wasm-advanced|.
+
+array.init_data  *wasm-api-array.init_data*
+
+    array.init_data x y    0xFB 0x12
+    [(ref null x) i32 i32 i32] → []
+
+Копирует диапазон байтов из сегмента данных в массив.
+См. пример семейства |wasm-advanced|.
+
+array.init_elem  *wasm-api-array.init_elem*
+
+    array.init_elem x y    0xFB 0x13
+    [(ref null x) i32 i32 i32] → []
+
+Копирует диапазон ссылок сегмента элементов в массив.
+См. пример семейства |wasm-advanced|.
+
+array.len  *wasm-api-array.len*
+
+    array.len    0xFB 0x0F
+    [(ref null array)] → [i32]
+
+Возвращает длину массива. null вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+array.new  *wasm-api-array.new*
+
+    array.new x    0xFB 0x06
+    [t i32] → [(ref x)]
+
+Создаёт массив указанной длины с одинаковыми исходными значениями.
+См. пример семейства |wasm-advanced|.
+
+array.new_data  *wasm-api-array.new_data*
+
+    array.new_data x y    0xFB 0x09
+    [i32 i32] → [(ref x)]
+
+Создаёт массив из байтов пассивного сегмента данных.
+См. пример семейства |wasm-advanced|.
+
+array.new_default  *wasm-api-array.new_default*
+
+    array.new_default x    0xFB 0x07
+    [i32] → [(ref x)]
+
+Создаёт массив с исходным значением по умолчанию.
+См. пример семейства |wasm-advanced|.
+
+array.new_elem  *wasm-api-array.new_elem*
+
+    array.new_elem x y    0xFB 0x0A
+    [i32 i32] → [(ref x)]
+
+Создаёт массив ссылок из сегмента элементов.
+См. пример семейства |wasm-advanced|.
+
+array.new_fixed  *wasm-api-array.new_fixed*
+
+    array.new_fixed x n    0xFB 0x08
+    [tn] → [(ref x)]
+
+Создаёт массив из заданного числа значений на стеке.
+См. пример семейства |wasm-advanced|.
+
+array.set  *wasm-api-array.set*
+
+    array.set x    0xFB 0x0E
+    [(ref null x) i32 t] → []
+
+Меняет элемент изменяемого массива. Проверяет границы.
+См. пример семейства |wasm-advanced|.
+
+block  *wasm-api-block*
+
+    block bt    0x02
+    [t1∗] → [t2∗]
+
+Открывает блок с меткой. br к блоку переходит к его концу.
+См. пример семейства |wasm-control|.
+
+br  *wasm-api-br*
+
+    br l    0x0C
+    [t1∗ t∗] → [t2∗]
+
+Переносит управление к выбранной метке и передаёт ей значения.
+См. пример семейства |wasm-control|.
+
+br_if  *wasm-api-br_if*
+
+    br_if l    0x0D
+    [t∗ i32] → [t∗]
+
+Снимает условие. При ненуле переходит к метке, иначе продолжает.
+См. пример семейства |wasm-control|.
+
+br_on_cast  *wasm-api-br_on_cast*
+
+    br_on_cast t1 t2    0xFB 0x18
+    [t1] → [t1 ∖ t2]
+
+Переходит, когда ссылка подходит целевому типу.
+См. пример семейства |wasm-control|.
+
+br_on_cast_fail  *wasm-api-br_on_cast_fail*
+
+    br_on_cast_fail t1 t2    0xFB 0x19
+    [t1] → [t2]
+
+Переходит, когда ссылка не подходит целевому типу.
+См. пример семейства |wasm-control|.
+
+br_on_non_null  *wasm-api-br_on_non_null*
+
+    br_on_non_null l    0xD6
+    [t∗ (ref null ht)] → [t∗]
+
+Переходит при ненулевой ссылке и передаёт эту ссылку цели.
+См. пример семейства |wasm-control|.
+
+br_on_null  *wasm-api-br_on_null*
+
+    br_on_null l    0xD5
+    [t∗ (ref null ht)] → [t∗ (ref ht)]
+
+Переходит при пустой ссылке, иначе пропускает ненулевую ссылку дальше.
+См. пример семейства |wasm-control|.
+
+br_table  *wasm-api-br_table*
+
+    br_table l∗ l    0x0E
+    [t1∗ t∗ i32] → [t2∗]
+
+Выбирает цель по индексу i32 или использует последнюю метку по умолчанию.
+См. пример семейства |wasm-control|.
+
+call  *wasm-api-call*
+
+    call x    0x10
+    [t1∗] → [t2∗]
+
+Вызывает функцию по индексу. Параметры и результат определяет её тип.
+См. пример семейства |wasm-control|.
+
+call_indirect  *wasm-api-call_indirect*
+
+    call_indirect x y    0x11
+    [t1∗ i32] → [t2∗]
+
+Вызывает элемент таблицы. Trap при null, несовместимом типе или индексе вне границ.
+См. пример семейства |wasm-control|.
+
+call_ref  *wasm-api-call_ref*
+
+    call_ref x    0x14
+    [t1∗ (ref null x)] → [t2∗]
+
+Вызывает ссылаемую функцию с указанным типом. Пустая ссылка даёт trap.
+См. пример семейства |wasm-control|.
+
+data.drop  *wasm-api-data.drop*
+
+    data.drop x    0xFC 0x09
+    [] → []
+
+Заменяет выбранный сегмент данных пустым.
+См. пример семейства |wasm-memory|.
+
+drop  *wasm-api-drop*
+
+    drop    0x1A
+    [t] → []
+
+Снимает верхнее значение и отбрасывает его.
+См. пример семейства |wasm-control|.
+
+elem.drop  *wasm-api-elem.drop*
+
+    elem.drop x    0xFC 0x0D
+    [] → []
+
+Заменяет выбранный сегмент элементов пустым.
+См. пример семейства |wasm-tables|.
+
+else  *wasm-api-else*
+
+    else    0x05
+    Служебный маркер формата.
+
+Отделяет вторую ветвь if. Это маркер кодировки, а не отдельная операция.
+См. пример семейства |wasm-control|.
+
+end  *wasm-api-end*
+
+    end    0x0B
+    Служебный маркер формата.
+
+Завершает блок, цикл, условие или тело функции.
+См. пример семейства |wasm-control|.
+
+extern.convert_any  *wasm-api-extern.convert_any*
+
+    extern.convert_any    0xFB 0x1B
+    [(ref null any)] → [(ref null extern)]
+
+Переводит ссылку из иерархии any во внешнюю.
+См. пример семейства |wasm-tables|.
+
+f32.abs  *wasm-api-f32.abs*
+
+    f32.abs    0x8B
+    [f32] → [f32]
+
+Снимает знак.
+
+    (module (func (export "demo") (result f32)
+      f32.const -2.5 f32.abs))
+    Ожидается 2.5.
+
+f32.add  *wasm-api-f32.add*
+
+    f32.add    0x92
+    [f32 f32] → [f32]
+
+Складывает числа с округлением IEEE 754.
+
+    (module (func (export "demo") (result f32)
+      f32.const 1.5 f32.const 2.25 f32.add))
+    Ожидается 3.75.
+
+f32.ceil  *wasm-api-f32.ceil*
+
+    f32.ceil    0x8D
+    [f32] → [f32]
+
+Округляет вверх.
+
+    (module (func (export "demo") (result f32)
+      f32.const -2.5 f32.ceil))
+    Ожидается -2.0.
+
+f32.const  *wasm-api-f32.const*
+
+    f32.const f32    0x43
+    [] → [f32]
+
+Кладёт литерал указанного типа на стек.
+
+    (module (func (export "demo") (result f32)
+      f32.const 2.5))
+    Ожидается 2.5.
+
+f32.convert_i32_s  *wasm-api-f32.convert_i32_s*
+
+    f32.convert_i32_s    0xB2
+    [i32] → [f32]
+
+Преобразует целое во float, при необходимости округляет.
+
+    (module (func (export "demo") (result f32)
+      i32.const -7 f32.convert_i32_s))
+    Ожидается -7.0.
+
+f32.convert_i32_u  *wasm-api-f32.convert_i32_u*
+
+    f32.convert_i32_u    0xB3
+    [i32] → [f32]
+
+Преобразует целое во float, при необходимости округляет.
+
+    (module (func (export "demo") (result f32)
+      i32.const 7 f32.convert_i32_u))
+    Ожидается 7.0.
+
+f32.convert_i64_s  *wasm-api-f32.convert_i64_s*
+
+    f32.convert_i64_s    0xB4
+    [i64] → [f32]
+
+Преобразует целое во float, при необходимости округляет.
+
+    (module (func (export "demo") (result f32)
+      i64.const -7 f32.convert_i64_s))
+    Ожидается -7.0.
+
+f32.convert_i64_u  *wasm-api-f32.convert_i64_u*
+
+    f32.convert_i64_u    0xB5
+    [i64] → [f32]
+
+Преобразует целое во float, при необходимости округляет.
+
+    (module (func (export "demo") (result f32)
+      i64.const 7 f32.convert_i64_u))
+    Ожидается 7.0.
+
+f32.copysign  *wasm-api-f32.copysign*
+
+    f32.copysign    0x98
+    [f32 f32] → [f32]
+
+Копирует знак второго числа в абсолютное значение первого.
+
+    (module (func (export "demo") (result f32)
+      f32.const 2.5 f32.const -1.0 f32.copysign))
+    Ожидается -2.5.
+
+f32.demote_f64  *wasm-api-f32.demote_f64*
+
+    f32.demote_f64    0xB6
+    [f64] → [f32]
+
+Округляет из f64 до f32.
+
+    (module (func (export "demo") (result f32)
+      f64.const 1.25 f32.demote_f64))
+    Ожидается 1.25.
+
+f32.div  *wasm-api-f32.div*
+
+    f32.div    0x95
+    [f32 f32] → [f32]
+
+Делит. Нулевой делитель может дать бесконечность или NaN.
+
+    (module (func (export "demo") (result f32)
+      f32.const 7.5 f32.const 2.0 f32.div))
+    Ожидается 3.75.
+
+f32.eq  *wasm-api-f32.eq*
+
+    f32.eq    0x5B
+    [f32 f32] → [i32]
+
+Проверяет равенство. Для NaN результат 0.
+
+    (module (func (export "demo") (result i32)
+      f32.const 2.0 f32.const 2.0 f32.eq))
+    Ожидается 1.
+
+f32.floor  *wasm-api-f32.floor*
+
+    f32.floor    0x8E
+    [f32] → [f32]
+
+Округляет вниз.
+
+    (module (func (export "demo") (result f32)
+      f32.const -2.5 f32.floor))
+    Ожидается -3.0.
+
+f32.ge  *wasm-api-f32.ge*
+
+    f32.ge    0x60
+    [f32 f32] → [i32]
+
+Сравнивает: больше или равно. Для NaN результат 0.
+
+    (module (func (export "demo") (result i32)
+      f32.const 2.0 f32.const 1.0 f32.ge))
+    Ожидается 1.
+
+f32.gt  *wasm-api-f32.gt*
+
+    f32.gt    0x5E
+    [f32 f32] → [i32]
+
+Сравнивает: больше. Для NaN результат 0.
+
+    (module (func (export "demo") (result i32)
+      f32.const 2.0 f32.const 1.0 f32.gt))
+    Ожидается 1.
+
+f32.le  *wasm-api-f32.le*
+
+    f32.le    0x5F
+    [f32 f32] → [i32]
+
+Сравнивает: меньше или равно. Для NaN результат 0.
+
+    (module (func (export "demo") (result i32)
+      f32.const 1.0 f32.const 2.0 f32.le))
+    Ожидается 1.
+
+f32.load  *wasm-api-f32.load*
+
+    f32.load x memarg    0x2A
+    [at] → [f32]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+f32.lt  *wasm-api-f32.lt*
+
+    f32.lt    0x5D
+    [f32 f32] → [i32]
+
+Сравнивает: меньше. Для NaN результат 0.
+
+    (module (func (export "demo") (result i32)
+      f32.const 1.0 f32.const 2.0 f32.lt))
+    Ожидается 1.
+
+f32.max  *wasm-api-f32.max*
+
+    f32.max    0x97
+    [f32 f32] → [f32]
+
+Выбирает большее. Для -0 и +0 выбирает +0. NaN даёт NaN.
+
+    (module (func (export "demo") (result f32)
+      f32.const -2.5 f32.const 2.0 f32.max))
+    Ожидается 2.0.
+
+f32.min  *wasm-api-f32.min*
+
+    f32.min    0x96
+    [f32 f32] → [f32]
+
+Выбирает меньшее. Для -0 и +0 выбирает -0. NaN даёт NaN.
+
+    (module (func (export "demo") (result f32)
+      f32.const -2.5 f32.const 2.0 f32.min))
+    Ожидается -2.5.
+
+f32.mul  *wasm-api-f32.mul*
+
+    f32.mul    0x94
+    [f32 f32] → [f32]
+
+Умножает числа с округлением IEEE 754.
+
+    (module (func (export "demo") (result f32)
+      f32.const 2.5 f32.const 2.0 f32.mul))
+    Ожидается 5.0.
+
+f32.ne  *wasm-api-f32.ne*
+
+    f32.ne    0x5C
+    [f32 f32] → [i32]
+
+Проверяет неравенство. Для NaN результат 1.
+
+    (module (func (export "demo") (result i32)
+      f32.const 2.0 f32.const 3.0 f32.ne))
+    Ожидается 1.
+
+f32.nearest  *wasm-api-f32.nearest*
+
+    f32.nearest    0x90
+    [f32] → [f32]
+
+Ближайшее целое, при равном расстоянии выбирается чётное.
+
+    (module (func (export "demo") (result f32)
+      f32.const 2.5 f32.nearest))
+    Ожидается 2.0.
+
+f32.neg  *wasm-api-f32.neg*
+
+    f32.neg    0x8C
+    [f32] → [f32]
+
+Меняет знак.
+
+    (module (func (export "demo") (result f32)
+      f32.const 2.5 f32.neg))
+    Ожидается -2.5.
+
+f32.reinterpret_i32  *wasm-api-f32.reinterpret_i32*
+
+    f32.reinterpret_i32    0xBE
+    [i32] → [f32]
+
+Перетипизирует битовый шаблон без численного преобразования.
+
+    (module (func (export "demo") (result f32)
+      i32.const 1065353216 f32.reinterpret_i32))
+    Ожидается 1.0.
+
+f32.sqrt  *wasm-api-f32.sqrt*
+
+    f32.sqrt    0x91
+    [f32] → [f32]
+
+Квадратный корень. Для отрицательного числа, кроме -0, даёт NaN.
+
+    (module (func (export "demo") (result f32)
+      f32.const 9.0 f32.sqrt))
+    Ожидается 3.0.
+
+f32.store  *wasm-api-f32.store*
+
+    f32.store x memarg    0x38
+    [at f32] → []
+
+Записывает в линейную память. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+f32.sub  *wasm-api-f32.sub*
+
+    f32.sub    0x93
+    [f32 f32] → [f32]
+
+Вычитает второй операнд из первого.
+
+    (module (func (export "demo") (result f32)
+      f32.const 4.5 f32.const 1.25 f32.sub))
+    Ожидается 3.25.
+
+f32.trunc  *wasm-api-f32.trunc*
+
+    f32.trunc    0x8F
+    [f32] → [f32]
+
+Округляет к нулю.
+
+    (module (func (export "demo") (result f32)
+      f32.const -2.5 f32.trunc))
+    Ожидается -2.0.
+
+f32x4.abs  *wasm-api-f32x4.abs*
+
+    f32x4.abs    0xFD 0xE0 0x01
+    [v128] → [v128]
+
+Операция по битам или полосам: модуль.
+См. пример семейства |wasm-advanced|.
+
+f32x4.add  *wasm-api-f32x4.add*
+
+    f32x4.add    0xFD 0xE4 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: сложение.
+См. пример семейства |wasm-advanced|.
+
+f32x4.ceil  *wasm-api-f32x4.ceil*
+
+    f32x4.ceil    0xFD 0x67
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f32x4.convert_i32x4_s  *wasm-api-f32x4.convert_i32x4_s*
+
+    f32x4.convert_i32x4_s    0xFD 0xFA 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f32x4.convert_i32x4_u  *wasm-api-f32x4.convert_i32x4_u*
+
+    f32x4.convert_i32x4_u    0xFD 0xFB 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f32x4.demote_f64x2_zero  *wasm-api-f32x4.demote_f64x2_zero*
+
+    f32x4.demote_f64x2_zero    0xFD 0x5E
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f32x4.div  *wasm-api-f32x4.div*
+
+    f32x4.div    0xFD 0xE7 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: деление.
+См. пример семейства |wasm-advanced|.
+
+f32x4.eq  *wasm-api-f32x4.eq*
+
+    f32x4.eq    0xFD 0x41
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: равенство.
+См. пример семейства |wasm-advanced|.
+
+f32x4.extract_lane  *wasm-api-f32x4.extract_lane*
+
+    f32x4.extract_lane laneidx    0xFD 0x1F
+    [v128] → [f32]
+
+Извлекает скаляр из полосы с заданным номером.
+См. пример семейства |wasm-advanced|.
+
+f32x4.floor  *wasm-api-f32x4.floor*
+
+    f32x4.floor    0xFD 0x68
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f32x4.ge  *wasm-api-f32x4.ge*
+
+    f32x4.ge    0xFD 0x46
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: больше или равно.
+См. пример семейства |wasm-advanced|.
+
+f32x4.gt  *wasm-api-f32x4.gt*
+
+    f32x4.gt    0xFD 0x44
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: больше.
+См. пример семейства |wasm-advanced|.
+
+f32x4.le  *wasm-api-f32x4.le*
+
+    f32x4.le    0xFD 0x45
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: меньше или равно.
+См. пример семейства |wasm-advanced|.
+
+f32x4.lt  *wasm-api-f32x4.lt*
+
+    f32x4.lt    0xFD 0x43
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: меньше.
+См. пример семейства |wasm-advanced|.
+
+f32x4.max  *wasm-api-f32x4.max*
+
+    f32x4.max    0xFD 0xE9 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: максимум.
+См. пример семейства |wasm-advanced|.
+
+f32x4.min  *wasm-api-f32x4.min*
+
+    f32x4.min    0xFD 0xE8 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: минимум.
+См. пример семейства |wasm-advanced|.
+
+f32x4.mul  *wasm-api-f32x4.mul*
+
+    f32x4.mul    0xFD 0xE6 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: умножение.
+См. пример семейства |wasm-advanced|.
+
+f32x4.ne  *wasm-api-f32x4.ne*
+
+    f32x4.ne    0xFD 0x42
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: неравенство.
+См. пример семейства |wasm-advanced|.
+
+f32x4.nearest  *wasm-api-f32x4.nearest*
+
+    f32x4.nearest    0xFD 0x6A
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f32x4.neg  *wasm-api-f32x4.neg*
+
+    f32x4.neg    0xFD 0xE1 0x01
+    [v128] → [v128]
+
+Операция по битам или полосам: смена знака.
+См. пример семейства |wasm-advanced|.
+
+f32x4.pmax  *wasm-api-f32x4.pmax*
+
+    f32x4.pmax    0xFD 0xEB 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f32x4.pmin  *wasm-api-f32x4.pmin*
+
+    f32x4.pmin    0xFD 0xEA 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f32x4.relaxed_madd  *wasm-api-f32x4.relaxed_madd*
+
+    f32x4.relaxed_madd    0xFD 0x85 0x02
+    [v128 v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f32x4.relaxed_max  *wasm-api-f32x4.relaxed_max*
+
+    f32x4.relaxed_max    0xFD 0x8E 0x02
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f32x4.relaxed_min  *wasm-api-f32x4.relaxed_min*
+
+    f32x4.relaxed_min    0xFD 0x8D 0x02
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f32x4.relaxed_nmadd  *wasm-api-f32x4.relaxed_nmadd*
+
+    f32x4.relaxed_nmadd    0xFD 0x86 0x02
+    [v128 v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f32x4.replace_lane  *wasm-api-f32x4.replace_lane*
+
+    f32x4.replace_lane laneidx    0xFD 0x20
+    [v128 f32] → [v128]
+
+Заменяет указанную полосу скалярным значением.
+См. пример семейства |wasm-advanced|.
+
+f32x4.splat  *wasm-api-f32x4.splat*
+
+    f32x4.splat    0xFD 0x13
+    [f32] → [v128]
+
+Заполняет все полосы значением скалярного операнда.
+См. пример семейства |wasm-advanced|.
+
+f32x4.sqrt  *wasm-api-f32x4.sqrt*
+
+    f32x4.sqrt    0xFD 0xE3 0x01
+    [v128] → [v128]
+
+Операция по битам или полосам: квадратный корень.
+См. пример семейства |wasm-advanced|.
+
+f32x4.sub  *wasm-api-f32x4.sub*
+
+    f32x4.sub    0xFD 0xE5 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: вычитание.
+См. пример семейства |wasm-advanced|.
+
+f32x4.trunc  *wasm-api-f32x4.trunc*
+
+    f32x4.trunc    0xFD 0x69
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f64.abs  *wasm-api-f64.abs*
+
+    f64.abs    0x99
+    [f64] → [f64]
+
+Снимает знак.
+
+    (module (func (export "demo") (result f64)
+      f64.const -2.5 f64.abs))
+    Ожидается 2.5.
+
+f64.add  *wasm-api-f64.add*
+
+    f64.add    0xA0
+    [f64 f64] → [f64]
+
+Складывает числа с округлением IEEE 754.
+
+    (module (func (export "demo") (result f64)
+      f64.const 1.5 f64.const 2.25 f64.add))
+    Ожидается 3.75.
+
+f64.ceil  *wasm-api-f64.ceil*
+
+    f64.ceil    0x9B
+    [f64] → [f64]
+
+Округляет вверх.
+
+    (module (func (export "demo") (result f64)
+      f64.const -2.5 f64.ceil))
+    Ожидается -2.0.
+
+f64.const  *wasm-api-f64.const*
+
+    f64.const f64    0x44
+    [] → [f64]
+
+Кладёт литерал указанного типа на стек.
+
+    (module (func (export "demo") (result f64)
+      f64.const 2.5))
+    Ожидается 2.5.
+
+f64.convert_i32_s  *wasm-api-f64.convert_i32_s*
+
+    f64.convert_i32_s    0xB7
+    [i32] → [f64]
+
+Преобразует целое во float, при необходимости округляет.
+
+    (module (func (export "demo") (result f64)
+      i32.const -7 f64.convert_i32_s))
+    Ожидается -7.0.
+
+f64.convert_i32_u  *wasm-api-f64.convert_i32_u*
+
+    f64.convert_i32_u    0xB8
+    [i32] → [f64]
+
+Преобразует целое во float, при необходимости округляет.
+
+    (module (func (export "demo") (result f64)
+      i32.const 7 f64.convert_i32_u))
+    Ожидается 7.0.
+
+f64.convert_i64_s  *wasm-api-f64.convert_i64_s*
+
+    f64.convert_i64_s    0xB9
+    [i64] → [f64]
+
+Преобразует целое во float, при необходимости округляет.
+
+    (module (func (export "demo") (result f64)
+      i64.const -7 f64.convert_i64_s))
+    Ожидается -7.0.
+
+f64.convert_i64_u  *wasm-api-f64.convert_i64_u*
+
+    f64.convert_i64_u    0xBA
+    [i64] → [f64]
+
+Преобразует целое во float, при необходимости округляет.
+
+    (module (func (export "demo") (result f64)
+      i64.const 7 f64.convert_i64_u))
+    Ожидается 7.0.
+
+f64.copysign  *wasm-api-f64.copysign*
+
+    f64.copysign    0xA6
+    [f64 f64] → [f64]
+
+Копирует знак второго числа в абсолютное значение первого.
+
+    (module (func (export "demo") (result f64)
+      f64.const 2.5 f64.const -1.0 f64.copysign))
+    Ожидается -2.5.
+
+f64.div  *wasm-api-f64.div*
+
+    f64.div    0xA3
+    [f64 f64] → [f64]
+
+Делит. Нулевой делитель может дать бесконечность или NaN.
+
+    (module (func (export "demo") (result f64)
+      f64.const 7.5 f64.const 2.0 f64.div))
+    Ожидается 3.75.
+
+f64.eq  *wasm-api-f64.eq*
+
+    f64.eq    0x61
+    [f64 f64] → [i32]
+
+Проверяет равенство. Для NaN результат 0.
+
+    (module (func (export "demo") (result i32)
+      f64.const 2.0 f64.const 2.0 f64.eq))
+    Ожидается 1.
+
+f64.floor  *wasm-api-f64.floor*
+
+    f64.floor    0x9C
+    [f64] → [f64]
+
+Округляет вниз.
+
+    (module (func (export "demo") (result f64)
+      f64.const -2.5 f64.floor))
+    Ожидается -3.0.
+
+f64.ge  *wasm-api-f64.ge*
+
+    f64.ge    0x66
+    [f64 f64] → [i32]
+
+Сравнивает: больше или равно. Для NaN результат 0.
+
+    (module (func (export "demo") (result i32)
+      f64.const 2.0 f64.const 1.0 f64.ge))
+    Ожидается 1.
+
+f64.gt  *wasm-api-f64.gt*
+
+    f64.gt    0x64
+    [f64 f64] → [i32]
+
+Сравнивает: больше. Для NaN результат 0.
+
+    (module (func (export "demo") (result i32)
+      f64.const 2.0 f64.const 1.0 f64.gt))
+    Ожидается 1.
+
+f64.le  *wasm-api-f64.le*
+
+    f64.le    0x65
+    [f64 f64] → [i32]
+
+Сравнивает: меньше или равно. Для NaN результат 0.
+
+    (module (func (export "demo") (result i32)
+      f64.const 1.0 f64.const 2.0 f64.le))
+    Ожидается 1.
+
+f64.load  *wasm-api-f64.load*
+
+    f64.load x memarg    0x2B
+    [at] → [f64]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+f64.lt  *wasm-api-f64.lt*
+
+    f64.lt    0x63
+    [f64 f64] → [i32]
+
+Сравнивает: меньше. Для NaN результат 0.
+
+    (module (func (export "demo") (result i32)
+      f64.const 1.0 f64.const 2.0 f64.lt))
+    Ожидается 1.
+
+f64.max  *wasm-api-f64.max*
+
+    f64.max    0xA5
+    [f64 f64] → [f64]
+
+Выбирает большее. Для -0 и +0 выбирает +0. NaN даёт NaN.
+
+    (module (func (export "demo") (result f64)
+      f64.const -2.5 f64.const 2.0 f64.max))
+    Ожидается 2.0.
+
+f64.min  *wasm-api-f64.min*
+
+    f64.min    0xA4
+    [f64 f64] → [f64]
+
+Выбирает меньшее. Для -0 и +0 выбирает -0. NaN даёт NaN.
+
+    (module (func (export "demo") (result f64)
+      f64.const -2.5 f64.const 2.0 f64.min))
+    Ожидается -2.5.
+
+f64.mul  *wasm-api-f64.mul*
+
+    f64.mul    0xA2
+    [f64 f64] → [f64]
+
+Умножает числа с округлением IEEE 754.
+
+    (module (func (export "demo") (result f64)
+      f64.const 2.5 f64.const 2.0 f64.mul))
+    Ожидается 5.0.
+
+f64.ne  *wasm-api-f64.ne*
+
+    f64.ne    0x62
+    [f64 f64] → [i32]
+
+Проверяет неравенство. Для NaN результат 1.
+
+    (module (func (export "demo") (result i32)
+      f64.const 2.0 f64.const 3.0 f64.ne))
+    Ожидается 1.
+
+f64.nearest  *wasm-api-f64.nearest*
+
+    f64.nearest    0x9E
+    [f64] → [f64]
+
+Ближайшее целое, при равном расстоянии выбирается чётное.
+
+    (module (func (export "demo") (result f64)
+      f64.const 2.5 f64.nearest))
+    Ожидается 2.0.
+
+f64.neg  *wasm-api-f64.neg*
+
+    f64.neg    0x9A
+    [f64] → [f64]
+
+Меняет знак.
+
+    (module (func (export "demo") (result f64)
+      f64.const 2.5 f64.neg))
+    Ожидается -2.5.
+
+f64.promote_f32  *wasm-api-f64.promote_f32*
+
+    f64.promote_f32    0xBB
+    [f32] → [f64]
+
+Расширяет f32 до f64.
+
+    (module (func (export "demo") (result f64)
+      f32.const 1.25 f64.promote_f32))
+    Ожидается 1.25.
+
+f64.reinterpret_i64  *wasm-api-f64.reinterpret_i64*
+
+    f64.reinterpret_i64    0xBF
+    [i64] → [f64]
+
+Перетипизирует битовый шаблон без численного преобразования.
+
+    (module (func (export "demo") (result f64)
+      i64.const 4607182418800017408 f64.reinterpret_i64))
+    Ожидается 1.0.
+
+f64.sqrt  *wasm-api-f64.sqrt*
+
+    f64.sqrt    0x9F
+    [f64] → [f64]
+
+Квадратный корень. Для отрицательного числа, кроме -0, даёт NaN.
+
+    (module (func (export "demo") (result f64)
+      f64.const 9.0 f64.sqrt))
+    Ожидается 3.0.
+
+f64.store  *wasm-api-f64.store*
+
+    f64.store x memarg    0x39
+    [at f64] → []
+
+Записывает в линейную память. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+f64.sub  *wasm-api-f64.sub*
+
+    f64.sub    0xA1
+    [f64 f64] → [f64]
+
+Вычитает второй операнд из первого.
+
+    (module (func (export "demo") (result f64)
+      f64.const 4.5 f64.const 1.25 f64.sub))
+    Ожидается 3.25.
+
+f64.trunc  *wasm-api-f64.trunc*
+
+    f64.trunc    0x9D
+    [f64] → [f64]
+
+Округляет к нулю.
+
+    (module (func (export "demo") (result f64)
+      f64.const -2.5 f64.trunc))
+    Ожидается -2.0.
+
+f64x2.abs  *wasm-api-f64x2.abs*
+
+    f64x2.abs    0xFD 0xEC 0x01
+    [v128] → [v128]
+
+Операция по битам или полосам: модуль.
+См. пример семейства |wasm-advanced|.
+
+f64x2.add  *wasm-api-f64x2.add*
+
+    f64x2.add    0xFD 0xF0 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: сложение.
+См. пример семейства |wasm-advanced|.
+
+f64x2.ceil  *wasm-api-f64x2.ceil*
+
+    f64x2.ceil    0xFD 0x74
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f64x2.convert_low_i32x4_s  *wasm-api-f64x2.convert_low_i32x4_s*
+
+    f64x2.convert_low_i32x4_s    0xFD 0xFE 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f64x2.convert_low_i32x4_u  *wasm-api-f64x2.convert_low_i32x4_u*
+
+    f64x2.convert_low_i32x4_u    0xFD 0xFF 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f64x2.div  *wasm-api-f64x2.div*
+
+    f64x2.div    0xFD 0xF3 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: деление.
+См. пример семейства |wasm-advanced|.
+
+f64x2.eq  *wasm-api-f64x2.eq*
+
+    f64x2.eq    0xFD 0x47
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: равенство.
+См. пример семейства |wasm-advanced|.
+
+f64x2.extract_lane  *wasm-api-f64x2.extract_lane*
+
+    f64x2.extract_lane laneidx    0xFD 0x21
+    [v128] → [f64]
+
+Извлекает скаляр из полосы с заданным номером.
+См. пример семейства |wasm-advanced|.
+
+f64x2.floor  *wasm-api-f64x2.floor*
+
+    f64x2.floor    0xFD 0x75
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f64x2.ge  *wasm-api-f64x2.ge*
+
+    f64x2.ge    0xFD 0x4C
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: больше или равно.
+См. пример семейства |wasm-advanced|.
+
+f64x2.gt  *wasm-api-f64x2.gt*
+
+    f64x2.gt    0xFD 0x4A
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: больше.
+См. пример семейства |wasm-advanced|.
+
+f64x2.le  *wasm-api-f64x2.le*
+
+    f64x2.le    0xFD 0x4B
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: меньше или равно.
+См. пример семейства |wasm-advanced|.
+
+f64x2.lt  *wasm-api-f64x2.lt*
+
+    f64x2.lt    0xFD 0x49
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: меньше.
+См. пример семейства |wasm-advanced|.
+
+f64x2.max  *wasm-api-f64x2.max*
+
+    f64x2.max    0xFD 0xF5 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: максимум.
+См. пример семейства |wasm-advanced|.
+
+f64x2.min  *wasm-api-f64x2.min*
+
+    f64x2.min    0xFD 0xF4 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: минимум.
+См. пример семейства |wasm-advanced|.
+
+f64x2.mul  *wasm-api-f64x2.mul*
+
+    f64x2.mul    0xFD 0xF2 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: умножение.
+См. пример семейства |wasm-advanced|.
+
+f64x2.ne  *wasm-api-f64x2.ne*
+
+    f64x2.ne    0xFD 0x48
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: неравенство.
+См. пример семейства |wasm-advanced|.
+
+f64x2.nearest  *wasm-api-f64x2.nearest*
+
+    f64x2.nearest    0xFD 0x94 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f64x2.neg  *wasm-api-f64x2.neg*
+
+    f64x2.neg    0xFD 0xED 0x01
+    [v128] → [v128]
+
+Операция по битам или полосам: смена знака.
+См. пример семейства |wasm-advanced|.
+
+f64x2.pmax  *wasm-api-f64x2.pmax*
+
+    f64x2.pmax    0xFD 0xF7 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f64x2.pmin  *wasm-api-f64x2.pmin*
+
+    f64x2.pmin    0xFD 0xF6 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f64x2.promote_low_f32x4  *wasm-api-f64x2.promote_low_f32x4*
+
+    f64x2.promote_low_f32x4    0xFD 0x5F
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f64x2.relaxed_madd  *wasm-api-f64x2.relaxed_madd*
+
+    f64x2.relaxed_madd    0xFD 0x87 0x02
+    [v128 v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f64x2.relaxed_max  *wasm-api-f64x2.relaxed_max*
+
+    f64x2.relaxed_max    0xFD 0x90 0x02
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f64x2.relaxed_min  *wasm-api-f64x2.relaxed_min*
+
+    f64x2.relaxed_min    0xFD 0x8F 0x02
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f64x2.relaxed_nmadd  *wasm-api-f64x2.relaxed_nmadd*
+
+    f64x2.relaxed_nmadd    0xFD 0x88 0x02
+    [v128 v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+f64x2.replace_lane  *wasm-api-f64x2.replace_lane*
+
+    f64x2.replace_lane laneidx    0xFD 0x22
+    [v128 f64] → [v128]
+
+Заменяет указанную полосу скалярным значением.
+См. пример семейства |wasm-advanced|.
+
+f64x2.splat  *wasm-api-f64x2.splat*
+
+    f64x2.splat    0xFD 0x14
+    [f64] → [v128]
+
+Заполняет все полосы значением скалярного операнда.
+См. пример семейства |wasm-advanced|.
+
+f64x2.sqrt  *wasm-api-f64x2.sqrt*
+
+    f64x2.sqrt    0xFD 0xEF 0x01
+    [v128] → [v128]
+
+Операция по битам или полосам: квадратный корень.
+См. пример семейства |wasm-advanced|.
+
+f64x2.sub  *wasm-api-f64x2.sub*
+
+    f64x2.sub    0xFD 0xF1 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: вычитание.
+См. пример семейства |wasm-advanced|.
+
+f64x2.trunc  *wasm-api-f64x2.trunc*
+
+    f64x2.trunc    0xFD 0x7A
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+global.get  *wasm-api-global.get*
+
+    global.get x    0x23
+    [] → [t]
+
+Кладёт значение глобальной переменной на стек.
+См. пример семейства |wasm-module|.
+
+global.set  *wasm-api-global.set*
+
+    global.set x    0x24
+    [t] → []
+
+Записывает верхнее значение в изменяемую глобальную переменную.
+См. пример семейства |wasm-module|.
+
+i16x8.abs  *wasm-api-i16x8.abs*
+
+    i16x8.abs    0xFD 0x80 0x01
+    [v128] → [v128]
+
+Операция по битам или полосам: модуль.
+См. пример семейства |wasm-advanced|.
+
+i16x8.add  *wasm-api-i16x8.add*
+
+    i16x8.add    0xFD 0x8E 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: сложение.
+См. пример семейства |wasm-advanced|.
+
+i16x8.add_sat_s  *wasm-api-i16x8.add_sat_s*
+
+    i16x8.add_sat_s    0xFD 0x8F 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: сложение с насыщением со знаком.
+См. пример семейства |wasm-advanced|.
+
+i16x8.add_sat_u  *wasm-api-i16x8.add_sat_u*
+
+    i16x8.add_sat_u    0xFD 0x90 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: сложение с насыщением без знака.
+См. пример семейства |wasm-advanced|.
+
+i16x8.all_true  *wasm-api-i16x8.all_true*
+
+    i16x8.all_true    0xFD 0x83 0x01
+    [v128] → [i32]
+
+Проверяет, что каждая полоса ненулевая.
+См. пример семейства |wasm-advanced|.
+
+i16x8.avgr_u  *wasm-api-i16x8.avgr_u*
+
+    i16x8.avgr_u    0xFD 0x9B 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i16x8.bitmask  *wasm-api-i16x8.bitmask*
+
+    i16x8.bitmask    0xFD 0x84 0x01
+    [v128] → [i32]
+
+Собирает старший бит каждой полосы в маску i32.
+См. пример семейства |wasm-advanced|.
+
+i16x8.eq  *wasm-api-i16x8.eq*
+
+    i16x8.eq    0xFD 0x2D
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: равенство.
+См. пример семейства |wasm-advanced|.
+
+i16x8.extadd_pairwise_i8x16_s  *wasm-api-i16x8.extadd_pairwise_i8x16_s*
+
+    i16x8.extadd_pairwise_i8x16_s    0xFD 0x7C
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i16x8.extadd_pairwise_i8x16_u  *wasm-api-i16x8.extadd_pairwise_i8x16_u*
+
+    i16x8.extadd_pairwise_i8x16_u    0xFD 0x7D
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i16x8.extend_high_i8x16_s  *wasm-api-i16x8.extend_high_i8x16_s*
+
+    i16x8.extend_high_i8x16_s    0xFD 0x88 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i16x8.extend_high_i8x16_u  *wasm-api-i16x8.extend_high_i8x16_u*
+
+    i16x8.extend_high_i8x16_u    0xFD 0x8A 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i16x8.extend_low_i8x16_s  *wasm-api-i16x8.extend_low_i8x16_s*
+
+    i16x8.extend_low_i8x16_s    0xFD 0x87 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i16x8.extend_low_i8x16_u  *wasm-api-i16x8.extend_low_i8x16_u*
+
+    i16x8.extend_low_i8x16_u    0xFD 0x89 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i16x8.extmul_high_i8x16_s  *wasm-api-i16x8.extmul_high_i8x16_s*
+
+    i16x8.extmul_high_i8x16_s    0xFD 0x9D 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i16x8.extmul_high_i8x16_u  *wasm-api-i16x8.extmul_high_i8x16_u*
+
+    i16x8.extmul_high_i8x16_u    0xFD 0x9F 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i16x8.extmul_low_i8x16_s  *wasm-api-i16x8.extmul_low_i8x16_s*
+
+    i16x8.extmul_low_i8x16_s    0xFD 0x9C 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i16x8.extmul_low_i8x16_u  *wasm-api-i16x8.extmul_low_i8x16_u*
+
+    i16x8.extmul_low_i8x16_u    0xFD 0x9E 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i16x8.extract_lane_s  *wasm-api-i16x8.extract_lane_s*
+
+    i16x8.extract_lane_s laneidx    0xFD 0x18
+    [v128] → [i32]
+
+Извлекает скаляр из полосы с заданным номером.
+См. пример семейства |wasm-advanced|.
+
+i16x8.extract_lane_u  *wasm-api-i16x8.extract_lane_u*
+
+    i16x8.extract_lane_u laneidx    0xFD 0x19
+    [v128] → [i32]
+
+Извлекает скаляр из полосы с заданным номером.
+См. пример семейства |wasm-advanced|.
+
+i16x8.ge_s  *wasm-api-i16x8.ge_s*
+
+    i16x8.ge_s    0xFD 0x35
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: больше или равно со знаком.
+См. пример семейства |wasm-advanced|.
+
+i16x8.ge_u  *wasm-api-i16x8.ge_u*
+
+    i16x8.ge_u    0xFD 0x36
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: больше или равно без знака.
+См. пример семейства |wasm-advanced|.
+
+i16x8.gt_s  *wasm-api-i16x8.gt_s*
+
+    i16x8.gt_s    0xFD 0x31
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: больше со знаком.
+См. пример семейства |wasm-advanced|.
+
+i16x8.gt_u  *wasm-api-i16x8.gt_u*
+
+    i16x8.gt_u    0xFD 0x32
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: больше без знака.
+См. пример семейства |wasm-advanced|.
+
+i16x8.le_s  *wasm-api-i16x8.le_s*
+
+    i16x8.le_s    0xFD 0x33
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: меньше или равно со знаком.
+См. пример семейства |wasm-advanced|.
+
+i16x8.le_u  *wasm-api-i16x8.le_u*
+
+    i16x8.le_u    0xFD 0x34
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: меньше или равно без знака.
+См. пример семейства |wasm-advanced|.
+
+i16x8.lt_s  *wasm-api-i16x8.lt_s*
+
+    i16x8.lt_s    0xFD 0x2F
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: меньше со знаком.
+См. пример семейства |wasm-advanced|.
+
+i16x8.lt_u  *wasm-api-i16x8.lt_u*
+
+    i16x8.lt_u    0xFD 0x30
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: меньше без знака.
+См. пример семейства |wasm-advanced|.
+
+i16x8.max_s  *wasm-api-i16x8.max_s*
+
+    i16x8.max_s    0xFD 0x98 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: максимум со знаком.
+См. пример семейства |wasm-advanced|.
+
+i16x8.max_u  *wasm-api-i16x8.max_u*
+
+    i16x8.max_u    0xFD 0x99 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: максимум без знака.
+См. пример семейства |wasm-advanced|.
+
+i16x8.min_s  *wasm-api-i16x8.min_s*
+
+    i16x8.min_s    0xFD 0x96 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: минимум со знаком.
+См. пример семейства |wasm-advanced|.
+
+i16x8.min_u  *wasm-api-i16x8.min_u*
+
+    i16x8.min_u    0xFD 0x97 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: минимум без знака.
+См. пример семейства |wasm-advanced|.
+
+i16x8.mul  *wasm-api-i16x8.mul*
+
+    i16x8.mul    0xFD 0x95 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: умножение.
+См. пример семейства |wasm-advanced|.
+
+i16x8.narrow_i32x4_s  *wasm-api-i16x8.narrow_i32x4_s*
+
+    i16x8.narrow_i32x4_s    0xFD 0x85 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i16x8.narrow_i32x4_u  *wasm-api-i16x8.narrow_i32x4_u*
+
+    i16x8.narrow_i32x4_u    0xFD 0x86 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i16x8.ne  *wasm-api-i16x8.ne*
+
+    i16x8.ne    0xFD 0x2E
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: неравенство.
+См. пример семейства |wasm-advanced|.
+
+i16x8.neg  *wasm-api-i16x8.neg*
+
+    i16x8.neg    0xFD 0x81 0x01
+    [v128] → [v128]
+
+Операция по битам или полосам: смена знака.
+См. пример семейства |wasm-advanced|.
+
+i16x8.q15mulr_sat_s  *wasm-api-i16x8.q15mulr_sat_s*
+
+    i16x8.q15mulr_sat_s    0xFD 0x82 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i16x8.relaxed_dot_i8x16_i7x16_s  *wasm-api-i16x8.relaxed_dot_i8x16_i7x16_s*
+
+    i16x8.relaxed_dot_i8x16_i7x16_s    0xFD 0x92 0x02
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i16x8.relaxed_laneselect  *wasm-api-i16x8.relaxed_laneselect*
+
+    i16x8.relaxed_laneselect    0xFD 0x8A 0x02
+    [v128 v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i16x8.relaxed_q15mulr_s  *wasm-api-i16x8.relaxed_q15mulr_s*
+
+    i16x8.relaxed_q15mulr_s    0xFD 0x91 0x02
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i16x8.replace_lane  *wasm-api-i16x8.replace_lane*
+
+    i16x8.replace_lane laneidx    0xFD 0x1A
+    [v128 i32] → [v128]
+
+Заменяет указанную полосу скалярным значением.
+См. пример семейства |wasm-advanced|.
+
+i16x8.shl  *wasm-api-i16x8.shl*
+
+    i16x8.shl    0xFD 0x8B 0x01
+    [v128 i32] → [v128]
+
+Операция по битам или полосам: левый сдвиг.
+См. пример семейства |wasm-advanced|.
+
+i16x8.shr_s  *wasm-api-i16x8.shr_s*
+
+    i16x8.shr_s    0xFD 0x8C 0x01
+    [v128 i32] → [v128]
+
+Операция по битам или полосам: правый сдвиг со знаком.
+См. пример семейства |wasm-advanced|.
+
+i16x8.shr_u  *wasm-api-i16x8.shr_u*
+
+    i16x8.shr_u    0xFD 0x8D 0x01
+    [v128 i32] → [v128]
+
+Операция по битам или полосам: правый сдвиг без знака.
+См. пример семейства |wasm-advanced|.
+
+i16x8.splat  *wasm-api-i16x8.splat*
+
+    i16x8.splat    0xFD 0x10
+    [i32] → [v128]
+
+Заполняет все полосы значением скалярного операнда.
+См. пример семейства |wasm-advanced|.
+
+i16x8.sub  *wasm-api-i16x8.sub*
+
+    i16x8.sub    0xFD 0x91 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: вычитание.
+См. пример семейства |wasm-advanced|.
+
+i16x8.sub_sat_s  *wasm-api-i16x8.sub_sat_s*
+
+    i16x8.sub_sat_s    0xFD 0x92 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: вычитание с насыщением со знаком.
+См. пример семейства |wasm-advanced|.
+
+i16x8.sub_sat_u  *wasm-api-i16x8.sub_sat_u*
+
+    i16x8.sub_sat_u    0xFD 0x93 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: вычитание с насыщением без знака.
+См. пример семейства |wasm-advanced|.
+
+i31.get_s  *wasm-api-i31.get_s*
+
+    i31.get_s    0xFB 0x1D
+    [i31ref] → [i32]
+
+Извлекает значение i31 и расширяет знак до i32. null даёт trap.
+См. пример семейства |wasm-tables|.
+
+i31.get_u  *wasm-api-i31.get_u*
+
+    i31.get_u    0xFB 0x1E
+    [i31ref] → [i32]
+
+Извлекает значение i31 и расширяет нулём до i32. null даёт trap.
+См. пример семейства |wasm-tables|.
+
+i32.add  *wasm-api-i32.add*
+
+    i32.add    0x6A
+    [i32 i32] → [i32]
+
+Складывает два числа по модулю ширины.
+
+    (module (func (export "demo") (result i32)
+      i32.const 20 i32.const 22 i32.add))
+    Ожидается 42.
+
+i32.and  *wasm-api-i32.and*
+
+    i32.and    0x71
+    [i32 i32] → [i32]
+
+Побитовое И.
+
+    (module (func (export "demo") (result i32)
+      i32.const 6 i32.const 3 i32.and))
+    Ожидается 2.
+
+i32.clz  *wasm-api-i32.clz*
+
+    i32.clz    0x67
+    [i32] → [i32]
+
+Считает нули перед старшей единицей. Для 0 выдаёт ширину.
+
+    (module (func (export "demo") (result i32)
+      i32.const 8 i32.clz))
+    Ожидается 28.
+
+i32.const  *wasm-api-i32.const*
+
+    i32.const i32    0x41
+    [] → [i32]
+
+Кладёт литерал указанного типа на стек.
+
+    (module (func (export "demo") (result i32)
+      i32.const 42))
+    Ожидается 42.
+
+i32.ctz  *wasm-api-i32.ctz*
+
+    i32.ctz    0x68
+    [i32] → [i32]
+
+Считает нули после последней единицы. Для 0 выдаёт ширину.
+
+    (module (func (export "demo") (result i32)
+      i32.const 8 i32.ctz))
+    Ожидается 3.
+
+i32.div_s  *wasm-api-i32.div_s*
+
+    i32.div_s    0x6D
+    [i32 i32] → [i32]
+
+Делит со знаком с усечением к нулю. Ноль и MIN/-1 дают trap.
+
+    (module (func (export "demo") (result i32)
+      i32.const -7 i32.const 2 i32.div_s))
+    Ожидается -3.
+
+i32.div_u  *wasm-api-i32.div_u*
+
+    i32.div_u    0x6E
+    [i32 i32] → [i32]
+
+Делит без знака и отбрасывает дробь. Делитель 0 даёт trap.
+
+    (module (func (export "demo") (result i32)
+      i32.const 7 i32.const 2 i32.div_u))
+    Ожидается 3.
+
+i32.eq  *wasm-api-i32.eq*
+
+    i32.eq    0x46
+    [i32 i32] → [i32]
+
+Проверяет равенство битовых представлений.
+
+    (module (func (export "demo") (result i32)
+      i32.const 5 i32.const 5 i32.eq))
+    Ожидается 1.
+
+i32.eqz  *wasm-api-i32.eqz*
+
+    i32.eqz    0x45
+    [i32] → [i32]
+
+Проверяет равенство нулю.
+
+    (module (func (export "demo") (result i32)
+      i32.const 0 i32.eqz))
+    Ожидается 1.
+
+i32.extend16_s  *wasm-api-i32.extend16_s*
+
+    i32.extend16_s    0xC1
+    [i32] → [i32]
+
+Расширяет знак из младших 16 бит.
+
+    (module (func (export "demo") (result i32)
+      i32.const 65535 i32.extend16_s))
+    Ожидается -1.
+
+i32.extend8_s  *wasm-api-i32.extend8_s*
+
+    i32.extend8_s    0xC0
+    [i32] → [i32]
+
+Расширяет знак из младших 8 бит.
+
+    (module (func (export "demo") (result i32)
+      i32.const 255 i32.extend8_s))
+    Ожидается -1.
+
+i32.ge_s  *wasm-api-i32.ge_s*
+
+    i32.ge_s    0x4E
+    [i32 i32] → [i32]
+
+Сравнивает со знаком: больше или равно.
+
+    (module (func (export "demo") (result i32)
+      i32.const 2 i32.const -1 i32.ge_s))
+    Ожидается 1.
+
+i32.ge_u  *wasm-api-i32.ge_u*
+
+    i32.ge_u    0x4F
+    [i32 i32] → [i32]
+
+Сравнивает без знака: больше или равно.
+
+    (module (func (export "demo") (result i32)
+      i32.const 2 i32.const 1 i32.ge_u))
+    Ожидается 1.
+
+i32.gt_s  *wasm-api-i32.gt_s*
+
+    i32.gt_s    0x4A
+    [i32 i32] → [i32]
+
+Сравнивает со знаком: больше.
+
+    (module (func (export "demo") (result i32)
+      i32.const 2 i32.const -1 i32.gt_s))
+    Ожидается 1.
+
+i32.gt_u  *wasm-api-i32.gt_u*
+
+    i32.gt_u    0x4B
+    [i32 i32] → [i32]
+
+Сравнивает без знака: больше.
+
+    (module (func (export "demo") (result i32)
+      i32.const 2 i32.const 1 i32.gt_u))
+    Ожидается 1.
+
+i32.le_s  *wasm-api-i32.le_s*
+
+    i32.le_s    0x4C
+    [i32 i32] → [i32]
+
+Сравнивает со знаком: меньше или равно.
+
+    (module (func (export "demo") (result i32)
+      i32.const -1 i32.const 2 i32.le_s))
+    Ожидается 1.
+
+i32.le_u  *wasm-api-i32.le_u*
+
+    i32.le_u    0x4D
+    [i32 i32] → [i32]
+
+Сравнивает без знака: меньше или равно.
+
+    (module (func (export "demo") (result i32)
+      i32.const 1 i32.const 2 i32.le_u))
+    Ожидается 1.
+
+i32.load  *wasm-api-i32.load*
+
+    i32.load x memarg    0x28
+    [at] → [i32]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+i32.load16_s  *wasm-api-i32.load16_s*
+
+    i32.load16_s x memarg    0x2E
+    [at] → [i32]
+
+Читает 16 бит и расширяет знак. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+i32.load16_u  *wasm-api-i32.load16_u*
+
+    i32.load16_u x memarg    0x2F
+    [at] → [i32]
+
+Читает 16 бит и дополняет нулями. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+i32.load8_s  *wasm-api-i32.load8_s*
+
+    i32.load8_s x memarg    0x2C
+    [at] → [i32]
+
+Читает 8 бит и расширяет знак. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+i32.load8_u  *wasm-api-i32.load8_u*
+
+    i32.load8_u x memarg    0x2D
+    [at] → [i32]
+
+Читает 8 бит и дополняет нулями. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+i32.lt_s  *wasm-api-i32.lt_s*
+
+    i32.lt_s    0x48
+    [i32 i32] → [i32]
+
+Сравнивает со знаком: меньше.
+
+    (module (func (export "demo") (result i32)
+      i32.const -1 i32.const 2 i32.lt_s))
+    Ожидается 1.
+
+i32.lt_u  *wasm-api-i32.lt_u*
+
+    i32.lt_u    0x49
+    [i32 i32] → [i32]
+
+Сравнивает без знака: меньше.
+
+    (module (func (export "demo") (result i32)
+      i32.const 1 i32.const 2 i32.lt_u))
+    Ожидается 1.
+
+i32.mul  *wasm-api-i32.mul*
+
+    i32.mul    0x6C
+    [i32 i32] → [i32]
+
+Умножает числа по модулю ширины.
+
+    (module (func (export "demo") (result i32)
+      i32.const 6 i32.const 7 i32.mul))
+    Ожидается 42.
+
+i32.ne  *wasm-api-i32.ne*
+
+    i32.ne    0x47
+    [i32 i32] → [i32]
+
+Проверяет, что битовые представления различны.
+
+    (module (func (export "demo") (result i32)
+      i32.const 5 i32.const 6 i32.ne))
+    Ожидается 1.
+
+i32.or  *wasm-api-i32.or*
+
+    i32.or    0x72
+    [i32 i32] → [i32]
+
+Побитовое ИЛИ.
+
+    (module (func (export "demo") (result i32)
+      i32.const 6 i32.const 3 i32.or))
+    Ожидается 7.
+
+i32.popcnt  *wasm-api-i32.popcnt*
+
+    i32.popcnt    0x69
+    [i32] → [i32]
+
+Считает единичные биты.
+
+    (module (func (export "demo") (result i32)
+      i32.const 15 i32.popcnt))
+    Ожидается 4.
+
+i32.reinterpret_f32  *wasm-api-i32.reinterpret_f32*
+
+    i32.reinterpret_f32    0xBC
+    [f32] → [i32]
+
+Перетипизирует битовый шаблон без численного преобразования.
+
+    (module (func (export "demo") (result i32)
+      f32.const 1.0 i32.reinterpret_f32))
+    Ожидается 1065353216.
+
+i32.rem_s  *wasm-api-i32.rem_s*
+
+    i32.rem_s    0x6F
+    [i32 i32] → [i32]
+
+Остаток со знаком делимого. Делитель 0 даёт trap.
+
+    (module (func (export "demo") (result i32)
+      i32.const -7 i32.const 2 i32.rem_s))
+    Ожидается -1.
+
+i32.rem_u  *wasm-api-i32.rem_u*
+
+    i32.rem_u    0x70
+    [i32 i32] → [i32]
+
+Остаток при беззнаковом делении. Делитель 0 даёт trap.
+
+    (module (func (export "demo") (result i32)
+      i32.const 7 i32.const 2 i32.rem_u))
+    Ожидается 1.
+
+i32.rotl  *wasm-api-i32.rotl*
+
+    i32.rotl    0x77
+    [i32 i32] → [i32]
+
+Циклически сдвигает биты влево. Счётчик по модулю ширины.
+
+    (module (func (export "demo") (result i32)
+      i32.const 3 i32.const 2 i32.rotl))
+    Ожидается 12.
+
+i32.rotr  *wasm-api-i32.rotr*
+
+    i32.rotr    0x78
+    [i32 i32] → [i32]
+
+Циклически сдвигает биты вправо. Счётчик по модулю ширины.
+
+    (module (func (export "demo") (result i32)
+      i32.const 12 i32.const 2 i32.rotr))
+    Ожидается 3.
+
+i32.shl  *wasm-api-i32.shl*
+
+    i32.shl    0x74
+    [i32 i32] → [i32]
+
+Сдвигает влево. Число позиций берётся по модулю ширины.
+
+    (module (func (export "demo") (result i32)
+      i32.const 3 i32.const 2 i32.shl))
+    Ожидается 12.
+
+i32.shr_s  *wasm-api-i32.shr_s*
+
+    i32.shr_s    0x75
+    [i32 i32] → [i32]
+
+Сдвигает вправо с копированием знака. Счётчик по модулю ширины.
+
+    (module (func (export "demo") (result i32)
+      i32.const -8 i32.const 2 i32.shr_s))
+    Ожидается -2.
+
+i32.shr_u  *wasm-api-i32.shr_u*
+
+    i32.shr_u    0x76
+    [i32 i32] → [i32]
+
+Сдвигает вправо с заполнением нулями. Счётчик по модулю ширины.
+
+    (module (func (export "demo") (result i32)
+      i32.const 8 i32.const 2 i32.shr_u))
+    Ожидается 2.
+
+i32.store  *wasm-api-i32.store*
+
+    i32.store x memarg    0x36
+    [at i32] → []
+
+Записывает в линейную память. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+i32.store16  *wasm-api-i32.store16*
+
+    i32.store16 x memarg    0x3B
+    [at i32] → []
+
+Записывает младшие 16 бит. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+i32.store8  *wasm-api-i32.store8*
+
+    i32.store8 x memarg    0x3A
+    [at i32] → []
+
+Записывает младшие 8 бит. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+i32.sub  *wasm-api-i32.sub*
+
+    i32.sub    0x6B
+    [i32 i32] → [i32]
+
+Вычитает правый операнд из левого по модулю ширины.
+
+    (module (func (export "demo") (result i32)
+      i32.const 10 i32.const 3 i32.sub))
+    Ожидается 7.
+
+i32.trunc_f32_s  *wasm-api-i32.trunc_f32_s*
+
+    i32.trunc_f32_s    0xA8
+    [f32] → [i32]
+
+Усекает к нулю. NaN и непредставимый результат дают trap.
+
+    (module (func (export "demo") (result i32)
+      f32.const -7.75 i32.trunc_f32_s))
+    Ожидается -7.
+
+i32.trunc_f32_u  *wasm-api-i32.trunc_f32_u*
+
+    i32.trunc_f32_u    0xA9
+    [f32] → [i32]
+
+Усекает к нулю. NaN и непредставимый результат дают trap.
+
+    (module (func (export "demo") (result i32)
+      f32.const 7.75 i32.trunc_f32_u))
+    Ожидается 7.
+
+i32.trunc_f64_s  *wasm-api-i32.trunc_f64_s*
+
+    i32.trunc_f64_s    0xAA
+    [f64] → [i32]
+
+Усекает к нулю. NaN и непредставимый результат дают trap.
+
+    (module (func (export "demo") (result i32)
+      f64.const -7.75 i32.trunc_f64_s))
+    Ожидается -7.
+
+i32.trunc_f64_u  *wasm-api-i32.trunc_f64_u*
+
+    i32.trunc_f64_u    0xAB
+    [f64] → [i32]
+
+Усекает к нулю. NaN и непредставимый результат дают trap.
+
+    (module (func (export "demo") (result i32)
+      f64.const 7.75 i32.trunc_f64_u))
+    Ожидается 7.
+
+i32.trunc_sat_f32_s  *wasm-api-i32.trunc_sat_f32_s*
+
+    i32.trunc_sat_f32_s    0xFC 0x00
+    [f32] → [i32]
+
+Усекает дробь. NaN даёт 0, выход за диапазон ограничивается пределом.
+
+    (module (func (export "demo") (result i32)
+      f32.const 7.75 i32.trunc_sat_f32_s))
+    Ожидается 7.
+
+i32.trunc_sat_f32_u  *wasm-api-i32.trunc_sat_f32_u*
+
+    i32.trunc_sat_f32_u    0xFC 0x01
+    [f32] → [i32]
+
+Усекает дробь. NaN даёт 0, выход за диапазон ограничивается пределом.
+
+    (module (func (export "demo") (result i32)
+      f32.const 7.75 i32.trunc_sat_f32_u))
+    Ожидается 7.
+
+i32.trunc_sat_f64_s  *wasm-api-i32.trunc_sat_f64_s*
+
+    i32.trunc_sat_f64_s    0xFC 0x02
+    [f64] → [i32]
+
+Усекает дробь. NaN даёт 0, выход за диапазон ограничивается пределом.
+
+    (module (func (export "demo") (result i32)
+      f64.const 7.75 i32.trunc_sat_f64_s))
+    Ожидается 7.
+
+i32.trunc_sat_f64_u  *wasm-api-i32.trunc_sat_f64_u*
+
+    i32.trunc_sat_f64_u    0xFC 0x03
+    [f64] → [i32]
+
+Усекает дробь. NaN даёт 0, выход за диапазон ограничивается пределом.
+
+    (module (func (export "demo") (result i32)
+      f64.const 7.75 i32.trunc_sat_f64_u))
+    Ожидается 7.
+
+i32.wrap_i64  *wasm-api-i32.wrap_i64*
+
+    i32.wrap_i64    0xA7
+    [i64] → [i32]
+
+Оставляет младшие 32 бита.
+
+    (module (func (export "demo") (result i32)
+      i64.const 4294967297 i32.wrap_i64))
+    Ожидается 1.
+
+i32.xor  *wasm-api-i32.xor*
+
+    i32.xor    0x73
+    [i32 i32] → [i32]
+
+Побитовое исключающее ИЛИ.
+
+    (module (func (export "demo") (result i32)
+      i32.const 6 i32.const 3 i32.xor))
+    Ожидается 5.
+
+i32x4.abs  *wasm-api-i32x4.abs*
+
+    i32x4.abs    0xFD 0xA0 0x01
+    [v128] → [v128]
+
+Операция по битам или полосам: модуль.
+См. пример семейства |wasm-advanced|.
+
+i32x4.add  *wasm-api-i32x4.add*
+
+    i32x4.add    0xFD 0xAE 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: сложение.
+См. пример семейства |wasm-advanced|.
+
+i32x4.all_true  *wasm-api-i32x4.all_true*
+
+    i32x4.all_true    0xFD 0xA3 0x01
+    [v128] → [i32]
+
+Проверяет, что каждая полоса ненулевая.
+См. пример семейства |wasm-advanced|.
+
+i32x4.bitmask  *wasm-api-i32x4.bitmask*
+
+    i32x4.bitmask    0xFD 0xA4 0x01
+    [v128] → [i32]
+
+Собирает старший бит каждой полосы в маску i32.
+См. пример семейства |wasm-advanced|.
+
+i32x4.dot_i16x8_s  *wasm-api-i32x4.dot_i16x8_s*
+
+    i32x4.dot_i16x8_s    0xFD 0xBA 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i32x4.eq  *wasm-api-i32x4.eq*
+
+    i32x4.eq    0xFD 0x37
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: равенство.
+См. пример семейства |wasm-advanced|.
+
+i32x4.extadd_pairwise_i16x8_s  *wasm-api-i32x4.extadd_pairwise_i16x8_s*
+
+    i32x4.extadd_pairwise_i16x8_s    0xFD 0x7E
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i32x4.extadd_pairwise_i16x8_u  *wasm-api-i32x4.extadd_pairwise_i16x8_u*
+
+    i32x4.extadd_pairwise_i16x8_u    0xFD 0x7F
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i32x4.extend_high_i16x8_s  *wasm-api-i32x4.extend_high_i16x8_s*
+
+    i32x4.extend_high_i16x8_s    0xFD 0xA8 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i32x4.extend_high_i16x8_u  *wasm-api-i32x4.extend_high_i16x8_u*
+
+    i32x4.extend_high_i16x8_u    0xFD 0xAA 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i32x4.extend_low_i16x8_s  *wasm-api-i32x4.extend_low_i16x8_s*
+
+    i32x4.extend_low_i16x8_s    0xFD 0xA7 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i32x4.extend_low_i16x8_u  *wasm-api-i32x4.extend_low_i16x8_u*
+
+    i32x4.extend_low_i16x8_u    0xFD 0xA9 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i32x4.extmul_high_i16x8_s  *wasm-api-i32x4.extmul_high_i16x8_s*
+
+    i32x4.extmul_high_i16x8_s    0xFD 0xBD 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i32x4.extmul_high_i16x8_u  *wasm-api-i32x4.extmul_high_i16x8_u*
+
+    i32x4.extmul_high_i16x8_u    0xFD 0xBF 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i32x4.extmul_low_i16x8_s  *wasm-api-i32x4.extmul_low_i16x8_s*
+
+    i32x4.extmul_low_i16x8_s    0xFD 0xBC 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i32x4.extmul_low_i16x8_u  *wasm-api-i32x4.extmul_low_i16x8_u*
+
+    i32x4.extmul_low_i16x8_u    0xFD 0xBE 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i32x4.extract_lane  *wasm-api-i32x4.extract_lane*
+
+    i32x4.extract_lane laneidx    0xFD 0x1B
+    [v128] → [i32]
+
+Извлекает скаляр из полосы с заданным номером.
+См. пример семейства |wasm-advanced|.
+
+i32x4.ge_s  *wasm-api-i32x4.ge_s*
+
+    i32x4.ge_s    0xFD 0x3F
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: больше или равно со знаком.
+См. пример семейства |wasm-advanced|.
+
+i32x4.ge_u  *wasm-api-i32x4.ge_u*
+
+    i32x4.ge_u    0xFD 0x40
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: больше или равно без знака.
+См. пример семейства |wasm-advanced|.
+
+i32x4.gt_s  *wasm-api-i32x4.gt_s*
+
+    i32x4.gt_s    0xFD 0x3B
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: больше со знаком.
+См. пример семейства |wasm-advanced|.
+
+i32x4.gt_u  *wasm-api-i32x4.gt_u*
+
+    i32x4.gt_u    0xFD 0x3C
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: больше без знака.
+См. пример семейства |wasm-advanced|.
+
+i32x4.le_s  *wasm-api-i32x4.le_s*
+
+    i32x4.le_s    0xFD 0x3D
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: меньше или равно со знаком.
+См. пример семейства |wasm-advanced|.
+
+i32x4.le_u  *wasm-api-i32x4.le_u*
+
+    i32x4.le_u    0xFD 0x3E
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: меньше или равно без знака.
+См. пример семейства |wasm-advanced|.
+
+i32x4.lt_s  *wasm-api-i32x4.lt_s*
+
+    i32x4.lt_s    0xFD 0x39
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: меньше со знаком.
+См. пример семейства |wasm-advanced|.
+
+i32x4.lt_u  *wasm-api-i32x4.lt_u*
+
+    i32x4.lt_u    0xFD 0x3A
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: меньше без знака.
+См. пример семейства |wasm-advanced|.
+
+i32x4.max_s  *wasm-api-i32x4.max_s*
+
+    i32x4.max_s    0xFD 0xB8 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: максимум со знаком.
+См. пример семейства |wasm-advanced|.
+
+i32x4.max_u  *wasm-api-i32x4.max_u*
+
+    i32x4.max_u    0xFD 0xB9 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: максимум без знака.
+См. пример семейства |wasm-advanced|.
+
+i32x4.min_s  *wasm-api-i32x4.min_s*
+
+    i32x4.min_s    0xFD 0xB6 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: минимум со знаком.
+См. пример семейства |wasm-advanced|.
+
+i32x4.min_u  *wasm-api-i32x4.min_u*
+
+    i32x4.min_u    0xFD 0xB7 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: минимум без знака.
+См. пример семейства |wasm-advanced|.
+
+i32x4.mul  *wasm-api-i32x4.mul*
+
+    i32x4.mul    0xFD 0xB5 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: умножение.
+См. пример семейства |wasm-advanced|.
+
+i32x4.ne  *wasm-api-i32x4.ne*
+
+    i32x4.ne    0xFD 0x38
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: неравенство.
+См. пример семейства |wasm-advanced|.
+
+i32x4.neg  *wasm-api-i32x4.neg*
+
+    i32x4.neg    0xFD 0xA1 0x01
+    [v128] → [v128]
+
+Операция по битам или полосам: смена знака.
+См. пример семейства |wasm-advanced|.
+
+i32x4.relaxed_dot_i8x16_i7x16_add_s  *wasm-api-i32x4.relaxed_dot_i8x16_i7x16_add_s*
+
+    i32x4.relaxed_dot_i8x16_i7x16_add_s    0xFD 0x93 0x02
+    [v128 v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i32x4.relaxed_laneselect  *wasm-api-i32x4.relaxed_laneselect*
+
+    i32x4.relaxed_laneselect    0xFD 0x8B 0x02
+    [v128 v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i32x4.relaxed_trunc_f32x4_s  *wasm-api-i32x4.relaxed_trunc_f32x4_s*
+
+    i32x4.relaxed_trunc_f32x4_s    0xFD 0x81 0x02
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i32x4.relaxed_trunc_f32x4_u  *wasm-api-i32x4.relaxed_trunc_f32x4_u*
+
+    i32x4.relaxed_trunc_f32x4_u    0xFD 0x82 0x02
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i32x4.relaxed_trunc_f64x2_s  *wasm-api-i32x4.relaxed_trunc_f64x2_s*
+
+    i32x4.relaxed_trunc_f64x2_s    0xFD 0x83 0x02
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i32x4.relaxed_trunc_f64x2_u  *wasm-api-i32x4.relaxed_trunc_f64x2_u*
+
+    i32x4.relaxed_trunc_f64x2_u    0xFD 0x84 0x02
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i32x4.replace_lane  *wasm-api-i32x4.replace_lane*
+
+    i32x4.replace_lane laneidx    0xFD 0x1C
+    [v128 i32] → [v128]
+
+Заменяет указанную полосу скалярным значением.
+См. пример семейства |wasm-advanced|.
+
+i32x4.shl  *wasm-api-i32x4.shl*
+
+    i32x4.shl    0xFD 0xAB 0x01
+    [v128 i32] → [v128]
+
+Операция по битам или полосам: левый сдвиг.
+См. пример семейства |wasm-advanced|.
+
+i32x4.shr_s  *wasm-api-i32x4.shr_s*
+
+    i32x4.shr_s    0xFD 0xAC 0x01
+    [v128 i32] → [v128]
+
+Операция по битам или полосам: правый сдвиг со знаком.
+См. пример семейства |wasm-advanced|.
+
+i32x4.shr_u  *wasm-api-i32x4.shr_u*
+
+    i32x4.shr_u    0xFD 0xAD 0x01
+    [v128 i32] → [v128]
+
+Операция по битам или полосам: правый сдвиг без знака.
+См. пример семейства |wasm-advanced|.
+
+i32x4.splat  *wasm-api-i32x4.splat*
+
+    i32x4.splat    0xFD 0x11
+    [i32] → [v128]
+
+Заполняет все полосы значением скалярного операнда.
+См. пример семейства |wasm-advanced|.
+
+i32x4.sub  *wasm-api-i32x4.sub*
+
+    i32x4.sub    0xFD 0xB1 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: вычитание.
+См. пример семейства |wasm-advanced|.
+
+i32x4.trunc_sat_f32x4_s  *wasm-api-i32x4.trunc_sat_f32x4_s*
+
+    i32x4.trunc_sat_f32x4_s    0xFD 0xF8 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i32x4.trunc_sat_f32x4_u  *wasm-api-i32x4.trunc_sat_f32x4_u*
+
+    i32x4.trunc_sat_f32x4_u    0xFD 0xF9 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i32x4.trunc_sat_f64x2_s_zero  *wasm-api-i32x4.trunc_sat_f64x2_s_zero*
+
+    i32x4.trunc_sat_f64x2_s_zero    0xFD 0xFC 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i32x4.trunc_sat_f64x2_u_zero  *wasm-api-i32x4.trunc_sat_f64x2_u_zero*
+
+    i32x4.trunc_sat_f64x2_u_zero    0xFD 0xFD 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i64.add  *wasm-api-i64.add*
+
+    i64.add    0x7C
+    [i64 i64] → [i64]
+
+Складывает два числа по модулю ширины.
+
+    (module (func (export "demo") (result i64)
+      i64.const 20 i64.const 22 i64.add))
+    Ожидается 42 (BigInt в JS).
+
+i64.and  *wasm-api-i64.and*
+
+    i64.and    0x83
+    [i64 i64] → [i64]
+
+Побитовое И.
+
+    (module (func (export "demo") (result i64)
+      i64.const 6 i64.const 3 i64.and))
+    Ожидается 2 (BigInt в JS).
+
+i64.clz  *wasm-api-i64.clz*
+
+    i64.clz    0x79
+    [i64] → [i64]
+
+Считает нули перед старшей единицей. Для 0 выдаёт ширину.
+
+    (module (func (export "demo") (result i64)
+      i64.const 8 i64.clz))
+    Ожидается 60 (BigInt в JS).
+
+i64.const  *wasm-api-i64.const*
+
+    i64.const i64    0x42
+    [] → [i64]
+
+Кладёт литерал указанного типа на стек.
+
+    (module (func (export "demo") (result i64)
+      i64.const 42))
+    Ожидается 42 (BigInt в JS).
+
+i64.ctz  *wasm-api-i64.ctz*
+
+    i64.ctz    0x7A
+    [i64] → [i64]
+
+Считает нули после последней единицы. Для 0 выдаёт ширину.
+
+    (module (func (export "demo") (result i64)
+      i64.const 8 i64.ctz))
+    Ожидается 3 (BigInt в JS).
+
+i64.div_s  *wasm-api-i64.div_s*
+
+    i64.div_s    0x7F
+    [i64 i64] → [i64]
+
+Делит со знаком с усечением к нулю. Ноль и MIN/-1 дают trap.
+
+    (module (func (export "demo") (result i64)
+      i64.const -7 i64.const 2 i64.div_s))
+    Ожидается -3 (BigInt в JS).
+
+i64.div_u  *wasm-api-i64.div_u*
+
+    i64.div_u    0x80
+    [i64 i64] → [i64]
+
+Делит без знака и отбрасывает дробь. Делитель 0 даёт trap.
+
+    (module (func (export "demo") (result i64)
+      i64.const 7 i64.const 2 i64.div_u))
+    Ожидается 3 (BigInt в JS).
+
+i64.eq  *wasm-api-i64.eq*
+
+    i64.eq    0x51
+    [i64 i64] → [i32]
+
+Проверяет равенство битовых представлений.
+
+    (module (func (export "demo") (result i32)
+      i64.const 5 i64.const 5 i64.eq))
+    Ожидается 1.
+
+i64.eqz  *wasm-api-i64.eqz*
+
+    i64.eqz    0x50
+    [i64] → [i32]
+
+Проверяет равенство нулю.
+
+    (module (func (export "demo") (result i32)
+      i64.const 0 i64.eqz))
+    Ожидается 1.
+
+i64.extend16_s  *wasm-api-i64.extend16_s*
+
+    i64.extend16_s    0xC3
+    [i64] → [i64]
+
+Расширяет знак из младших 16 бит.
+
+    (module (func (export "demo") (result i64)
+      i64.const 65535 i64.extend16_s))
+    Ожидается -1 (BigInt в JS).
+
+i64.extend32_s  *wasm-api-i64.extend32_s*
+
+    i64.extend32_s    0xC4
+    [i64] → [i64]
+
+Расширяет знак из младших 32 бит.
+
+    (module (func (export "demo") (result i64)
+      i64.const 4294967295 i64.extend32_s))
+    Ожидается -1 (BigInt в JS).
+
+i64.extend8_s  *wasm-api-i64.extend8_s*
+
+    i64.extend8_s    0xC2
+    [i64] → [i64]
+
+Расширяет знак из младших 8 бит.
+
+    (module (func (export "demo") (result i64)
+      i64.const 255 i64.extend8_s))
+    Ожидается -1 (BigInt в JS).
+
+i64.extend_i32_s  *wasm-api-i64.extend_i32_s*
+
+    i64.extend_i32_s    0xAC
+    [i32] → [i64]
+
+Расширяет i32, копируя знак.
+
+    (module (func (export "demo") (result i64)
+      i32.const -1 i64.extend_i32_s))
+    Ожидается -1 (BigInt в JS).
+
+i64.extend_i32_u  *wasm-api-i64.extend_i32_u*
+
+    i64.extend_i32_u    0xAD
+    [i32] → [i64]
+
+Расширяет i32, дополняя нулями.
+
+    (module (func (export "demo") (result i64)
+      i32.const -1 i64.extend_i32_u))
+    Ожидается 4294967295 (BigInt в JS).
+
+i64.ge_s  *wasm-api-i64.ge_s*
+
+    i64.ge_s    0x59
+    [i64 i64] → [i32]
+
+Сравнивает со знаком: больше или равно.
+
+    (module (func (export "demo") (result i32)
+      i64.const 2 i64.const -1 i64.ge_s))
+    Ожидается 1.
+
+i64.ge_u  *wasm-api-i64.ge_u*
+
+    i64.ge_u    0x5A
+    [i64 i64] → [i32]
+
+Сравнивает без знака: больше или равно.
+
+    (module (func (export "demo") (result i32)
+      i64.const 2 i64.const 1 i64.ge_u))
+    Ожидается 1.
+
+i64.gt_s  *wasm-api-i64.gt_s*
+
+    i64.gt_s    0x55
+    [i64 i64] → [i32]
+
+Сравнивает со знаком: больше.
+
+    (module (func (export "demo") (result i32)
+      i64.const 2 i64.const -1 i64.gt_s))
+    Ожидается 1.
+
+i64.gt_u  *wasm-api-i64.gt_u*
+
+    i64.gt_u    0x56
+    [i64 i64] → [i32]
+
+Сравнивает без знака: больше.
+
+    (module (func (export "demo") (result i32)
+      i64.const 2 i64.const 1 i64.gt_u))
+    Ожидается 1.
+
+i64.le_s  *wasm-api-i64.le_s*
+
+    i64.le_s    0x57
+    [i64 i64] → [i32]
+
+Сравнивает со знаком: меньше или равно.
+
+    (module (func (export "demo") (result i32)
+      i64.const -1 i64.const 2 i64.le_s))
+    Ожидается 1.
+
+i64.le_u  *wasm-api-i64.le_u*
+
+    i64.le_u    0x58
+    [i64 i64] → [i32]
+
+Сравнивает без знака: меньше или равно.
+
+    (module (func (export "demo") (result i32)
+      i64.const 1 i64.const 2 i64.le_u))
+    Ожидается 1.
+
+i64.load  *wasm-api-i64.load*
+
+    i64.load x memarg    0x29
+    [at] → [i64]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+i64.load16_s  *wasm-api-i64.load16_s*
+
+    i64.load16_s x memarg    0x32
+    [at] → [i64]
+
+Читает 16 бит и расширяет знак. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+i64.load16_u  *wasm-api-i64.load16_u*
+
+    i64.load16_u x memarg    0x33
+    [at] → [i64]
+
+Читает 16 бит и дополняет нулями. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+i64.load32_s  *wasm-api-i64.load32_s*
+
+    i64.load32_s x memarg    0x34
+    [at] → [i64]
+
+Читает 32 бит и расширяет знак. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+i64.load32_u  *wasm-api-i64.load32_u*
+
+    i64.load32_u x memarg    0x35
+    [at] → [i64]
+
+Читает 32 бит и дополняет нулями. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+i64.load8_s  *wasm-api-i64.load8_s*
+
+    i64.load8_s x memarg    0x30
+    [at] → [i64]
+
+Читает 8 бит и расширяет знак. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+i64.load8_u  *wasm-api-i64.load8_u*
+
+    i64.load8_u x memarg    0x31
+    [at] → [i64]
+
+Читает 8 бит и дополняет нулями. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+i64.lt_s  *wasm-api-i64.lt_s*
+
+    i64.lt_s    0x53
+    [i64 i64] → [i32]
+
+Сравнивает со знаком: меньше.
+
+    (module (func (export "demo") (result i32)
+      i64.const -1 i64.const 2 i64.lt_s))
+    Ожидается 1.
+
+i64.lt_u  *wasm-api-i64.lt_u*
+
+    i64.lt_u    0x54
+    [i64 i64] → [i32]
+
+Сравнивает без знака: меньше.
+
+    (module (func (export "demo") (result i32)
+      i64.const 1 i64.const 2 i64.lt_u))
+    Ожидается 1.
+
+i64.mul  *wasm-api-i64.mul*
+
+    i64.mul    0x7E
+    [i64 i64] → [i64]
+
+Умножает числа по модулю ширины.
+
+    (module (func (export "demo") (result i64)
+      i64.const 6 i64.const 7 i64.mul))
+    Ожидается 42 (BigInt в JS).
+
+i64.ne  *wasm-api-i64.ne*
+
+    i64.ne    0x52
+    [i64 i64] → [i32]
+
+Проверяет, что битовые представления различны.
+
+    (module (func (export "demo") (result i32)
+      i64.const 5 i64.const 6 i64.ne))
+    Ожидается 1.
+
+i64.or  *wasm-api-i64.or*
+
+    i64.or    0x84
+    [i64 i64] → [i64]
+
+Побитовое ИЛИ.
+
+    (module (func (export "demo") (result i64)
+      i64.const 6 i64.const 3 i64.or))
+    Ожидается 7 (BigInt в JS).
+
+i64.popcnt  *wasm-api-i64.popcnt*
+
+    i64.popcnt    0x7B
+    [i64] → [i64]
+
+Считает единичные биты.
+
+    (module (func (export "demo") (result i64)
+      i64.const 15 i64.popcnt))
+    Ожидается 4 (BigInt в JS).
+
+i64.reinterpret_f64  *wasm-api-i64.reinterpret_f64*
+
+    i64.reinterpret_f64    0xBD
+    [f64] → [i64]
+
+Перетипизирует битовый шаблон без численного преобразования.
+
+    (module (func (export "demo") (result i64)
+      f64.const 1.0 i64.reinterpret_f64))
+    Ожидается 4607182418800017408 (BigInt в JS).
+
+i64.rem_s  *wasm-api-i64.rem_s*
+
+    i64.rem_s    0x81
+    [i64 i64] → [i64]
+
+Остаток со знаком делимого. Делитель 0 даёт trap.
+
+    (module (func (export "demo") (result i64)
+      i64.const -7 i64.const 2 i64.rem_s))
+    Ожидается -1 (BigInt в JS).
+
+i64.rem_u  *wasm-api-i64.rem_u*
+
+    i64.rem_u    0x82
+    [i64 i64] → [i64]
+
+Остаток при беззнаковом делении. Делитель 0 даёт trap.
+
+    (module (func (export "demo") (result i64)
+      i64.const 7 i64.const 2 i64.rem_u))
+    Ожидается 1 (BigInt в JS).
+
+i64.rotl  *wasm-api-i64.rotl*
+
+    i64.rotl    0x89
+    [i64 i64] → [i64]
+
+Циклически сдвигает биты влево. Счётчик по модулю ширины.
+
+    (module (func (export "demo") (result i64)
+      i64.const 3 i64.const 2 i64.rotl))
+    Ожидается 12 (BigInt в JS).
+
+i64.rotr  *wasm-api-i64.rotr*
+
+    i64.rotr    0x8A
+    [i64 i64] → [i64]
+
+Циклически сдвигает биты вправо. Счётчик по модулю ширины.
+
+    (module (func (export "demo") (result i64)
+      i64.const 12 i64.const 2 i64.rotr))
+    Ожидается 3 (BigInt в JS).
+
+i64.shl  *wasm-api-i64.shl*
+
+    i64.shl    0x86
+    [i64 i64] → [i64]
+
+Сдвигает влево. Число позиций берётся по модулю ширины.
+
+    (module (func (export "demo") (result i64)
+      i64.const 3 i64.const 2 i64.shl))
+    Ожидается 12 (BigInt в JS).
+
+i64.shr_s  *wasm-api-i64.shr_s*
+
+    i64.shr_s    0x87
+    [i64 i64] → [i64]
+
+Сдвигает вправо с копированием знака. Счётчик по модулю ширины.
+
+    (module (func (export "demo") (result i64)
+      i64.const -8 i64.const 2 i64.shr_s))
+    Ожидается -2 (BigInt в JS).
+
+i64.shr_u  *wasm-api-i64.shr_u*
+
+    i64.shr_u    0x88
+    [i64 i64] → [i64]
+
+Сдвигает вправо с заполнением нулями. Счётчик по модулю ширины.
+
+    (module (func (export "demo") (result i64)
+      i64.const 8 i64.const 2 i64.shr_u))
+    Ожидается 2 (BigInt в JS).
+
+i64.store  *wasm-api-i64.store*
+
+    i64.store x memarg    0x37
+    [at i64] → []
+
+Записывает в линейную память. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+i64.store16  *wasm-api-i64.store16*
+
+    i64.store16 x memarg    0x3D
+    [at i64] → []
+
+Записывает младшие 16 бит. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+i64.store32  *wasm-api-i64.store32*
+
+    i64.store32 x memarg    0x3E
+    [at i64] → []
+
+Записывает младшие 32 бит. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+i64.store8  *wasm-api-i64.store8*
+
+    i64.store8 x memarg    0x3C
+    [at i64] → []
+
+Записывает младшие 8 бит. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-memory|.
+
+i64.sub  *wasm-api-i64.sub*
+
+    i64.sub    0x7D
+    [i64 i64] → [i64]
+
+Вычитает правый операнд из левого по модулю ширины.
+
+    (module (func (export "demo") (result i64)
+      i64.const 10 i64.const 3 i64.sub))
+    Ожидается 7 (BigInt в JS).
+
+i64.trunc_f32_s  *wasm-api-i64.trunc_f32_s*
+
+    i64.trunc_f32_s    0xAE
+    [f32] → [i64]
+
+Усекает к нулю. NaN и непредставимый результат дают trap.
+
+    (module (func (export "demo") (result i64)
+      f32.const -7.75 i64.trunc_f32_s))
+    Ожидается -7 (BigInt в JS).
+
+i64.trunc_f32_u  *wasm-api-i64.trunc_f32_u*
+
+    i64.trunc_f32_u    0xAF
+    [f32] → [i64]
+
+Усекает к нулю. NaN и непредставимый результат дают trap.
+
+    (module (func (export "demo") (result i64)
+      f32.const 7.75 i64.trunc_f32_u))
+    Ожидается 7 (BigInt в JS).
+
+i64.trunc_f64_s  *wasm-api-i64.trunc_f64_s*
+
+    i64.trunc_f64_s    0xB0
+    [f64] → [i64]
+
+Усекает к нулю. NaN и непредставимый результат дают trap.
+
+    (module (func (export "demo") (result i64)
+      f64.const -7.75 i64.trunc_f64_s))
+    Ожидается -7 (BigInt в JS).
+
+i64.trunc_f64_u  *wasm-api-i64.trunc_f64_u*
+
+    i64.trunc_f64_u    0xB1
+    [f64] → [i64]
+
+Усекает к нулю. NaN и непредставимый результат дают trap.
+
+    (module (func (export "demo") (result i64)
+      f64.const 7.75 i64.trunc_f64_u))
+    Ожидается 7 (BigInt в JS).
+
+i64.trunc_sat_f32_s  *wasm-api-i64.trunc_sat_f32_s*
+
+    i64.trunc_sat_f32_s    0xFC 0x04
+    [f32] → [i64]
+
+Усекает дробь. NaN даёт 0, выход за диапазон ограничивается пределом.
+
+    (module (func (export "demo") (result i64)
+      f32.const 7.75 i64.trunc_sat_f32_s))
+    Ожидается 7 (BigInt в JS).
+
+i64.trunc_sat_f32_u  *wasm-api-i64.trunc_sat_f32_u*
+
+    i64.trunc_sat_f32_u    0xFC 0x05
+    [f32] → [i64]
+
+Усекает дробь. NaN даёт 0, выход за диапазон ограничивается пределом.
+
+    (module (func (export "demo") (result i64)
+      f32.const 7.75 i64.trunc_sat_f32_u))
+    Ожидается 7 (BigInt в JS).
+
+i64.trunc_sat_f64_s  *wasm-api-i64.trunc_sat_f64_s*
+
+    i64.trunc_sat_f64_s    0xFC 0x06
+    [f64] → [i64]
+
+Усекает дробь. NaN даёт 0, выход за диапазон ограничивается пределом.
+
+    (module (func (export "demo") (result i64)
+      f64.const 7.75 i64.trunc_sat_f64_s))
+    Ожидается 7 (BigInt в JS).
+
+i64.trunc_sat_f64_u  *wasm-api-i64.trunc_sat_f64_u*
+
+    i64.trunc_sat_f64_u    0xFC 0x07
+    [f64] → [i64]
+
+Усекает дробь. NaN даёт 0, выход за диапазон ограничивается пределом.
+
+    (module (func (export "demo") (result i64)
+      f64.const 7.75 i64.trunc_sat_f64_u))
+    Ожидается 7 (BigInt в JS).
+
+i64.xor  *wasm-api-i64.xor*
+
+    i64.xor    0x85
+    [i64 i64] → [i64]
+
+Побитовое исключающее ИЛИ.
+
+    (module (func (export "demo") (result i64)
+      i64.const 6 i64.const 3 i64.xor))
+    Ожидается 5 (BigInt в JS).
+
+i64x2.abs  *wasm-api-i64x2.abs*
+
+    i64x2.abs    0xFD 0xC0 0x01
+    [v128] → [v128]
+
+Операция по битам или полосам: модуль.
+См. пример семейства |wasm-advanced|.
+
+i64x2.add  *wasm-api-i64x2.add*
+
+    i64x2.add    0xFD 0xCE 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: сложение.
+См. пример семейства |wasm-advanced|.
+
+i64x2.all_true  *wasm-api-i64x2.all_true*
+
+    i64x2.all_true    0xFD 0xC3 0x01
+    [v128] → [i32]
+
+Проверяет, что каждая полоса ненулевая.
+См. пример семейства |wasm-advanced|.
+
+i64x2.bitmask  *wasm-api-i64x2.bitmask*
+
+    i64x2.bitmask    0xFD 0xC4 0x01
+    [v128] → [i32]
+
+Собирает старший бит каждой полосы в маску i32.
+См. пример семейства |wasm-advanced|.
+
+i64x2.eq  *wasm-api-i64x2.eq*
+
+    i64x2.eq    0xFD 0xD6 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: равенство.
+См. пример семейства |wasm-advanced|.
+
+i64x2.extend_high_i32x4_s  *wasm-api-i64x2.extend_high_i32x4_s*
+
+    i64x2.extend_high_i32x4_s    0xFD 0xC8 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i64x2.extend_high_i32x4_u  *wasm-api-i64x2.extend_high_i32x4_u*
+
+    i64x2.extend_high_i32x4_u    0xFD 0xCA 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i64x2.extend_low_i32x4_s  *wasm-api-i64x2.extend_low_i32x4_s*
+
+    i64x2.extend_low_i32x4_s    0xFD 0xC7 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i64x2.extend_low_i32x4_u  *wasm-api-i64x2.extend_low_i32x4_u*
+
+    i64x2.extend_low_i32x4_u    0xFD 0xC9 0x01
+    [v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i64x2.extmul_high_i32x4_s  *wasm-api-i64x2.extmul_high_i32x4_s*
+
+    i64x2.extmul_high_i32x4_s    0xFD 0xDD 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i64x2.extmul_high_i32x4_u  *wasm-api-i64x2.extmul_high_i32x4_u*
+
+    i64x2.extmul_high_i32x4_u    0xFD 0xDF 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i64x2.extmul_low_i32x4_s  *wasm-api-i64x2.extmul_low_i32x4_s*
+
+    i64x2.extmul_low_i32x4_s    0xFD 0xDC 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i64x2.extmul_low_i32x4_u  *wasm-api-i64x2.extmul_low_i32x4_u*
+
+    i64x2.extmul_low_i32x4_u    0xFD 0xDE 0x01
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i64x2.extract_lane  *wasm-api-i64x2.extract_lane*
+
+    i64x2.extract_lane laneidx    0xFD 0x1D
+    [v128] → [i64]
+
+Извлекает скаляр из полосы с заданным номером.
+См. пример семейства |wasm-advanced|.
+
+i64x2.ge_s  *wasm-api-i64x2.ge_s*
+
+    i64x2.ge_s    0xFD 0xDB 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: больше или равно со знаком.
+См. пример семейства |wasm-advanced|.
+
+i64x2.gt_s  *wasm-api-i64x2.gt_s*
+
+    i64x2.gt_s    0xFD 0xD9 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: больше со знаком.
+См. пример семейства |wasm-advanced|.
+
+i64x2.le_s  *wasm-api-i64x2.le_s*
+
+    i64x2.le_s    0xFD 0xDA 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: меньше или равно со знаком.
+См. пример семейства |wasm-advanced|.
+
+i64x2.lt_s  *wasm-api-i64x2.lt_s*
+
+    i64x2.lt_s    0xFD 0xD8 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: меньше со знаком.
+См. пример семейства |wasm-advanced|.
+
+i64x2.mul  *wasm-api-i64x2.mul*
+
+    i64x2.mul    0xFD 0xD5 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: умножение.
+См. пример семейства |wasm-advanced|.
+
+i64x2.ne  *wasm-api-i64x2.ne*
+
+    i64x2.ne    0xFD 0xD7 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: неравенство.
+См. пример семейства |wasm-advanced|.
+
+i64x2.neg  *wasm-api-i64x2.neg*
+
+    i64x2.neg    0xFD 0xC1 0x01
+    [v128] → [v128]
+
+Операция по битам или полосам: смена знака.
+См. пример семейства |wasm-advanced|.
+
+i64x2.relaxed_laneselect  *wasm-api-i64x2.relaxed_laneselect*
+
+    i64x2.relaxed_laneselect    0xFD 0x8C 0x02
+    [v128 v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i64x2.replace_lane  *wasm-api-i64x2.replace_lane*
+
+    i64x2.replace_lane laneidx    0xFD 0x1E
+    [v128 i64] → [v128]
+
+Заменяет указанную полосу скалярным значением.
+См. пример семейства |wasm-advanced|.
+
+i64x2.shl  *wasm-api-i64x2.shl*
+
+    i64x2.shl    0xFD 0xCB 0x01
+    [v128 i32] → [v128]
+
+Операция по битам или полосам: левый сдвиг.
+См. пример семейства |wasm-advanced|.
+
+i64x2.shr_s  *wasm-api-i64x2.shr_s*
+
+    i64x2.shr_s    0xFD 0xCC 0x01
+    [v128 i32] → [v128]
+
+Операция по битам или полосам: правый сдвиг со знаком.
+См. пример семейства |wasm-advanced|.
+
+i64x2.shr_u  *wasm-api-i64x2.shr_u*
+
+    i64x2.shr_u    0xFD 0xCD 0x01
+    [v128 i32] → [v128]
+
+Операция по битам или полосам: правый сдвиг без знака.
+См. пример семейства |wasm-advanced|.
+
+i64x2.splat  *wasm-api-i64x2.splat*
+
+    i64x2.splat    0xFD 0x12
+    [i64] → [v128]
+
+Заполняет все полосы значением скалярного операнда.
+См. пример семейства |wasm-advanced|.
+
+i64x2.sub  *wasm-api-i64x2.sub*
+
+    i64x2.sub    0xFD 0xD1 0x01
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: вычитание.
+См. пример семейства |wasm-advanced|.
+
+i8x16.abs  *wasm-api-i8x16.abs*
+
+    i8x16.abs    0xFD 0x60
+    [v128] → [v128]
+
+Операция по битам или полосам: модуль.
+См. пример семейства |wasm-advanced|.
+
+i8x16.add  *wasm-api-i8x16.add*
+
+    i8x16.add    0xFD 0x6E
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: сложение.
+См. пример семейства |wasm-advanced|.
+
+i8x16.add_sat_s  *wasm-api-i8x16.add_sat_s*
+
+    i8x16.add_sat_s    0xFD 0x6F
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: сложение с насыщением со знаком.
+См. пример семейства |wasm-advanced|.
+
+i8x16.add_sat_u  *wasm-api-i8x16.add_sat_u*
+
+    i8x16.add_sat_u    0xFD 0x70
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: сложение с насыщением без знака.
+См. пример семейства |wasm-advanced|.
+
+i8x16.all_true  *wasm-api-i8x16.all_true*
+
+    i8x16.all_true    0xFD 0x63
+    [v128] → [i32]
+
+Проверяет, что каждая полоса ненулевая.
+См. пример семейства |wasm-advanced|.
+
+i8x16.avgr_u  *wasm-api-i8x16.avgr_u*
+
+    i8x16.avgr_u    0xFD 0x7B
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i8x16.bitmask  *wasm-api-i8x16.bitmask*
+
+    i8x16.bitmask    0xFD 0x64
+    [v128] → [i32]
+
+Собирает старший бит каждой полосы в маску i32.
+См. пример семейства |wasm-advanced|.
+
+i8x16.eq  *wasm-api-i8x16.eq*
+
+    i8x16.eq    0xFD 0x23
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: равенство.
+См. пример семейства |wasm-advanced|.
+
+i8x16.extract_lane_s  *wasm-api-i8x16.extract_lane_s*
+
+    i8x16.extract_lane_s laneidx    0xFD 0x15
+    [v128] → [i32]
+
+Извлекает скаляр из полосы с заданным номером.
+См. пример семейства |wasm-advanced|.
+
+i8x16.extract_lane_u  *wasm-api-i8x16.extract_lane_u*
+
+    i8x16.extract_lane_u laneidx    0xFD 0x16
+    [v128] → [i32]
+
+Извлекает скаляр из полосы с заданным номером.
+См. пример семейства |wasm-advanced|.
+
+i8x16.ge_s  *wasm-api-i8x16.ge_s*
+
+    i8x16.ge_s    0xFD 0x2B
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: больше или равно со знаком.
+См. пример семейства |wasm-advanced|.
+
+i8x16.ge_u  *wasm-api-i8x16.ge_u*
+
+    i8x16.ge_u    0xFD 0x2C
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: больше или равно без знака.
+См. пример семейства |wasm-advanced|.
+
+i8x16.gt_s  *wasm-api-i8x16.gt_s*
+
+    i8x16.gt_s    0xFD 0x27
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: больше со знаком.
+См. пример семейства |wasm-advanced|.
+
+i8x16.gt_u  *wasm-api-i8x16.gt_u*
+
+    i8x16.gt_u    0xFD 0x28
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: больше без знака.
+См. пример семейства |wasm-advanced|.
+
+i8x16.le_s  *wasm-api-i8x16.le_s*
+
+    i8x16.le_s    0xFD 0x29
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: меньше или равно со знаком.
+См. пример семейства |wasm-advanced|.
+
+i8x16.le_u  *wasm-api-i8x16.le_u*
+
+    i8x16.le_u    0xFD 0x2A
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: меньше или равно без знака.
+См. пример семейства |wasm-advanced|.
+
+i8x16.lt_s  *wasm-api-i8x16.lt_s*
+
+    i8x16.lt_s    0xFD 0x25
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: меньше со знаком.
+См. пример семейства |wasm-advanced|.
+
+i8x16.lt_u  *wasm-api-i8x16.lt_u*
+
+    i8x16.lt_u    0xFD 0x26
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: меньше без знака.
+См. пример семейства |wasm-advanced|.
+
+i8x16.max_s  *wasm-api-i8x16.max_s*
+
+    i8x16.max_s    0xFD 0x78
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: максимум со знаком.
+См. пример семейства |wasm-advanced|.
+
+i8x16.max_u  *wasm-api-i8x16.max_u*
+
+    i8x16.max_u    0xFD 0x79
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: максимум без знака.
+См. пример семейства |wasm-advanced|.
+
+i8x16.min_s  *wasm-api-i8x16.min_s*
+
+    i8x16.min_s    0xFD 0x76
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: минимум со знаком.
+См. пример семейства |wasm-advanced|.
+
+i8x16.min_u  *wasm-api-i8x16.min_u*
+
+    i8x16.min_u    0xFD 0x77
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: минимум без знака.
+См. пример семейства |wasm-advanced|.
+
+i8x16.narrow_i16x8_s  *wasm-api-i8x16.narrow_i16x8_s*
+
+    i8x16.narrow_i16x8_s    0xFD 0x65
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i8x16.narrow_i16x8_u  *wasm-api-i8x16.narrow_i16x8_u*
+
+    i8x16.narrow_i16x8_u    0xFD 0x66
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i8x16.ne  *wasm-api-i8x16.ne*
+
+    i8x16.ne    0xFD 0x24
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: неравенство.
+См. пример семейства |wasm-advanced|.
+
+i8x16.neg  *wasm-api-i8x16.neg*
+
+    i8x16.neg    0xFD 0x61
+    [v128] → [v128]
+
+Операция по битам или полосам: смена знака.
+См. пример семейства |wasm-advanced|.
+
+i8x16.popcnt  *wasm-api-i8x16.popcnt*
+
+    i8x16.popcnt    0xFD 0x62
+    [v128] → [v128]
+
+Операция по битам или полосам: подсчёт единичных битов.
+См. пример семейства |wasm-advanced|.
+
+i8x16.relaxed_laneselect  *wasm-api-i8x16.relaxed_laneselect*
+
+    i8x16.relaxed_laneselect    0xFD 0x89 0x02
+    [v128 v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i8x16.relaxed_swizzle  *wasm-api-i8x16.relaxed_swizzle*
+
+    i8x16.relaxed_swizzle    0xFD 0x80 0x02
+    [v128 v128] → [v128]
+
+Векторная операция над раскладкой, указанной в мнемонике.
+См. пример семейства |wasm-advanced|.
+
+i8x16.replace_lane  *wasm-api-i8x16.replace_lane*
+
+    i8x16.replace_lane laneidx    0xFD 0x17
+    [v128 i32] → [v128]
+
+Заменяет указанную полосу скалярным значением.
+См. пример семейства |wasm-advanced|.
+
+i8x16.shl  *wasm-api-i8x16.shl*
+
+    i8x16.shl    0xFD 0x6B
+    [v128 i32] → [v128]
+
+Операция по битам или полосам: левый сдвиг.
+См. пример семейства |wasm-advanced|.
+
+i8x16.shr_s  *wasm-api-i8x16.shr_s*
+
+    i8x16.shr_s    0xFD 0x6C
+    [v128 i32] → [v128]
+
+Операция по битам или полосам: правый сдвиг со знаком.
+См. пример семейства |wasm-advanced|.
+
+i8x16.shr_u  *wasm-api-i8x16.shr_u*
+
+    i8x16.shr_u    0xFD 0x6D
+    [v128 i32] → [v128]
+
+Операция по битам или полосам: правый сдвиг без знака.
+См. пример семейства |wasm-advanced|.
+
+i8x16.shuffle  *wasm-api-i8x16.shuffle*
+
+    i8x16.shuffle laneidx16    0xFD 0x0D
+    [v128 v128] → [v128]
+
+Собирает полосы из двух векторов по списку индексов.
+См. пример семейства |wasm-advanced|.
+
+i8x16.splat  *wasm-api-i8x16.splat*
+
+    i8x16.splat    0xFD 0x0F
+    [i32] → [v128]
+
+Заполняет все полосы значением скалярного операнда.
+См. пример семейства |wasm-advanced|.
+
+i8x16.sub  *wasm-api-i8x16.sub*
+
+    i8x16.sub    0xFD 0x71
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: вычитание.
+См. пример семейства |wasm-advanced|.
+
+i8x16.sub_sat_s  *wasm-api-i8x16.sub_sat_s*
+
+    i8x16.sub_sat_s    0xFD 0x72
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: вычитание с насыщением со знаком.
+См. пример семейства |wasm-advanced|.
+
+i8x16.sub_sat_u  *wasm-api-i8x16.sub_sat_u*
+
+    i8x16.sub_sat_u    0xFD 0x73
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: вычитание с насыщением без знака.
+См. пример семейства |wasm-advanced|.
+
+i8x16.swizzle  *wasm-api-i8x16.swizzle*
+
+    i8x16.swizzle    0xFD 0x0E
+    [v128 v128] → [v128]
+
+Переставляет байты по индексам во втором векторе.
+См. пример семейства |wasm-advanced|.
+
+if  *wasm-api-if*
+
+    if bt    0x04
+    [t1∗ i32] → [t2∗]
+
+Снимает условие i32 и выполняет ровно одну ветвь.
+См. пример семейства |wasm-control|.
+
+local.get  *wasm-api-local.get*
+
+    local.get x    0x20
+    [] → [t]
+
+Кладёт значение локальной переменной или параметра на стек.
+См. пример семейства |wasm-module|.
+
+local.set  *wasm-api-local.set*
+
+    local.set x    0x21
+    [t] → []
+
+Снимает значение со стека и сохраняет в локальную переменную.
+См. пример семейства |wasm-module|.
+
+local.tee  *wasm-api-local.tee*
+
+    local.tee x    0x22
+    [t] → [t]
+
+Сохраняет значение в локальную переменную и оставляет его на стеке.
+См. пример семейства |wasm-module|.
+
+loop  *wasm-api-loop*
+
+    loop bt    0x03
+    [t1∗] → [t2∗]
+
+Открывает цикл с меткой. br к циклу начинает повторное выполнение.
+См. пример семейства |wasm-control|.
+
+memory.copy  *wasm-api-memory.copy*
+
+    memory.copy x y    0xFC 0x0A
+    [at1 at2 at] → []
+
+Копирует байты от источника к назначению. Перекрытие разрешено.
+См. пример семейства |wasm-memory|.
+
+memory.fill  *wasm-api-memory.fill*
+
+    memory.fill y    0xFC 0x0B
+    [at i32 at] → []
+
+Заполняет диапазон младшим байтом значения.
+См. пример семейства |wasm-memory|.
+
+memory.grow  *wasm-api-memory.grow*
+
+    memory.grow x    0x40
+    [at] → [at]
+
+Увеличивает число страниц, возвращает старый размер или -1 при отказе.
+См. пример семейства |wasm-memory|.
+
+memory.init  *wasm-api-memory.init*
+
+    memory.init x y    0xFC 0x08
+    [at i32 i32] → []
+
+Копирует диапазон из сегмента данных в память.
+См. пример семейства |wasm-memory|.
+
+memory.size  *wasm-api-memory.size*
+
+    memory.size x    0x3F
+    [] → [at]
+
+Возвращает текущее число страниц у выбранной памяти.
+См. пример семейства |wasm-memory|.
+
+nop  *wasm-api-nop*
+
+    nop    0x01
+    [] → []
+
+Оставляет стек и состояние прежними.
+См. пример семейства |wasm-control|.
+
+ref.as_non_null  *wasm-api-ref.as_non_null*
+
+    ref.as_non_null    0xD4
+    [(ref null ht)] → [(ref ht)]
+
+Сужает тип ссылки, trap при null.
+См. пример семейства |wasm-tables|.
+
+ref.cast  *wasm-api-ref.cast*
+
+    ref.cast (ref t)    0xFB 0x16
+    [(ref t′)] → [(ref t)]
+    ref.cast (ref null t)    0xFB 0x17
+    [(ref null t′)] → [(ref null t)]
+
+Приводит ссылку к подходящему типу, при несовместимости вызывает trap.
+См. пример семейства |wasm-tables|.
+
+ref.eq  *wasm-api-ref.eq*
+
+    ref.eq    0xD3
+    [eqref eqref] → [i32]
+
+Сравнивает управляемые ссылки на идентичность.
+См. пример семейства |wasm-tables|.
+
+ref.func  *wasm-api-ref.func*
+
+    ref.func x    0xD2
+    [] → [ref ht]
+
+Создаёт ссылку на объявленную функцию.
+См. пример семейства |wasm-tables|.
+
+ref.i31  *wasm-api-ref.i31*
+
+    ref.i31    0xFB 0x1C
+    [i32] → [(ref i31)]
+
+Хранит младшие 31 бит i32 в ссылочном значении.
+См. пример семейства |wasm-tables|.
+
+ref.is_null  *wasm-api-ref.is_null*
+
+    ref.is_null    0xD1
+    [(ref null ht)] → [i32]
+
+Возвращает 1 для null и 0 для ненулевой ссылки.
+См. пример семейства |wasm-tables|.
+
+ref.null  *wasm-api-ref.null*
+
+    ref.null ht    0xD0
+    [] → [(ref null ht)]
+
+Создаёт пустую ссылку соответствующего heap type.
+См. пример семейства |wasm-tables|.
+
+ref.test  *wasm-api-ref.test*
+
+    ref.test (ref t)    0xFB 0x14
+    [(ref t′)] → [i32]
+    ref.test (ref null t)    0xFB 0x15
+    [(ref null t′)] → [i32]
+
+Проверяет динамический тип и выдаёт 0 или 1.
+См. пример семейства |wasm-tables|.
+
+return  *wasm-api-return*
+
+    return    0x0F
+    [t1∗ t∗] → [t2∗]
+
+Завершает текущую функцию со значениями объявленных типов.
+См. пример семейства |wasm-control|.
+
+return_call  *wasm-api-return_call*
+
+    return_call x    0x12
+    [t1∗] → [t2∗]
+
+Хвостовой вызов прямой функции, без накопления возвращаемого кадра.
+См. пример семейства |wasm-advanced|.
+
+return_call_indirect  *wasm-api-return_call_indirect*
+
+    return_call_indirect x y    0x13
+    [t1∗ i32] → [t2∗]
+
+Хвостовой вариант вызова элемента таблицы с проверкой типа.
+См. пример семейства |wasm-advanced|.
+
+return_call_ref  *wasm-api-return_call_ref*
+
+    return_call_ref x    0x15
+    [t1∗ (ref null x)] → [t2∗]
+
+Хвостовой вариант вызова по ссылке.
+См. пример семейства |wasm-advanced|.
+
+select  *wasm-api-select*
+
+    select    0x1B
+    [t t i32] → [t]
+    select t    0x1C
+    [t t i32] → [t]
+
+Из a, b, условие оставляет a при ненуле, иначе b. Есть форма с указанием типа.
+См. пример семейства |wasm-control|.
+
+struct.get  *wasm-api-struct.get*
+
+    struct.get x y    0xFB 0x02
+    [(ref null x)] → [t]
+
+Читает поле с заданным номером. Для null возникает trap.
+См. пример семейства |wasm-advanced|.
+
+struct.get_s  *wasm-api-struct.get_s*
+
+    struct.get_s x y    0xFB 0x03
+    [(ref null x)] → [i32]
+
+Читает компактное поле и расширяет знак. null вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+struct.get_u  *wasm-api-struct.get_u*
+
+    struct.get_u x y    0xFB 0x04
+    [(ref null x)] → [i32]
+
+Читает компактное поле и дополняет нулями. null вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+struct.new  *wasm-api-struct.new*
+
+    struct.new x    0xFB 0x00
+    [t∗] → [(ref x)]
+
+Создаёт структуру GC из значений полей на стеке.
+См. пример семейства |wasm-advanced|.
+
+struct.new_default  *wasm-api-struct.new_default*
+
+    struct.new_default x    0xFB 0x01
+    [] → [(ref x)]
+
+Создаёт структуру из значений по умолчанию.
+См. пример семейства |wasm-advanced|.
+
+struct.set  *wasm-api-struct.set*
+
+    struct.set x y    0xFB 0x05
+    [(ref null x) t] → []
+
+Изменяет поле, объявленное как mut. null вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+table.copy  *wasm-api-table.copy*
+
+    table.copy x y    0xFC 0x0E
+    [at1 at2 at] → []
+
+Копирует диапазон ссылок, в том числе при перекрытии.
+См. пример семейства |wasm-tables|.
+
+table.fill  *wasm-api-table.fill*
+
+    table.fill x    0xFC 0x11
+    [at t at] → []
+
+Записывает одинаковую ссылку в диапазон элементов.
+См. пример семейства |wasm-tables|.
+
+table.get  *wasm-api-table.get*
+
+    table.get x    0x25
+    [at] → [t]
+
+Возвращает ссылку по индексу. Наткнувшись на недопустимый индекс, вызывает trap.
+См. пример семейства |wasm-tables|.
+
+table.grow  *wasm-api-table.grow*
+
+    table.grow x    0xFC 0x0F
+    [t at] → [at]
+
+Добавляет элементы с заданной ссылкой и возвращает прежний размер или -1.
+См. пример семейства |wasm-tables|.
+
+table.init  *wasm-api-table.init*
+
+    table.init x y    0xFC 0x0C
+    [at i32 i32] → []
+
+Записывает в таблицу диапазон из сегмента элементов.
+См. пример семейства |wasm-tables|.
+
+table.set  *wasm-api-table.set*
+
+    table.set x    0x26
+    [at t] → []
+
+Записывает ссылку по индексу. Неверный индекс даёт trap.
+См. пример семейства |wasm-tables|.
+
+table.size  *wasm-api-table.size*
+
+    table.size x    0xFC 0x10
+    [] → [at]
+
+Возвращает текущее число элементов.
+См. пример семейства |wasm-tables|.
+
+throw  *wasm-api-throw*
+
+    throw x    0x08
+    [t1∗ tx∗] → [t2∗]
+
+Поднимает исключение с заданным tag и его аргументами.
+См. пример семейства |wasm-advanced|.
+
+throw_ref  *wasm-api-throw_ref*
+
+    throw_ref    0x0A
+    [t1∗ exnref] → [t2∗]
+
+Повторно бросает исключение по ненулевой ссылке. null вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+try_table  *wasm-api-try_table*
+
+    try_table bt    0x1F
+    [t1∗] → [t2∗]
+
+Защищает блок и направляет пойманное исключение к выбранной метке.
+См. пример семейства |wasm-advanced|.
+
+unreachable  *wasm-api-unreachable*
+
+    unreachable    0x00
+    [t1∗] → [t2∗]
+
+Безусловно вызывает trap. Подходит для пути, который обязан быть недостижим.
+См. пример семейства |wasm-control|.
+
+v128.and  *wasm-api-v128.and*
+
+    v128.and    0xFD 0x4E
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: побитовое И.
+См. пример семейства |wasm-advanced|.
+
+v128.andnot  *wasm-api-v128.andnot*
+
+    v128.andnot    0xFD 0x4F
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: И с инверсией.
+См. пример семейства |wasm-advanced|.
+
+v128.any_true  *wasm-api-v128.any_true*
+
+    v128.any_true    0xFD 0x53
+    [v128] → [i32]
+
+Проверяет, что вектор содержит хотя бы один ненулевой бит.
+См. пример семейства |wasm-advanced|.
+
+v128.bitselect  *wasm-api-v128.bitselect*
+
+    v128.bitselect    0xFD 0x52
+    [v128 v128 v128] → [v128]
+
+Побитово выбирает из двух векторов по третьему вектору-маске.
+См. пример семейства |wasm-advanced|.
+
+v128.const  *wasm-api-v128.const*
+
+    v128.const i128    0xFD 0x0C
+    [] → [v128]
+
+Кладёт 128-битное значение, записанное в выбранной раскладке.
+См. пример семейства |wasm-advanced|.
+
+v128.load  *wasm-api-v128.load*
+
+    v128.load x memarg    0xFD 0x00
+    [at] → [v128]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.load16_lane  *wasm-api-v128.load16_lane*
+
+    v128.load16_lane memarg laneidx    0xFD 0x55
+    [at v128] → [v128]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.load16_splat  *wasm-api-v128.load16_splat*
+
+    v128.load16_splat x memarg    0xFD 0x08
+    [at] → [v128]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.load16x4_s  *wasm-api-v128.load16x4_s*
+
+    v128.load16x4_s x memarg    0xFD 0x03
+    [at] → [v128]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.load16x4_u  *wasm-api-v128.load16x4_u*
+
+    v128.load16x4_u x memarg    0xFD 0x04
+    [at] → [v128]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.load32_lane  *wasm-api-v128.load32_lane*
+
+    v128.load32_lane memarg laneidx    0xFD 0x56
+    [at v128] → [v128]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.load32_splat  *wasm-api-v128.load32_splat*
+
+    v128.load32_splat x memarg    0xFD 0x09
+    [at] → [v128]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.load32_zero  *wasm-api-v128.load32_zero*
+
+    v128.load32_zero memarg    0xFD 0x5C
+    [at] → [v128]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.load32x2_s  *wasm-api-v128.load32x2_s*
+
+    v128.load32x2_s x memarg    0xFD 0x05
+    [at] → [v128]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.load32x2_u  *wasm-api-v128.load32x2_u*
+
+    v128.load32x2_u x memarg    0xFD 0x06
+    [at] → [v128]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.load64_lane  *wasm-api-v128.load64_lane*
+
+    v128.load64_lane memarg laneidx    0xFD 0x57
+    [at v128] → [v128]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.load64_splat  *wasm-api-v128.load64_splat*
+
+    v128.load64_splat x memarg    0xFD 0x0A
+    [at] → [v128]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.load64_zero  *wasm-api-v128.load64_zero*
+
+    v128.load64_zero memarg    0xFD 0x5D
+    [at] → [v128]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.load8_lane  *wasm-api-v128.load8_lane*
+
+    v128.load8_lane memarg laneidx    0xFD 0x54
+    [at v128] → [v128]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.load8_splat  *wasm-api-v128.load8_splat*
+
+    v128.load8_splat x memarg    0xFD 0x07
+    [at] → [v128]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.load8x8_s  *wasm-api-v128.load8x8_s*
+
+    v128.load8x8_s x memarg    0xFD 0x01
+    [at] → [v128]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.load8x8_u  *wasm-api-v128.load8x8_u*
+
+    v128.load8x8_u x memarg    0xFD 0x02
+    [at] → [v128]
+
+Читает из линейной памяти. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.not  *wasm-api-v128.not*
+
+    v128.not    0xFD 0x4D
+    [v128] → [v128]
+
+Операция по битам или полосам: инверсия.
+См. пример семейства |wasm-advanced|.
+
+v128.or  *wasm-api-v128.or*
+
+    v128.or    0xFD 0x50
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: побитовое ИЛИ.
+См. пример семейства |wasm-advanced|.
+
+v128.store  *wasm-api-v128.store*
+
+    v128.store x memarg    0xFD 0x0B
+    [at v128] → []
+
+Записывает в линейную память. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.store16_lane  *wasm-api-v128.store16_lane*
+
+    v128.store16_lane memarg laneidx    0xFD 0x59
+    [at v128] → []
+
+Записывает в линейную память. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.store32_lane  *wasm-api-v128.store32_lane*
+
+    v128.store32_lane memarg laneidx    0xFD 0x5A
+    [at v128] → []
+
+Записывает в линейную память. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.store64_lane  *wasm-api-v128.store64_lane*
+
+    v128.store64_lane memarg laneidx    0xFD 0x5B
+    [at v128] → []
+
+Записывает в линейную память. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.store8_lane  *wasm-api-v128.store8_lane*
+
+    v128.store8_lane memarg laneidx    0xFD 0x58
+    [at v128] → []
+
+Записывает в линейную память. Доступ вне границ вызывает trap.
+См. пример семейства |wasm-advanced|.
+
+v128.xor  *wasm-api-v128.xor*
+
+    v128.xor    0xFD 0x51
+    [v128 v128] → [v128]
+
+Операция по битам или полосам: исключающее ИЛИ.
+См. пример семейства |wasm-advanced|.
+
+vim:tw=78:ft=help:norl:

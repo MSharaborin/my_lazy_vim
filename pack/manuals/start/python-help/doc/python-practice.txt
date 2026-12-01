@@ -1,0 +1,175 @@
+*python-practice*                От первой программы до тестов
+
+  |python-start|        Первая программа и запуск
+  |python-values|       Типы, строки и коллекции
+  |python-files|        Файлы и каталоги
+  |python-cli|          Аргументы командной строки
+  |python-project|      Пакеты и виртуальное окружение
+  |python-тесты|        Тестирование
+  |python-отладка|      Пошаговая отладка
+  |python-objects|      Классы, ссылки и параметры типов
+  |python-async|        Асинхронные задачи
+
+ПЕРВАЯ ПРОГРАММА                                               *python-start* *python-запуск*
+
+  python3.15 hello.py — выполнить файл как главную программу.
+  python3.15 -m app.hello — найти модуль app.hello и выполнить его.
+
+Сохраните в hello.py следующий текст и выполните python3.15 hello.py.
+На Windows подойдёт py -3.15 hello.py. Ожидается строка «Привет, мир!».
+>
+    def greet(name):
+        return f"Привет, {name}!"
+
+    if __name__ == "__main__":
+        print(greet("мир"))
+<
+При импорте файла функция становится доступна под именем hello.greet.
+Проверка __name__ запускает демонстрацию только при выполнении файла.
+См. |python-keyword-def|, |python-keyword-return|, |python-api-print|.
+
+СТРОКИ И КОЛЛЕКЦИИ                                             *python-values* *python-значения*
+
+  len(items) — число элементов. set(items) — множество уникальных значений.
+  Counter(words) — словарь частот. counts[word] — число вхождений слова.
+
+str хранит текст, bytes — последовательность байтов. list сохраняет порядок
+и допускает повторы, set удобен для проверки принадлежности, dict связывает
+ключ со значением. Ключ словаря должен быть хешируемым.
+>
+    from collections import Counter
+    text = "Яблоко, груша, яблоко"
+    words = [s.strip().casefold() for s in text.split(",")]
+    counts = Counter(words)
+    print(counts["яблоко"], len(set(words)))  # 2 2
+    print(words[1:])                         # ['груша', 'яблоко']
+    print("я".encode("utf-8").hex())         # d18f
+<
+См. |python-api-collections.Counter|, |python-api-str.split|, |python-api-len|.
+
+АРГУМЕНТЫ КОМАНДНОЙ СТРОКИ                        *python-cli* *python-аргументы*
+
+  parser.add_argument("path", type=Path) — объявить обязательный путь.
+  parser.parse_args() — разобрать аргументы и вернуть Namespace.
+  parser.error(message) — вывести сообщение об ошибке и завершить с кодом 2.
+
+Сохраните код в total.py. Создайте рядом data.json с текстом [2, 3, 5].
+Команда python3.15 total.py data.json выводит 10. Путь передаётся через
+командную строку, кодировка задаётся явно. Ошибки чтения и формата дают
+сообщение в stderr и код завершения 2.
+>
+    import argparse
+    import json
+    from pathlib import Path
+
+    def main():
+        parser = argparse.ArgumentParser()
+        parser.add_argument("path", type=Path)
+        args = parser.parse_args()
+        try:
+            with args.path.open(encoding="utf-8") as stream:
+                numbers = json.load(stream)
+            if not isinstance(numbers, list) or any(
+                type(n) is not int for n in numbers
+            ):
+                raise ValueError("ожидался массив целых чисел")
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        print(sum(numbers))
+
+    if __name__ == "__main__":
+        main()
+<
+Для записи используйте json.dump(obj, stream, ensure_ascii=False) с текстовым
+потоком, открытым на запись. Для строки в памяти есть json.loads и json.dumps.
+См. |python-json-guide|, |python-api-argparse.ArgumentParser.parse_args|,
+|python-api-json.load|, |python-api-pathlib.Path.open|, |python-keyword-with|.
+
+ПАКЕТ                                      *python-project* *python-проект*
+
+  python3.15 -m venv .venv — создать окружение для зависимостей проекта.
+  python3.15 -m app.hello — запустить модуль пакета из каталога проекта.
+
+Создайте каталог app с пустым __init__.py. Положите в него hello.py из
+|python-start|. Выполните из родительского каталога python3.15 -m app.hello.
+Для изоляции зависимостей запустите python3.15 -m venv .venv и используйте
+.venv/bin/python. В Windows путь к интерпретатору — .venv\Scripts\python.exe.
+
+ТЕСТЫ                                                        *python-тесты*
+
+  python3.15 -m unittest -v — найти и запустить тесты в текущем проекте.
+  self.assertEqual(actual, expected) — сверить результат с ожидаемым.
+
+Сохраните рядом с каталогом app из |python-project| файл test_hello.py.
+>
+    import unittest
+    from app.hello import greet
+
+    class GreetingTest(unittest.TestCase):
+        def test_name(self):
+            self.assertEqual(greet("Аня"), "Привет, Аня!")
+<
+Выполните python3.15 -m unittest -v. Для test_name появится ok, затем OK.
+Подробности в |python-api-unittest.TestCase.assertEqual| и |python-api-unittest.TestCase|.
+
+ОТЛАДКА В PDB                                               *python-отладка*
+
+Запустите python3.15 -m pdb app/hello.py из |python-project|. В приглашении
+(Pdb) введите команды по очереди. Точка останова привязана к строке return
+внутри greet в файле из |python-start|.
+>
+    b 2
+    c
+    p name
+    n
+    q
+<
+После c выполнение остановится внутри greet. Команда p name выведет 'мир'.
+n выполняет строку, s входит в вызов, q завершает отладку.
+Все команды отладчика описаны в |python-api-module-pdb|.
+
+ОБЪЕКТЫ И ПАРАМЕТРЫ ТИПОВ                                      *python-objects* *python-классы* *python-ооп*
+
+  class Box[T] — объявить обобщённый класс с параметром типа T.
+  Box(value) — создать экземпляр и вызвать его __init__.
+  box.value — обратиться к атрибуту экземпляра.
+
+При присваивании имя получает ссылку. Объект виден через все его ссылки,
+поэтому изменение списка заметно и через другое имя. Аннотации описывают
+контракт для проверки типов. Обычно сам интерпретатор его не проверяет.
+>
+    class Box[T]:
+        def __init__(self, value: T):
+            self.value = value
+
+    box = Box([1])
+    alias = box.value
+    alias.append(2)
+    print(box.value)  # [1, 2]
+<
+Синтаксис Box[T] в объявлении доступен с 3.12. См. |python-keyword-class|,
+|python-keyword-type|, |python-memory| и |python-api-module-typing|.
+
+КОНКУРЕНТНОСТЬ                                                  *python-async* *python-конкурентность* *python-корутины*
+
+  asyncio.run(main()) — выполнить корутину до завершения.
+  group.create_task(coro) — запланировать корутину в TaskGroup.
+  task.result() — получить результат завершённой задачи или её исключение.
+
+asyncio позволяет нескольким задачам продвигаться по мере готовности
+ввода-вывода. При выходе из TaskGroup программа дожидается группы. Ошибка
+задачи обычно отменяет соседние задачи и передаётся в группе исключений.
+>
+    import asyncio
+
+    async def main():
+        async with asyncio.TaskGroup() as group:
+            first = group.create_task(asyncio.sleep(0, result=2))
+            second = group.create_task(asyncio.sleep(0, result=3))
+        print(first.result() + second.result())  # 5
+
+    asyncio.run(main())
+<
+См. |python-keyword-await|, |python-api-asyncio.TaskGroup|, |python-process|.
+
+vim:tw=78:ts=8:ft=help:norl:

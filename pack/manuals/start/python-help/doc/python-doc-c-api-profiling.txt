@@ -1,0 +1,342 @@
+*python-doc-c-api-profiling*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-c-api-profiling--profiling-and-tracing*
+
+Профилирование и отслеживание
+
+Переводчик Python обеспечивает некоторую поддержку низкого уровня для
+подключения средств профилирования и отслеживания выполнения. Они используются
+для профилирования, отладки и анализа покрытия.
+
+Этот интерфейс C позволяет коду профилирования или отслеживания избежать
+накладных расходов на вызов через объекты, вызывающие Python-уровень, делая
+вместо этого прямой вызов функции C. Основные атрибуты объекта не изменились;
+интерфейс позволяет устанавливать функции отслеживания на одну нить, а
+основные события, сообщенные функции отслеживания, такие же, как сообщалось о
+функциях отслеживания уровня Python в предыдущих версиях.
+
+*python-capi-Py_tracefunc*
+
+typedef int (*Py_tracefunc)(PyObject *obj, PyFrameObject *frame, int what,
+PyObject *arg)
+
+Тип функции трассировки, зарегистрированной с использованием
+PyEval_SetProfile() и PyEval_SetTrace().Первым параметром является объект,
+переданный регистрационной функции как obj, frame является объектом кадра, к
+которому относится событие, what является одной из констант PyTrace_CALL,
+PyTrace_EXCEPTION, PyTrace_LINE, PyTrace_RETURN, PyTrace_C_CALL,
+PyTrace_C_EXCEPTION, PyTrace_C_RETURN или PyTrace_OPCODE, а arg зависит от
+значения what:
+|python-capi-PyEval_SetProfile| |python-capi-PyEval_SetTrace|
+|python-capi-PyTrace_CALL| |python-capi-PyTrace_EXCEPTION|
+|python-capi-PyTrace_LINE| |python-capi-PyTrace_RETURN|
+|python-capi-PyTrace_C_CALL| |python-capi-PyTrace_C_EXCEPTION|
+|python-capi-PyTrace_C_RETURN| |python-capi-PyTrace_OPCODE|
+
+Значение what
+
+Значение arg
+
+PyTrace_CALL
+|python-capi-PyTrace_CALL|
+
+Всегда Py_None.
+|python-capi-Py_None|
+
+PyTrace_EXCEPTION
+|python-capi-PyTrace_EXCEPTION|
+
+Исключительная информация, возвращенная sys.exc_info().
+|python-api-sys.exc_info|
+
+PyTrace_LINE
+|python-capi-PyTrace_LINE|
+
+Всегда Py_None.
+|python-capi-Py_None|
+
+PyTrace_RETURN
+|python-capi-PyTrace_RETURN|
+
+Значение возвращается абоненту, или NULL, если это вызвано исключением.
+
+PyTrace_C_CALL
+|python-capi-PyTrace_C_CALL|
+
+Функциональный объект называется.
+
+PyTrace_C_EXCEPTION
+|python-capi-PyTrace_C_EXCEPTION|
+
+Функциональный объект называется.
+
+PyTrace_C_RETURN
+|python-capi-PyTrace_C_RETURN|
+
+Функциональный объект называется.
+
+PyTrace_OPCODE
+|python-capi-PyTrace_OPCODE|
+
+Всегда Py_None.
+|python-capi-Py_None|
+
+*python-capi-PyTrace_CALL*
+
+int PyTrace_CALL
+
+Значение параметра what для функции Py_tracefunc при новом вызове функции или
+способа сообщения или новой записи в генератор.Заметим, что о создании
+итератора для функции генератора не сообщается, поскольку в соответствующем
+кадре отсутствует передача управления байт-коду Python.
+|python-capi-Py_tracefunc|
+
+*python-capi-PyTrace_EXCEPTION*
+
+int PyTrace_EXCEPTION
+
+Значение параметра what для функции Py_tracefunc при поднятии исключения.
+Функция обратного вызова вызывается с этим значением для what, когда после
+обработки любого байт-кода исключение задается в исполняемом кадре. Эффект
+этого заключается в том, что при разматывании стека исключений вызывается
+обратный вызов при возвращении в каждый кадр по мере распространения
+исключения. Эти события получают только функции трассировки; они не нужны
+профилирующему.
+|python-capi-Py_tracefunc|
+
+*python-capi-PyTrace_LINE*
+
+int PyTrace_LINE
+
+Значение передается в качестве параметра what в функцию Py_tracefunc (но не в
+функцию профилирования), когда сообщается о событии с номером строки. Оно
+может быть отключено для кадра путем установки f_trace_lines на 0 на этом
+кадре.
+|python-capi-Py_tracefunc| |python-api-frame.f_trace_lines|
+
+*python-capi-PyTrace_RETURN*
+
+int PyTrace_RETURN
+
+Значение параметра what для Py_tracefunc функционирует, когда вызов вот-вот
+вернется.
+|python-capi-Py_tracefunc|
+
+*python-capi-PyTrace_C_CALL*
+
+int PyTrace_C_CALL
+
+Значение для параметров what до функций Py_tracefunc, когда функция C вот-вот
+будет названа.
+|python-capi-Py_tracefunc|
+
+*python-capi-PyTrace_C_EXCEPTION*
+
+int PyTrace_C_EXCEPTION
+
+Значение для параметров what до функций Py_tracefunc, когда функция C подняла
+исключение.
+|python-capi-Py_tracefunc|
+
+*python-capi-PyTrace_C_RETURN*
+
+int PyTrace_C_RETURN
+
+Значение для параметра what до функций Py_tracefunc, когда функция C
+вернулась.
+|python-capi-Py_tracefunc|
+
+*python-capi-PyTrace_OPCODE*
+
+int PyTrace_OPCODE
+
+Значение параметра what для функций Py_tracefunc (но не функций
+профилирования), когда новый код опции вот-вот будет выполнен. Это событие не
+испускается по умолчанию: его необходимо явно запросить, установив
+f_trace_opcodes на 1 на кадре.
+|python-capi-Py_tracefunc| |python-api-frame.f_trace_opcodes|
+
+*python-capi-PyEval_SetProfile*
+
+void PyEval_SetProfile(Py_tracefunc func, PyObject *obj)
+
+Установите функцию профайлера на func. Параметр obj передается функции в
+качестве ее первого параметра, и может быть любым объектом Python, или NULL.
+Если функция профиля нуждается в поддержании состояния, использование разного
+значения для obj для каждого потока обеспечивает удобное и безвредное место
+для его хранения. Функция профиля вызывается для всех отслеживаемых событий,
+кроме PyTrace_LINE PyTrace_OPCODE и PyTrace_EXCEPTION.
+|python-capi-PyTrace_LINE| |python-capi-PyTrace_OPCODE|
+|python-capi-PyTrace_EXCEPTION|
+
+См. также функцию sys.setprofile().
+|python-api-sys.setprofile|
+
+Звонящий должен иметь состояние прикрепленной нити.
+
+*python-capi-PyEval_SetProfileAllThreads*
+
+void PyEval_SetProfileAllThreads(Py_tracefunc func, PyObject *obj)
+
+Как и PyEval_SetProfile(), но задает функцию профиля во всех запущенных
+потоках, принадлежащих текущему интерпретатору, вместо того, чтобы
+устанавливать его только на текущий поток.
+|python-capi-PyEval_SetProfile|
+
+Звонящий должен иметь состояние прикрепленной нити.
+
+Как и PyEval_SetProfile(), эта функция игнорирует любые исключения,
+возникающие при настройке функций профиля во всех потоках.
+|python-capi-PyEval_SetProfile|
+
+Добавлено в версии 3.12.
+
+*python-capi-PyEval_SetTrace*
+
+void PyEval_SetTrace(Py_tracefunc func, PyObject *obj)
+
+Установите функцию отслеживания на func. Это похоже на PyEval_SetProfile(), за
+исключением того, что функция отслеживания получает события с линейными
+номерами и события с пер-opcode, но не получает никаких событий, связанных с
+объектами функции C, которые называются. Любая функция отслеживания,
+зарегистрированная с использованием PyEval_SetTrace(), не получит
+PyTrace_C_CALL, PyTrace_C_EXCEPTION или PyTrace_C_RETURN в качестве значения
+для параметра what.
+|python-capi-PyEval_SetProfile| |python-capi-PyEval_SetTrace|
+|python-capi-PyTrace_C_CALL| |python-capi-PyTrace_C_EXCEPTION|
+|python-capi-PyTrace_C_RETURN|
+
+См. также функцию sys.settrace().
+|python-api-sys.settrace|
+
+Звонящий должен иметь состояние прикрепленной нити.
+
+*python-capi-PyEval_SetTraceAllThreads*
+
+void PyEval_SetTraceAllThreads(Py_tracefunc func, PyObject *obj)
+
+Как и PyEval_SetTrace(), но задает функцию отслеживания во всех запущенных
+потоках, принадлежащих текущему интерпретатору, вместо того, чтобы
+устанавливать его только на текущем потоке.
+|python-capi-PyEval_SetTrace|
+
+Звонящий должен иметь состояние прикрепленной нити.
+
+Как и PyEval_SetTrace(), эта функция игнорирует любые исключения, возникающие
+при установке функций трассировки во всех потоках.
+|python-capi-PyEval_SetTrace|
+
+Добавлено в версии 3.12.
+
+*python-doc-c-api-profiling--reference-tracing*
+
+Справочная трассировка
+
+Добавлено в версии 3.13.
+
+*python-capi-PyRefTracer*
+
+typedef int (*PyRefTracer)(PyObject*, int event, void *data)
+
+Тип функции трассировки, зарегистрированной с использованием
+PyRefTracer_SetTracer().Первый параметр — это объект Python, который был
+только что создан (когда event установлен на PyRefTracer_CREATE) или вот-вот
+будет уничтожен (когда event установлен на PyRefTracer_DESTROY).Аргумент data
+— непрозрачный указатель, который был предоставлен, когда
+PyRefTracer_SetTracer() был вызван.
+|python-capi-PyRefTracer_SetTracer| |python-capi-PyRefTracer_CREATE|
+|python-capi-PyRefTracer_DESTROY|
+
+Если новая функция отслеживания зарегистрирована вместо текущей, вызов функции
+отслеживания будет сделан с объектом, установленным на NULL, и event,
+установленным на PyRefTracer_TRACKER_REMOVED.
+|python-capi-PyRefTracer_TRACKER_REMOVED|
+
+Добавлено в версии 3.13.
+
+*python-capi-PyRefTracer_CREATE*
+
+int PyRefTracer_CREATE
+
+Значение параметра event для PyRefTracer функционирует при создании объекта
+Python.
+|python-capi-PyRefTracer|
+
+*python-capi-PyRefTracer_DESTROY*
+
+int PyRefTracer_DESTROY
+
+Значение параметра event для PyRefTracer функционирует при разрушении объекта
+Python.
+|python-capi-PyRefTracer|
+
+*python-capi-PyRefTracer_TRACKER_REMOVED*
+
+int PyRefTracer_TRACKER_REMOVED
+
+Значение параметра event для PyRefTracer функционирует, когда текущий
+индикатор собирается быть заменен новым.
+|python-capi-PyRefTracer|
+
+Добавлено в версии 3.14.
+
+*python-capi-PyRefTracer_SetTracer*
+
+int PyRefTracer_SetTracer(PyRefTracer tracer, void *data)
+
+Зарегистрируйте функцию ссылочного трассера. Функция будет называться, когда
+будет создан новый объект Python или когда объект будет уничтожен. Если
+предоставлен data, то это должен быть непрозрачный указатель, который будет
+предоставляться, когда функция трассера называется. Возврат 0 на успех.
+Установите исключение и возврат -1 на ошибку.
+
+Обратите внимание, что функции трассера не должны создавать объекты Python
+внутри или иначе вызов будет повторно входить. Также трассер не должен очищать
+любое существующее исключение или устанавливать исключение. состояние потока
+будет активен каждый раз, когда функция трассера называется.
+
+При вызове этой функции должен быть состояние прикрепленной нити.
+
+Если другая функция трассировки уже зарегистрирована, старая функция будет
+называться event, установленной на PyRefTracer_TRACKER_REMOVED,
+непосредственно перед регистрацией новой функции.
+|python-capi-PyRefTracer_TRACKER_REMOVED|
+
+Добавлено в версии 3.13.
+
+*python-capi-PyRefTracer_GetTracer*
+
+PyRefTracer PyRefTracer_GetTracer(void **data)
+
+Получите зарегистрированную функцию эталонного индикатора и значение
+непрозрачного указателя данных, который был зарегистрирован при вызове
+PyRefTracer_SetTracer(). Если индикатор не был зарегистрирован, эта функция
+вернет NULL и установит указатель data в NULL.
+|python-capi-PyRefTracer_SetTracer|
+
+При вызове этой функции должен быть состояние прикрепленной нити.
+
+Добавлено в версии 3.13.
+
+*python-doc-c-api-profiling--performance-statistics*
+
+Статистика показателей деятельности
+
+*python-capi-PYSTATS_MAX_UOP_ID*
+
+PYSTATS_MAX_UOP_ID
+
+Крупнейший идентификатор микроопераций, для которого CPython выделяет счетчики
+статистики производительности. Доступен только в сборках, настроенных с
+помощью --enable-pystats.
+|python-doc-using-configure|
+
+Эта константа предназначена только для внутреннего использования и не полезна
+для модулей расширения.
+
+Слегка устарело с версии 3.15.2.
+
+
+vim:tw=78:ts=8:ft=help:norl:

@@ -1,0 +1,467 @@
+*unreal-data.txt*               Unreal Engine 5 — данные и сеть
+Оглавление |unreal-help|. Список API |unreal-api|.
+
+==============================================================================
+ОБЪЕКТЫ, ВЛАДЕНИЕ И ПАМЯТЬ                      *unreal-objects* *unreal-память*
+
+UObject создаётся через NewObject<T>(Outer), игровой Actor через
+UWorld::SpawnActor, штатный компонент класса — через CreateDefaultSubobject
+в конструкторе его владельца. UE отслеживает достижимость UObject.
+Для сильной ссылки в рефлексируемом поле используйте UPROPERTY() вместе
+с TObjectPtr<T>. Outer задаёт контекст и имя объекта. Для удержания
+объекта перечислите ссылку в отслеживаемых GC полях или используйте
+подходящий держатель, например TStrongObjectPtr в обычном C++ владельце.
+
+TWeakObjectPtr<T> не удерживает UObject в памяти. Get() возвращает
+nullptr, если объект уничтожен. TSoftObjectPtr<T> хранит путь к активу,
+который может ещё не быть загружен. Для большого ресурса применяйте
+асинхронную загрузку активов. TUniquePtr / TSharedPtr предназначены для
+C++ объектов вне системы GC: первый фиксирует одного владельца,
+второй разделяет владение. Не передавайте UObjects в MakeShared/MakeUnique.
+
+Пример в существующем AHelpSpinner. В HelpSpinner.h:
+>cpp
+    UPROPERTY(Transient)
+    TObjectPtr<UObject> SessionData;
+<
+В BeginPlay после Super::BeginPlay():
+>cpp
+    SessionData = NewObject<UObject>(this);
+    UE_LOG(LogTemp, Display, TEXT("Session data valid: %d"), IsValid(SessionData));
+<
+При запуске лог содержит Session data valid: 1. Присваивание nullptr
+освобождает вашу сильную ссылку. Момент уничтожения определяет сборщик.
+Для внешних ресурсов используйте RAII либо явное закрытие на подходящей
+стадии жизненного цикла. Память UObject освобождает движок.
+
+Через TSubclassOf<AActor> задают класс, например Blueprint для SpawnActor,
+с проверкой наследования. Для проверки типа экземпляра используйте
+Cast<ADerived>(Object). Обычные шаблоны применяйте внутри C++ кода.
+Для UPROPERTY/UFUNCTION допустимы типы, распознаваемые UHT.
+
+См. |unreal-api-NewObject|, |unreal-api-TObjectPtr|, |unreal-components|.
+
+==============================================================================
+СТРОКИ, КОЛЛЕКЦИИ И МАТЕМАТИКА                    *unreal-core* *unreal-коллекции*
+
+FString — изменяемая строка. Унарный * перед FString передаёт указатель
+на TCHAR для UE_LOG с %s. FName — идентификатор с быстрым сравнением.
+Для имён параметров используйте FName, для показываемого пользователю
+текста — FText и локализацию, например NSLOCTEXT. Для UTF-8 и внешних
+форматов явно учитывайте длину в байтах и время жизни преобразованной
+строки (FTCHARToUTF8 или FUTF8ToTCHAR).
+
+TArray<T> — динамическая непрерывная последовательность. Num() даёт
+размер. Перед [] проверяйте IsValidIndex. Добавление и удаление могут
+сделать указатели на элементы недействительными. TMap<K,V> связывает
+ключ и значение. Find() возвращает указатель либо nullptr. TSet<T>
+хранит уникальные значения. Порядок обхода TSet/TMap не гарантирован.
+Используйте TArrayView<const T> для передачи диапазона без владения.
+
+В .cpp игрового модуля:
+>cpp
+    #include "CoreMinimal.h"
+
+    void ShowDemoInventory()
+    {
+        TArray<FString> Items{TEXT("key"), TEXT("map")};
+        Items.Add(TEXT("coin"));
+        TMap<FName, int32> Stock;
+        Stock.Add(FName(TEXT("coin")), 3);
+        if (const int32* Count = Stock.Find(FName(TEXT("coin"))))
+        {
+            UE_LOG(LogTemp, Display, TEXT("%s: %d, items=%d"),
+                   *Items.Last(), *Count, Items.Num());
+        }
+    }
+<
+Вызовите функцию из BeginPlay. В лог попадёт coin: 3, items=3.
+FVector описывает точку или вектор, FRotator — углы в градусах,
+FQuat — вращение, FTransform — сочетание позиции, вращения и масштаба.
+Для векторов проверяйте нулевую длину перед делением; GetSafeNormal
+сам обрабатывает длину меньше допуска. FMath::Clamp ограничивает
+величину, FMath::Lerp интерполирует между двумя значениями.
+
+Ошибки ввода обрабатывайте проверкой bool, nullptr или явным результатом.
+Для дебажных предупреждений используйте UE_LOG. check подходит для
+инварианта, который обязан соблюдаться при корректном вызове.
+См. |unreal-api-TArray.Add|, |unreal-api-TMap.Find|, |unreal-debug|.
+
+==============================================================================
+ФАЙЛЫ, ПУТИ И КОМАНДНАЯ СТРОКА                        *unreal-files* *unreal-файлы*
+
+Для обычных файлов используйте FPaths, IFileManager и FFileHelper.
+FPaths::ProjectSavedDir() возвращает каталог Saved. В поставленной игре
+фактический каталог зависит от платформы и sandbox. /Game/Maps/Arena
+обозначает путь пакета в редакторе. Загружайте такие ресурсы через
+систему активов движка. Для системных запусков и сети используйте
+|unreal-services| и |unreal-sockets|.
+
+Функция для вызова из BeginPlay:
+>cpp
+    #include "CoreMinimal.h"
+    #include "HAL/FileManager.h"
+    #include "Misc/CommandLine.h"
+    #include "Misc/FileHelper.h"
+    #include "Misc/Parse.h"
+    #include "Misc/Paths.h"
+
+    bool WriteHelpNote()
+    {
+        int32 Count = 1;
+        FParse::Value(FCommandLine::Get(), TEXT("HelpCount="), Count);
+        Count = FMath::Clamp(Count, 0, 1000);
+        const FString Dir = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Help"));
+        if (!IFileManager::Get().MakeDirectory(*Dir, true) &&
+            !IFileManager::Get().DirectoryExists(*Dir))
+        {
+            UE_LOG(LogTemp, Error, TEXT("Cannot create %s"), *Dir);
+            return false;
+        }
+
+        const FString File = FPaths::Combine(Dir, TEXT("note.txt"));
+        const FString Note = FString::Printf(TEXT("count=%d\n"), Count);
+        if (!FFileHelper::SaveStringToFile(
+                Note, *File, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+        {
+            UE_LOG(LogTemp, Error, TEXT("Cannot write %s"), *File);
+            return false;
+        }
+
+        FString ReadBack;
+        if (!FFileHelper::LoadFileToString(ReadBack, *File))
+        {
+            return false;
+        }
+        UE_LOG(LogTemp, Display, TEXT("%s"), *ReadBack.TrimEnd());
+        return true;
+    }
+<
+Пример перезаписывает Saved/Help/note.txt. С аргументом -HelpCount=7 в
+Output Log и файле будет count=7. Передайте аргумент при запуске
+редактора или собранной игры (|unreal-build|). При отсутствии прав
+записи ожидайте false и проверьте каталог. Для ввода из внешнего мира
+ограничивайте размер данных. При передаче имени файла пользователем
+проверяйте, что нормализованный путь остаётся внутри разрешённого дерева.
+
+В тесте с большим файлом вынесите блокирующее чтение с игрового потока.
+Для файлов в контейнере упаковки учитывайте систему монтирования UE.
+См. |unreal-api-FFileHelper.SaveStringToFile|, |unreal-savegame|, |unreal-json|.
+
+==============================================================================
+СОХРАНЕНИЯ ИГРЫ                                    *unreal-savegame* *unreal-сейв*
+
+USaveGame описывает данные, которые восстанавливает игра. Используйте
+отдельный класс для слота с прогрессом. Для несовместимых изменений
+заложите номер формата и логику миграции. Для больших сохранений
+используйте AsyncSaveGameToSlot и проверяйте результат по делегату.
+
+Создайте через New C++ Class класс HelpSave от SaveGame. HelpSave.h:
+>cpp
+    #pragma once
+    #include "CoreMinimal.h"
+    #include "GameFramework/SaveGame.h"
+    #include "HelpSave.generated.h"
+
+    UCLASS()
+    class UEHELPDEMO_API UHelpSave : public USaveGame
+    {
+        GENERATED_BODY()
+
+    public:
+        UPROPERTY()
+        int32 FormatVersion = 1;
+
+        UPROPERTY()
+        int32 Coins = 0;
+    };
+<
+Добавьте в HelpSave.cpp следующий пример:
+>cpp
+    #include "HelpSave.h"
+    #include "Kismet/GameplayStatics.h"
+
+    bool SaveAndLoadHelpCoins()
+    {
+        const FString Slot = TEXT("HelpDemo");
+        constexpr int32 UserIndex = 0;
+        auto* Save = Cast<UHelpSave>(
+            UGameplayStatics::CreateSaveGameObject(UHelpSave::StaticClass()));
+        if (!Save)
+        {
+            return false;
+        }
+        Save->Coins = 7;
+        if (!UGameplayStatics::SaveGameToSlot(Save, Slot, UserIndex))
+        {
+            return false;
+        }
+
+        auto* Loaded = Cast<UHelpSave>(
+            UGameplayStatics::LoadGameFromSlot(Slot, UserIndex));
+        if (!Loaded || Loaded->FormatVersion != 1)
+        {
+            return false;
+        }
+        UE_LOG(LogTemp, Display, TEXT("Loaded coins: %d"), Loaded->Coins);
+        return Loaded->Coins == 7;
+    }
+<
+Вызов в BeginPlay создаст или перезапишет слот HelpDemo и прочитает
+Loaded coins: 7. UserIndex зависит от платформы. На ПК сохранения
+обычно лежат в Saved/SaveGames. LoadGameFromSlot возвращает nullptr,
+если слот отсутствует или данные не удалось прочитать.
+SaveGameToSlot записывает свойства, у которых отсутствует флаг
+Transient; флаг SaveGame важен для архивов с фильтрацией ArIsSaveGame.
+
+См. |unreal-api-UGameplayStatics.SaveGameToSlot|,
+|unreal-api-UGameplayStatics.LoadGameFromSlot|, |unreal-files|.
+
+==============================================================================
+ЧТЕНИЕ И ЗАПИСЬ JSON                                   *unreal-json* *unreal-джсон*
+
+В PrivateDependencyModuleNames добавьте Json (|unreal-layout|).
+FJsonObject представляет объект, FJsonValue — значение. Для переноса
+данных между USTRUCT и JSON пригоден JsonUtilities/FJsonObjectConverter
+с проверкой обязательных полей отдельно.
+
+Функция для вызова из BeginPlay:
+>cpp
+    #include "CoreMinimal.h"
+    #include "Dom/JsonObject.h"
+    #include "Serialization/JsonReader.h"
+    #include "Serialization/JsonSerializer.h"
+    #include "Serialization/JsonWriter.h"
+
+    bool RoundTripHelpJson()
+    {
+        const TSharedRef<FJsonObject> Document = MakeShared<FJsonObject>();
+        Document->SetStringField(TEXT("player"), TEXT("Ada"));
+        Document->SetNumberField(TEXT("score"), 42);
+
+        FString Text;
+        const auto Writer = TJsonWriterFactory<>::Create(&Text);
+        if (!FJsonSerializer::Serialize(Document, Writer))
+        {
+            return false;
+        }
+
+        TSharedPtr<FJsonObject> Parsed;
+        const auto Reader = TJsonReaderFactory<>::Create(Text);
+        if (!FJsonSerializer::Deserialize(Reader, Parsed) || !Parsed)
+        {
+            return false;
+        }
+
+        FString Player;
+        int32 Score = 0;
+        if (!Parsed->TryGetStringField(TEXT("player"), Player)
+            || !Parsed->TryGetNumberField(TEXT("score"), Score))
+        {
+            return false;
+        }
+        UE_LOG(LogTemp, Display, TEXT("%s: %d"), *Player, Score);
+        return true;
+    }
+<
+Результат Ada: 42. Шифрование или подпись данных обеспечивают другие
+слои. Для произвольного JSON дополнительно проверьте диапазон и формат
+Score, например ограничение 0…1000. Сохраните Text через статью
+|unreal-files| или передайте как тело запроса через |unreal-http|.
+См. |unreal-api-FJsonSerializer.Deserialize|.
+
+==============================================================================
+HTTP                                             *unreal-http* *unreal-сеть*
+
+Добавьте HTTP в PrivateDependencyModuleNames. FHttpModule создаёт
+запрос, IHttpRequest хранит URL, метод, заголовки, таймаут и тело.
+ProcessRequest() запускает обработку. Код 200–299 проверяйте отдельно от
+индикатора успешного транспорта. Работу с UI и UObject выполняйте на
+игровом потоке; ниже политика делегата задана явно.
+
+В пустом каталоге для эксперимента запустите в отдельном терминале:
+>sh
+    printf '%s\n' 'Hello from Unreal help' > help.txt
+    python3 -m http.server 8099 --bind 127.0.0.1
+<
+Функция для вызова из BeginPlay:
+>cpp
+    #include "CoreMinimal.h"
+    #include "HttpModule.h"
+    #include "Interfaces/IHttpRequest.h"
+    #include "Interfaces/IHttpResponse.h"
+
+    void GetHelpText()
+    {
+        const auto Request = FHttpModule::Get().CreateRequest();
+        Request->SetVerb(TEXT("GET"));
+        Request->SetURL(FString::Printf(TEXT("%s://127.0.0.1:8099/help.txt"), TEXT("http")));
+        Request->SetTimeout(5.f);
+        Request->SetDelegateThreadPolicy(EHttpRequestDelegateThreadPolicy::CompleteOnGameThread);
+        Request->OnProcessRequestComplete().BindLambda(
+            [](FHttpRequestPtr, FHttpResponsePtr Response, bool bConnected)
+            {
+                if (!bConnected || !Response.IsValid())
+                {
+                    UE_LOG(LogTemp, Warning, TEXT("No HTTP response"));
+                    return;
+                }
+                const int32 Code = Response->GetResponseCode();
+                if (Code < 200 || Code >= 300)
+                {
+                    UE_LOG(LogTemp, Warning, TEXT("HTTP status %d"), Code);
+                    return;
+                }
+                UE_LOG(LogTemp, Display, TEXT("%s"), *Response->GetContentAsString());
+            });
+        if (!Request->ProcessRequest())
+        {
+            UE_LOG(LogTemp, Warning, TEXT("Request could not be started"));
+        }
+    }
+<
+Лог покажет Hello from Unreal help. Выключите сервер Ctrl-C и повторите
+тест для ветки ошибки. При перезапуске карты отменяйте сохранённые
+запросы через CancelRequest, особенно если обработчик обращается к
+объектам мира. Для сервиса используйте HTTPS, ограничение размера ответа
+и проверку данных. Cleartext HTTP на некоторых платформах ограничен.
+Для запроса JSON выставьте Content-Type и передайте подготовленную
+строку через SetContentAsString. См. |unreal-api-FHttpModule.CreateRequest|,
+|unreal-api-IHttpRequest.ProcessRequest|, |unreal-services|.
+
+==============================================================================
+СОКЕТЫ TCP И UDP                               *unreal-sockets* *unreal-сокеты*
+
+Sockets даёт ISocketSubsystem, FSocket и адрес FInternetAddr. В
+.Build.cs добавьте Sockets. TCP — поток: Send/Recv могут обработать
+меньше байтов, чем запрошено. Для потока задайте протокол кадрирования,
+например префикс длины, и ограничьте размер сообщения. UDP сохраняет
+границы датаграмм, а приложение решает, нужны ли повторы и порядок.
+
+Для пробы запустите в терминале nc -l 127.0.0.1 8098 (синтаксис macOS
+и BSD netcat). Вызовите следующую функцию из игрового модуля:
+>cpp
+    #include "CoreMinimal.h"
+    #include "Async/Async.h"
+    #include "IPAddress.h"
+    #include "SocketSubsystem.h"
+    #include "Sockets.h"
+
+    void SendHelpGreeting()
+    {
+        AsyncTask(ENamedThreads::AnyBackgroundThreadNormalTask, []
+        {
+            auto* Subsystem = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
+            if (!Subsystem)
+            {
+                return;
+            }
+            const auto Address = Subsystem->CreateInternetAddr(FNetworkProtocolTypes::IPv4);
+            bool bValidIP = false;
+            Address->SetIp(TEXT("127.0.0.1"), bValidIP);
+            Address->SetPort(8098);
+            if (!bValidIP)
+            {
+                return;
+            }
+            auto* Socket = Subsystem->CreateSocket(
+                NAME_Stream, TEXT("HelpTcp"), Address->GetProtocolType());
+            if (!Socket)
+            {
+                return;
+            }
+
+            const uint8 Message[] = { 'h', 'e', 'l', 'l', 'o', '\n' };
+            constexpr int32 MessageSize = UE_ARRAY_COUNT(Message);
+            int32 Offset = 0;
+            if (Socket->Connect(*Address))
+            {
+                while (Offset < MessageSize)
+                {
+                    int32 Sent = 0;
+                    if (!Socket->Send(Message + Offset,
+                                      MessageSize - Offset, Sent) || Sent <= 0)
+                    {
+                        break;
+                    }
+                    Offset += Sent;
+                }
+            }
+            Socket->Close();
+            Subsystem->DestroySocket(Socket);
+            UE_LOG(LogTemp, Display, TEXT("TCP bytes sent: %d"), Offset);
+        });
+    }
+<
+Терминал получит hello, лог покажет TCP bytes sent: 6. При отсутствии
+локального слушателя ожидаются 0 байтов. Для повторного опыта снова
+запустите nc. Пример для loopback использует блокирующий Connect в
+фоновом потоке. Для сервиса задайте сроки соединения и отмену через
+неблокирующий сокет, Wait с таймаутом и проверку ошибок подсистемы.
+
+На стороне сервера Bind → Listen → Accept применяются к TCP;
+сессия клиента использует отдельный сокет. Для UDP — Bind, SendTo и
+RecvFrom. При остановке подсистемы закройте сокет и уничтожьте его
+через тот экземпляр ISocketSubsystem, который его создал. См.
+|unreal-api-ISocketSubsystem.CreateSocket|, |unreal-api-FSocket.Send|,
+|unreal-api-FSocket.Recv|, |unreal-async|.
+
+==============================================================================
+БАЗЫ ДАННЫХ, ПРОЦЕССЫ И СЕРВИСЫ                *unreal-services* *unreal-сервисы*
+
+Для PostgreSQL, MongoDB и Elasticsearch в клиентской игре используйте
+свой сетевой сервис. Сервер хранит учётные данные БД и проверяет права
+и входные данные. Игровой клиент передаёт только нужное действие по
+HTTPS. Выделенный игровой сервер может сам использовать драйвер БД
+через внешний модуль. Доступность такого модуля и способ размещения
+DLL/so/dylib проверьте для каждой платформы.
+
+Пример контракта списка результатов:
+>
+    GET /scores?limit=10
+    200 { "items": [{ "player": "Ada", "score": 42 }] }
+    400 { "error": "invalid_limit" }
+<
+Сначала поместите этот объект без строки 200 в scores.json в локальном
+каталоге и используйте HTTP стенд из |unreal-http| с файлом scores.json.
+Разберите массив FJsonObject::TryGetArrayField, проверьте IsValid()
+у каждого значения и вызовите TryGetStringField/TryGetNumberField
+после получения объекта. На сервере SQL параметры связывайте с
+запросом через драйвер. Для MongoDB храните схему документа и индекс по
+score, для Elasticsearch заранее задайте mapping поля score как integer.
+
+Для запуска вспомогательной утилиты используйте FPlatformProcess
+(заголовок "HAL/PlatformProcess.h"). ExecProcess запускает исполняемый
+файл и ждёт выхода. CreateProc возвращает FProcHandle для асинхронного
+запуска. Вызовите IsProcRunning / GetProcReturnCode, затем CloseProc.
+Если используете CreatePipe, закройте pipe отдельно. Права на запуск,
+sandbox платформы и наличие утилиты проверяйте заранее.
+
+Пример для macOS, для вызова вне игрового потока:
+>cpp
+    #include "CoreMinimal.h"
+    #include "HAL/PlatformProcess.h"
+
+    void RunHelpTool()
+    {
+    #if PLATFORM_MAC
+        int32 ExitCode = INDEX_NONE;
+        FString Out;
+        FString Error;
+        if (FPlatformProcess::ExecProcess(TEXT("/usr/bin/uname"), TEXT("-s"),
+                                          &ExitCode, &Out, &Error) && ExitCode == 0)
+        {
+            UE_LOG(LogTemp, Display, TEXT("%s"), *Out.TrimEnd());
+        }
+        else
+        {
+            UE_LOG(LogTemp, Warning, TEXT("uname (%d): %s"), ExitCode, *Error);
+        }
+    #endif
+    }
+<
+На macOS лог содержит Darwin. На других платформах тело условно
+исключено. Задавайте полный путь утилиты и проверяйте параметры.
+Для длительных задач используйте |unreal-async|.
+
+vim:tw=78:ft=help:norl:

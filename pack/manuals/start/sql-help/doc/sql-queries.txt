@@ -1,0 +1,244 @@
+БЫСТРЫЙ СТАРТ С SQL                                      *sql-start* *sql-старт*
+
+SQL определяет, какие строки вернуть и как изменить данные.
+Оператор обычно заканчивается точкой с запятой. Регистр ключевых
+слов не важен. Строковые литералы заключаются в одинарные кавычки,
+двойные кавычки обозначают идентификаторы.
+
+В терминале выполните:
+>
+    sqlite3 :memory:
+<
+В приглашении sqlite> введите SQL. Тот же запрос работает в psql.
+Результат содержит число 42 в колонке answer.
+>
+    SELECT 6 * 7 AS answer;
+<
+Для выхода из sqlite3 используйте .quit, из psql — \q.
+Чтобы сохранить таблицы SQLite, открывайте файл, например demo.db.
+В PostgreSQL psql подключается к уже созданной базе. Для учебных DDL
+используйте отдельную пустую БД. См. |sql-clients| и |sql-sample|.
+
+УЧЕБНАЯ БАЗА                                      *sql-sample* *sql-база*
+
+Следующий SQL работает в PostgreSQL и SQLite. Для SQLite сначала
+выполните PRAGMA foreign_keys = ON; в этой же сессии. Запустите
+скрипт один раз в пустой базе, затем выполняйте главы с пометой «База».
+Можно сохранить блок как demo.sql.
+
+База содержит три клиента и четыре заказа. Суммы хранятся в целых
+копейках, чтобы не зависеть от округления двоичных вещественных типов.
+>
+    CREATE TABLE customers (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL
+    );
+
+    CREATE TABLE orders (
+        id INTEGER PRIMARY KEY,
+        customer_id INTEGER NOT NULL REFERENCES customers(id),
+        amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
+        status TEXT NOT NULL CHECK (status IN ('paid', 'open')),
+        created_on DATE NOT NULL
+    );
+
+    INSERT INTO customers (id, name)
+    VALUES (1, 'Анна'), (2, 'Борис'), (3, 'Вера');
+
+    INSERT INTO orders (id, customer_id, amount_cents, status, created_on)
+    VALUES (101, 1, 1200, 'paid', '2026-11-01'),
+           (102, 1,  800, 'paid', '2026-11-02'),
+           (103, 2, 1500, 'open', '2026-11-02'),
+           (104, 2, 2200, 'paid', '2026-11-03');
+<
+В PostgreSQL DATE хранит дату с проверкой. В этой схеме SQLite
+использует обычную таблицу с affinity, а строки дат в примере
+сохраняются в формате YYYY-MM-DD. См. |sql-types|, |sql-schema|.
+
+В отдельном SQL-файле в тестовой базе можно проверить инварианты:
+>
+    SELECT COUNT(*) AS customers_count FROM customers;
+    SELECT COUNT(*) AS orders_count FROM orders;
+<
+Ожидаются 3 и 4. Сохраните проверки рядом с миграциями, а в тестах
+сравнивайте строки и коды ошибок на чистой временной БД.
+
+SELECT, WHERE И ORDER BY                     *sql-select* *sql-api-select*
+                                                            *sql-order-by*
+
+База, оба. FROM задаёт источник, WHERE оставляет только строки
+с истинным условием. AS меняет имя колонки результата. Для
+воспроизводимого порядка укажите ORDER BY и добавьте уникальный
+критерий, если первый не уникален.
+>
+    SELECT id, amount_cents AS total
+    FROM orders
+    WHERE status = 'paid' AND amount_cents >= 1000
+    ORDER BY total DESC, id;
+<
+Ожидаются строки (104, 2200), (101, 1200). Без ORDER BY порядок
+не гарантирован. DISTINCT убирает дубликаты по всем колонкам результата.
+Псевдоним из SELECT обычно нельзя использовать в WHERE PostgreSQL.
+Для повторного применения выражения удобно завернуть запрос в |sql-cte|.
+
+LIMIT n OFFSET m встречается в обеих СУБД. PostgreSQL также поддерживает
+форму стандарта FETCH FIRST n ROWS ONLY. При большой пагинации
+полезно начать с ключа последней строки, например WHERE id > 101
+ORDER BY id LIMIT 2. OFFSET считает пропущенные строки, и при
+параллельной записи страницы могут сдвигаться.
+
+Логический порядок для простого запроса: FROM/JOIN, WHERE, GROUP BY,
+HAVING, затем выражения SELECT и оконные функции, DISTINCT, ORDER BY,
+LIMIT или FETCH. Планировщик выбирает физический порядок исполнения.
+
+NULL, CASE И БУЛЕВА ЛОГИКА                    *sql-expressions* *sql-выражения*
+
+NULL обозначает отсутствующее или неизвестное значение. Сравнение
+= NULL обычно даёт UNKNOWN, поэтому WHERE использует IS NULL.
+NOT меняет TRUE и FALSE местами и сохраняет UNKNOWN. В условии WHERE
+остаются только TRUE. COUNT(*) считает строки, COUNT(expr) игнорирует
+NULL. COALESCE возвращает первый аргумент, отличный от NULL.
+>
+    SELECT
+        CASE WHEN NULL = NULL THEN 'equal' ELSE 'unknown' END AS comparison,
+        CASE WHEN NULL IS NULL THEN 'yes' ELSE 'no' END AS missing,
+        COALESCE(NULL, 42) AS fallback;
+<
+Оба. Ожидается (unknown, yes, 42). IS NOT DISTINCT FROM сравнивает
+с учётом отсутствующих значений: два NULL считаются равными.
+В SQLite длинная форма доступна с 3.39. NULLIF(a, b) даёт NULL,
+когда a равно b. CASE подбирает ветку по условию или по значению.
+
+NOT IN при NULL в списке может дать UNKNOWN даже для отсутствующего
+значения. При проверке отсутствия связанных строк обычно удобен
+NOT EXISTS с явным условием связи. См. |sql-subqueries| и |sql-operators|.
+
+JOIN И СВЯЗИ                                         *sql-joins* *sql-join*
+                                                             *sql-left-join*
+
+База, оба. INNER JOIN выдаёт совпавшие пары. LEFT JOIN оставляет всю
+левую таблицу, даже если справа совпадения нет. У таких строк
+правые колонки заполнены NULL.
+>
+    SELECT c.id, c.name, o.id AS order_id
+    FROM customers AS c
+    LEFT JOIN orders AS o
+        ON o.customer_id = c.id AND o.status = 'paid'
+    ORDER BY c.id, o.id;
+<
+Ожидаются (1, Анна, 101), (1, Анна, 102), (2, Борис, 104),
+(3, Вера, NULL). Если перенести o.status = 'paid' в WHERE,
+строка Веры отфильтруется после соединения. Проверьте, где нужен
+фильтр правой таблицы. Несколько совпадений создают несколько строк.
+
+CROSS JOIN даёт декартово произведение. FULL OUTER JOIN оставляет
+несовпадения с обеих сторон. RIGHT и FULL доступны в SQLite с 3.39.
+USING (column) сравнивает одинаково названные колонки и объединяет
+их в выходной схеме. NATURAL JOIN зависит от всех одноимённых полей,
+поэтому при миграциях обычно удобнее явно указать ключ через ON.
+
+GROUP BY, HAVING И АГРЕГАТЫ                   *sql-grouping* *sql-группировка*
+                                                             *sql-group-by*
+
+База, оба. GROUP BY формирует группы, HAVING оставляет только
+группы с истинным условием. WHERE фильтрует отдельные строки до
+агрегации. SUM, AVG, MIN и MAX обычно пропускают NULL. При отсутствии
+значений SUM даёт NULL, а COUNT даёт 0.
+>
+    SELECT customer_id, COUNT(*) AS n, SUM(amount_cents) AS amount
+    FROM orders
+    WHERE status = 'paid'
+    GROUP BY customer_id
+    HAVING SUM(amount_cents) >= 2000
+    ORDER BY customer_id;
+<
+Ожидаются (1, 2, 2000) и (2, 1, 2200).
+При LEFT JOIN COUNT(*) считает пустую правую строку как строку,
+COUNT(o.id) считает только найденные заказы. Агрегаты допускают
+FILTER (WHERE ...), например COUNT(*) FILTER (WHERE status = 'paid').
+
+В переносимом запросе неагрегатные колонки перечисляйте в GROUP BY.
+SQLite допускает bare columns с особыми правилами, и результат
+может зависеть от выбранной строки. PostgreSQL учитывает
+некоторые функциональные зависимости. См. |sql-api-count| и |sql-window|.
+
+ПОДЗАПРОСЫ И ОПЕРАЦИИ НАД МНОЖЕСТВАМИ       *sql-subqueries* *sql-подзапросы*
+
+База, оба. EXISTS проверяет наличие хотя бы одной строки. Условие
+ссылается на c.id внешнего запроса, поэтому подзапрос коррелирован.
+>
+    SELECT c.id, c.name
+    FROM customers AS c
+    WHERE NOT EXISTS (
+        SELECT 1 FROM orders AS o WHERE o.customer_id = c.id
+    )
+    ORDER BY c.id;
+<
+Ожидается (3, Вера). Скалярный подзапрос занимает место значения.
+При нескольких строках PostgreSQL выдаёт ошибку, а SQLite берёт
+первую строку. Для одного значения задавайте агрегацию или явно
+обеспечивайте уникальность. Отсутствие строки даёт NULL.
+
+UNION объединяет и убирает повторы. UNION ALL сохраняет их.
+INTERSECT оставляет пересечение, EXCEPT — разность.
+У веток должны совпадать число колонок и подходить типы.
+>
+    SELECT 10 AS n
+    UNION ALL SELECT 10
+    UNION ALL SELECT 20
+    ORDER BY n;
+<
+Оба. Ожидается 10, 10, 20. При смешивании операций выделяйте
+этапы через подзапрос или CTE, поскольку приоритет INTERSECT различается.
+
+WITH И РЕКУРСИЯ                                                *sql-cte*
+                                                         *sql-with-recursive*
+
+WITH объявляет именованный промежуточный запрос для одного оператора.
+WITH RECURSIVE позволяет добавлять строки повторным шагом. Начальная
+часть определяет старт, рекурсивная проверяет условие остановки.
+>
+    WITH RECURSIVE days(n) AS (
+        SELECT 1
+        UNION ALL
+        SELECT n + 1 FROM days WHERE n < 3
+    )
+    SELECT n FROM days ORDER BY n;
+<
+Оба. Ожидается 1, 2, 3. Для связей типа «родитель — потомок» задайте
+ограничение глубины или учитывайте посещённые узлы. UNION убирает
+совпавшие целые строки, но сам по себе не решает все циклы, если
+в состав строки входит глубина или путь. PostgreSQL поддерживает
+SEARCH и CYCLE, у SQLite обход описывается другими средствами.
+
+ОКОННЫЕ ФУНКЦИИ                                         *sql-window* *sql-окна*
+
+База, оба. Оконная функция оставляет строки детализации. PARTITION BY
+делит окно на группы, ORDER BY внутри OVER задаёт порядок обработки.
+ORDER BY снаружи задаёт порядок выдачи результата.
+>
+    SELECT customer_id, id,
+           ROW_NUMBER() OVER (
+               PARTITION BY customer_id ORDER BY created_on, id
+           ) AS n,
+           SUM(amount_cents) OVER (
+               PARTITION BY customer_id
+               ORDER BY created_on, id
+               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+           ) AS running_total
+    FROM orders
+    ORDER BY customer_id, n;
+<
+Ожидаются (1,101,1,1200), (1,102,2,2000), (2,103,1,1500),
+(2,104,2,3700). ROW_NUMBER нумерует строки, RANK оставляет
+пропуски после равных значений, DENSE_RANK не оставляет.
+LAG и LEAD читают соседние значения при заданном порядке.
+
+ROWS считает физические строки окна, RANGE и GROUPS учитывают
+равные ключи в определённых рамках. У LAST_VALUE рамка по умолчанию
+при ORDER BY часто заканчивается на текущей группе равных ключей.
+Для последней строки всей части укажите UNBOUNDED FOLLOWING.
+Чтобы отфильтровать по результату окна, вынесите вычисление в CTE
+или производную таблицу. См. |sql-api-row_number|, |sql-cte|.
+
+vim:tw=78:ft=help:norl:

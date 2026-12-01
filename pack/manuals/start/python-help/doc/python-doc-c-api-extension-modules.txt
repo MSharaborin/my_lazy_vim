@@ -1,0 +1,433 @@
+*python-doc-c-api-extension-modules*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-c-api-extension-modules--defining-extension-modules*
+
+Определение модулей расширения
+
+Расширение C для CPython представляет собой общую библиотеку (например,
+файл.so на Linux,.pyd DLL на Windows), которая загружается в процесс Python
+(например, она компилируется с совместимыми настройками компилятора) и которая
+экспортирует функцию экспортного крючка (или функция инициализации старого
+стиля).
+|python-doc-c-api-extension-modules|
+
+Чтобы быть импортируемой по умолчанию (то есть, по
+importlib.machinery.ExtensionFileLoader), общая библиотека должна быть
+доступна на sys.path и должна быть названа в честь имени модуля плюс
+расширение, указанное в importlib.machinery.EXTENSION_SUFFIXES.
+|python-api-importlib.machinery.ExtensionFileLoader| |python-api-sys.path|
+|python-api-importlib.machinery.EXTENSION_SUFFIXES|
+
+Примечание
+
+Строительные, упаковочные и распределительные модули расширения лучше всего
+выполнять с помощью сторонних инструментов и не подпадают под действие этого
+документа. Одним из подходящих инструментов является Setuptools, документацию
+которого можно найти по адресу https://localhost/en/latest/setuptools.html.
+
+*python-doc-c-api-extension-modules--extension-export-hook*
+
+Экспортный крючок расширения
+
+Добавлено в версии 3.15: Поддержка экспортного крюка PyModExport_<name> была
+добавлена в Python 3.15. Старый способ определения модулей по-прежнему
+доступен: обратитесь либо к разделу Функция PyInit, либо к более ранним
+версиям этой документации, если вы планируете поддерживать более ранние версии
+Python.
+|python-doc-c-api-extension-modules|
+
+Экспортный крюк должен быть экспортируемой функцией со следующей подписью:
+
+*python-capi-PyModExport_modulename*
+
+PySlot *PyModExport_modulename(void)
+
+Для модулей с именами только ASCII экспортный крючок должен быть назван
+PyModExport_<name>, а <name> заменен именем модуля.
+|python-doc-c-api-extension-modules--extension-export-hook|
+
+Для имен модулей, не относящихся к ASCII, вместо этого экспортный крюк должен
+быть назван PyModExportU_<name> (примечание U), причем <name> кодируется с
+использованием кодирования punycode Python с дефисами, заменяемыми
+подчеркиваниями.
+
+>
+    def hook_name(name):
+        try:
+            suffix = b'_' + name.encode('ascii')
+        except UnicodeEncodeError:
+            suffix = b'U_' + name.encode('punycode').replace(b'-', b'_')
+        return b'PyModExport' + suffix
+<
+
+Экспортный крюк возвращает массив записей PySlot, завершаемый записью с
+идентификатором слота 0. Эти слоты описывают, как модуль должен быть создан и
+инициализирован.
+|python-capi-PySlot|
+
+Этот массив должен оставаться действительным и постоянным до отключения
+интерпретатора. Как правило, он должен использовать хранилище static.
+Предпочтительно использовать слоты Py_mod_create и Py_mod_exec для любого
+динамического поведения.
+|python-capi-Py_mod_create| |python-capi-Py_mod_exec|
+
+Экспортный крюк может возвращать NULL с исключением, установленным для сигнала
+отказа.
+
+Рекомендуется определить функцию экспортного крючка с помощью вспомогательного
+макроса:
+
+*python-capi-PyMODEXPORT_FUNC*
+
+PyMODEXPORT_FUNC
+This macro is available when compiling for the
+Стабильный ABI
+начиная с версии 3.15.
+
+Объявить модуль расширения экспортным крюком.
+
+PySlot * возвращаемый тип,
+|python-capi-PySlot|
+
+добавляет любые специальные декларации о связи, требуемые платформой, и
+
+Для C++, функция называется extern "C".
+
+Например, модуль под названием spam будет определяться следующим образом:
+
+>
+    PyABIInfo_VAR(abi_info);
+
+    static PySlot spam_slots[] = {
+        PySlot_STATIC_DATA(Py_mod_abi, &abi_info),
+        PySlot_STATIC_DATA(Py_mod_name, "spam"),
+        PySlot_FUNC(Py_mod_exec, spam_init_function),
+        ...
+        PySlot_END
+    };
+
+    PyMODEXPORT_FUNC
+    PyModExport_spam(void)
+    {
+        return spam_slots;
+    }
+<
+
+Экспортный крюк, как правило, является единственным элементом, не являющимся
+static, определенным в источнике C модуля.
+
+Если он делает больше return статической матрицы, применяются несколько
+предостережений:
+
+Если вам нужно использовать какой-либо API Python C, рекомендуется сначала
+позвонить в PyABIInfo_Check(), чтобы поднять исключение, а не сбой, в
+распространенных случаях несоответствия ABI.
+|python-capi-PyABIInfo_Check|
+
+Код в экспортном крюке никогда не должен полагаться на GIL: свободнопоточные
+сборки Python может проверить слот Py_mod_gil (или его отсутствие) только
+после того, как крюк вернется.
+|python-capi-Py_mod_gil|
+
+Аналогично, крючок может быть вызван любым подинтерпретатором, поскольку слот
+Py_mod_multiple_interpreters (или его отсутствие) проверяется только после
+возвращения крючка.
+|python-capi-Py_mod_multiple_interpreters|
+
+Например:
+
+>
+    PyMODEXPORT_FUNC
+    PyModExport_modulename(void)
+    {
+       if (PyABIInfo_Check(&abi_info, "modulename") < 0) {
+          /* ABI mismatch. It's not safe to examine the raised exception. */
+          return NULL;
+       }
+
+       /* use Python API (as little as possible); don't rely on GIL */
+
+       return modulename_slots;
+    }
+<
+
+Примечание
+
+Можно экспортировать несколько модулей из одной общей библиотеки, определяя
+несколько экспортных крючков. Однако для их импорта требуется пользовательский
+импортер или соответствующим образом названные копии / ссылки файла
+расширения, потому что механизм импорта Python находит только функцию,
+соответствующую имени файла. См. раздел Несколько модулей в одной библиотеке в
+PEP 489 для деталей.
+
+*python-doc-c-api-extension-modules--multi-phase-initialization*
+
+Многофазная инициализация
+
+Процесс создания модуля расширения следует нескольким этапам:
+
+Python находит и вызывает экспортный крюк, чтобы получить информацию о том,
+как создать модуль.
+
+Перед выполнением любого существенного кода Python может определить, какие
+возможности поддерживает модуль, и он может настроить среду или отказаться от
+загрузки несовместимого расширения.На этот шаг влияют слоты Py_mod_abi,
+Py_mod_gil и Py_mod_multiple_interpreters.
+|python-capi-Py_mod_abi| |python-capi-Py_mod_gil|
+|python-capi-Py_mod_multiple_interpreters|
+
+По умолчанию Python сам создает модульный объект, то есть он делает эквивалент
+вызова __new__() при создании объекта. Этот шаг можно переопределить с помощью
+слота Py_mod_create.
+|python-api-object.__new__| |python-capi-Py_mod_create|
+
+Python устанавливает начальные атрибуты модуля, такие как __package__ и
+__loader__, и вставляет объект модуля в sys.modules.
+|python-api-module.__package__| |python-api-module.__loader__|
+|python-api-sys.modules|
+
+После этого объект модуля инициализируется специфическим для расширения
+способом — эквивалентом __init__() при создании объекта или выполнения кода
+верхнего уровня в модуле на языке Python.Поведение задается с помощью слота
+Py_mod_exec.
+|python-api-object.__init__| |python-capi-Py_mod_exec|
+
+Это называется многофазной инициализацией, чтобы отличить его от устаревшего
+(но все еще поддерживаемого) однофазная инициализация, где функция
+инициализации возвращает полностью построенный модуль.
+|python-doc-c-api-extension-modules|
+
+Изменено в версии 3.5: Добавлена поддержка многофазной инициализации (PEP
+489).
+
+*python-doc-c-api-extension-modules--multiple-module-instances*
+
+Несколько экземпляров модулей
+
+По умолчанию модули расширения не являются однотонными. Например, если запись
+sys.modules удалена и модуль реимпортирован, создается новый модульный объект
+и, как правило, заполняется свежими объектами способа и типа. Старый модуль
+подлежит обычному сбору мусора. Это отражает поведение модулей чистого Python.
+|python-api-sys.modules|
+
+Дополнительные экземпляры модулей могут быть созданы в суб-переводчики или
+после реинициализации среды выполнения Python (Py_Finalize() и
+Py_Initialize()). В этих случаях совместное использование объектов Python
+между экземплярами модулей, вероятно, вызовет сбои или неопределенное
+поведение.
+|python-doc-c-api-subinterpreters| |python-capi-Py_Finalize|
+|python-capi-Py_Initialize|
+
+Чтобы избежать таких проблем, каждый экземпляр модуля расширения должен быть
+isolated Изменения в одном экземпляре не должны косвенно влиять на другие, и
+все состояния, принадлежащие модулю, включая ссылки на объекты Python, должны
+быть специфичными для конкретного экземпляра модуля. Изолирующие модули
+расширения Для более подробной информации и практического руководства.
+
+Более простой способ избежать этих проблем - Повысить ошибку при повторной
+инициализации.
+
+Ожидается, что все модули будут поддерживать суб-переводчики или иным образом
+явно сигнализировать об отсутствии поддержки. Обычно это достигается путем
+изоляции или блокировки повторной инициализации, как указано выше. Модуль
+также может быть ограничен основным интерпретатором с использованием слота
+Py_mod_multiple_interpreters.
+|python-doc-c-api-subinterpreters| |python-capi-Py_mod_multiple_interpreters|
+
+*python-doc-c-api-extension-modules--pyinit-function*
+
+Функция PyInit
+
+Слегка устарело с версии 3.15: Эта функциональность не получит новых функций,
+но и удалять ее не планируется.
+
+Вместо PyModExport_modulename() модуль расширения может определять функцию
+инициализации старого стиля с подписью:
+|python-capi-PyModExport_modulename|
+
+*python-capi-PyInit_modulename*
+
+PyObject *PyInit_modulename(void)
+
+Его название должно быть PyInit_<name>, с <name> замененным названием модуля.
+Для имен модулей, не относящихся к ASCII, используйте вместо этого
+PyInitU_<name>, а <name> кодируется так же, как для экспортный крючок (то есть
+с использованием Punycode с подчеркиваниями).
+|python-doc-c-api-extension-modules--extension-export-hook|
+
+Если модуль экспортирует PyInit_<name> и PyModExport_<name>, функция
+PyInit_<name> игнорируется.
+
+Как и в случае с PyMODEXPORT_FUNC, рекомендуется определить функцию
+инициализации с помощью вспомогательного макроса:
+|python-capi-PyMODEXPORT_FUNC|
+
+*python-capi-PyMODINIT_FUNC*
+
+PyMODINIT_FUNC
+
+Объявить функцию инициализации модуля расширения.
+
+PyObject * возвращаемый тип,
+|python-capi-PyObject|
+
+добавляет любые специальные декларации о связи, требуемые платформой, и
+
+Для C++, функция называется extern "C".
+
+Обычно функция инициализации (PyInit_modulename) возвращает экземпляр
+PyModuleDef с не-NULL m_slots. Это позволяет Python использовать многофазная
+инициализация.
+|python-capi-PyModuleDef| |python-capi-PyModuleDef.m_slots|
+|python-doc-c-api-extension-modules--multi-phase-initialization|
+
+Перед возвратом экземпляр PyModuleDef должен быть инициализирован с
+использованием следующей функции:
+
+*python-capi-PyModuleDef_Init*
+
+PyObject *PyModuleDef_Init(PyModuleDef *def)
+Часть
+Стабильный ABI
+начиная с версии 3.5.
+
+Убедитесь, что модуль определения является правильно инициализированный объект
+Python, который правильно сообщает свой тип и количество ссылок.
+
+Возврат def отлитого в PyObject* или NULL, если произошла ошибка.
+
+Вызов этой функции требуется перед возвращением PyModuleDef из функции
+инициализации модуля.
+|python-capi-PyModuleDef|
+
+Обратите внимание, что Python предполагает, что структуры PyModuleDef статично
+выделены.Эта функция может возвращать либо новую ссылку, либо заимствованную;
+эта ссылка не должна быть выпущена.
+
+Добавлено в версии 3.5.
+
+Например, модуль под названием spam будет определяться следующим образом:
+
+>
+    static struct PyModuleDef spam_module = {
+        .m_base = PyModuleDef_HEAD_INIT,
+        .m_name = "spam",
+        ...
+    };
+
+    PyMODINIT_FUNC
+    PyInit_spam(void)
+    {
+        return PyModuleDef_Init(&spam_module);
+    }
+<
+
+*python-doc-c-api-extension-modules--legacy-single-phase-initialization*
+
+Наследие однофазной инициализации
+
+Слегка устарело с версии 3.15: Однофазная инициализация является устаревшим
+механизмом инициализации модулей расширения с известными недостатками и
+недостатками проектирования. Авторам модулей расширения рекомендуется
+использовать многофазную инициализацию вместо этого.
+
+Однако никаких планов по отмене поддержки для него нет.
+
+При однофазной инициализации старый стиль функция инициализации
+(PyInit_modulename) должен создавать, заполнять и возвращать модульный объект.
+Обычно это делается с использованием PyModule_Create() и функций, таких как
+PyModule_AddObjectRef().
+|python-doc-c-api-extension-modules| |python-capi-PyModule_Create|
+|python-capi-PyModule_AddObjectRef|
+
+Однофазная инициализация отличается от default следующими способами:
+|python-doc-c-api-extension-modules--multi-phase-initialization|
+
+Однофазные модули с PyModuleDef.m_size, установленными на -1, являются, или,
+скорее, contain, «синглетонами».
+|python-capi-PyModuleDef.m_size|
+
+Когда такой модуль инициализируется, Python сохраняет содержимое __dict__
+модуля (обычно функции и типы модуля).
+
+Для последующего импорта Python не вызывает функцию инициализации повторно.
+Вместо этого он создает новый модульный объект с новым __dict__, и копирует на
+него сохраненное содержимое. Модули сопоставляются с сохраненным содержимым
+посредством (module_name, file_name) кортежа, где:
+
+module_name - полное пунктирное имя модуля, взятое из ModuleSpec.name (или
+эквивалентного аргумента функции импорта). Обратите внимание, что имена,
+которые функция инициализации использует для создания модуля (например,
+PyModuleDef.m_name), не учитываются.
+|python-api-importlib.machinery.ModuleSpec.name|
+|python-capi-PyModuleDef.m_name|
+
+file_name - это имя файла расширения. Он не установлен для модулей, не
+загруженных из файла, таких как встроенные и модули, добавленные с
+PyImport_CreateModuleFromInitfunc() или PyImport_AppendInittab().
+|python-capi-PyImport_CreateModuleFromInitfunc|
+|python-capi-PyImport_AppendInittab|
+
+В рамках первой инициализации Python также добавляет модуль к sys.modules под
+своим названием. Например, задан однофазный модуль _testsinglephase [1],
+определяющий функцию sum и класс исключений error:
+|python-api-sys.modules| |python-doc-c-api-extension-modules|
+
+>
+    >>> import sys
+    >>> import _testsinglephase as one
+    >>> del sys.modules['_testsinglephase']
+    >>> import _testsinglephase as two
+    >>> one is two
+    False
+    >>> one.__dict__ is two.__dict__
+    False
+    >>> one.sum is two.sum
+    True
+    >>> one.error is two.error
+    True
+<
+
+Точные действия следует рассматривать как деталь реализации CPython.
+
+Для однофазных модулей с неотрицательным PyModuleDef.m_size Python может
+кэшировать указатель на функцию инициализации под (module_name, file_name)
+ключом, как для m_size == -1.
+|python-capi-PyModuleDef.m_size|
+
+Последующий импорт, который определяет другую функцию инициализации (например,
+с использованием PyImport_CreateModuleFromInitfunc()), может называть либо
+кэшированную функцию, либо предоставленную «новую».
+|python-capi-PyImport_CreateModuleFromInitfunc|
+
+Точное поведение следует снова рассматривать как деталь реализации CPython.
+
+Чтобы обойти тот факт, что PyInit_modulename не принимает аргумент spec,
+некоторое состояние импортного оборудования сохраняется и применяется к
+первому подходящему модулю, созданному во время вызова PyInit_modulename. В
+частности, когда импортируется подмодуль, этот механизм предшествует имени
+исходного пакета названию модуля.
+
+Однофазная функция PyInit_modulename должна создать объект модуля «свой» как
+можно скорее, прежде чем могут быть созданы любые другие объекты модуля.
+
+Имена модулей, не относящихся к ASCII (PyInitU_modulename), не поддерживаются.
+
+Однофазные модули поддерживают функции поиска модулей, такие как
+PyState_FindModule().
+|python-capi-PyState_FindModule|
+
+Модуль PyModuleDef.m_slots должен быть NULL.
+|python-capi-PyModuleDef.m_slots|
+
+[
+1
+]
+
+_testsinglephase - это внутренний модуль, используемый в наборе
+самотестирования CPython; ваша установка может включать или не включать его.
+
+
+vim:tw=78:ts=8:ft=help:norl:

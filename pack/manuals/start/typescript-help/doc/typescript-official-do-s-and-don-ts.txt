@@ -1,0 +1,357 @@
+*typescript-doc-do-s-and-don-ts*
+Do's and Don'ts
+
+TypeScript Handbook. © Microsoft и авторы документации.
+Адаптация в формате Neovim help. См. |typescript-coverage|.
+
+|typescript-help|  |typescript-doc-index|
+
+General Types ~
+
+`Number`, `String`, `Boolean`, `Symbol` and `Object` ~
+
+** Никогда не используйте типы `Number`, `String`, `Boolean`, `Symbol` или
+`Object` Эти типы относятся к непримитивным объектам, которые почти никогда
+не используются надлежащим образом в коде JavaScript.
+
+❌ **Don't** ever use the types `Number`, `String`, `Boolean`, `Symbol`, or
+`Object` These types refer to non-primitive boxed objects that are almost
+never used appropriately in JavaScript code.
+
+>
+    /* WRONG */
+    function reverse(s: String): String;
+<
+
+**Do** использовать типы `number`, `string`, `boolean` и `symbol`.
+
+✅ **Do** use the types `number`, `string`, `boolean`, and `symbol`.
+
+>
+    /* OK */
+    function reverse(s: string): string;
+<
+
+Вместо `Object` используйте непримитивный тип `object` (добавлен в
+TypeScript 2.2).
+
+Instead of `Object`, use the non-primitive `object` type (added in
+TypeScript 2.2).
+
+Generics ~
+
+** Никогда не используйте общий тип, который не использует параметр типа.
+Подробнее см. на странице TypeScript FAQ.
+
+❌ **Don't** ever have a generic type which doesn't use its type parameter.
+See more details in TypeScript FAQ page.
+
+any ~
+
+❌ **Don't** use `any` as a type unless you are in the process of migrating a
+JavaScript project to TypeScript. The compiler _effectively_ treats `any` as
+"please turn off type checking for this thing". It is similar to putting an
+`@ts-ignore` comment around every usage of the variable. This can be very
+helpful when you are first migrating a JavaScript project to TypeScript as
+you can set the type for stuff you haven't migrated yet as `any`, but in a
+full TypeScript project you are disabling type checking for any parts of
+your program that use it.
+
+В тех случаях, когда вы не знаете, какой тип вы хотите принять, или когда вы
+хотите принять что-либо, потому что вы будете слепо проходить через него, не
+взаимодействуя с ним, вы можете использовать `unknown`.
+
+In cases where you don't know what type you want to accept, or when you want
+to accept anything because you will be blindly passing it through without
+interacting with it, you can use `unknown`.
+
+Callback Types ~
+
+Return Types of Callbacks ~
+
+** Не используйте возвратный тип `any` для обратного вызова, значение
+которого будет проигнорировано:
+
+❌ **Don't** use the return type `any` for callbacks whose value will be
+ignored:
+
+>
+    /* WRONG */
+    function fn(x: () => any) {
+      x();
+    }
+<
+
+**Do** использовать возврат типа `void` для обратного вызова, значение
+которого будет проигнорировано:
+
+✅ **Do** use the return type `void` for callbacks whose value will be
+ignored:
+
+>
+    /* OK */
+    function fn(x: () => void) {
+      x();
+    }
+<
+
+⁇  ** Почему: ** Использование `void` является более безопасным, поскольку
+оно не позволяет вам случайно использовать значение возврата `x` в
+неконтролируемом режиме:
+
+❔ **Why:** Using `void` is safer because it prevents you from accidentally
+using the return value of `x` in an unchecked way:
+
+>
+    function fn(x: () => void) {
+      var k = x(); // oops! meant to do something else
+      k.doSomething(); // error, but would be OK if the return type had been 'any'
+    }
+<
+
+Optional Parameters in Callbacks ~
+
+** Не используйте дополнительные параметры в обратном вызове, если вы
+действительно не имеете в виду:
+
+❌ **Don't** use optional parameters in callbacks unless you really mean it:
+
+>
+    /* WRONG */
+    interface Fetcher {
+      getObject(done: (data: unknown, elapsedTime?: number) => void): void;
+    }
+<
+
+Это имеет очень специфическое значение: обратный вызов `done` может быть
+вызван 1 аргументом или может быть вызван 2 аргументами. Автор, вероятно,
+намеревался сказать, что обратный вызов может не волновать параметр
+`elapsedTime`, но нет необходимости делать параметр необязательным для
+достижения этого - всегда законно предоставлять обратный вызов, который
+принимает меньше аргументов.
+
+This has a very specific meaning: the `done` callback might be invoked with
+1 argument or might be invoked with 2 arguments. The author probably
+intended to say that the callback might not care about the `elapsedTime`
+parameter, but there's no need to make the parameter optional to accomplish
+this -- it's always legal to provide a callback that accepts fewer
+arguments.
+
+**** Запишите параметры обратного вызова как необязательные:
+
+✅ **Do** write callback parameters as non-optional:
+
+>
+    /* OK */
+    interface Fetcher {
+      getObject(done: (data: unknown, elapsedTime: number) => void): void;
+    }
+<
+
+Overloads and Callbacks ~
+
+** Не пишите отдельные перегрузки, которые отличаются только по частоте
+обратного вызова:
+
+❌ **Don't** write separate overloads that differ only on callback arity:
+
+>
+    /* WRONG */
+    declare function beforeAll(action: () => void, timeout?: number): void;
+    declare function beforeAll(
+      action: (done: DoneFn) => void,
+      timeout?: number
+    ): void;
+<
+
+***** написать одну перегрузку с использованием максимальной помехой:
+
+✅ **Do** write a single overload using the maximum arity:
+
+>
+    /* OK */
+    declare function beforeAll(
+      action: (done: DoneFn) => void,
+      timeout?: number
+    ): void;
+<
+
+⁇  * * Почему: * * Всегда законно, чтобы обратный вызов игнорировал
+параметр, поэтому нет необходимости в более короткой перегрузке.
+Предоставление более короткого обратного вызова сначала позволяет передавать
+неправильно типизированные функции, потому что они соответствуют первой
+перегрузке.
+
+❔ **Why:** It's always legal for a callback to disregard a parameter, so
+there's no need for the shorter overload. Providing a shorter callback first
+allows incorrectly-typed functions to be passed in because they match the
+first overload.
+
+Function Overloads ~
+
+Ordering ~
+
+** Не ставьте более общие перегрузки перед более конкретными перегрузками:
+
+❌ **Don't** put more general overloads before more specific overloads:
+
+>
+    /* WRONG */
+    declare function fn(x: unknown): unknown;
+    declare function fn(x: HTMLElement): number;
+    declare function fn(x: HTMLDivElement): string;
+    
+    var myElem: HTMLDivElement;
+    var x = fn(myElem); // x: unknown, wat?
+<
+
+***Сортировать перегрузки, поставив более общие подписи после более
+конкретных подписей:
+
+✅ **Do** sort overloads by putting the more general signatures after more
+specific signatures:
+
+>
+    /* OK */
+    declare function fn(x: HTMLDivElement): string;
+    declare function fn(x: HTMLElement): number;
+    declare function fn(x: unknown): unknown;
+    
+    var myElem: HTMLDivElement;
+    var x = fn(myElem); // x: string, :)
+<
+
+⁇  ** Почему: ** TypeScript выбирает _первую соответствующую перегрузку при
+вызове функции.Когда более ранняя перегрузка «более общая», чем более
+поздняя, более поздняя эффективно скрыта и не может быть вызвана.
+
+❔ **Why:** TypeScript chooses the _first matching overload_ when resolving
+function calls. When an earlier overload is "more general" than a later one,
+the later one is effectively hidden and cannot be called.
+
+Use Optional Parameters ~
+
+** Не записывайте несколько перегрузок, которые отличаются только
+параметрами трассировки:
+
+❌ **Don't** write several overloads that differ only in trailing parameters:
+
+>
+    /* WRONG */
+    interface Example {
+      diff(one: string): number;
+      diff(one: string, two: string): number;
+      diff(one: string, two: string, three: boolean): number;
+    }
+<
+
+**** По возможности используйте дополнительные параметры:
+
+✅ **Do** use optional parameters whenever possible:
+
+>
+    /* OK */
+    interface Example {
+      diff(one: string, two?: string, three?: boolean): number;
+    }
+<
+
+Обратите внимание, что это разрушение должно происходить только тогда, когда
+все перегрузки имеют одинаковый тип возврата.
+
+Note that this collapsing should only occur when all overloads have the same
+return type.
+
+*** Почему:** Это важно по двум причинам.
+
+❔ **Why:** This is important for two reasons.
+
+TypeScript решает совместимость подписей, видя, можно ли вызвать какую-либо
+подпись цели с аргументами источника, _ и допускаются посторонние аргументы.
+Этот код, например, выявляет ошибку только тогда, когда подпись правильно
+написана с использованием дополнительных параметров:
+
+TypeScript resolves signature compatibility by seeing if any signature of
+the target can be invoked with the arguments of the source, _and extraneous
+arguments are allowed_. This code, for example, exposes a bug only when the
+signature is correctly written using optional parameters:
+
+>
+    function fn(x: (a: string, b: number, c: number) => void) {}
+    var x: Example;
+    // When written with overloads, OK -- used first overload
+    // When written with optionals, correctly an error
+    fn(x.diff);
+<
+
+Вторая причина заключается в том, что когда потребитель использует функцию
+«строгой нулевой проверки» TypeScript. Поскольку неуточненные параметры
+отображаются как `undefined` в JavaScript, обычно нормально передавать явный
+`undefined` функции с дополнительными аргументами. Этот код, например,
+должен быть OK под строгими нулями:
+
+The second reason is when a consumer uses the "strict null checking" feature
+of TypeScript. Because unspecified parameters appear as `undefined` in
+JavaScript, it's usually fine to pass an explicit `undefined` to a function
+with optional arguments. This code, for example, should be OK under strict
+nulls:
+
+>
+    var x: Example;
+    // When written with overloads, incorrectly an error because of passing 'undefined' to 'string'
+    // When written with optionals, correctly OK
+    x.diff("something", true ? undefined : "hour");
+<
+
+Use Union Types ~
+
+** Не пишите перегрузки, которые отличаются по типу только в одной
+аргументной позиции:
+
+❌ **Don't** write overloads that differ by type in only one argument
+position:
+
+>
+    /* WRONG */
+    interface Moment {
+      utcOffset(): number;
+      utcOffset(b: number): Moment;
+      utcOffset(b: string): Moment;
+    }
+<
+
+*** По возможности используйте типы союзов:
+
+✅ **Do** use union types whenever possible:
+
+>
+    /* OK */
+    interface Moment {
+      utcOffset(): number;
+      utcOffset(b: number | string): Moment;
+    }
+<
+
+Обратите внимание, что мы не сделали `b` факультативным здесь, потому что
+типы возврата подписей отличаются.
+
+Note that we didn't make `b` optional here because the return types of the
+signatures differ.
+
+⁇  * * Почему: * * Это важно для людей, которые «проходят» через значение
+вашей функции:
+
+❔ **Why:** This is important for people who are "passing through" a value to
+your function:
+
+>
+    function fn(x: string): Moment;
+    function fn(x: number): Moment;
+    function fn(x: number | string) {
+      // When written with separate overloads, incorrectly an error
+      // When written with union types, correctly OK
+      return moment().utcOffset(x);
+    }
+<
+
+vim:tw=78:ft=help:norl:

@@ -1,0 +1,310 @@
+UI TOOLKIT                                         *unity-ui* *unity-интерфейс*
+
+Для игрового UI создайте Panel Settings и UIDocument. Назначьте
+Panel Settings и UXML asset в Source Asset у UIDocument. UXML описывает
+дерево, USS задаёт оформление и раскладку. Следующий файл можно
+сохранить как Assets/UI/Score.uxml.
+>
+    <ui:UXML xmlns:ui="UnityEngine.UIElements">
+        <ui:VisualElement style="padding: 12px;">
+            <ui:Label name="score" text="Очки: 0" />
+            <ui:Button name="add" text="Добавить" />
+        </ui:VisualElement>
+    </ui:UXML>
+<
+На тот же GameObject добавьте ScorePanel.cs. Q ищет элементы в дереве
+документа по имени и типу. Первое нажатие меняет текст на «Очки: 1».
+>
+    using UnityEngine;
+    using UnityEngine.UIElements;
+
+    [RequireComponent(typeof(UIDocument))]
+    public sealed class ScorePanel : MonoBehaviour
+    {
+        private Button button;
+        private Label score;
+        private int points;
+
+        private void OnEnable()
+        {
+            var document = GetComponent<UIDocument>();
+            score = document.rootVisualElement.Q<Label>("score");
+            button = document.rootVisualElement.Q<Button>("add");
+
+            if (button == null || score == null)
+            {
+                Debug.LogError("Проверьте Source Asset и имена элементов", this);
+                return;
+            }
+
+            UpdateLabel();
+            button.clicked += Add;
+        }
+
+        private void OnDisable()
+        {
+            if (button != null)
+                button.clicked -= Add;
+        }
+
+        private void Add()
+        {
+            points++;
+            UpdateLabel();
+        }
+
+        private void UpdateLabel() => score.text = $"Очки: {points}";
+    }
+<
+Панель и дерево могут пересоздаваться при отключении. Подключайте
+обработчики при OnEnable. Для разметки используйте flex, для локализации
+подставляйте значения из выбранного источника. Текстовая подпись, режим
+фокуса и клавиатурное управление важны для интерактивных элементов.
+См. |unity-api-UIDocument.rootVisualElement| и |unity-lifecycle|.
+
+АНИМАЦИЯ И ЗВУК                                    *unity-media* *unity-медиа*
+
+Animator Controller управляет состояниями и переходами. Создайте
+параметр типа Trigger с именем Pulse и переход, который зависит от него.
+Назначьте Animator Controller компоненту Animator. Добавьте AudioSource,
+отключите Play On Awake и назначьте короткий AudioClip в инспекторе.
+
+Сохраните Cue.cs. При появлении компонента Animator получит Pulse,
+а AudioSource воспроизведёт клип, если оба ресурса назначены.
+>
+    using UnityEngine;
+
+    public sealed class Cue : MonoBehaviour
+    {
+        [SerializeField] private Animator animator;
+        [SerializeField] private AudioSource audioSource;
+        [SerializeField] private AudioClip clip;
+
+        private static readonly int Pulse = Animator.StringToHash("Pulse");
+
+        private void Start()
+        {
+            if (animator != null)
+                animator.SetTrigger(Pulse);
+            if (audioSource != null && clip != null)
+                audioSource.PlayOneShot(clip);
+        }
+    }
+<
+Проверьте переход в окне Animator. Изменения Transform из Animator
+и скрипта могут конфликтовать. Для звука в пространстве задайте
+Spatial Blend и положение источника, для микширования — AudioMixer.
+Для паузы и фоновой музыки проверьте, как должен вести себя AudioSource.
+См. |unity-api-Animator.SetTrigger| и |unity-api-AudioSource.PlayOneShot|.
+
+СОХРАНЕНИЯ И JSON                             *unity-save* *unity-сохранения*
+
+Application.persistentDataPath даёт путь к данным приложения,
+сохраняемым между запусками на поддерживаемых платформах. tvOS может
+вернуть пустой путь. JsonUtility сериализует объект по правилам Unity.
+Поля Unity должны удовлетворять её сериализации. Словари, полиморфные
+объекты и прямые массивы требуют другой схемы или обёртки. PlayerPrefs
+удобен для небольших настроек и не предназначен для секретов.
+
+Сохраните SaveSample.cs и прикрепите к объекту в новом учебном проекте.
+Запись перезаписывает учебный файл unity-help-score.json. Вывод — 7.
+>
+    using System;
+    using System.IO;
+    using UnityEngine;
+
+    public sealed class SaveSample : MonoBehaviour
+    {
+        [Serializable]
+        private sealed class State
+        {
+            public int score;
+        }
+
+        private void Start()
+        {
+            string folder = Application.persistentDataPath;
+            if (string.IsNullOrEmpty(folder))
+                return;
+
+            string path = Path.Combine(folder, "unity-help-score.json");
+            try
+            {
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(path, JsonUtility.ToJson(new State { score = 7 }));
+                var saved = JsonUtility.FromJson<State>(File.ReadAllText(path));
+                if (saved != null)
+                    Debug.Log(saved.score, this);
+            }
+            catch (Exception error) when (
+                error is IOException || error is UnauthorizedAccessException
+                || error is ArgumentException)
+            {
+                Debug.LogWarning(error.Message, this);
+            }
+        }
+    }
+<
+Для значимых сохранений храните версию схемы, проверяйте поля, пишите
+в отдельный файл и меняйте предыдущий только после успешной записи.
+Поведение хранения зависит от платформы, в браузере используется
+хранилище приложения. В обычном .NET доступны другие JSON API,
+смотрите |csharp-files|. См. |unity-api-JsonUtility.ToJson|
+и |unity-api-Application.persistentDataPath|.
+
+HTTP, КОРУТИНЫ И AWAITABLE                           *unity-async* *unity-сеть*
+
+Корутина IEnumerator возвращает управление движку через yield return.
+Она выполняется на основном потоке между точками приостановки,
+поэтому долгий синхронный код по-прежнему мешает кадрам. HTTP-запрос
+удобно ожидать через UnityWebRequest.SendWebRequest. Проверяйте
+result и отдельно responseCode, если статус важен для логики.
+
+В отдельной папке создайте файл demo.json с текстом {"score":2}.
+Запустите python3 -m http.server 8099 --bind 127.0.0.1 в этой папке.
+Сохраните FetchSample.cs и добавьте компонент на объект.
+>
+    using System;
+    using System.Collections;
+    using UnityEngine;
+    using UnityEngine.Networking;
+
+    public sealed class FetchSample : MonoBehaviour
+    {
+        private IEnumerator Start()
+        {
+            var uri = new UriBuilder("http", "127.0.0.1", 8099, "demo.json").Uri;
+            using (var request = UnityWebRequest.Get(uri))
+            {
+                request.timeout = 5;
+                yield return request.SendWebRequest();
+
+                if (request.result != UnityWebRequest.Result.Success)
+                {
+                    Debug.LogWarning(request.error, this);
+                    yield break;
+                }
+
+                Debug.Log(request.downloadHandler.text, this);
+            }
+        }
+    }
+<
+В редакторе для этого локального упражнения может потребоваться
+Project Settings → Player → Allow Downloads over HTTP со значением
+Allowed in Development Builds. Для сервиса используйте HTTPS.
+На устройстве 127.0.0.1 указывает на само устройство, Web требует
+подходящих CORS-заголовков. TCP и UDP в обычном .NET — |csharp-network|.
+Для онлайновых сохранений, аккаунтов и рейтингов клиент обращается
+к вашему приложению. Подключения к PostgreSQL, MongoDB и Elasticsearch
+остаются на сервере, который проверяет права и формат данных.
+
+Unity 6.6 также предоставляет Awaitable. Его часто возвращают методы
+Unity с ожиданием. Awaitable из пула ожидайте один раз. Следующий
+компонент NextFrameSample пишет «Следующий кадр» после ожидания кадра.
+>
+    using System;
+    using UnityEngine;
+
+    public sealed class NextFrameSample : MonoBehaviour
+    {
+        private async void Start()
+        {
+            try
+            {
+                await Awaitable.NextFrameAsync(destroyCancellationToken);
+                Debug.Log("Следующий кадр", this);
+            }
+            catch (OperationCanceledException)
+            {
+                // Компонент удалён до продолжения.
+            }
+            catch (Exception error)
+            {
+                Debug.LogException(error);
+            }
+        }
+    }
+<
+Большинство Unity API вызывается на основном потоке. Фоновую работу
+делайте с обычными данными. Если переключились на фоновый поток,
+перед обращением к объектам Unity вернитесь через Awaitable.MainThreadAsync.
+См. |unity-api-UnityWebRequest.Get| и |unity-api-Awaitable.NextFrameAsync|.
+
+ТЕСТЫ, ОТЛАДКА И СБОРКА                         *unity-tools* *unity-тесты*
+
+Unity Test Framework запускает EditMode и PlayMode тесты. В Package
+Manager подключите пакет Test Framework, создайте тестовую сборку
+EditMode из Test Runner. Сохраните файл DirectionTest.cs в папке этой
+сборки. Этот тест проходит без сцены.
+>
+    using NUnit.Framework;
+    using UnityEngine;
+
+    public sealed class DirectionTest
+    {
+        [Test]
+        public void DiagonalInputIsBounded()
+        {
+            Vector2 direction = Vector2.ClampMagnitude(new Vector2(1, 1), 1f);
+            Assert.That(direction.magnitude, Is.EqualTo(1f).Within(0.0001f));
+        }
+    }
+<
+Для PlayMode можно использовать [UnityTest] и yield return null,
+чтобы дать движку выполнить кадр. Для командной строки укажите абсолютный
+путь к Unity, projectPath, logFile и testResults. Пример запуска:
+>
+    "$UNITY_BIN" -batchmode -projectPath "$GAME_PROJECT" -runTests \
+        -testPlatform EditMode -testResults "$TEST_RESULTS" -logFile "$TEST_LOG"
+<
+UNITY_BIN на macOS может указывать на Unity.app/Contents/MacOS/Unity.
+Переменные задайте в своей оболочке. Для -runTests проверьте XML с
+результатами и код завершения. Применяйте Console, подключённый
+managed debugger, Profiler и Frame Debugger в зависимости от проблемы.
+Нагрузку оценивайте на целевом устройстве.
+
+Для сборки откройте File → Build Profiles. Поставьте модуль цели через
+Unity Hub, добавьте сцены и выберите Build. Для автоматизации сохраните
+файл Assets/Editor/BuildDemo.cs. Пример выпускает macOS-плеер из
+включённых сцен Global Scene List, доступных EditorBuildSettings.scenes.
+Для другой цели измените BuildTarget и расширение выходного файла.
+>
+    using System.IO;
+    using System.Linq;
+    using UnityEditor;
+    using UnityEditor.Build;
+    using UnityEditor.Build.Reporting;
+
+    public static class BuildDemo
+    {
+        public static void BuildMac()
+        {
+            Directory.CreateDirectory("Build");
+            var scenes = EditorBuildSettings.scenes
+                .Where(scene => scene.enabled).Select(scene => scene.path).ToArray();
+            if (scenes.Length == 0)
+                throw new BuildFailedException("Add a scene to the build");
+
+            var result = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = scenes,
+                locationPathName = "Build/Sample.app",
+                target = BuildTarget.StandaloneOSX,
+                options = BuildOptions.None
+            });
+            if (result.summary.result != BuildResult.Succeeded)
+                throw new BuildFailedException(result.summary.result.ToString());
+        }
+    }
+<
+Автоматизация вызывает Unity с -batchmode -quit -projectPath и
+-executeMethod BuildDemo.BuildMac. Ожидается Build/Sample.app.
+Плеер компилируется выбранным backend. Mono использует управляемый
+runtime с поддержкой JIT на соответствующих целях. IL2CPP преобразует
+IL в C++ для AOT, при этом динамическая генерация кода ограничена.
+При trimming проверьте вызовы через reflection и способы сохранения
+типов. UnityEditor доступен для кода редактора. См.
+|unity-api-BuildPipeline.BuildPlayer| и |csharp-tools|.
+
+vim:tw=78:ft=help:norl:

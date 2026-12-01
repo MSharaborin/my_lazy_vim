@@ -1,0 +1,3056 @@
+*python-doc-library-socket*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-socket*
+Перечень элементов: |python-members-api-module-socket|
+Рабочие примеры обмена: |python-tcp| и |python-udp|.
+
+socket — низкоуровневый сетевой интерфейс
+
+Источник: Lib/socket.py
+
+Модуль предоставляет интерфейс сокетов BSD. Сокет представляет одну
+сторону сетевого соединения или обмена датаграммами. Выберите
+SOCK_STREAM для потока байтов TCP или SOCK_DGRAM для сообщений UDP.
+На Unix, macOS и Windows детали зависят от сетевого API системы.
+Модуль недоступен на WASI. См. ограничения WebAssembly.
+|python-doc-library-intro|
+
+Интерфейс Python — это простая транслитерация системного вызова Unix и
+библиотечного интерфейса для сокетов в объектно-ориентированный стиль Python:
+функция socket() возвращает объект сокетов, методы которого реализуют
+различные вызовы системы сокетов. Типы параметров несколько выше, чем в
+интерфейсе C: как и в операциях read() и write() на файлах Python,
+распределение буфера на операциях приема является автоматическим, а длина
+буфера неявно связана с операциями отправки.
+|python-api-socket.socket|
+
+См. также
+
+Module socketserver
+|python-api-module-socketserver|
+
+Классы, которые упрощают написание сетевых серверов.
+
+Module ssl
+|python-api-module-ssl|
+
+Обёртка TLS для сокетов.
+
+*python-doc-library-socket--socket-families*
+
+Семейства адресов
+
+В зависимости от системы и вариантов сборки, различные семейства сокетов
+поддерживаются этим модулем.
+
+Формат адреса, требуемый конкретным объектом сокетов, автоматически выбирается
+на основе семейства адресов, указанного при создании объекта сокетов. Адреса
+сокетов представлены следующим образом:
+
+Адрес сокета AF_UNIX, привязанного к узлу файловой системы, представлен в виде
+строки, использующей кодирование файловой системы и обработчика ошибок
+'surrogateescape' (см. PEP 383). Адрес в абстрактном пространстве имен Linux
+возвращается в виде байтообразный объект с начальным нулевым байтом; обратите
+внимание, что сокеты в этом пространстве имен могут связываться с обычными
+сокетами файловой системы, поэтому программам, предназначенным для запуска на
+Linux, может потребоваться иметь дело с обоими типами адресов. Струна или
+байт-подобный объект может использоваться для любого типа адреса при передаче
+его в качестве аргумента.
+|python-api-socket.AF_UNIX|
+
+Изменено в версии 3.3: Ранее предполагалось, что пути сокетов AF_UNIX
+используют кодировку UTF-8.
+|python-api-socket.AF_UNIX|
+
+Изменено в версии 3.5: Теперь Writable байтообразный объект будет доступен.
+
+Пара (host, port) используется для семейства адресов AF_INET, где host
+представляет собой строку, представляющую либо имя хоста в нотации
+интернет-домена, как 'daring.cwi.nl', либо адрес IPv4, как '100.50.200.5', а
+port является целым числом.
+|python-api-socket.AF_INET|
+
+Для адресов IPv4 вместо адреса хоста принимаются две специальные формы: ''
+представляет INADDR_ANY, который используется для связывания со всеми
+интерфейсами, а строка '<broadcast>' представляет INADDR_BROADCAST.Такое
+поведение несовместимо с IPv6, поэтому, возможно, вы захотите избежать их,
+если вы намерены поддерживать IPv6 с помощью своих программ Python.
+
+Для семейства адресов AF_INET6 используется четырёхтрубный (host, port,
+flowinfo, scope_id), где flowinfo и scope_id представляют собой sin6_flowinfo
+и sin6_scope_id членов в struct sockaddr_in6 в C. Для методов модуля socket
+flowinfo и scope_id могут быть опущены только для обратной
+совместимости.Примечание, однако упущение scope_id может вызвать проблемы при
+манипулировании приложенными IPv6 адресами.
+|python-api-socket.AF_INET6|
+
+Изменено в версии 3.7: Для многоадресных адресов (с scope_id-значимым) address
+может не содержать %scope_id (или zone id) часть. Эта информация является
+излишней и может быть безопасно опущена (рекомендуется).
+
+Сокеты AF_NETLINK представлены в виде пар (pid, groups).
+
+Поддержка TIPC только для Linux доступна с использованием семейства адресов
+AF_TIPC. TIPC — открытый, не основанный на IP сетевой протокол,
+предназначенный для использования в кластерных компьютерных средах. Адреса
+представлены кортежем, а поля зависят от типа адреса. Общая форма кортежа —
+(addr_type, v1, v2, v3 [, scope]), где:
+
+addr_type является одним из TIPC_ADDR_NAMESEQ, TIPC_ADDR_NAME или
+TIPC_ADDR_ID.
+
+scope является одним из TIPC_ZONE_SCOPE, TIPC_CLUSTER_SCOPE и TIPC_NODE_SCOPE.
+
+Если addr_type — TIPC_ADDR_NAME, то v1 — тип сервера, v2 — идентификатор
+порта, а v3 — 0.
+
+Если addr_type — TIPC_ADDR_NAMESEQ, то v1 — тип сервера, v2 — нижний номер
+порта, а v3 — верхний номер порта.
+
+Если addr_type является TIPC_ADDR_ID, то v1 является узлом, v2 является
+эталоном, а v3 должен быть установлен на 0.
+
+Кортеж (interface,) используется для семейства адресов AF_CAN, где interface
+представляет собой строку, представляющую имя сетевого интерфейса, например
+'can0'. Имя сетевого интерфейса '' может использоваться для приема пакетов от
+всех сетевых интерфейсов этого семейства.
+|python-api-socket.AF_CAN|
+
+Протокол CAN_ISOTP требует набора (interface, rx_addr, tx_addr), где оба
+дополнительных параметра являются неподписанными длинным целым числом,
+представляющим идентификатор CAN (стандартный или расширенный).
+|python-api-socket.CAN_ISOTP|
+
+Протокол CAN_J1939 требует набора (interface, name, pgn, addr), где
+дополнительные параметры представляют собой 64-разрядное неподписанное целое
+число, представляющее имя ECU, 32-разрядное неподписанное целое число,
+представляющее номер группы параметров (PGN), и 8-разрядное целое число,
+представляющее адрес.
+|python-api-socket.CAN_J1939|
+
+Струна или кортеж (id, unit) используется для протокола SYSPROTO_CONTROL
+семейства PF_SYSTEM. Струна — это название управления ядром с использованием
+динамически назначенного идентификатора. Кортеж может использоваться, если
+известны идентификатор и номер блока управления ядром или используется
+зарегистрированный идентификатор.
+
+Добавлено в версии 3.3.
+
+AF_BLUETOOTH поддерживает следующие протоколы и форматы адресов:
+|python-api-socket.AF_BLUETOOTH|
+
+BTPROTO_L2CAP принимает кабель (bdaddr, psm[, cid[, bdaddr_type]]), где:
+|python-api-socket.BTPROTO_L2CAP|
+
+bdaddr — строка, указывающая адрес Bluetooth.
+
+psm - это целое число, определяющее мультиплексор протокола/услуги.
+
+cid — это необязательное целое число, указывающее идентификатор канала. Если
+не указано, по умолчанию равно нулю.
+
+bdaddr_type является необязательным целым числом, указывающим тип адреса; один
+из BDADDR_BREDR (по умолчанию), BDADDR_LE_PUBLIC, BDADDR_LE_RANDOM.
+|python-api-socket.BDADDR_BREDR| |python-api-socket.BDADDR_LE_PUBLIC|
+|python-api-socket.BDADDR_LE_RANDOM|
+
+Изменено в версии 3.14: Добавлены поля cid и bdaddr_type.
+
+BTPROTO_RFCOMM принимает (bdaddr, channel), где bdaddr является адресом
+Bluetooth в виде строки, а channel является целым числом.
+|python-api-socket.BTPROTO_RFCOMM|
+
+BTPROTO_HCI принимает формат, который зависит от вашей ОС.
+|python-api-socket.BTPROTO_HCI|
+
+В Linux он принимает целое число device_id или кортеж (device_id, [channel]),
+где device_id указывает номер устройства Bluetooth, а channel является
+дополнительным целым числом, указывающим канал HCI (HCI_CHANNEL_RAW по
+умолчанию).
+|python-api-socket.HCI_CHANNEL_RAW|
+
+На FreeBSD, NetBSD и DragonFly BSD он принимает bdaddr, где bdaddr является
+адресом Bluetooth в качестве строки.
+
+Изменено в версии 3.2: Добавлены NetBSD и DragonFlyBSD.
+
+Изменено в версии 3.13.3: Добавлена поддержка FreeBSD.
+
+Изменено в версии 3.14: Добавлено поле channel. device_id не упакован в кортеж
+теперь принимается.
+
+BTPROTO_SCO принимает bdaddr, где bdaddr является адресом Bluetooth в качестве
+строки или объекта bytes (например, '12:23:34:45:56:67' или
+b'12:23:34:45:56:67').
+|python-api-socket.BTPROTO_SCO| |python-api-bytes|
+
+Изменено в версии 3.14: Добавлена поддержка FreeBSD.
+
+AF_ALG - это интерфейс сокетов на основе Linux для криптографии ядра. Алгоритм
+сокетов настроен с набором из двух-четырех элементов (type, name [, feat [,
+mask]]), где:
+|python-api-socket.AF_ALG|
+
+type - это тип алгоритма в виде строки, например, aead, hash, skcipher или
+rng.
+
+name - это имя алгоритма и режим работы в виде строки, например, sha256,
+hmac(sha256), cbc(aes) или drbg_nopr_ctr_aes256.
+
+feat и mask являются неподписанными 32-битными целыми числами.
+
+Доступность: Linux >= 2.6.38.
+|python-doc-library-intro|
+
+Некоторые типы алгоритмов требуют более поздних ядер.
+
+Добавлено в версии 3.6.
+
+AF_VSOCK позволяет осуществлять связь между виртуальными машинами и их
+хостами.Разъемы представлены в виде кортежа (CID, port), где идентификатор
+контекста или CID и порт являются целыми числами.
+|python-api-socket.AF_VSOCK|
+
+Доступность: Linux = 3.9
+|python-doc-library-intro|
+
+См. vsock(7)
+
+Добавлено в версии 3.7.
+
+AF_PACKET — низкоуровневый интерфейс непосредственно к сетевым устройствам.
+Адреса представлены кортежем (ifname, proto[, pkttype[, hatype[, addr]]]),
+где:
+|python-api-socket.AF_PACKET|
+
+ifname - строка, указывающая имя устройства.
+
+proto - номер протокола Ethernet. Может быть ETH_P_ALL для захвата всех
+протоколов, одного из ETHERTYPE_* константы или любого другого номера
+протокола Ethernet.
+|python-api-socket.ETH_P_ALL| |python-doc-library-socket|
+
+pkttype - необязательное целое число, определяющее тип пакета:
+
+PACKET_HOST (по умолчанию) - Пакет, адресованный локальному хосту.
+
+PACKET_BROADCAST - пакет вещания физического уровня.
+
+PACKET_MULTICAST - пакет, отправленный на многоадресный адрес физического
+уровня.
+
+PACKET_OTHERHOST - Пакет на какой-то другой хост, который был пойман драйвером
+устройства в беспорядочном режиме.
+
+PACKET_OUTGOING - пакет, происходящий от локального хоста, который зациклен
+обратно на пакетный сокет.
+
+hatype - Опциональное целое число, определяющее тип аппаратного адреса ARP.
+
+addr - Факультативный байтоподобный объект, определяющий физический адрес
+аппаратного обеспечения, интерпретация которого зависит от устройства.
+
+Доступность: Linux >= 2.2.
+|python-doc-library-intro|
+
+AF_QIPCRTR — это интерфейс на базе сокета только для Linux для связи с
+сервисами, работающими на сопроцессорах в платформах Qualcomm.Семейство
+адресов представлено в виде кортежа (node, port), где node и port являются
+неотрицательными целыми числами.
+|python-api-socket.AF_QIPCRTR|
+
+Доступность: Linux >= 4.7.
+|python-doc-library-intro|
+
+Добавлено в версии 3.8.
+
+IPPROTO_UDPLITE - это вариант UDP, который позволяет указать, какая часть
+пакета покрыта контрольной суммой. Он добавляет два варианта сокетов, которые
+вы можете изменить. self.setsockopt(IPPROTO_UDPLITE, UDPLITE_SEND_CSCOV,
+length) изменит, какая часть исходящих пакетов покрыта контрольной суммой, а
+self.setsockopt(IPPROTO_UDPLITE, UDPLITE_RECV_CSCOV, length) отфильтровывает
+пакеты, которые покрывают слишком мало их данных. В обоих случаях length
+должен быть в range(8, 2**16, 8).
+
+Такой разъем должен быть построен с socket(AF_INET, SOCK_DGRAM,
+IPPROTO_UDPLITE) для IPv4 или socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDPLITE)
+для IPv6.
+
+Доступность: Linux >= 2.6.20, FreeBSD >= 10.1
+|python-doc-library-intro|
+
+Добавлено в версии 3.9.
+
+AF_HYPERV — это интерфейс на базе сокетов только для Windows для связи с
+хостами и гостями Hyper-V. Семейство адресов представлено в виде кортежа
+(vm_id, service_id), где vm_id и service_id являются UUID-струнами.
+|python-api-socket.AF_HYPERV|
+
+vm_id — это идентификатор виртуальной машины или набор известных значений
+VMID, если целью не является конкретная виртуальная машина. Известными
+константами VMID, определенными на socket, являются:
+
+HV_GUID_ZERO
+
+HV_GUID_BROADCAST
+
+HV_GUID_WILDCARD - используется для связывания с самим собой и приема
+соединений из всех разделов.
+
+HV_GUID_CHILDREN - используется для связывания с самим собой и приема
+соединения с детскими перегородками.
+
+HV_GUID_LOOPBACK - используется как мишень для себя.
+
+HV_GUID_PARENT - При использовании в качестве связующего принимает соединение
+из родительского раздела. При использовании в качестве адресной цели он
+подключается к родительскому разделу.
+
+service_id - идентификатор зарегистрированной службы.
+
+Добавлено в версии 3.12.
+
+Если вы используете имя хоста в host части адреса сокета IPv4/v6, программа
+может показывать недетерминированное поведение, так как Python использует
+первый адрес, возвращенный из разрешения DNS. Адрес сокета будет решаться
+по-разному в фактический адрес IPv4/v6, в зависимости от результатов
+разрешения DNS и/или конфигурации хоста. Для детерминированного поведения
+используйте цифровой адрес в host части.
+
+Все ошибки вызывают исключения. Нормальные исключения для недействительных
+типов аргументов и состояний вне памяти могут быть подняты. Ошибки, связанные
+с розеткой или адресной семантикой, поднимают OSError или один из его
+подклассов.
+|python-api-OSError|
+
+Режим неблокировки поддерживается через setblocking().Обобщение этого на
+основе тайм-аутов поддерживается через settimeout().
+|python-api-socket.socket.setblocking| |python-api-socket.socket.settimeout|
+
+*python-doc-library-socket--module-contents*
+
+Содержимое модуля
+
+Модуль socket экспортирует следующие элементы:
+
+*python-doc-library-socket--exceptions*
+
+Исключения
+
+*python-api-socket.error*
+
+exception socket.error
+
+Устаревший псевдоним OSError.
+|python-api-OSError|
+
+Изменено в версии 3.3: После PEP 3151 этот класс был сделан псевдонимом
+OSError.
+|python-api-OSError|
+
+*python-api-socket.herror*
+
+exception socket.herror
+
+Подкласс OSError, это исключение поднимается для ошибок, связанных с адресами,
+т.е. для функций, которые используют h_errno в POSIX C API, включая
+gethostbyname_ex() и gethostbyaddr(). Сопроводительное значение представляет
+собой пару (h_errno, string), представляющую ошибку, возвращаемую вызовом
+библиотеки. h_errno является числовым значением, в то время как string
+представляет описание h_errno, как возвращено функцией hstrerror() C.
+|python-api-OSError| |python-api-socket.gethostbyname_ex|
+|python-api-socket.gethostbyaddr|
+
+Изменено в версии 3.3: Этот класс был сделан подклассом OSError.
+|python-api-OSError|
+
+*python-api-socket.gaierror*
+
+exception socket.gaierror
+
+Подкласс OSError, это исключение поднимается для адресных ошибок getaddrinfo()
+и getnameinfo(). Сопроводительное значение представляет собой пару (error,
+string), представляющую ошибку, возвращаемую вызовом библиотеки. string
+представляет описание error, возвращаемое функцией gai_strerror() C. Числовое
+значение error будет соответствовать одной из констант EAI_*, определенных в
+этом модуле.
+|python-api-OSError| |python-api-socket.getaddrinfo|
+|python-api-socket.getnameinfo|
+
+Изменено в версии 3.3: Этот класс был сделан подклассом OSError.
+|python-api-OSError|
+
+*python-api-socket.timeout*
+
+exception socket.timeout
+
+Устаревший псевдоним TimeoutError.
+|python-api-TimeoutError|
+
+Подкласс OSError, это исключение поднимается, когда тайм-аут происходит на
+гнезде, которое имеет тайм-ауты, включенные через предварительный вызов
+settimeout() (или неявно через setdefaulttimeout()).
+|python-api-OSError| |python-api-socket.socket.settimeout|
+|python-api-socket.setdefaulttimeout|
+
+Изменено в версии 3.3: Этот класс был сделан подклассом OSError.
+|python-api-OSError|
+
+Изменено в версии 3.10: Этот класс был сделан псевдонимом TimeoutError.
+|python-api-TimeoutError|
+
+*python-doc-library-socket--constants*
+
+постоянные
+
+Константы AF_* и SOCK_* теперь являются коллекциями AddressFamily и SocketKind
+IntEnum.
+|python-api-enum.IntEnum|
+
+Добавлено в версии 3.4.
+
+*python-api-socket.AF_UNIX*
+
+socket.AF_UNIX
+Поле family адресной информации задаётся одной из констант семейства.
+Доступность зависит от системы.
+
+>
+    import socket
+    family = socket.AF_UNIX
+    print(socket.AddressFamily(family).name)  # AF_UNIX
+<
+
+*python-api-socket.AF_INET*
+
+socket.AF_INET
+Поле family адресной информации задаётся одной из констант семейства.
+Доступность зависит от системы.
+
+>
+    import socket
+    family = socket.AF_INET
+    print(socket.AddressFamily(family).name)  # AF_INET
+<
+
+*python-api-socket.AF_INET6*
+
+socket.AF_INET6
+Поле family адресной информации задаётся одной из констант семейства.
+Доступность зависит от системы.
+
+>
+    import socket
+    family = socket.AF_INET6
+    print(socket.AddressFamily(family).name)  # AF_INET6
+<
+
+Эти константы представляют семейства адресов (и протоколов), используемые для
+первого аргумента socket(). Если константа AF_UNIX не определена, то этот
+протокол не поддерживается.
+|python-api-socket.socket| |python-api-socket.AF_UNIX|
+
+*python-api-socket.AF_UNSPEC*
+
+socket.AF_UNSPEC
+Поле family адресной информации задаётся одной из констант семейства.
+Доступность зависит от системы.
+
+>
+    import socket
+    family = socket.AF_UNSPEC
+    print(socket.AddressFamily(family).name)  # AF_UNSPEC
+<
+
+AF_UNSPEC означает, что getaddrinfo() должен возвращать адреса сокетов для
+любого семейства адресов (IPv4, IPv6 или любого другого), которые могут быть
+использованы.
+|python-api-socket.AF_UNSPEC| |python-api-socket.getaddrinfo|
+
+*python-api-socket.SOCK_STREAM*
+
+socket.SOCK_STREAM
+
+*python-api-socket.SOCK_DGRAM*
+
+socket.SOCK_DGRAM
+
+*python-api-socket.SOCK_RAW*
+
+socket.SOCK_RAW
+
+*python-api-socket.SOCK_RDM*
+
+socket.SOCK_RDM
+
+*python-api-socket.SOCK_SEQPACKET*
+
+socket.SOCK_SEQPACKET
+
+Эти константы представляют типы гнезд, используемые для второго аргумента
+socket(). В зависимости от системы могут быть доступны дополнительные
+константы. (только SOCK_STREAM и SOCK_DGRAM, по-видимому, в целом полезны).
+|python-api-socket.socket| |python-api-socket.SOCK_STREAM|
+|python-api-socket.SOCK_DGRAM|
+
+*python-api-socket.SOCK_CLOEXEC*
+
+socket.SOCK_CLOEXEC
+
+*python-api-socket.SOCK_NONBLOCK*
+
+socket.SOCK_NONBLOCK
+
+Эти две константы, если они определены, могут быть объединены с типами гнезд и
+позволяют устанавливать некоторые флаги атомарно (таким образом, избегая
+возможных условий гонки и необходимости отдельных вызовов).
+
+См. также
+
+Secure File Descriptor Handling (обработка файлов) для более детального
+объяснения.
+
+Доступность: Linux >= 2.6.27.
+|python-doc-library-intro|
+
+Добавлено в версии 3.2.
+
+SO_*
+
+*python-api-socket.SOMAXCONN*
+
+socket.SOMAXCONN
+
+MSG_*
+
+SOL_*
+
+SCM_*
+
+IPPROTO_*
+
+IPPORT_*
+
+INADDR_*
+
+IP_*
+
+IPV6_*
+
+EAI_*
+
+AI_*
+
+NI_*
+
+TCP_*
+
+Многие константы этих форм, задокументированные в документации Unix по сокетам
+и/или протоколу IP, также определены в модуле сокетов. Они обычно используются
+в аргументах к методам setsockopt() и getsockopt() объектов сокетов. В
+большинстве случаев определяются только те символы, которые определены в
+файлах заголовков Unix; для нескольких символов предусмотрены значения по
+умолчанию.
+|python-api-socket.socket.setsockopt| |python-api-socket.socket.getsockopt|
+
+Изменено в версии 3.6: Добавлены SO_DOMAIN, SO_PROTOCOL, SO_PEERSEC,
+SO_PASSSEC, TCP_USER_TIMEOUT, TCP_CONGESTION.
+
+Изменено в версии 3.6.5: Добавлена поддержка TCP_FASTOPEN, TCP_KEEPCNT на
+платформах Windows, когда это доступно.
+
+Изменено в версии 3.7: Добавлено TCP_NOTSENT_LOWAT.
+
+Добавлена поддержка TCP_KEEPIDLE, TCP_KEEPINTVL на платформах Windows, когда
+это доступно.
+
+Изменено в версии 3.10: IP_RECVTOS был добавлен. Добавлен TCP_KEEPALIVE. На
+MacOS эту константу можно использовать так же, как TCP_KEEPIDLE используется
+на Linux.
+
+Изменено в версии 3.11: Added TCP_CONNECTION_INFO. On MacOS this constant can
+be used in the same way that TCP_INFO is used on Linux and BSD.
+
+Изменено в версии 3.12: Added SO_RTABLE and SO_USER_COOKIE. On OpenBSD and
+FreeBSD respectively those constants can be used in the same way that SO_MARK
+is used on Linux. Also added missing TCP socket options from Linux:
+TCP_MD5SIG, TCP_THIN_LINEAR_TIMEOUTS, TCP_THIN_DUPACK, TCP_REPAIR,
+TCP_REPAIR_QUEUE, TCP_QUEUE_SEQ, TCP_REPAIR_OPTIONS, TCP_TIMESTAMP,
+TCP_CC_INFO, TCP_SAVE_SYN, TCP_SAVED_SYN, TCP_REPAIR_WINDOW,
+TCP_FASTOPEN_CONNECT, TCP_ULP, TCP_MD5SIG_EXT, TCP_FASTOPEN_KEY,
+TCP_FASTOPEN_NO_COOKIE, TCP_ZEROCOPY_RECEIVE, TCP_INQ, TCP_TX_DELAY. Added
+IP_PKTINFO, IP_UNBLOCK_SOURCE, IP_BLOCK_SOURCE, IP_ADD_SOURCE_MEMBERSHIP,
+IP_DROP_SOURCE_MEMBERSHIP.
+
+Изменено в версии 3.13: Added SO_BINDTOIFINDEX. On Linux this constant can be
+used in the same way that SO_BINDTODEVICE is used, but with the index of a
+network interface instead of its name.
+
+Изменено в версии 3.14: Добавлены недостающие IP_FREEBIND, IP_RECVERR,
+IPV6_RECVERR, IP_RECVTTL и IP_RECVORIGDSTADDR на Linux.
+
+Изменено в версии 3.14: Добавлена поддержка TCP_QUICKACK на платформах
+Windows, когда это возможно.
+
+Изменено в версии 3.15: IPV6_HDRINCL was added. Added support for
+SO_PASSRIGHTS on Linux platforms when available.
+
+*python-api-socket.AF_CAN*
+
+socket.AF_CAN
+
+*python-api-socket.PF_CAN*
+
+socket.PF_CAN
+
+SOL_CAN_*
+
+CAN_*
+
+Многие константы этих форм, задокументированные в документации Linux, также
+определены в сокетном модуле.
+
+Доступность: Linux >= 2.6.25, NetBSD >= 8.
+|python-doc-library-intro|
+
+Добавлено в версии 3.3.
+
+Изменено в версии 3.11: Добавлена поддержка NetBSD.
+
+Изменено в версии 3.14: Восстановлено недостающее CAN_RAW_ERR_FILTER в Linux.
+
+*python-api-socket.CAN_BCM*
+
+socket.CAN_BCM
+
+CAN_BCM_*
+
+CAN_BCM, в семействе протоколов CAN, является протоколом менеджера вещания
+(BCM).Константы диспетчера вещания, задокументированные в документации Linux,
+также определены в сокетном модуле.
+
+Доступность: Linux >= 2.6.25.
+|python-doc-library-intro|
+
+Примечание
+
+Флаг CAN_BCM_CAN_FD_FRAME доступен только в Linux >= 4.8.
+
+Добавлено в версии 3.4.
+
+*python-api-socket.CAN_RAW_FD_FRAMES*
+
+socket.CAN_RAW_FD_FRAMES
+
+По умолчанию это отключено. Это позволяет вашему приложению отправлять кадры
+CAN и CAN FD; однако при чтении из сокета вы должны принимать кадры CAN и CAN
+FD.
+
+Эта константа задокументирована в документации Linux.
+
+Доступность: Linux >= 3.6.
+|python-doc-library-intro|
+
+Добавлено в версии 3.5.
+
+*python-api-socket.CAN_RAW_JOIN_FILTERS*
+
+socket.CAN_RAW_JOIN_FILTERS
+
+Присоединяйтесь к применяемым фильтрам CAN, чтобы только кадры CAN,
+соответствующие всем заданным фильтрам CAN, были переданы в пространство
+пользователя.
+
+Эта константа задокументирована в документации Linux.
+
+Доступность: Linux >= 4.1.
+|python-doc-library-intro|
+
+Добавлено в версии 3.9.
+
+*python-api-socket.CAN_ISOTP*
+
+socket.CAN_ISOTP
+
+CAN_ISOTP, в семействе протоколов CAN, является протоколом ISO-TP (ISO
+15765-2). константы ISO-TP, задокументированные в документации Linux.
+
+Доступность: Linux >= 2.6.25.
+|python-doc-library-intro|
+
+Добавлено в версии 3.7.
+
+*python-api-socket.CAN_J1939*
+
+socket.CAN_J1939
+
+CAN_J1939, в семействе протоколов CAN, является протоколом SAE J1939.Константы
+J1939, задокументированные в документации Linux.
+
+Доступность: Linux >= 5.4.
+|python-doc-library-intro|
+
+Добавлено в версии 3.9.
+
+*python-api-socket.AF_DIVERT*
+
+socket.AF_DIVERT
+
+*python-api-socket.PF_DIVERT*
+
+socket.PF_DIVERT
+
+Эти две константы, задокументированные на странице, указанной в руководстве
+FreeBSD divert(4), также определены в модуле сокетов.
+
+Доступность: FreeBSD >= 14.0.
+|python-doc-library-intro|
+
+Добавлено в версии 3.12.
+
+*python-api-socket.AF_PACKET*
+
+socket.AF_PACKET
+
+*python-api-socket.PF_PACKET*
+
+socket.PF_PACKET
+
+PACKET_*
+
+Многие константы этих форм, задокументированные в документации Linux, также
+определены в сокетном модуле.
+
+Доступность: Linux >= 2.2.
+|python-doc-library-intro|
+
+*python-api-socket.ETH_P_ALL*
+
+socket.ETH_P_ALL
+
+ETH_P_ALL может использоваться в конструкторе socket в качестве proto для
+семейства AF_PACKET для захвата каждого пакета, независимо от протокола.
+|python-api-socket.socket| |python-api-socket.AF_PACKET|
+
+Для получения дополнительной информации см. страницу packet(7).
+
+Доступность: Linux.
+|python-doc-library-intro|
+
+Добавлено в версии 3.12.
+
+*python-api-socket.AF_RDS*
+
+socket.AF_RDS
+
+*python-api-socket.PF_RDS*
+
+socket.PF_RDS
+
+*python-api-socket.SOL_RDS*
+
+socket.SOL_RDS
+
+RDS_*
+
+Многие константы этих форм, задокументированные в документации Linux, также
+определены в сокетном модуле.
+
+Доступность: Linux >= 2.6.30.
+|python-doc-library-intro|
+
+Добавлено в версии 3.3.
+
+*python-api-socket.SIO_RCVALL*
+
+socket.SIO_RCVALL
+
+*python-api-socket.SIO_KEEPALIVE_VALS*
+
+socket.SIO_KEEPALIVE_VALS
+
+*python-api-socket.SIO_LOOPBACK_FAST_PATH*
+
+socket.SIO_LOOPBACK_FAST_PATH
+
+RCVALL_*
+
+Константы для Windows WSAIoctl().Константы используются в качестве аргументов
+в метод ioctl() объектов сокетов.
+|python-api-socket.socket.ioctl|
+
+Изменено в версии 3.6: Добавлено SIO_LOOPBACK_FAST_PATH.
+
+TIPC_*
+
+Константы, связанные с TIPC, соответствующие тем, которые экспортируются
+API-интерфейсом C-сокетов.
+
+*python-api-socket.AF_ALG*
+
+socket.AF_ALG
+
+*python-api-socket.SOL_ALG*
+
+socket.SOL_ALG
+
+ALG_*
+
+Константы для криптографии Linux Kernel.
+
+Доступность: Linux >= 2.6.38.
+|python-doc-library-intro|
+
+Добавлено в версии 3.6.
+
+*python-api-socket.AF_VSOCK*
+
+socket.AF_VSOCK
+
+*python-api-socket.IOCTL_VM_SOCKETS_GET_LOCAL_CID*
+
+socket.IOCTL_VM_SOCKETS_GET_LOCAL_CID
+
+VMADDR*
+
+SO_VM*
+
+Константы для общения хост/гост Linux.
+
+Доступность: Linux >= 4.8.
+|python-doc-library-intro|
+
+Добавлено в версии 3.7.
+
+*python-api-socket.AF_LINK*
+
+socket.AF_LINK
+Поле family адресной информации задаётся одной из констант семейства.
+Доступность зависит от системы.
+
+>
+    import socket
+    family = socket.AF_LINK
+    print(socket.AddressFamily(family).name)  # AF_LINK
+<
+
+Доступность: BSD, macOS.
+|python-doc-library-intro|
+
+Добавлено в версии 3.4.
+
+*python-api-socket.has_ipv6*
+
+socket.has_ipv6
+
+Эта константа содержит значение булевой, которое указывает, поддерживается ли
+IPv6 на этой платформе.
+
+*python-api-socket.AF_BLUETOOTH*
+
+socket.AF_BLUETOOTH
+
+*python-api-socket.BTPROTO_L2CAP*
+
+socket.BTPROTO_L2CAP
+
+*python-api-socket.BTPROTO_RFCOMM*
+
+socket.BTPROTO_RFCOMM
+
+*python-api-socket.BTPROTO_HCI*
+
+socket.BTPROTO_HCI
+
+*python-api-socket.BTPROTO_SCO*
+
+socket.BTPROTO_SCO
+
+Интегральные константы для использования с адресами Bluetooth.
+
+*python-api-socket.BDADDR_ANY*
+
+socket.BDADDR_ANY
+
+*python-api-socket.BDADDR_LOCAL*
+
+socket.BDADDR_LOCAL
+
+Это константы строк, содержащие адреса Bluetooth со специальными значениями.
+Например, BDADDR_ANY можно использовать для указания любого адреса при
+указании связывающего гнезда с BTPROTO_RFCOMM.
+|python-api-socket.BDADDR_ANY| |python-api-socket.BTPROTO_RFCOMM|
+
+*python-api-socket.BDADDR_BREDR*
+
+socket.BDADDR_BREDR
+
+*python-api-socket.BDADDR_LE_PUBLIC*
+
+socket.BDADDR_LE_PUBLIC
+
+*python-api-socket.BDADDR_LE_RANDOM*
+
+socket.BDADDR_LE_RANDOM
+
+Эти константы описывают тип адреса Bluetooth при связывании или подключении
+гнезда BTPROTO_L2CAP.
+|python-api-socket.BTPROTO_L2CAP|
+
+Доступность: Linux, FreeBSD
+|python-doc-library-intro|
+
+Добавлено в версии 3.14.
+
+*python-api-socket.SOL_RFCOMM*
+
+socket.SOL_RFCOMM
+
+*python-api-socket.SOL_L2CAP*
+
+socket.SOL_L2CAP
+
+*python-api-socket.SOL_HCI*
+
+socket.SOL_HCI
+
+*python-api-socket.SOL_SCO*
+
+socket.SOL_SCO
+
+*python-api-socket.SOL_BLUETOOTH*
+
+socket.SOL_BLUETOOTH
+
+Используется в аргументе уровня для setsockopt() и getsockopt() методов
+объектов сокетов Bluetooth.
+|python-api-socket.socket.setsockopt| |python-api-socket.socket.getsockopt|
+
+SOL_BLUETOOTH доступен только в Linux.Другие константы доступны, если
+поддерживается соответствующий протокол.
+|python-api-socket.SOL_BLUETOOTH|
+
+SO_L2CAP_*
+
+*python-api-socket.L2CAP_LM*
+
+socket.L2CAP_LM
+
+L2CAP_LM_*
+
+SO_RFCOMM_*
+
+RFCOMM_LM_*
+
+SO_SCO_*
+
+SO_BTH_*
+
+BT_*
+
+Используется в аргументе имени опции и значения для setsockopt() и
+getsockopt() способов объектов сокетов Bluetooth.
+|python-api-socket.socket.setsockopt| |python-api-socket.socket.getsockopt|
+
+BT_* и L2CAP_LM доступны только в Linux. SO_BTH_* доступны только в Windows.
+Другие константы могут быть доступны в Linux и на различных платформах BSD.
+|python-api-socket.L2CAP_LM|
+
+Добавлено в версии 3.14.
+
+*python-api-socket.HCI_FILTER*
+
+socket.HCI_FILTER
+
+*python-api-socket.HCI_TIME_STAMP*
+
+socket.HCI_TIME_STAMP
+
+*python-api-socket.HCI_DATA_DIR*
+
+socket.HCI_DATA_DIR
+
+*python-api-socket.SO_HCI_EVT_FILTER*
+
+socket.SO_HCI_EVT_FILTER
+
+*python-api-socket.SO_HCI_PKT_FILTER*
+
+socket.SO_HCI_PKT_FILTER
+
+Названия опций для использования с BTPROTO_HCI. Доступность и формат значений
+опций зависят от платформы.
+|python-api-socket.BTPROTO_HCI|
+
+Изменено в версии 3.14: Добавлены SO_HCI_EVT_FILTER и SO_HCI_PKT_FILTER на
+NetBSD и DragonFly BSD. Добавлен HCI_DATA_DIR на FreeBSD, NetBSD и DragonFly
+BSD.
+
+*python-api-socket.HCI_DEV_NONE*
+
+socket.HCI_DEV_NONE
+
+Значение device_id используется для создания гнезда HCI, которое не является
+специфическим для одного адаптера Bluetooth.
+
+Доступность: Linux
+|python-doc-library-intro|
+
+Добавлено в версии 3.14.
+
+*python-api-socket.HCI_CHANNEL_RAW*
+
+socket.HCI_CHANNEL_RAW
+
+*python-api-socket.HCI_CHANNEL_USER*
+
+socket.HCI_CHANNEL_USER
+
+*python-api-socket.HCI_CHANNEL_MONITOR*
+
+socket.HCI_CHANNEL_MONITOR
+
+*python-api-socket.HCI_CHANNEL_CONTROL*
+
+socket.HCI_CHANNEL_CONTROL
+
+*python-api-socket.HCI_CHANNEL_LOGGING*
+
+socket.HCI_CHANNEL_LOGGING
+
+Возможные значения поля channel в адресе BTPROTO_HCI.
+|python-api-socket.BTPROTO_HCI|
+
+Доступность: Linux
+|python-doc-library-intro|
+
+Добавлено в версии 3.14.
+
+*python-api-socket.AF_QIPCRTR*
+
+socket.AF_QIPCRTR
+
+Постоянный для Qualcomm протокол IPC маршрутизатора, используемый для связи с
+сервисом, обеспечивающим удаленные процессоры.
+
+Доступность: Linux >= 4.7.
+|python-doc-library-intro|
+
+*python-api-socket.SCM_CREDS2*
+
+socket.SCM_CREDS2
+
+*python-api-socket.LOCAL_CREDS*
+
+socket.LOCAL_CREDS
+
+*python-api-socket.LOCAL_CREDS_PERSISTENT*
+
+socket.LOCAL_CREDS_PERSISTENT
+
+LOCAL_CREDS и LOCAL_CREDS_PERSISTENT могут использоваться с SOCK_DGRAM,
+SOCK_STREAM сокетами, эквивалентными Linux/DragonFlyBSD SO_PASSCRED, в то
+время как LOCAL_CREDS сначала отправляет учетные данные для каждого чтения,
+LOCAL_CREDS_PERSISTENT отправляет для последнего для типа сообщения.
+
+Добавлено в версии 3.11.
+
+Доступность: FreeBSD.
+|python-doc-library-intro|
+
+*python-api-socket.SO_INCOMING_CPU*
+
+socket.SO_INCOMING_CPU
+
+Постоянная для оптимизации локальности процессора, которая будет
+использоваться в сочетании с SO_REUSEPORT.
+
+Добавлено в версии 3.11.
+
+Доступность: Linux = 3.9
+|python-doc-library-intro|
+
+*python-api-socket.SO_REUSEPORT_LB*
+
+socket.SO_REUSEPORT_LB
+
+Постоянный для обеспечения дублирования адреса и портовых привязки с
+балансировкой нагрузки.
+
+Добавлено в версии 3.14.
+
+Доступность: FreeBSD = 12.0
+|python-doc-library-intro|
+
+*python-api-socket.AF_HYPERV*
+
+socket.AF_HYPERV
+
+*python-api-socket.HV_PROTOCOL_RAW*
+
+socket.HV_PROTOCOL_RAW
+
+*python-api-socket.HVSOCKET_CONNECT_TIMEOUT*
+
+socket.HVSOCKET_CONNECT_TIMEOUT
+
+*python-api-socket.HVSOCKET_CONNECT_TIMEOUT_MAX*
+
+socket.HVSOCKET_CONNECT_TIMEOUT_MAX
+
+*python-api-socket.HVSOCKET_CONNECTED_SUSPEND*
+
+socket.HVSOCKET_CONNECTED_SUSPEND
+
+*python-api-socket.HVSOCKET_ADDRESS_FLAG_PASSTHRU*
+
+socket.HVSOCKET_ADDRESS_FLAG_PASSTHRU
+
+*python-api-socket.HV_GUID_ZERO*
+
+socket.HV_GUID_ZERO
+
+*python-api-socket.HV_GUID_WILDCARD*
+
+socket.HV_GUID_WILDCARD
+
+*python-api-socket.HV_GUID_BROADCAST*
+
+socket.HV_GUID_BROADCAST
+
+*python-api-socket.HV_GUID_CHILDREN*
+
+socket.HV_GUID_CHILDREN
+
+*python-api-socket.HV_GUID_LOOPBACK*
+
+socket.HV_GUID_LOOPBACK
+
+*python-api-socket.HV_GUID_PARENT*
+
+socket.HV_GUID_PARENT
+
+Константы для розеток Windows Hyper-V для связи хост/гост.
+
+Доступность: Windows.
+|python-doc-library-intro|
+
+Добавлено в версии 3.12.
+
+*python-api-socket.ETHERTYPE_ARP*
+
+socket.ETHERTYPE_ARP
+
+*python-api-socket.ETHERTYPE_IP*
+
+socket.ETHERTYPE_IP
+
+*python-api-socket.ETHERTYPE_IPV6*
+
+socket.ETHERTYPE_IPV6
+
+*python-api-socket.ETHERTYPE_VLAN*
+
+socket.ETHERTYPE_VLAN
+
+Номер протокола IEEE 802.3 - константы.
+
+Доступность: Linux, FreeBSD, macOS.
+|python-doc-library-intro|
+
+Добавлено в версии 3.12.
+
+*python-api-socket.SHUT_RD*
+
+socket.SHUT_RD
+
+*python-api-socket.SHUT_WR*
+
+socket.SHUT_WR
+
+*python-api-socket.SHUT_RDWR*
+
+socket.SHUT_RDWR
+
+Эти константы используются методом shutdown() объектов сокетов.
+|python-api-socket.socket.shutdown|
+
+Доступность: не вазиат.
+|python-doc-library-intro|
+
+*python-doc-library-socket--functions*
+
+Функции
+
+*python-doc-library-socket--creating-sockets*
+
+Создание сокетов
+
+Все функции создают объекты розетки.
+|python-doc-library-socket--socket-objects|
+
+Конструктор класса socket создает новую розетку напрямую; см. Сокет-объекты по
+его параметрам и полному описанию.
+|python-api-socket.socket| |python-doc-library-socket--socket-objects|
+
+*python-api-socket.socketpair*
+
+socket.socketpair([family[, type[, proto]]])
+
+Построить пару подключенных объектов сокета с использованием заданного
+семейства адресов, типа сокета и номера протокола. Семейство адресов, тип
+сокета и номер протокола так же, как для функции socket(). Семейство по
+умолчанию AF_UNIX, если определено на платформе; в противном случае по
+умолчанию AF_INET.
+|python-api-socket.socket| |python-api-socket.AF_UNIX|
+|python-api-socket.AF_INET|
+
+Вновь созданные розетки — ненаследуемый.
+|python-doc-library-os|
+
+Изменено в версии 3.2: Возвращенные объекты сокетов теперь поддерживают весь
+API сокетов, а не подмножество.
+
+Изменено в версии 3.4: Возвращенные розетки теперь не наследуются.
+
+Изменено в версии 3.5: Добавлена поддержка Windows.
+
+*python-api-socket.create_connection*
+
+socket.create_connection(address, timeout=GLOBAL_DEFAULT, source_address=None,
+*, all_errors=False)
+
+Подключитесь к службе TCP, прослушивающей в интернете address (2-тюпле (host,
+port)), и верните объект сокета. Это функция более высокого уровня, чем
+socket.connect(): если host является нечисловым именем хоста, он попытается
+решить его как для AF_INET, так и для AF_INET6, а затем попытается
+подключиться ко всем возможным адресам по очереди, пока соединение не
+увенчается успехом. Это позволяет легко писать клиенты, совместимые как с
+IPv4, так и с IPv6.
+|python-api-socket.socket.connect| |python-api-socket.AF_INET|
+|python-api-socket.AF_INET6|
+
+При прохождении опционального параметра timeout будет установлен тайм-аут на
+экземпляре гнезда перед попыткой подключения.Если timeout не поставляется,
+используется глобальная настройка тайм-аута по умолчанию, возвращенная
+getdefaulttimeout().
+|python-api-socket.getdefaulttimeout|
+
+Если поставляется, source_address должен быть 2-х строкой (host, port) для
+сокета, чтобы связываться с его исходным адресом перед подключением. Если хост
+или порт являются «» или 0 соответственно, будет использоваться поведение по
+умолчанию ОС.
+
+Когда соединение не может быть создано, возникает исключение. По умолчанию это
+исключение из последнего адреса в списке. Если all_errors — True, то это
+ExceptionGroup, содержащий ошибки всех попыток.
+|python-api-ExceptionGroup|
+
+Изменено в версии 3.2: Добавлено source_address.
+
+Изменено в версии 3.11: Добавлено all_errors.
+
+*python-api-socket.create_server*
+
+socket.create_server(address, *, family=AF_INET, backlog=None,
+reuse_port=False, dualstack_ipv6=False)
+
+Удобная функция, которая создает TCP-разъем, связанный с address (2-разъем
+(host, port)) и возвращает объект разъема.
+
+family должен быть либо AF_INET, либо AF_INET6. backlog - это размер очереди,
+переданный socket.listen(); если не указано, выбрано разумное значение по
+умолчанию. reuse_port диктует, устанавливать ли опцию гнезда SO_REUSEPORT.
+|python-api-socket.AF_INET| |python-api-socket.AF_INET6|
+|python-api-socket.socket.listen|
+
+Если dualstack_ipv6 соответствует действительности, family является AF_INET6,
+и платформа поддерживает его, то сокет сможет принимать как соединения IPv4,
+так и соединения IPv6, иначе он поднимет ValueError. Большинство платформ
+POSIX и Windows должны поддерживать эту функциональность. Когда эта
+функциональность включена, адрес, возвращенный socket.getpeername(), когда
+происходит соединение IPv4, будет адресом IPv6, представленным как
+IPv4-картированный IPv6 адрес. Если dualstack_ipv6 является ложным, он явно
+отключит эту функциональность на платформах, которые позволяют его по
+умолчанию (например, Linux). Этот параметр может использоваться в сочетании с
+has_dualstack_ipv6():
+|python-api-socket.AF_INET6| |python-api-ValueError|
+|python-api-socket.socket.getpeername| |python-api-socket.has_dualstack_ipv6|
+
+>
+    import socket
+
+    addr = ("", 8080)  # all interfaces, port 8080
+    if socket.has_dualstack_ipv6():
+        s = socket.create_server(addr, family=socket.AF_INET6, dualstack_ipv6=True)
+    else:
+        s = socket.create_server(addr)
+<
+
+Примечание
+
+На платформах POSIX устанавливается опция сокетов SO_REUSEADDR, чтобы
+немедленно повторно использовать предыдущие сокеты, которые были связаны с тем
+же address и оставались в состоянии TIME_WAIT.
+
+Добавлено в версии 3.8.
+
+*python-api-socket.has_dualstack_ipv6*
+
+socket.has_dualstack_ipv6()
+
+Возврат True, если платформа поддерживает создание TCP-сокета, который может
+обрабатывать как IPv4, так и IPv6 соединения.
+
+Добавлено в версии 3.8.
+
+*python-api-socket.fromfd*
+
+socket.fromfd(fd, family, type, proto=0)
+
+Дублировать файл дескриптор fd (целое число, возвращаемое методом fileno()
+файла) и построить объект сокет из результата. Семейство адресов, тип сокетов
+и номер протокола относятся как к функции socket(). Дескриптор файла должен
+относиться к сокету, но это не проверяется — последующие операции на объекте
+могут не сработать, если дескриптор файла недействителен. Эта функция редко
+требуется, но может использоваться для получения или установки параметров
+сокетов на сокете, переданном программе в качестве стандартного ввода или
+вывода (например, сервер, запущенный демоном inet Unix). Сокет предполагается
+в режиме блокировки.
+|python-api-io.IOBase.fileno| |python-api-socket.socket|
+
+Вновь созданный сокет ненаследуемый.
+|python-doc-library-os|
+
+Изменено в версии 3.4: Возвращенная розетка теперь не наследуется.
+
+*python-api-socket.fromshare*
+
+socket.fromshare(data)
+
+Обосновывать сокет данными, полученными методом socket.share().
+Предполагается, что сокет находится в режиме блокировки.
+|python-api-socket.socket.share|
+
+Доступность: Windows.
+|python-doc-library-intro|
+
+Добавлено в версии 3.3.
+
+*python-doc-library-socket--other-functions*
+
+Другие функции
+
+Модуль socket также предлагает различные сетевые услуги:
+
+*python-api-socket.close*
+
+socket.close(fd)
+
+Закройте дескриптор файла сокетов. Это как os.close(), но для сокетов. На
+некоторых платформах (в первую очередь Windows) os.close() не работает для
+дескрипторов файлов сокетов.
+|python-api-os.close|
+
+Добавлено в версии 3.7.
+
+*python-api-socket.getaddrinfo*
+
+socket.getaddrinfo(host, port, family=AF_UNSPEC, type=0, proto=0, flags=0)
+
+Эта функция обертывает C-функцию getaddrinfo базовой системы.
+
+Переведите аргумент host/port в последовательность из 5-ти звеньев, которые
+содержат все необходимые аргументы для создания сокета, подключенного к этой
+службе. host - это доменное имя, представление строки адреса IPv4/v6 или None.
+port - это имя службы строк, такое как 'http', числовой номер порта или None.
+Передав None в качестве значения host и port, вы можете передать NULL базовому
+C API.
+
+Аргументы family, type и proto могут быть необязательно указаны для того,
+чтобы предоставить опции и ограничить список возвращенных адресов. Передайте
+их значения по умолчанию (AF_UNSPEC, 0 и 0, соответственно), чтобы не
+ограничивать результаты.
+|python-api-socket.AF_UNSPEC|
+
+Аргумент flags может быть одной или несколькими из констант AI_* и будет
+влиять на то, как вычисляются и возвращаются результаты. Например,
+AI_NUMERICHOST отключит разрешение доменного имени и вызовет ошибку, если host
+является доменным именем.
+
+Функция возвращает список из 5-ти звеньев со следующей структурой:
+
+(family, type, proto, canonname, sockaddr)
+
+В этих кортежах family, type, proto являются целыми числами и предназначены
+для передачи функции socket(). canonname будет строкой, представляющей
+каноническое имя host, если AI_CANONNAME является частью аргумента flags; в
+остальном canonname будет пустым. sockaddr представляет собой кортеж,
+описывающий адрес гнезда, формат которого зависит от возвращенного family и
+флагов, с которыми был скомпилирован Python, и предназначен для передачи в
+метод socket.connect().
+|python-api-socket.socket| |python-api-socket.socket.connect|
+
+sockaddr может быть одним из следующих:
+
+(address, port) 2-Tubple для AF_INET
+|python-api-socket.AF_INET|
+
+(address, port, flowinfo, scope_id) 4-Tubple для AF_INET6, если Python был
+скомпилирован с --enable-ipv6 (по умолчанию)
+|python-api-socket.AF_INET6|
+
+2-х строка, содержащая исходные данные для AF_INET6, если Python был
+скомпилирован с --disable-ipv6
+|python-api-socket.AF_INET6|
+
+Примечание
+
+Если вы хотите использовать результаты getaddrinfo() для создания гнезда (а
+не, например, для извлечения canonname), рассмотрите возможность ограничения
+результатов type (например, SOCK_STREAM или SOCK_DGRAM) и/или proto (например,
+IPPROTO_TCP или IPPROTO_UDP), с которыми может работать ваше приложение.
+|python-api-socket.SOCK_STREAM| |python-api-socket.SOCK_DGRAM|
+
+Поведение с значениями по умолчанию family, type, proto и flags является
+системно-специфичным.
+
+Многие системы (например, большинство конфигураций Linux) возвращают
+сортированный список всех совпадающих адресов. Эти адреса обычно следует
+проверять по порядку до тех пор, пока соединение не увенчается успехом
+(возможно, параллельно, например, с использованием алгоритма Счастливые
+глазные яблоки). В этих случаях ограничение type и/или proto может помочь
+устранить неудачные или непригодные попытки соединения.
+
+Однако некоторые системы возвращают только один адрес. (например, это было
+сообщено о конфигурациях Solaris и AIX.) На этих системах ограничение type
+и/или proto помогает обеспечить удобство использования этого адреса.
+
+Поднимает событие аудита socket.getaddrinfo с аргументами host, port, family,
+type, protocol.
+|python-doc-library-sys|
+
+В следующем примере вычитается адресная информация для гипотетического
+TCP-соединения с example.org на порту 80 (результаты могут отличаться в вашей
+системе, если IPv6 не включен):
+
+>
+    >>> socket.getaddrinfo("example.org", 80, proto=socket.IPPROTO_TCP)
+    [(socket.AF_INET6, socket.SOCK_STREAM,
+     6, '', ('2606:2800:220:1:248:1893:25c8:1946', 80, 0, 0)),
+     (socket.AF_INET, socket.SOCK_STREAM,
+     6, '', ('93.184.216.34', 80))]
+<
+
+Изменено в версии 3.2: Параметры теперь можно передавать с помощью аргументов
+ключевых слов.
+
+Изменено в версии 3.7: Для многоадресных адресов IPv6 строка, представляющая
+адрес, не будет содержать %scope_id-части.
+
+Изменено в версии 3.15.2 (unreleased): Нулевые символы теперь отвергаются в
+параметрах host и port.
+
+*python-api-socket.getfqdn*
+
+socket.getfqdn([name])
+
+Возврат полностью квалифицированного доменного имени для name. Если name
+опущен или пуст, то он интерпретируется как локальный хост. Чтобы найти
+полностью квалифицированное имя, проверяется имя хоста, возвращенное
+gethostbyaddr(), за которым следуют псевдонимы для хоста, если таковые
+имеются. Выбирается первое имя, которое включает в себя период. В случае
+отсутствия полностью квалифицированного доменного имени и предоставления name,
+оно возвращается без изменений. Если name был пуст или равен '0.0.0.0',
+возвращается имя хоста из gethostname().
+|python-api-socket.gethostbyaddr| |python-api-socket.gethostname|
+
+*python-api-socket.gethostbyname*
+
+socket.gethostbyname(hostname)
+
+Адрес IPv4 возвращается в виде строки, такой как '100.50.200.5'. Если имя
+хоста является адресом IPv4, оно возвращается без изменений. См.
+gethostbyname_ex() для более полного интерфейса. gethostbyname() не
+поддерживает разрешение имени IPv6, а getaddrinfo() следует использовать
+вместо этого для поддержки двойного стека IPv4/v6.
+|python-api-socket.gethostbyname_ex| |python-api-socket.getaddrinfo|
+
+Поднимает событие аудита socket.gethostbyname с аргументом hostname.
+|python-doc-library-sys|
+
+Доступность: не вазиат.
+|python-doc-library-intro|
+
+*python-api-socket.gethostbyname_ex*
+
+socket.gethostbyname_ex(hostname)
+
+Возврат 3-х тройного (hostname, aliaslist, ipaddrlist), где hostname является
+основным именем хоста, aliaslist является (возможно, пустым) списком
+альтернативных имен хоста для одного и того же адреса, а ipaddrlist - списком
+адресов IPv4 для одного и того же интерфейса на одном и том же хосте (часто,
+но не всегда один адрес). gethostbyname_ex() не поддерживает разрешение имени
+IPv6, и getaddrinfo() следует использовать вместо этого для поддержки двойного
+стека IPv4 / v6.
+|python-api-socket.getaddrinfo|
+
+Поднимает событие аудита socket.gethostbyname с аргументом hostname.
+|python-doc-library-sys|
+
+Доступность: не вазиат.
+|python-doc-library-intro|
+
+*python-api-socket.gethostname*
+
+socket.gethostname()
+
+Возврат строки, содержащей имя хоста машины, где в настоящее время выполняется
+интерпретатор Python.
+
+Поднимет событие аудита socket.gethostname без аргументов.
+|python-doc-library-sys|
+
+Примечание: gethostname() не всегда возвращает полностью квалифицированное
+доменное имя; используйте getfqdn() для этого.
+|python-api-socket.getfqdn|
+
+Доступность: не вазиат.
+|python-doc-library-intro|
+
+*python-api-socket.gethostbyaddr*
+
+socket.gethostbyaddr(ip_address)
+
+Возврат 3-х тройного (hostname, aliaslist, ipaddrlist) где hostname является
+основным именем хоста, реагирующим на данное ip_address, aliaslist (возможно,
+пустой) список альтернативных имен хостов для одного и того же адреса;
+ipaddrlist - список адресов IPv4/v6 для одного и того же интерфейса на одном
+хосте (скорее всего, содержащий только один адрес). getfqdn(). gethostbyaddr()
+Поддерживает как IPv4, так и IPv6.
+|python-api-socket.getfqdn|
+
+Поднимает событие аудита socket.gethostbyaddr с аргументом ip_address.
+|python-doc-library-sys|
+
+Доступность: не вазиат.
+|python-doc-library-intro|
+
+*python-api-socket.getnameinfo*
+
+socket.getnameinfo(sockaddr, flags)
+
+Перевод адреса сокетов sockaddr В 2-х тройке (host, port) В зависимости от
+настроек flags, результат может содержать полностью квалифицированное доменное
+имя или числовое представление адреса в host Точно так же, port Может
+содержать название строкового порта или номер цифрового порта.
+
+Для IPv6 адресов %scope_id добавляется к хост-часть, если sockaddr содержит
+значимый scope_id. Обычно это происходит для многоадресных адресов.
+
+Для получения дополнительной информации о flags вы можете обратиться к
+getnameinfo(3).
+
+Поднимает событие аудита socket.getnameinfo с аргументом sockaddr.
+|python-doc-library-sys|
+
+Доступность: не вазиат.
+|python-doc-library-intro|
+
+*python-api-socket.getprotobyname*
+
+socket.getprotobyname(protocolname)
+
+Перевод имени интернет-протокола (например, 'icmp') на константу, подходящую
+для прохождения в качестве (необязательного) третьего аргумента к функции
+socket(). Обычно это требуется только для гнезд, открытых в режиме «сырого»
+(SOCK_RAW); для обычных режимов гнезда правильный протокол выбирается
+автоматически, если протокол опущен или равен нулю.
+|python-api-socket.socket| |python-api-socket.SOCK_RAW|
+
+Доступность: не вазиат.
+|python-doc-library-intro|
+
+*python-api-socket.getservbyname*
+
+socket.getservbyname(servicename[, protocolname])
+
+Для этого необходимо перевести имя интернет-сервиса и имя протокола на номер
+порта. Факультативное имя протокола, если оно указано, должно быть 'tcp' или
+'udp', иначе любой протокол будет совпадать.
+
+Поднимает событие аудита socket.getservbyname с аргументами servicename,
+protocolname.
+|python-doc-library-sys|
+
+Доступность: не вазиат.
+|python-doc-library-intro|
+
+*python-api-socket.getservbyport*
+
+socket.getservbyport(port[, protocolname])
+
+Переведите номер интернет-порта и имя протокола в имя службы для этой службы.
+Факультативное имя протокола, если оно дано, должно быть 'tcp' или 'udp', в
+противном случае любой протокол будет соответствовать.
+
+Поднимает событие аудита socket.getservbyport с аргументами port,
+protocolname.
+|python-doc-library-sys|
+
+Доступность: не вазиат.
+|python-doc-library-intro|
+
+*python-api-socket.ntohl*
+
+socket.ntohl(x)
+
+Преобразование 32-битных положительных целых чисел из сети в порядок байтов
+хоста.На машинах, где порядок байтов хоста такой же, как порядок байтов сети,
+это не-оп; в противном случае он выполняет операцию 4-байтового обмена.
+
+*python-api-socket.ntohs*
+
+socket.ntohs(x)
+
+Преобразование 16-битных положительных целых чисел из сети в порядок байтов
+хоста На машинах, где порядок байтов хоста такой же, как порядок байтов сети,
+это не-оп; в противном случае он выполняет операцию 2-байтового обмена.
+
+Изменено в версии 3.10: Увеличивает OverflowError, если x не вписывается в
+16-битное неподписанное целое число.
+|python-api-OverflowError|
+
+*python-api-socket.htonl*
+
+socket.htonl(x)
+
+Преобразование 32-битных положительных целых чисел из хоста в сетевой байтовый
+порядок На машинах, где хостовый байтовый порядок такой же, как сетевой
+байтовый порядок, это не-оп; в противном случае он выполняет 4-байтовую
+операцию свопа.
+
+*python-api-socket.htons*
+
+socket.htons(x)
+
+Преобразование 16-битных положительных целых чисел из хоста в сетевой байтовый
+порядок На машинах, где хостовый байтовый порядок такой же, как сетевой
+байтовый порядок, это не-оп; в противном случае он выполняет 2-байтовую
+операцию свопа.
+
+Изменено в версии 3.10: Увеличивает OverflowError, если x не вписывается в
+16-битное неподписанное целое число.
+|python-api-OverflowError|
+
+*python-api-socket.inet_aton*
+
+socket.inet_aton(ip_string)
+
+Преобразовать IPv4-адрес из формата пунктирно-квадратных строк (например,
+«123.45.67.89») в 32-битный упакованный двоичный формат, как байтовый объект
+длиной четыре символа. Это полезно при разговоре с программой, которая
+использует стандартную библиотеку C и нуждается в объектах типа in_addr,
+который является типом C для 32-битной упакованной двоичной функции,
+возвращаемой этой функцией.
+
+inet_aton() также принимает строки с менее чем тремя точками; см. страницу
+inet(3) руководства по Unix для получения подробной информации.
+
+Если строка адреса IPv4, переданная этой функции, недействительна, OSError
+будет повышен. Обратите внимание, что именно то, что действительно, зависит от
+базовой реализации inet_aton() на C.
+|python-api-OSError|
+
+inet_aton() не поддерживает IPv6, и inet_pton() должен использоваться вместо
+этого для поддержки двойного стека IPv4/v6.
+|python-api-socket.inet_pton|
+
+*python-api-socket.inet_ntoa*
+
+socket.inet_ntoa(packed_ip)
+
+Преобразовать 32-битный упакованный IPv4 адрес (длиной байтообразный объект
+четыре байта) в его стандартное представление строк пунктирной квадратной
+строки (например, «123.45.67.89»). Это полезно при разговоре с программой,
+которая использует стандартную библиотеку C и нуждается в объектах типа
+in_addr, который является типом C для 32-битных упакованных двоичных данных,
+которые эта функция принимает в качестве аргумента.
+
+Если последовательность байтов, переданная этой функции, не имеет точно 4
+байта в длину, OSError будет увеличен. inet_ntoa() не поддерживает IPv6, а
+inet_ntop() должен использоваться вместо этого для поддержки двойного стека
+IPv4/v6.
+|python-api-OSError| |python-api-socket.inet_ntop|
+
+Изменено в версии 3.5: Теперь Writable байтообразный объект будет доступен.
+
+*python-api-socket.inet_pton*
+
+socket.inet_pton(address_family, ip_string)
+
+Преобразование IP-адреса из его семейного струнного формата в упакованный
+двоичный формат. inet_pton() полезен, когда библиотека или сетевой протокол
+вызывает объект типа in_addr (аналогично inet_aton()) или in6_addr.
+|python-api-socket.inet_aton|
+
+Поддерживаемые значения для address_family в настоящее время являются AF_INET
+и AF_INET6. Если строка IP-адреса ip_string недействительна, OSError будет
+повышена. Обратите внимание, что именно то, что действительно, зависит как от
+значения address_family, так и от базовой реализации inet_pton().
+|python-api-socket.AF_INET| |python-api-socket.AF_INET6| |python-api-OSError|
+
+Доступность: Unix, Windows.
+|python-doc-library-intro|
+
+Изменено в версии 3.4: Поддержка Windows добавлена
+
+*python-api-socket.inet_ntop*
+
+socket.inet_ntop(address_family, packed_ip)
+
+Преобразовать упакованный IP-адрес (байтообразный объект некоторого количества
+байтов) в его стандартное, семейное представление строк (например, '7.10.0.5'
+или '5aef:2b::8'). inet_ntop() полезен, когда библиотека или сетевой протокол
+возвращает объект типа in_addr (аналогично inet_ntoa()) или in6_addr.
+|python-api-socket.inet_ntoa|
+
+Поддерживаемые значения для address_family в настоящее время являются AF_INET
+и AF_INET6. Если объект packed_ip байтов не является правильной длиной для
+указанного семейства адресов, ValueError будет увеличен. OSError повышен для
+ошибок от вызова до inet_ntop().
+|python-api-socket.AF_INET| |python-api-socket.AF_INET6|
+|python-api-ValueError| |python-api-OSError|
+
+Доступность: Unix, Windows.
+|python-doc-library-intro|
+
+Изменено в версии 3.4: Поддержка Windows добавлена
+
+Изменено в версии 3.5: Теперь Writable байтообразный объект будет доступен.
+
+*python-api-socket.CMSG_LEN*
+
+socket.CMSG_LEN(length)
+
+Возвращать общую длину, без прокладки, вспомогательного элемента данных с
+соответствующими данными данного length. Это значение часто может
+использоваться в качестве буферного размера для recvmsg() для получения одного
+элемента вспомогательных данных, но RFC 3542 требует переносных приложений для
+использования CMSG_SPACE() и, таким образом, включает пространство для
+прокладки, даже когда элемент будет последним в буфере. Повышает
+OverflowError, если length находится за пределами допустимого диапазона
+значений.
+|python-api-socket.socket.recvmsg| |python-api-socket.CMSG_SPACE|
+|python-api-OverflowError|
+
+Доступность: Unix, не WASI
+|python-doc-library-intro|
+
+Большинство платформ Unix.
+
+Добавлено в версии 3.3.
+
+*python-api-socket.CMSG_SPACE*
+
+socket.CMSG_SPACE(length)
+
+Возврат буферного размера, необходимого для recvmsg(), для получения
+вспомогательного элемента данных с ассоциированными данными данного length,
+наряду с любой прокладкой. Буферное пространство, необходимое для приема
+нескольких элементов, представляет собой сумму значений CMSG_SPACE() для их
+ассоциированных длин данных. Повышает OverflowError, если length находится за
+пределами допустимого диапазона значений.
+|python-api-socket.socket.recvmsg| |python-api-OverflowError|
+
+Обратите внимание, что некоторые системы могут поддерживать вспомогательные
+данные без предоставления этой функции. Также обратите внимание, что установка
+размера буфера с использованием результатов этой функции может не точно
+ограничивать количество вспомогательных данных, которые могут быть приняты,
+поскольку дополнительные данные могут быть в состоянии вписаться в область
+прокладки.
+
+Доступность: Unix, не WASI
+|python-doc-library-intro|
+
+Большинство платформ Unix.
+
+Добавлено в версии 3.3.
+
+*python-api-socket.getdefaulttimeout*
+
+socket.getdefaulttimeout()
+
+Возврат по умолчанию тайм-аута в секундах (плавание) для новых объектов
+сокетов. Значение None указывает на то, что новые объекты сокетов не имеют
+тайм-аута. Когда модуль сокетов впервые импортируется, по умолчанию None.
+
+*python-api-socket.setdefaulttimeout*
+
+socket.setdefaulttimeout(timeout)
+
+Установите время ожидания по умолчанию в секундах (реальное число) для новых
+объектов сокетов. Когда модуль сокетов впервые импортируется, по умолчанию
+None. См. settimeout() для возможных значений и их соответствующих значений.
+|python-api-socket.socket.settimeout|
+
+Изменено в версии 3.15: Принимает любое реальное число, а не только целое или
+плавающее.
+
+*python-api-socket.sethostname*
+
+socket.sethostname(name)
+
+Установите имя хоста машины на name. Это поднимет OSError, если у вас
+недостаточно прав.
+|python-api-OSError|
+
+Поднимает событие аудита socket.sethostname с аргументом name.
+|python-doc-library-sys|
+
+Доступность: Unix, а не Android
+|python-doc-library-intro|
+
+Добавлено в версии 3.3.
+
+*python-api-socket.if_nameindex*
+
+socket.if_nameindex()
+
+Возврат списка информации сетевого интерфейса (index int, строка имен) tuples.
+OSError, если системный вызов не срабатывает.
+|python-api-OSError|
+
+Доступность: Unix, Windows, а не WASI
+|python-doc-library-intro|
+
+Добавлено в версии 3.3.
+
+Изменено в версии 3.8: Добавлена поддержка Windows.
+
+Примечание
+
+В сетевых интерфейсах Windows разные имена в разных контекстах (все имена
+являются примерами):
+
+UUID: {FB605B73-AAC2-49A6-9A2F-25416AEA0573}
+
+Название: ethernet_32770
+
+Оригинальное название: vEthernet (nat)
+
+Описание: Hyper-V Virtual Ethernet Adapter
+
+Эта функция возвращает имена второй формы из списка, ethernet_32770 в этом
+примере.
+
+*python-api-socket.if_nametoindex*
+
+socket.if_nametoindex(if_name)
+
+Возврат индекса сетевого интерфейса, соответствующего имени интерфейса.
+OSError, если интерфейс с данным именем отсутствует.
+|python-api-OSError|
+
+Доступность: Unix, Windows, а не WASI
+|python-doc-library-intro|
+
+Добавлено в версии 3.3.
+
+Изменено в версии 3.8: Добавлена поддержка Windows.
+
+См. также
+
+«Имя интерфейса» — это имя, задокументированное в if_nameindex().
+|python-api-socket.if_nameindex|
+
+*python-api-socket.if_indextoname*
+
+socket.if_indextoname(if_index)
+
+Возврат имени сетевого интерфейса, соответствующего индексу интерфейса.
+OSError Если интерфейс с данным индексом отсутствует.
+|python-api-OSError|
+
+Доступность: Unix, Windows, а не WASI
+|python-doc-library-intro|
+
+Добавлено в версии 3.3.
+
+Изменено в версии 3.8: Добавлена поддержка Windows.
+
+См. также
+
+«Имя интерфейса» — это имя, задокументированное в if_nameindex().
+|python-api-socket.if_nameindex|
+
+*python-api-socket.send_fds*
+
+socket.send_fds(sock, buffers, fds[, flags[, address]])
+
+Отправьте список файловых дескрипторов fds поверх гнезда AF_UNIX sock.
+Параметр fds представляет собой последовательность файловых дескрипторов.
+Проконсультируйтесь с sendmsg() для документирования этих параметров.
+|python-api-socket.AF_UNIX| |python-api-socket.socket.sendmsg|
+
+Доступность: Unix, не WASI
+|python-doc-library-intro|
+
+Unix платформы, поддерживающие sendmsg() и SCM_RIGHTS механизм.
+|python-api-socket.socket.sendmsg|
+
+Добавлено в версии 3.9.
+
+*python-api-socket.recv_fds*
+
+socket.recv_fds(sock, bufsize, maxfds[, flags])
+
+Получать до maxfds файловые дескрипторы из гнезда AF_UNIX sock. Возврат (msg,
+list(fds), flags, addr). Проконсультируйтесь с recvmsg() для документирования
+этих параметров.
+|python-api-socket.AF_UNIX| |python-api-socket.socket.recvmsg|
+
+Доступность: Unix, не WASI
+|python-doc-library-intro|
+
+Unix платформы, поддерживающие recvmsg() и SCM_RIGHTS механизм.
+|python-api-socket.socket.recvmsg|
+
+Добавлено в версии 3.9.
+
+Примечание
+
+Любые усеченные целые числа в конце списка файловых дескрипторов.
+
+*python-doc-library-socket--socket-objects*
+
+Сокет-объекты
+
+*python-api-socket.socket*
+Перечень элементов: |python-members-api-socket.socket|
+
+class socket.socket(family=AF_INET, type=SOCK_STREAM, proto=0, fileno=None)
+
+Создать новое гнездо с использованием данного семейства адресов, типа гнезда и
+номера протокола. Семейство адресов должно быть AF_INET (по умолчанию),
+AF_INET6, AF_UNIX, AF_CAN, AF_PACKET или AF_RDS. Тип гнезда должен быть
+SOCK_STREAM (по умолчанию), SOCK_DGRAM, SOCK_RAW или, возможно, одной из
+других констант SOCK_. Номер протокола обычно равен нулю и может быть опущен
+или в случае, когда семейство адресов AF_CAN, протокол должен быть одним из
+CAN_RAW, CAN_BCM, CAN_ISOTP или CAN_J1939.
+|python-api-socket.AF_INET| |python-api-socket.AF_INET6|
+|python-api-socket.AF_UNIX| |python-api-socket.AF_CAN|
+|python-api-socket.AF_PACKET| |python-api-socket.AF_RDS|
+|python-api-socket.SOCK_STREAM| |python-api-socket.SOCK_DGRAM|
+|python-api-socket.SOCK_RAW| |python-api-socket.CAN_BCM|
+|python-api-socket.CAN_ISOTP| |python-api-socket.CAN_J1939|
+
+Если fileno указан, то значения для family, type и proto автоматически
+обнаруживаются из указанного дескриптора файлов. Автообнаружение может быть
+отменено вызовом функции с явными аргументами family, type или proto. Это
+влияет только на то, как Python представляет, например, возвращаемое значение
+socket.getpeername(), но не фактический ресурс ОС. В отличие от
+socket.fromfd(), fileno возвращает то же самое гнездо, а не дубликат. Это
+может помочь закрыть отдельное гнездо с использованием close().
+|python-api-socket.socket.getpeername| |python-api-socket.fromfd|
+|python-api-socket.socket.close|
+
+Вновь созданный сокет ненаследуемый.
+|python-doc-library-os|
+
+Поднимает событие аудита socket.__new__ с аргументами self, family, type,
+protocol.
+|python-doc-library-sys|
+
+Изменено в версии 3.3: Добавлена семья AF_CAN. Добавлена семья AF_RDS.
+
+Изменено в версии 3.4: Добавлен протокол CAN_BCM.
+
+Изменено в версии 3.4: Возвращенная розетка теперь не наследуется.
+
+Изменено в версии 3.7: Добавлен протокол CAN_ISOTP.
+
+Изменено в версии 3.7: Когда флаги битов SOCK_NONBLOCK или SOCK_CLOEXEC
+наносятся на type, они очищаются, и socket.type не будет отражать их. Они все
+равно передаются на базовую систему socket() вызова.
+|python-api-socket.SOCK_NONBLOCK| |python-api-socket.SOCK_CLOEXEC|
+|python-api-socket.socket.type|
+
+>
+    sock = socket.socket(
+        socket.AF_INET,
+        socket.SOCK_STREAM | socket.SOCK_NONBLOCK)
+<
+
+В ОС, поддерживающих SOCK_NONBLOCK, будет по-прежнему создаваться
+неблокирующий сокет, но sock.type будет настроен на socket.SOCK_STREAM.
+
+Изменено в версии 3.9: В протокол CAN_J1939 добавлена информация.
+
+Изменено в версии 3.10: Добавлен протокол IPPROTO_MPTCP.
+
+Объекты сокетов имеют следующие методы.За исключением makefile(), они
+соответствуют системным вызовам Unix, применимым к сокетам.
+|python-api-socket.socket.makefile|
+
+Изменено в версии 3.2: Добавлена поддержка протокола менеджер контекста. Выход
+из контекстного менеджера эквивалентен вызову close().
+|python-api-socket.socket.close|
+
+*python-api-socket.socket.accept*
+
+accept()
+
+На слушающем сокете примите очередное соединение. Метод возвращает
+(conn, address), где conn — новый сокет для обмена с клиентом, а address —
+его адрес. Сокет, на котором вызван accept(), продолжает принимать
+подключения. При истечении тайм-аута возникает TimeoutError, а при
+неблокирующем режиме и пустой очереди — BlockingIOError.
+Пример: |python-tcp|. Подробно: |python-api-socket.socket.settimeout|.
+
+Вновь созданный сокет ненаследуемый.
+|python-doc-library-os|
+
+Изменено в версии 3.4: Теперь розетка не наследуется.
+
+Изменено в версии 3.5: Если системный вызов прерывается и обработчик сигналов
+не поднимает исключение, то метод теперь повторяет системный вызов вместо
+увеличения исключения InterruptedError (см. PEP 475 для обоснования).
+|python-api-InterruptedError|
+
+*python-api-socket.socket.bind*
+
+bind(address)
+
+Привяжите сокет к локальному адресу перед listen() или при настройке UDP.
+Для IPv4 address — пара (host, port). Порт 0 означает, что порт выбирает ОС,
+узнать его можно через getsockname(). Метод возвращает None.
+Если адрес уже занят или недоступен, возникает OSError.
+Примеры: |python-tcp|, |python-udp|. См. |python-api-socket.socket.getsockname|.
+
+Поднимает событие аудита socket.bind с аргументами self, address.
+|python-doc-library-sys|
+
+Доступность: кроме WASI.
+|python-doc-library-intro|
+
+*python-api-socket.socket.close*
+
+close()
+
+Отметьте сокет закрытым. Базовый системный ресурс (например, дескриптор файла)
+также закрыт, когда все объекты файла из makefile() закрыты. Как только это
+произойдет, все будущие операции на объекте сокета потерпят неудачу. Удаленный
+конец больше не получит данные (после того, как данные в очереди будут смыты).
+|python-api-socket.socket.makefile|
+
+Сокеты автоматически закрываются при сборе мусора, но рекомендуется
+использовать close() или with вокруг них.
+|python-doc-reference-compound_stmts|
+
+Изменено в версии 3.6: OSError теперь повышается, если ошибка возникает при
+вызове базового close().
+|python-api-OSError|
+
+Примечание
+
+close() выпускает ресурс, связанный с соединением, но не обязательно закрывает
+соединение сразу.Если вы хотите своевременно закрыть соединение, позвоните
+shutdown() до close().
+|python-api-socket.socket.shutdown|
+
+*python-api-socket.socket.connect*
+
+connect(address)
+
+Подключайтесь к удаленному гнезду по address. Формат address зависит от
+семейства адресов — см. Семьи розеток.
+|python-doc-library-socket|
+
+Если соединение прерывается сигналом, способ ждет, пока соединение не
+завершится, или поднимает TimeoutError на тайм-ауте, если обработчик сигнала
+не поднимает исключение и гнездо блокируется или имеет тайм-аут. Для
+неблокирующих гнезд метод поднимает исключение InterruptedError, если
+соединение прерывается сигналом (или исключение, поднятое обработчиком
+сигнала).
+|python-api-TimeoutError| |python-api-InterruptedError|
+
+Поднимает событие аудита socket.connect с аргументами self, address.
+|python-doc-library-sys|
+
+Изменено в версии 3.5: Теперь метод ждет, пока соединение не завершится,
+вместо того, чтобы поднимать исключение InterruptedError, если соединение
+прерывается сигналом, обработчик сигнала не поднимает исключение, а гнездо
+блокируется или имеет тайм-аут (см. PEP 475 для обоснования).
+|python-api-InterruptedError|
+
+Доступность: не вазиат.
+|python-doc-library-intro|
+
+*python-api-socket.socket.connect_ex*
+
+connect_ex(address)
+
+Как и connect(address), но возвращают индикатор ошибки вместо того, чтобы
+поднимать исключение для ошибок, возвращаемых вызовом C-level connect()
+(другие проблемы, такие как «хост не найден», все еще могут вызывать
+исключения).Индикатор ошибки — 0, если операция удалась, в противном случае
+значение переменной errno. Это полезно для поддержки, например, асинхронных
+соединений.
+
+Поднимает событие аудита socket.connect с аргументами self, address.
+|python-doc-library-sys|
+
+Доступность: не вазиат.
+|python-doc-library-intro|
+
+*python-api-socket.socket.detach*
+
+detach()
+
+Поместите объект сокет в закрытое состояние, фактически не закрывая дескриптор
+файла. Дескриптор файла возвращается и может быть повторно использован для
+других целей.
+
+Добавлено в версии 3.2.
+
+*python-api-socket.socket.dup*
+
+dup()
+
+Дублируйте розетку.
+
+Вновь созданный сокет ненаследуемый.
+|python-doc-library-os|
+
+Изменено в версии 3.4: Теперь розетка не наследуется.
+
+Доступность: не вазиат.
+|python-doc-library-intro|
+
+*python-api-socket.socket.fileno*
+
+fileno()
+
+Возврат файлового дескриптора сокета (небольшое целое число) или -1 при
+отказе. select.select().
+|python-api-select.select|
+
+В Windows небольшое целое число, возвращенное этим методом, не может быть
+использовано там, где может быть использован дескриптор файла (например,
+os.fdopen()).
+|python-api-os.fdopen|
+
+*python-api-socket.socket.get_inheritable*
+
+get_inheritable()
+
+Получите Наследуемый флаг файлового дескриптора или ручки сокета: True, если
+сокет может быть унаследован в детских процессах, False, если он не может.
+|python-doc-library-os|
+
+Добавлено в версии 3.4.
+
+*python-api-socket.socket.getpeername*
+
+getpeername()
+
+Возврат удаленного адреса, к которому подключен сокет. Это полезно для
+выяснения номера порта удаленного сокета IPv4/v6, например. Формат
+возвращенного адреса зависит от семейства адресов — см. Семьи розеток. На
+некоторых системах эта функция не поддерживается.
+|python-doc-library-socket|
+
+*python-api-socket.socket.getsockname*
+
+getsockname()
+
+Возврат собственного адреса сокета. Это полезно для определения номера порта
+сокета IPv4/v6, например. Формат возвращенного адреса зависит от семейства
+адресов — см. Семьи розеток.
+|python-doc-library-socket|
+
+*python-api-socket.socket.getsockopt*
+
+getsockopt(level, optname[, buflen])
+
+Возврат значения данного варианта сокета (см. Unix man page getsockopt(2)).
+Необходимые символические константы (___ и т.д.) определены в этом модуле.
+Если buflen отсутствует, то предполагается целочисленное значение и функция
+возвращает его целочисленное значение. Если buflen присутствует, то он
+указывает максимальную длину буфера, используемого для приема опции, и этот
+буфер возвращается в качестве байтового объекта. Расшифровать содержимое
+буфера должен абонент (см. необязательный встроенный модуль struct для способа
+декодирования C-структур, закодированных в виде байтовых строк).
+|python-doc-library-socket| |python-api-module-struct|
+
+Доступность: не вазиат.
+|python-doc-library-intro|
+
+*python-api-socket.socket.getblocking*
+
+getblocking()
+
+Возврат True, если сокет находится в блокировочном режиме, False, если в
+неблокировочном.
+
+Это эквивалентно проверке socket.gettimeout()!= 0.
+
+Добавлено в версии 3.7.
+
+*python-api-socket.socket.gettimeout*
+
+gettimeout()
+
+Возврат тайм-аута в секундах (плавание), связанных с операциями сокетов, или
+None, если тайм-аут не установлен. Это отражает последний вызов на
+setblocking() или settimeout().
+|python-api-socket.socket.setblocking| |python-api-socket.socket.settimeout|
+
+*python-api-socket.socket.ioctl*
+
+ioctl(control, option)
+
+Метод ioctl() представляет собой ограниченный интерфейс к системному
+интерфейсу WSAIoctl. Для получения дополнительной информации обратитесь к
+Win32 Документация.
+
+На других платформах могут использоваться общие функции fcntl.fcntl() и
+fcntl.ioctl(); они принимают объект сокет в качестве своего первого аргумента.
+|python-api-fcntl.fcntl| |python-api-fcntl.ioctl|
+
+В настоящее время поддерживаются только следующие управляющие коды:
+SIO_RCVALL, SIO_KEEPALIVE_VALS и SIO_LOOPBACK_FAST_PATH.
+
+Доступность: Windows
+|python-doc-library-intro|
+
+Изменено в версии 3.6: Добавлено SIO_LOOPBACK_FAST_PATH.
+
+*python-api-socket.socket.listen*
+
+listen([backlog])
+
+Включить сервер для приема соединений. Если указан backlog, он должен быть не
+менее 0 (если он ниже, он установлен на 0); он указывает количество непринятых
+соединений, которые система позволит, прежде чем отказывать в новых
+соединениях. Если не указано, выбрано разумное значение по умолчанию.
+
+Доступность: не вазиат.
+|python-doc-library-intro|
+
+Изменено в версии 3.5: Параметр backlog теперь необязателен.
+
+*python-api-socket.socket.makefile*
+
+makefile(mode='r', buffering=None, *, encoding=None, errors=None,
+newline=None)
+
+Возврат File Object объект, связанного с гнездом.Точный возвращенный тип
+зависит от аргументов, приведенных к makefile(). Эти аргументы
+интерпретируются так же, как и встроенная функция open(), за исключением
+единственно поддерживаемых значений mode: 'r' (по умолчанию), 'w', 'b' или их
+комбинации.
+|python-api-open|
+
+Разъем должен быть в режиме блокировки; он может иметь тайм-аут, но внутренний
+буфер файлового объекта может оказаться в непоследовательном состоянии, если
+произойдет тайм-аут.
+
+Закрытие объекта файла, возвращенного makefile(), не закроет исходный сокет,
+если все другие объекты файла не были закрыты, и close() не был вызван на
+объект сокета.
+|python-api-socket.socket.close|
+
+Примечание
+
+В Windows файлоподобный объект, созданный makefile(), не может использоваться
+там, где ожидается файл с дескриптором файла, например, в виде потоковых
+аргументов subprocess.Popen().
+|python-api-subprocess.Popen|
+
+*python-api-socket.socket.recv*
+
+recv(bufsize[, flags])
+
+Прочитайте до bufsize байтов из сокета. Результат имеет тип bytes.
+В TCP один вызов может вернуть только часть сообщения. При bufsize > 0
+результат b"" означает, что другая сторона завершила отправку и буфер
+исчерпан. Флаги flags по умолчанию равны 0. При истечении тайм-аута
+возникает TimeoutError, а при неблокирующем чтении без данных —
+BlockingIOError. Пример цикла чтения: |python-tcp|.
+
+Прочитать два байта из соединённой пары сокетов ~
+>
+    import socket
+
+    sender, receiver = socket.socketpair()
+    with sender, receiver:
+        sender.settimeout(2)
+        receiver.settimeout(2)
+        sender.sendall(b"AB")
+        print(receiver.recv(1), receiver.recv(1))  # b'A' b'B'
+<
+Для пары сокетов не нужен внешний сервер. См. |python-api-socket.socketpair|.
+
+Изменено в версии 3.5: Если системный вызов прерывается и обработчик сигналов
+не поднимает исключение, то метод теперь повторяет системный вызов вместо
+увеличения исключения InterruptedError (см. PEP 475 для обоснования).
+|python-api-InterruptedError|
+
+*python-api-socket.socket.recvfrom*
+
+recvfrom(bufsize[, flags])
+
+Получите данные и адрес отправителя. Метод возвращает пару (data, address),
+где data имеет тип bytes. bufsize ограничивает размер результата, flags
+по умолчанию равен 0. Для UDP задайте достаточно большой bufsize: если
+датаграмма не помещается, ОС может усечь данные или сообщить об ошибке.
+При истечении тайм-аута возникает TimeoutError. Пример: |python-udp|.
+
+Изменено в версии 3.5: Если системный вызов прерывается и обработчик сигналов
+не поднимает исключение, то метод теперь повторяет системный вызов вместо
+увеличения исключения InterruptedError (см. PEP 475 для обоснования).
+|python-api-InterruptedError|
+
+Изменено в версии 3.7: Для многоадресного IPv6 адреса первый элемент address
+больше не содержит %scope_id часть. Для получения полного IPv6 адреса
+используют getnameinfo().
+|python-api-socket.getnameinfo|
+
+*python-api-socket.socket.recvmsg*
+
+recvmsg(bufsize[, ancbufsize[, flags]])
+
+Получать нормальные данные (до bufsize байт) и вспомогательные данные из
+гнезда. Аргумент ancbufsize устанавливает размер в байтах внутреннего буфера,
+используемого для приема вспомогательных данных; он по умолчанию равен 0, что
+означает, что никакие вспомогательные данные не будут получены.
+Соответствующие размеры буфера для вспомогательных данных могут быть
+рассчитаны с использованием CMSG_SPACE() или CMSG_LEN(), а элементы, которые
+не вписываются в буфер, могут быть усечены или отброшены. Аргумент flags по
+умолчанию равен 0 и имеет то же значение, что и для recv().
+|python-api-socket.CMSG_SPACE| |python-api-socket.CMSG_LEN|
+|python-api-socket.socket.recv|
+
+Возвратное значение представляет собой 4-х строку: (data, ancdata, msg_flags,
+address). Элемент data представляет собой объект bytes, содержащий не
+вспомогательные полученные данные. Элемент ancdata представляет собой список
+из нуля или более кортежей (cmsg_level, cmsg_type, cmsg_data), представляющих
+вспомогательные данные (сообщения управления), полученные: cmsg_level и
+cmsg_type представляют собой целые числа, указывающие уровень протокола и тип,
+специфичный для протокола соответственно, и cmsg_data представляет собой
+объект bytes, содержащий связанные данные. Элемент msg_flags представляет
+собой битовую ИЛИ различных флагов, указывающих условия на принятое сообщение;
+см. вашу системную документацию для деталей. Если приемное гнездо не
+подключено, address является адресом отправляющего гнезда, если таковой
+имеется; в противном случае его значение не определено.
+|python-api-bytes|
+
+В некоторых системах sendmsg() и recvmsg() могут использоваться для передачи
+файловых дескрипторов между процессами через разъем AF_UNIX. При использовании
+этого средства (часто ограничивается разъемами SOCK_STREAM) recvmsg()
+возвращает в своих вспомогательных данных элементы формы (socket.SOL_SOCKET,
+socket.SCM_RIGHTS, fds), где fds является объектом bytes, представляющим новые
+файловые дескрипторы в качестве двоичного массива родного типа C int. Если
+recvmsg() поднимает исключение после системного вызова возвращает, он сначала
+попытается закрыть любые файловые дескрипторы, полученные через этот механизм.
+|python-api-socket.socket.sendmsg| |python-api-socket.AF_UNIX|
+|python-api-socket.SOCK_STREAM| |python-api-bytes|
+
+Некоторые системы не указывают усеченную длину вспомогательных элементов
+данных, которые были получены только частично. Если элемент, по-видимому,
+выходит за пределы конца буфера, recvmsg() выдаст RuntimeWarning и вернет его
+часть, которая находится внутри буфера, при условии, что он не был усечен до
+начала связанных с ним данных.
+|python-api-RuntimeWarning|
+
+Системы, которые поддерживают SCM_RIGHTS механизм, следующая функция будет
+принимать maxfds файл дескрипторы, возвращающий данные сообщения и список,
+содержащий дескрипторы (при игнорировании неожиданных условий, таких как
+несвязанные сообщения управления). sendmsg().
+|python-api-socket.socket.sendmsg|
+
+>
+    import socket, array
+
+    def recv_fds(sock, msglen, maxfds):
+        fds = array.array("i")   # Array of ints
+        msg, ancdata, flags, addr = sock.recvmsg(msglen, socket.CMSG_LEN(maxfds * fds.itemsize))
+        for cmsg_level, cmsg_type, cmsg_data in ancdata:
+            if cmsg_level == socket.SOL_SOCKET and cmsg_type == socket.SCM_RIGHTS:
+                # Append data, ignoring any truncated integers at the end.
+                fds.frombytes(cmsg_data[:len(cmsg_data) - (len(cmsg_data) % fds.itemsize)])
+        return msg, list(fds)
+<
+
+Доступность: Unix.
+|python-doc-library-intro|
+
+Большинство платформ Unix.
+
+Добавлено в версии 3.3.
+
+Изменено в версии 3.5: Если системный вызов прерывается и обработчик сигналов
+не поднимает исключение, то метод теперь повторяет системный вызов вместо
+увеличения исключения InterruptedError (см. PEP 475 для обоснования).
+|python-api-InterruptedError|
+
+*python-api-socket.socket.recvmsg_into*
+
+recvmsg_into(buffers[, ancbufsize[, flags]])
+
+Получать нормальные данные и вспомогательные данные из гнезда, ведая себя как
+recvmsg(), но разбрасывать не вспомогательные данные в ряд буферов вместо
+возвращения нового объекта байтов. Аргумент buffers должен быть итерируемым из
+объектов, которые экспортируют записываемые буферы (например, объекты
+bytearray); они будут заполнены последовательными фрагментами не
+вспомогательных данных, пока все не будет написано или не будет больше
+буферов. Операционная система может установить ограничение (значение sysconf()
+SC_IOV_MAX) на количество буферов, которые могут быть использованы. Аргументы
+ancbufsize и flags имеют то же значение, что и для recvmsg().
+|python-api-socket.socket.recvmsg| |python-api-bytearray|
+|python-api-os.sysconf|
+
+Возвратное значение представляет собой 4-х строку: (nbytes, ancdata,
+msg_flags, address), где nbytes — общее количество байтов не вспомогательных
+данных, записанных в буферы, а ancdata, msg_flags и address — то же самое, что
+и для recvmsg().
+|python-api-socket.socket.recvmsg|
+
+Пример:
+
+>
+    >>> import socket
+    >>> s1, s2 = socket.socketpair()
+    >>> b1 = bytearray(b'----')
+    >>> b2 = bytearray(b'0123456789')
+    >>> b3 = bytearray(b'--------------')
+    >>> s1.send(b'Mary had a little lamb')
+    22
+    >>> s2.recvmsg_into([b1, memoryview(b2)[2:9], b3])
+    (22, [], 0, None)
+    >>> [b1, b2, b3]
+    [bytearray(b'Mary'), bytearray(b'01 had a 9'), bytearray(b'little lamb---')]
+<
+
+Доступность: Unix.
+|python-doc-library-intro|
+
+Большинство платформ Unix.
+
+Добавлено в версии 3.3.
+
+*python-api-socket.socket.recvfrom_into*
+
+recvfrom_into(buffer[, nbytes[, flags]])
+
+Получать данные из гнезда, записывая его в buffer вместо создания нового
+байтринга. Возвратное значение - пара (nbytes, address), где nbytes -
+количество принятых байтов и address - адрес разъема, отправляющего данные.
+См. страницу recv(2) руководства Unix по смыслу необязательного аргумента
+flags; он по умолчанию равен нулю. Формат address зависит от семейства адресов
+- см. Семьи розеток.
+|python-doc-library-socket|
+
+*python-api-socket.socket.recv_into*
+
+recv_into(buffer[, nbytes[, flags]])
+
+Получать до nbytes байтов из гнезда, сохраняя данные в буфер, а не создавая
+новый байтринг. Если nbytes не указан (или 0), принимать до размера,
+доступного в данном буфере. Возвращает количество полученных байтов. См.
+страницу recv(2) руководства Unix по смыслу необязательного аргумента flags;
+он по умолчанию равен нулю.
+
+*python-api-socket.socket.send*
+
+send(bytes[, flags])
+
+Отправляйте данные в сокет. Сокет должен быть подключен к удаленному сокету.
+Необязательный аргумент flags имеет то же значение, что и для recv().
+Возвращает количество отправленных байтов. Заявки отвечают за проверку того,
+что все данные отправлены; если только часть данных была передана, то
+приложение должно попытаться доставить оставшиеся данные. Для получения
+дополнительной информации по этой теме обратитесь к Программирование сокетов
+HOWTO.
+|python-api-socket.socket.recv|
+
+Изменено в версии 3.5: Если системный вызов прерывается и обработчик сигналов
+не поднимает исключение, то метод теперь повторяет системный вызов вместо
+увеличения исключения InterruptedError (см. PEP 475 для обоснования).
+|python-api-InterruptedError|
+
+*python-api-socket.socket.sendall*
+
+sendall(bytes[, flags])
+
+Передайте байты через подключённый сокет. Метод продолжает отправку,
+пока ОС не примет все байты, и возвращает None при успехе.
+Аргумент flags по умолчанию равен 0. Возможны TimeoutError по истечении
+тайм-аута и OSError при разрыве соединения. После ошибки число уже
+переданных байтов неизвестно. Пример отправки и чтения: |python-tcp|.
+|python-api-socket.socket.recv| |python-api-socket.socket.send|
+
+Изменено в версии 3.5: Время ожидания сокетов больше не сбрасывается каждый
+раз, когда данные отправляются успешно. Теперь время ожидания сокетов является
+максимальной общей продолжительностью для отправки всех данных.
+
+Изменено в версии 3.5: Если системный вызов прерывается и обработчик сигналов
+не поднимает исключение, то метод теперь повторяет системный вызов вместо
+увеличения исключения InterruptedError (см. PEP 475 для обоснования).
+|python-api-InterruptedError|
+
+*python-api-socket.socket.sendto*
+
+sendto(bytes, address)
+
+sendto(bytes, flags, address)
+
+Передайте данные через сокет с указанием адреса получателя. Для UDP
+соединение заранее устанавливать не требуется. address для IPv4 —
+пара (host, port). flags по умолчанию равен 0. Метод возвращает число
+отправленных байтов. Слишком большая датаграмма может вызвать OSError.
+Пример запроса и ответа: |python-udp|.
+
+Поднимает событие аудита socket.sendto с аргументами self, address.
+|python-doc-library-sys|
+
+Изменено в версии 3.5: Если системный вызов прерывается и обработчик сигналов
+не поднимает исключение, то метод теперь повторяет системный вызов вместо
+увеличения исключения InterruptedError (см. PEP 475 для обоснования).
+|python-api-InterruptedError|
+
+*python-api-socket.socket.sendmsg*
+
+sendmsg(buffers[, ancdata[, flags[, address]]])
+
+Отправляйте нормальные и вспомогательные данные в гнездо, собирая не
+вспомогательные данные из серии буферов и конкатенируя их в одно сообщение.
+Аргумент buffers указывает не вспомогательные данные как итерируемые из
+байтоподобные объекты (например, объекты bytes); операционная система может
+установить ограничение (значение sysconf() SC_IOV_MAX) на количество буферов,
+которые могут быть использованы. Аргумент ancdata указывает вспомогательные
+данные (контрольные сообщения) как итерируемые из нуля или более кортежей
+(cmsg_level, cmsg_type, cmsg_data), где cmsg_level и cmsg_type являются целыми
+числами, определяющими уровень протокола и тип протокола соответственно, и
+cmsg_data - байтоподобный объект, содержащий связанные данные. Обратите
+внимание, что некоторые системы (в частности, системы без CMSG_SPACE()) могут
+поддерживать отправку только одного управляющего сообщения на вызов. Аргумент
+flags по умолчанию равен 0 и имеет то же значение, что и для send(). Если
+address поставляется, а не None, он устанавливает адрес назначения для
+сообщения. Возвратное значение - это количество байтов отправленных не
+вспомогательных данных.
+|python-api-bytes| |python-api-os.sysconf| |python-api-socket.CMSG_SPACE|
+|python-api-socket.socket.send|
+
+Следующая функция отправляет список файловых дескрипторов fds через гнездо
+AF_UNIX на системы, поддерживающие механизм SCM_RIGHTS. См. также recvmsg().
+|python-api-socket.AF_UNIX| |python-api-socket.socket.recvmsg|
+
+>
+    import socket, array
+
+    def send_fds(sock, msg, fds):
+        return sock.sendmsg([msg], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", fds))])
+<
+
+Доступность: Unix, не WASI
+|python-doc-library-intro|
+
+Большинство платформ Unix.
+
+Поднимает событие аудита socket.sendmsg с аргументами self, address.
+|python-doc-library-sys|
+
+Добавлено в версии 3.3.
+
+Изменено в версии 3.5: Если системный вызов прерывается и обработчик сигналов
+не поднимает исключение, то метод теперь повторяет системный вызов вместо
+увеличения исключения InterruptedError (см. PEP 475 для обоснования).
+|python-api-InterruptedError|
+
+*python-api-socket.socket.sendmsg_afalg*
+
+sendmsg_afalg([msg, ]*, op[, iv[, assoclen[, flags]]])
+
+Специализированная версия sendmsg() для сокета AF_ALG. Режим установки, IV,
+AEAD, связанная с длиной данных и флаги для сокета AF_ALG.
+|python-api-socket.socket.sendmsg| |python-api-socket.AF_ALG|
+
+Доступность: Linux >= 2.6.38.
+|python-doc-library-intro|
+
+Добавлено в версии 3.6.
+
+*python-api-socket.socket.sendfile*
+
+sendfile(file, offset=0, count=None)
+
+Отправьте файл до тех пор, пока не будет достигнут EOF с помощью
+высокопроизводительного os.sendfile и верните общее количество байтов, которые
+были отправлены. file должен быть обычным файловым объектом, открытым в
+двоичном режиме. Если os.sendfile недоступен (например, Windows) или file не
+является обычным файлом, send() будет использоваться вместо этого. offset
+сообщает, откуда начать чтение файла. Если указано, count - общее количество
+байтов для передачи, а не для отправки файла до тех пор, пока не будет
+достигнут EOF. Положение файла обновляется по возвращении или также в случае
+ошибки, в котором file.tell() может быть использован для определения
+количества байтов, которые были отправлены. Разъем должен быть типа
+SOCK_STREAM. Неблокирующие разъемы не являются Поддерживается.
+|python-api-os.sendfile| |python-api-socket.socket.send|
+|python-api-io.IOBase.tell| |python-api-socket.SOCK_STREAM|
+
+Добавлено в версии 3.5.
+
+*python-api-socket.socket.set_inheritable*
+
+set_inheritable(inheritable)
+
+Установите Наследуемый флаг дескриптора файла сокет или ручку сокета.
+|python-doc-library-os|
+
+Добавлено в версии 3.4.
+
+*python-api-socket.socket.setblocking*
+
+setblocking(flag)
+
+Режим блокировки или неблокировки сокета: если flag является ложным, сокет
+настроен на режим неблокировки, а также на режим блокировки.
+
+Этот метод является сокращением для некоторых вызовов settimeout():
+|python-api-socket.socket.settimeout|
+
+sock.setblocking(True) эквивалентен sock.settimeout(None)
+
+sock.setblocking(False) эквивалентен sock.settimeout(0.0)
+
+Изменено в версии 3.7: Этот метод больше не использует флаг SOCK_NONBLOCK на
+socket.type.
+|python-api-socket.SOCK_NONBLOCK| |python-api-socket.socket.type|
+
+*python-api-socket.socket.settimeout*
+
+settimeout(value)
+
+Установить тайм-аут на операции блокировки сокетов. Аргумент value может быть
+неотрицательным вещественным числом, выражающим секунды, или None. Если дано
+ненулевое значение, последующие операции сокетов поднимут исключение timeout,
+если период тайм-аута value прошёл до завершения операции. Если дано ноль, то
+сокет помещается в неблокирующий режим. Если дано None, то сокет помещается в
+блокирующий режим.
+|python-api-socket.timeout|
+
+Для получения дополнительной информации, пожалуйста, обратитесь к Заметки о
+тайм-ауте в Socket.
+|python-doc-library-socket|
+
+Изменено в версии 3.7: Этот метод больше не переключает флаг SOCK_NONBLOCK на
+socket.type.
+|python-api-socket.SOCK_NONBLOCK| |python-api-socket.socket.type|
+
+Изменено в версии 3.15: Принимает любое реальное число, а не только целое или
+плавающее.
+
+*python-api-socket.socket.setsockopt*
+
+setsockopt(level, optname, value: int | Buffer)
+
+setsockopt(level, optname, None, optlen: int)
+
+Установите значение данного варианта сокета (см. официальную страницу Unix
+setsockopt(2)). Необходимые символические константы определены в этом модуле
+(SO_* и т. д. <socket-unix-constants>). Значение может быть целым числом, None
+или байтообразный объект, представляющим буфер. В последнем случае абоненту
+необходимо убедиться, что байтсеринг содержит правильные биты (см.
+дополнительный встроенный модуль struct для способа кодирования структур C в
+виде байтрингов). Когда value установлен на None, требуется аргумент optlen.
+Это эквивалентно вызову функции setsockopt() C с optval=NULL и optlen=optlen.
+|python-api-module-struct|
+
+Изменено в версии 3.5: Теперь Writable байтообразный объект будет доступен.
+
+Изменено в версии 3.6: Добавлена форма setockopt (level, optname, None,
+optlen: int).
+
+Доступность: не вазиат.
+|python-doc-library-intro|
+
+*python-api-socket.socket.shutdown*
+
+shutdown(how)
+
+Отключите одну или обе половины соединения. Если how - SHUT_RD, дальнейшие
+приемы запрещены. Если how - SHUT_WR, дальнейшие отправки запрещены. Если how
+- SHUT_RDWR, дальнейшие отправки и приемы запрещены.
+|python-api-socket.SHUT_RD| |python-api-socket.SHUT_WR|
+|python-api-socket.SHUT_RDWR|
+
+Доступность: не вазиат.
+|python-doc-library-intro|
+
+*python-api-socket.socket.share*
+
+share(process_id)
+
+Дублировать сокет и подготовить его к совместному использованию с целевым
+процессом.Целевой процесс должен быть обеспечен process_id. Полученный
+байтовый объект может затем быть передан целевому процессу с использованием
+некоторой формы межпроцессной связи, и сокет может быть воссоздан там с
+использованием fromshare(). Как только этот метод был назван, безопасно
+закрыть сокет, поскольку операционная система уже продублировала его для
+целевого процесса.
+|python-api-socket.fromshare|
+
+Доступность: Windows.
+|python-doc-library-intro|
+
+Добавлено в версии 3.3.
+
+Обратите внимание, что нет методов read() или write(); используйте recv() и
+send() без аргумента flags.
+|python-api-socket.socket.recv| |python-api-socket.socket.send|
+
+Объекты сокетов также имеют эти (только для чтения) атрибуты, которые
+соответствуют значениям, данным конструктору socket.
+
+*python-api-socket.socket.family*
+
+family
+
+Семья Сокет.
+
+*python-api-socket.socket.type*
+
+type
+
+Тип розетки.
+
+*python-api-socket.socket.proto*
+
+proto
+
+Протокол розетки.
+
+*python-api-socket.SocketType*
+
+class socket.SocketType
+
+Базовый класс типа socket, реэкспортированный из _socket. Проверка экземпляра,
+такого как isinstance(socket(...), SocketType), верна, но SocketType не
+совпадает с type(socket(...)), который сам по себе является socket.
+|python-api-socket.socket|
+
+*python-doc-library-socket--notes-on-socket-timeouts*
+
+Заметки о тайм-ауте в Socket
+
+Объект сокетов может находиться в одном из трех режимов: блокировка,
+неблокировка или тайм-аут. Сокеты по умолчанию всегда создаются в режиме
+блокировки, но это можно изменить, позвонив setdefaulttimeout().
+|python-api-socket.setdefaulttimeout|
+
+В режиме блокировки блокировка операций до завершения или система возвращает
+ошибку (например, соединение отсрочено).
+
+В режиме неблокировки операции выходят из строя (с ошибкой, которая, к
+сожалению, зависит от системы), если они не могут быть завершены немедленно:
+функции модуля select могут использоваться для определения того, когда и
+доступен ли сокет для чтения или записи.
+|python-api-module-select|
+
+В режиме тайм-аута операции выходят из строя, если они не могут быть завершены
+в течение тайм-аута, указанного для разъема (они поднимают исключение timeout)
+или если система возвращает ошибку.
+|python-api-socket.timeout|
+
+Примечание
+
+На уровне операционной системы, сокеты в режиме тайм-аута устанавливаются
+внутри в режиме неблокировки. Также режимы блокировки и тайм-аута совместно
+используются между дескрипторами файлов и объектами сокетов, которые относятся
+к одной и той же конечной точке сети. Эта деталь реализации может иметь
+видимые последствия, если, например, вы решите использовать fileno() сокет.
+|python-api-socket.socket.fileno|
+
+*python-doc-library-socket--timeouts-and-the-connect-method*
+
+Тайм-ауты и метод connect
+
+Операция connect() также зависит от настройки тайм-аута, и в целом
+рекомендуется позвонить settimeout() перед вызовом connect() или передать
+параметр тайм-аута create_connection(). Однако стек системной сети также может
+вернуть ошибку тайм-аута соединения независимо от любой настройки тайм-аута
+сокета Python.
+|python-api-socket.socket.connect| |python-api-socket.socket.settimeout|
+|python-api-socket.create_connection|
+
+*python-doc-library-socket--timeouts-and-the-accept-method*
+
+Тайм-ауты и метод accept
+
+Если getdefaulttimeout() не None, розетки, возвращенные методом accept(),
+наследуют этот тайм-аут. В противном случае поведение зависит от настроек
+прослушивающего розетки:
+|python-api-socket.getdefaulttimeout| |python-api-None|
+|python-api-socket.socket.accept|
+
+если подслушивающее гнездо находится в режиме блокировки или в режиме
+тайм-аута, то розетка, возвращенная accept(), находится в режиме блокировки;
+|python-api-socket.socket.accept|
+
+Если прослушивающее гнездо находится в неблокирующем режиме, находится ли
+возвращаемое accept() гнездо в блокировочном или неблокирующем режиме, зависит
+от операционной системы.Если вы хотите обеспечить кроссплатформенное
+поведение, рекомендуется вручную переопределить эту настройку.
+|python-api-socket.socket.accept|
+
+*python-doc-library-socket--example*
+
+Пример
+
+Вот четыре минимальных примера программ с использованием протокола TCP/IP:
+сервер, который перекликается со всеми данными, которые он получает обратно
+(обслуживание только одного клиента), и клиент, использующий его. Обратите
+внимание, что сервер должен выполнять последовательность socket(), bind(),
+listen(), accept() (возможно, повторяя accept() для обслуживания более одного
+клиента), в то время как клиенту нужна только последовательность socket(),
+connect(). Также обратите внимание, что сервер не sendall() / recv() на
+розетке, которую он слушает, а на новом розетке, возвращенном accept().
+|python-api-socket.socket| |python-api-socket.socket.bind|
+|python-api-socket.socket.listen| |python-api-socket.socket.accept|
+|python-api-socket.socket.connect| |python-api-socket.socket.sendall|
+|python-api-socket.socket.recv|
+
+Первые два варианта поддерживают только IPv4.
+
+>
+    # Echo server program
+    import socket
+
+    HOST = ''                 # Symbolic name meaning all available interfaces
+    PORT = 50007              # Arbitrary non-privileged port
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind((HOST, PORT))
+        s.listen(1)
+        conn, addr = s.accept()
+        with conn:
+            print('Connected by', addr)
+            while True:
+                data = conn.recv(1024)
+                if not data: break
+                conn.sendall(data)
+<
+
+>
+    # Echo client program
+    import socket
+
+    HOST = 'daring.cwi.nl'    # The remote host
+    PORT = 50007              # The same port as used by the server
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.connect((HOST, PORT))
+        s.sendall(b'Hello, world')
+        data = s.recv(1024)
+    print('Received', repr(data))
+<
+
+Следующие два примера идентичны вышеперечисленным, но поддерживают как IPv4,
+так и IPv6. Серверная сторона будет слушать первое доступное семейство адресов
+(она должна слушать оба вместо этого). На большинстве систем, готовых к IPv6,
+IPv6 будет иметь приоритет и сервер может не принимать трафик IPv4. Клиентская
+сторона будет пытаться подключиться ко всем адресам, возвращенным в результате
+разрешения имени, и отправляет трафик на первый, успешно подключенный.
+
+>
+    # Echo server program
+    import socket
+    import sys
+
+    HOST = None               # Symbolic name meaning all available interfaces
+    PORT = 50007              # Arbitrary non-privileged port
+    s = None
+    for res in socket.getaddrinfo(HOST, PORT, socket.AF_UNSPEC,
+                                  socket.SOCK_STREAM, 0, socket.AI_PASSIVE):
+        af, socktype, proto, canonname, sa = res
+        try:
+            s = socket.socket(af, socktype, proto)
+        except OSError as msg:
+            s = None
+            continue
+        try:
+            s.bind(sa)
+            s.listen(1)
+        except OSError as msg:
+            s.close()
+            s = None
+            continue
+        break
+    if s is None:
+        print('could not open socket')
+        sys.exit(1)
+    conn, addr = s.accept()
+    with conn:
+        print('Connected by', addr)
+        while True:
+            data = conn.recv(1024)
+            if not data: break
+            conn.send(data)
+<
+
+>
+    # Echo client program
+    import socket
+    import sys
+
+    HOST = 'daring.cwi.nl'    # The remote host
+    PORT = 50007              # The same port as used by the server
+    s = None
+    for res in socket.getaddrinfo(HOST, PORT, socket.AF_UNSPEC, socket.SOCK_STREAM):
+        af, socktype, proto, canonname, sa = res
+        try:
+            s = socket.socket(af, socktype, proto)
+        except OSError as msg:
+            s = None
+            continue
+        try:
+            s.connect(sa)
+        except OSError as msg:
+            s.close()
+            s = None
+            continue
+        break
+    if s is None:
+        print('could not open socket')
+        sys.exit(1)
+    with s:
+        s.sendall(b'Hello, world')
+        data = s.recv(1024)
+    print('Received', repr(data))
+<
+
+Следующий пример показывает, как написать очень простой сетевой сниффер с
+необработанными розетками на Windows. В примере требуются привилегии
+администратора для изменения интерфейса:
+
+>
+    import socket
+
+    # the public network interface
+    HOST = socket.gethostbyname(socket.gethostname())
+
+    # create a raw socket and bind it to the public interface
+    s = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_IP)
+    s.bind((HOST, 0))
+
+    # Include IP headers
+    s.setsockopt(socket.IPPROTO_IP, socket.IP_HDRINCL, 1)
+
+    # receive all packets
+    s.ioctl(socket.SIO_RCVALL, socket.RCVALL_ON)
+
+    # receive a packet
+    print(s.recvfrom(65565))
+
+    # disabled promiscuous mode
+    s.ioctl(socket.SIO_RCVALL, socket.RCVALL_OFF)
+<
+
+Следующий пример показывает, как использовать интерфейс сокетов для связи с
+сетью CAN с использованием протокола необработанных сокетов. Для использования
+CAN с протоколом диспетчера вещания вместо этого откройте сокет с:
+
+>
+    socket.socket(socket.AF_CAN, socket.SOCK_DGRAM, socket.CAN_BCM)
+<
+
+После связывания (CAN_RAW) или подключения (CAN_BCM) сокета, вы можете
+использовать операции socket.send() и socket.recv() (и их аналоги) на объекте
+сокета, как обычно.
+|python-api-socket.CAN_BCM| |python-api-socket.socket.send|
+|python-api-socket.socket.recv|
+
+Этот последний пример может потребовать особых привилегий:
+
+>
+    import socket
+    import struct
+
+
+    # CAN frame packing/unpacking (see 'struct can_frame' in <linux/can.h>)
+
+    can_frame_fmt = "=IB3x8s"
+    can_frame_size = struct.calcsize(can_frame_fmt)
+
+    def build_can_frame(can_id, data):
+        can_dlc = len(data)
+        data = data.ljust(8, b'\x00')
+        return struct.pack(can_frame_fmt, can_id, can_dlc, data)
+
+    def dissect_can_frame(frame):
+        can_id, can_dlc, data = struct.unpack(can_frame_fmt, frame)
+        return (can_id, can_dlc, data[:can_dlc])
+
+
+    # create a raw socket and bind it to the 'vcan0' interface
+    s = socket.socket(socket.AF_CAN, socket.SOCK_RAW, socket.CAN_RAW)
+    s.bind(('vcan0',))
+
+    while True:
+        cf, addr = s.recvfrom(can_frame_size)
+
+        print('Received: can_id=%x, can_dlc=%x, data=%s' % dissect_can_frame(cf))
+
+        try:
+            s.send(cf)
+        except OSError:
+            print('Error sending CAN frame')
+
+        try:
+            s.send(build_can_frame(0x01, b'\x01\x02\x03'))
+        except OSError:
+            print('Error sending CAN frame')
+<
+
+Несколько раз запускать пример с слишком маленькой задержкой между казнями,
+может привести к этой ошибке:
+
+>
+    OSError: [Errno 98] Address already in use
+<
+
+Это связано с тем, что предыдущее исполнение оставило розетку в состоянии
+TIME_WAIT и не может быть немедленно использовано повторно.
+
+Существует флаг socket, чтобы предотвратить это, socket.SO_REUSEADDR:
+
+>
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind((HOST, PORT))
+<
+
+Флаг SO_REUSEADDR говорит ядру повторно использовать локальный разъем в
+состоянии TIME_WAIT, не дожидаясь истечения его естественного тайм-аута.
+
+См. также
+
+Для введения в программирование сокетов (в C) см. следующие документы:
+
+Вводный учебник по межпроцессной коммуникации 4.3BSD, Стюарт Сехрест
+
+Продвинутый учебник по межпроцессной коммуникации 4.3BSD, Сэмюэл Леффлер и др.
+
+Как в руководстве UNIX Programmer, так и в Дополнительных документах 1
+(разделы PS1:7 и PS1:8).Справочный материал для платформы для различных
+системных вызовов, связанных с сокетами, также является ценным источником
+информации о деталях семантики сокетов. Для Unix обратитесь к страницам
+руководства; для Windows см. спецификацию WinSock (или Winsock 2). Для API,
+готовых к IPv6, читатели могут захотеть обратиться к RFC 3493 под названием
+Основные расширения интерфейса сокетов для IPv6.
+
+
+vim:tw=78:ts=8:ft=help:norl:

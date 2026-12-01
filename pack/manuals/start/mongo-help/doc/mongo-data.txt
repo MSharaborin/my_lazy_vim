@@ -1,0 +1,198 @@
+ИНДЕКСЫ И EXPLAIN                                *mongo-indexing* *mongo-индексы*
+
+Составной индекс полезен для запросов по ведущим полям. Проверяйте
+совместимость с фильтром, диапазоном и сортировкой. Для частого
+сочетания equality, sort и range сверяйте порядок по принципу ESR
+с реальным executionStats. Индексы занимают место и удорожают запись.
+
+База. Создаём индекс и явно выбираем его для учебного плана:
+>
+    db.orders.createIndex({ status: 1, total: -1, _id: 1 },
+                          { name: "orders_status_total" });
+    {
+      const explain = db.orders.find({ status: "paid", total: { $gte: 1000 } })
+        .sort({ total: -1, _id: 1 })
+        .hint("orders_status_total").explain("executionStats");
+      print(explain.executionStats.nReturned);
+    }
+<
+Ожидается 2. В рабочем запросе сначала смотрите план без hint.
+Сравнивайте nReturned, totalKeysExamined и totalDocsExamined.
+Точное дерево и имена стадий зависят от версии и движка. explain
+объясняет выбранный запрос, режим executionStats выполняет чтение
+для измерений. Для команд записи проверьте особенности explain.
+
+unique ограничивает дубли, а попытка создать unique-индекс при
+уже существующих дубликатах завершится ошибкой. partialFilterExpression
+ограничивает набор индексируемых документов. Узнайте, гарантирует ли
+фильтр запроса условия частичного индекса. Multikey индексирует элементы
+массива. В составном multikey учитывайте ограничения параллельных массивов.
+TTL-индекс по дате с expireAfterSeconds: 0 использует её как срок
+истечения, удаление выполняется фоново. См. |mongo-api-createIndex|.
+
+МОДЕЛЬ, ВАЛИДАЦИЯ И ВРЕМЕННЫЕ РЯДЫ                    *mongo-schema* *mongo-схема*
+
+Вложение подходит для совместного чтения ограниченного набора дочерних
+значений. Раздельные коллекции подходят для раздельного роста и
+жизненного цикла. MongoDB не проверяет внешние ключи автоматически.
+При ссылках закладывайте проверки приложения и при необходимости
+совместную транзакцию. У больших массивов учитывайте размер документа.
+
+Следующий блок запускайте один раз в пустой учебной базе. Он
+принимает корректный документ и печатает 121 при следующей попытке:
+>
+    db.createCollection("inventory_checked", {
+      validator: { $jsonSchema: {
+        bsonType: "object",
+        required: ["sku", "qty"],
+        properties: {
+          sku: { bsonType: "string" },
+          qty: { bsonType: "int", minimum: 0 }
+        }
+      } }
+    });
+    db.inventory_checked.insertOne({ _id: 1, sku: "pen", qty: Int32(42) });
+    try {
+      db.inventory_checked.insertOne({ _id: 2, sku: "bag", qty: Int32(-1) });
+    } catch (error) {
+      if (error.code !== 121) throw error;
+      print(error.code);
+    }
+<
+По умолчанию validationAction "error" отвергает нарушившую схему
+запись. Для миграции сначала проверьте существующие документы,
+затем измените проверку командой collMod. $jsonSchema поддерживает
+свой набор правил BSON и JSON Schema. См. |mongo-query-jsonSchema|.
+
+Для датчиков с полем времени подходит time-series collection:
+>
+    db.createCollection("readings", {
+      timeseries: { timeField: "ts", metaField: "sensor", granularity: "minutes" }
+    });
+    db.readings.insertOne({
+      ts: ISODate("2026-11-26T00:00:00Z"), sensor: "room-1", value: 42
+    });
+    print(db.readings.findOne({ sensor: "room-1" }).value);
+<
+Вывод — 42. Стабильные метаданные группируют измерения. Для выбора
+этого типа коллекции учитывайте ограничения на обновления и индексы.
+
+ТРАНЗАКЦИИ И СОГЛАСОВАННОСТЬ                  *mongo-transactions* *mongo-транзакции*
+
+Запись одного документа атомарна. Для нескольких документов
+транзакция требует replica set или sharded cluster. Создайте
+локальный учебный replica set из |mongo-replication|.
+
+База для этого примера отдельная. После перевода 20 получатся [50, 40]:
+>
+    db.accounts_demo.replaceOne({ _id: 1 }, { _id: 1, balance: 70 }, { upsert: true });
+    db.accounts_demo.replaceOne({ _id: 2 }, { _id: 2, balance: 20 }, { upsert: true });
+    {
+      const session = db.getMongo().startSession();
+      try {
+        const accounts = session.getDatabase(db.getName()).accounts_demo;
+        session.startTransaction({
+          readConcern: { level: "snapshot" },
+          writeConcern: { w: "majority" }
+        });
+        try {
+          const debit = accounts.updateOne(
+            { _id: 1, balance: { $gte: 20 } }, { $inc: { balance: -20 } }
+          );
+          const credit = accounts.updateOne({ _id: 2 }, { $inc: { balance: 20 } });
+          if (debit.matchedCount !== 1 || credit.matchedCount !== 1) {
+            throw Error("Перевод не выполнен");
+          }
+        } catch (error) {
+          session.abortTransaction();
+          throw error;
+        }
+        session.commitTransaction();
+      } finally {
+        session.endSession();
+      }
+    }
+    printjson(db.accounts_demo.find().sort({ _id: 1 }).toArray().map(d => d.balance));
+<
+readPreference задаёт выбор узла. readConcern описывает допустимый
+снимок чтения. writeConcern определяет подтверждение записи.
+Внутри транзакции задавайте эти параметры на уровне транзакции,
+где это поддерживается. Удерживайте транзакции короткими.
+
+TransientTransactionError обычно означает повтор всей транзакции.
+UnknownTransactionCommitResult требует обработки неопределённого
+результата фиксации, обычно повторяют commit. В приложении используйте
+API транзакций соответствующего драйвера и учитывайте повтор
+внешних побочных действий. См. |mongo-replication|.
+
+ПОТОКИ ИЗМЕНЕНИЙ                                  *mongo-changes* *mongo-изменения*
+
+watch(pipeline, options) возвращает change stream для replica set
+или sharded cluster. operationType сообщает тип события, documentKey —
+идентификатор. _id события является непрозрачным resume token.
+Для обработки обновлений настройте fullDocument или нужный режим
+предыдущего образа согласно требованиям коллекции.
+
+Пример требует локального replica set и печатает insert, затем true:
+>
+    {
+      const id = ObjectId();
+      const stream = db.events_demo.watch([
+        { $match: { operationType: "insert", "documentKey._id": id } }
+      ], { maxAwaitTimeMS: 300 });
+      try {
+        stream.tryNext();
+        db.events_demo.insertOne({ _id: id, message: "пример" });
+        const change = stream.next();
+        print(change.operationType);
+        print(change.documentKey._id.equals(id));
+      } finally {
+        stream.close();
+      }
+    }
+<
+tryNext устанавливает курсор до записи. mongosh может показать предупреждение
+перед next, так как этот вызов ждёт появления события. Храните resume token после
+успешной обработки, а при повторной доставке делайте обработчик
+идемпотентным. Для восстановления нужна история в oplog. Ошибки
+отдельных событий и переподключений обрабатывайте по правилам драйвера.
+См. |mongo-api-watch| и |mongo-stage-changeStream|.
+
+ПОИСК ПО ТЕКСТУ И КООРДИНАТАМ                       *mongo-search-data* *mongo-поиск*
+
+На локальной учебной базе $text использует индекс типа text.
+Результат — ["Green Tea"]. default_language: "none" сохраняет
+исходные слова без поиска по основам и без исключения стоп-слов.
+>
+    db.notes_demo.replaceOne({ _id: 1 }, { title: "Green Tea" }, { upsert: true });
+    db.notes_demo.replaceOne({ _id: 2 }, { title: "Coffee" }, { upsert: true });
+    db.notes_demo.createIndex({ title: "text" }, { default_language: "none" });
+    printjson(db.notes_demo.find({ $text: { $search: "tea" } })
+      .sort({ score: { $meta: "textScore" }, _id: 1 })
+      .toArray().map(d => d.title));
+<
+Без подходящего индекса запрос $text выдаёт ошибку. В агрегации
+с $text стадия $match должна быть первой. $search и $vectorSearch
+используют другие индексы и зависят от типа развёртывания.
+См. |mongo-query-text|, |mongo-stage-search|, |mongo-stage-vectorSearch|.
+
+Геозапрос принимает координаты GeoJSON как [долгота, широта].
+$near сортирует по расстоянию, maxDistance для GeoJSON задан в метрах.
+Следующий запрос использует 2dsphere и возвращает ["центр"].
+>
+    db.places_demo.replaceOne({ _id: 1 }, {
+      name: "центр", point: { type: "Point", coordinates: [129.73, 62.03] }
+    }, { upsert: true });
+    db.places_demo.replaceOne({ _id: 2 }, {
+      name: "далеко", point: { type: "Point", coordinates: [130.73, 62.03] }
+    }, { upsert: true });
+    db.places_demo.createIndex({ point: "2dsphere" });
+    printjson(db.places_demo.find({ point: { $near: {
+      $geometry: { type: "Point", coordinates: [129.73, 62.03] },
+      $maxDistance: 1000
+    } } }).toArray().map(d => d.name));
+<
+Для попадания внутрь области используйте |mongo-query-geoWithin|.
+Для расстояния внутри агрегации используйте |mongo-stage-geoNear|.
+
+vim:tw=78:ft=help:norl:

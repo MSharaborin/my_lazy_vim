@@ -1,0 +1,1758 @@
+*python-doc-library-asyncio-task*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-library-asyncio-task--coroutines-and-tasks*
+
+Корутина и задачи
+
+В этом разделе представлены высокоуровневые API-интерфейсы для работы с
+корутинами и задачами.
+
+Корутин
+|python-doc-library-asyncio-task--coroutines|
+
+Awaitables
+|python-doc-library-asyncio-task--awaitables|
+
+Создание заданий
+|python-doc-library-asyncio-task--creating-tasks|
+
+Отмена задания
+|python-doc-library-asyncio-task--task-cancellation|
+
+Группы задач
+|python-doc-library-asyncio-task--task-groups|
+
+Sleeping
+|python-doc-library-asyncio-task--sleeping|
+
+Задание выполняется одновременно
+|python-doc-library-asyncio-task--running-tasks-concurrently|
+
+Завод Eager Task
+|python-doc-library-asyncio-task--eager-task-factory|
+
+Защита от отмены
+|python-doc-library-asyncio-task--shielding-from-cancellation|
+
+Timeouts
+|python-doc-library-asyncio-task--timeouts|
+
+Ждем примитивных
+|python-doc-library-asyncio-task--waiting-primitives|
+
+Бег в нитях
+|python-doc-library-asyncio-task--running-in-threads|
+
+Расписание из других потоков
+|python-doc-library-asyncio-task--scheduling-from-other-threads|
+
+Introspection
+|python-doc-library-asyncio-task--introspection|
+
+Объект задачи
+|python-doc-library-asyncio-task--task-object|
+
+*python-doc-library-asyncio-task--coroutines*
+
+Корутин
+|python-doc-library-asyncio-task|
+
+Источник: Lib/asyncio/coroutines.py
+
+Корутин объявлен с синтаксисом async/await является предпочтительным способом
+написания приложений asyncio. Например, следующий фрагмент кода печатает
+«привет», ждет 1 секунду, а затем печатает «мир»:
+
+>
+    >>> import asyncio
+
+    >>> async def main():
+    ...     print('hello')
+    ...     await asyncio.sleep(1)
+    ...     print('world')
+
+    >>> asyncio.run(main())
+    hello
+    world
+<
+
+Обратите внимание, что простое вызов корутин не будет планировать его
+выполнение:
+
+>
+    >>> main()
+    <coroutine object main at 0x1053bb7c8>
+<
+
+Чтобы фактически запустить корутин, асинцио обеспечивает следующие механизмы:
+
+Функция asyncio.run() для запуска функции «Главное()» точки входа верхнего
+уровня (см. приведенный выше пример).
+|python-api-asyncio.run|
+
+Следующий фрагмент кода будет печатать «привет» после ожидания 1 секунды, а
+затем печатать «мир» после ожидания another 2 секунды:
+
+>
+    import asyncio
+    import time
+
+    async def say_after(delay, what):
+        await asyncio.sleep(delay)
+        print(what)
+
+    async def main():
+        print(f"started at {time.strftime('%X')}")
+
+        await say_after(1, 'hello')
+        await say_after(2, 'world')
+
+        print(f"finished at {time.strftime('%X')}")
+
+    asyncio.run(main())
+<
+
+Ожидаемый результат:
+
+>
+    started at 17:13:52
+    hello
+    world
+    finished at 17:13:55
+<
+
+Функция asyncio.create_task() для одновременного запуска корутин как
+асинхронно Tasks.
+|python-api-asyncio.create_task| |python-api-asyncio.Task|
+
+Давайте изменим приведенный выше пример и запустим два корутина say_after
+concurrently:
+
+>
+    async def main():
+        task1 = asyncio.create_task(
+            say_after(1, 'hello'))
+
+        task2 = asyncio.create_task(
+            say_after(2, 'world'))
+
+        print(f"started at {time.strftime('%X')}")
+
+        # Wait until both tasks are completed (should take
+        # around 2 seconds.)
+        await task1
+        await task2
+
+        print(f"finished at {time.strftime('%X')}")
+<
+
+Обратите внимание, что ожидаемый выход теперь показывает, что фрагмент
+работает на 1 секунду быстрее, чем раньше:
+
+>
+    started at 17:14:32
+    hello
+    world
+    finished at 17:14:34
+<
+
+Класс asyncio.TaskGroup обеспечивает более современную альтернативу
+create_task().Используя этот API, последним примером становится:
+|python-api-asyncio.TaskGroup| |python-api-asyncio.create_task|
+
+>
+    async def main():
+        async with asyncio.TaskGroup() as tg:
+            task1 = tg.create_task(
+                say_after(1, 'hello'))
+
+            task2 = tg.create_task(
+                say_after(2, 'world'))
+
+            print(f"started at {time.strftime('%X')}")
+
+        # The await is implicit when the context manager exits.
+
+        print(f"finished at {time.strftime('%X')}")
+<
+
+Сроки и выход должны быть такими же, как и для предыдущей версии.
+
+Добавлено в версии 3.11: asyncio.TaskGroup.
+|python-api-asyncio.TaskGroup|
+
+*python-doc-library-asyncio-task--awaitables*
+
+Awaitables
+|python-doc-library-asyncio-task|
+
+Мы говорим, что объект является объектом awaitable, если он может быть
+использован в выражении await. Многие API-интерфейсы Asyncio предназначены для
+приема ожидаемых.
+|python-doc-reference-expressions|
+
+Существует три основных типа объектов awaitable: coroutines, Tasks и Futures.
+
+Корутин
+
+Корутины Python — это awaitables, поэтому их можно ожидать от других корутин:
+
+>
+    import asyncio
+
+    async def nested():
+        return 42
+
+    async def main():
+        # Nothing happens if we just call "nested()".
+        # A coroutine object is created but not awaited,
+        # so it *won't run at all*.
+        nested()  # will raise a "RuntimeWarning".
+
+        # Let's do it differently now and await it:
+        print(await nested())  # will print "42".
+
+    asyncio.run(main())
+<
+
+Важно
+
+В этой документации термин «короутин» может быть использован для двух тесно
+связанных понятий:
+
+функция корутина: функция async def;
+|python-doc-reference-compound_stmts|
+
+Корутинный объект: объект, возвращаемый, вызывая корутинную функцию.
+
+Задачи
+
+Tasks используется для планирования корутин concurrently.
+
+Когда корутин завернут в Task с функциями, такими как asyncio.create_task(),
+он автоматически запускается в ближайшее время:
+|python-api-asyncio.create_task|
+
+>
+    import asyncio
+
+    async def nested():
+        return 42
+
+    async def main():
+        # Schedule nested() to run soon concurrently
+        # with "main()".
+        task = asyncio.create_task(nested())
+
+        # "task" can now be used to cancel "nested()", or
+        # can simply be awaited to wait until it is complete:
+        await task
+
+    asyncio.run(main())
+<
+
+Будущее
+
+Future — это специальный объект low-level, который представляет собой конечный
+результат асинхронной операции.
+|python-api-asyncio.Future|
+
+Когда объект будущего awaited, это означает, что корутина будет ждать, пока
+будущее не будет решено в каком-то другом месте.
+
+Будущие объекты в асинсио необходимы для того, чтобы позволить использовать
+код на основе обратного вызова с асинхронизацией / ожиданием.
+
+Обычно нет необходимости создавать объекты будущего на уровне приложения.
+
+Будущих объектов, иногда выставляемых библиотеками и некоторыми
+API-интерфейсами, можно ожидать:
+
+>
+    async def main():
+        await function_that_returns_a_future_object()
+
+        # this is also valid:
+        await asyncio.gather(
+            function_that_returns_a_future_object(),
+            some_python_coroutine()
+        )
+<
+
+Хорошим примером низкоуровневой функции, возвращающей объект будущего,
+является loop.run_in_executor().
+|python-api-asyncio.loop.run_in_executor|
+
+*python-doc-library-asyncio-task--creating-tasks*
+
+Создание заданий
+|python-doc-library-asyncio-task|
+
+Источник: Lib/asyncio/tasks.py
+
+*python-api-asyncio.create_task*
+
+asyncio.create_task(coro, *, name=None, context=None, eager_start=None,
+**kwargs)
+
+Заверните coro корутин в Task и запланируйте его выполнение. Верните объект
+Задания.
+|python-doc-library-asyncio-task| |python-api-asyncio.Task|
+
+Полная подпись функции в значительной степени такая же, как у конструктора
+Task (или фабрики) - все ключевые слова, используемые для этой функции,
+передаются в этот интерфейс.
+|python-api-asyncio.Task|
+
+Дополнительный аргумент context, содержащий только ключевое слово, позволяет
+указать пользовательский contextvars.Context для запуска coro. Текущая
+контекстная копия создается, когда context не предоставляется.
+|python-api-contextvars.Context|
+
+Опциональное ключевое слово eager_start Аргумент позволяет указать, должна ли
+задача выполняться с нетерпением во время вызова для создания_задачи или быть
+запланированной позже. eager_start не пройден режим, установленный
+loop.set_task_factory() будет использоваться.
+|python-api-asyncio.loop.set_task_factory|
+
+Задание выполняется в петле, возвращенной get_running_loop(), RuntimeError
+поднимается, если в потоке тока нет петли.
+|python-api-asyncio.get_running_loop| |python-api-RuntimeError|
+
+Примечание
+
+asyncio.TaskGroup.create_task() – это новая альтернатива, использующая
+структурную параллель, которая позволяет ждать группы связанных задач с
+сильными гарантиями безопасности.
+|python-api-asyncio.TaskGroup.create_task|
+
+Важно
+
+Сохраните ссылку на результат этой функции, чтобы избежать задачи, исчезающей
+в середине выполнения. В цикле событий только слабые ссылки на задачи.
+Задание, на которое не ссылаются в других местах, может собирать мусор в любое
+время, даже до того, как оно будет сделано. Для надежных «пожарных и
+забывающих» фоновых задач соберите их в коллекцию:
+
+>
+    background_tasks = set()
+
+    for i in range(10):
+        task = asyncio.create_task(some_coro(param=i))
+
+        # Add task to the set. This creates a strong reference.
+        background_tasks.add(task)
+
+        # To prevent keeping references to finished tasks forever,
+        # make each task remove its own reference from the set after
+        # completion:
+        task.add_done_callback(background_tasks.discard)
+<
+
+Обратите внимание, что этот подход никогда не ждет задач, поэтому, если задача
+не удается, ее исключение никогда не извлекается и Asyncio регистрирует
+сообщение «Исключение задачи никогда не было извлечено», когда задача собрана.
+asyncio.TaskGroup Который держит в себе сильную ссылку на каждую задачу, ждет
+их и распространяет их исключения:
+|python-api-asyncio.TaskGroup|
+
+>
+    async with asyncio.TaskGroup() as tg:
+        for i in range(10):
+            tg.create_task(some_coro(param=i))
+<
+
+Добавлено в версии 3.7.
+
+Изменено в версии 3.8: Добавлен параметр name.
+
+Изменено в версии 3.11: Добавлен параметр context.
+
+Изменено в версии 3.14: Добавлен параметр eager_start, пройдя по всему kwargs.
+
+*python-doc-library-asyncio-task--task-cancellation*
+
+Отмена задания
+|python-doc-library-asyncio-task|
+
+Задачи могут быть легко и безопасно отменены. Когда задача отменена,
+asyncio.CancelledError будет поднят в задаче при следующей возможности.
+|python-api-asyncio.CancelledError|
+
+Рекомендуется, чтобы корутины использовали блоки try/finally для надежной
+логики очистки. В случае явного захвата asyncio.CancelledError, он, как
+правило, должен распространяться, когда очистка завершена.
+asyncio.CancelledError непосредственно подклассы BaseException, поэтому
+большинству кода не нужно будет знать об этом.
+|python-api-asyncio.CancelledError| |python-api-BaseException|
+
+Компоненты асинсио, которые позволяют структурировать параллели, такие как
+asyncio.TaskGroup и asyncio.timeout(), реализуются с использованием отмены
+внутри и могут вести себя неправильно, если корутин проглатывает
+asyncio.CancelledError. Аналогично, пользовательский код обычно не должен
+вызывать uncancel. Однако, в случаях, когда подавление asyncio.CancelledError
+действительно желательно, необходимо также вызывать uncancel(), чтобы
+полностью удалить состояние отмены.
+|python-api-asyncio.TaskGroup| |python-api-asyncio.timeout|
+|python-api-asyncio.CancelledError| |python-api-asyncio.Task.uncancel|
+
+*python-doc-library-asyncio-task--task-groups*
+
+Группы задач
+|python-doc-library-asyncio-task|
+
+Группы задач объединяют API для создания задач с удобным и надежным способом
+ожидания завершения всех задач в группе.
+
+*python-api-asyncio.TaskGroup*
+Перечень элементов: |python-members-api-asyncio.TaskGroup|
+
+class asyncio.TaskGroup
+Контекст дожидается завершения всех созданных задач.
+
+>
+    import asyncio
+    async def main():
+        async with asyncio.TaskGroup() as group:
+            task = group.create_task(asyncio.sleep(0, result=3))
+        return task.result()
+    print(asyncio.run(main()))  # 3
+<
+
+Менеджер асинхронного контекста, в котором содержится группа задач. Задачи
+могут быть добавлены в группу с использованием create_task(). Все задачи
+ожидаются, когда выйдет менеджер контекста.
+|python-doc-reference-datamodel| |python-api-asyncio.create_task|
+
+Добавлено в версии 3.11.
+
+*python-api-asyncio.TaskGroup.create_task*
+
+create_task(coro, *, name=None, context=None, eager_start=None, **kwargs)
+
+Создайте задачу в этой целевой группе. Подпись совпадает с подписью
+asyncio.create_task(). Если целевая группа неактивна (например, еще не
+введена, уже завершена или в процессе закрытия), мы закроем данный coro и
+поднимем RuntimeError.
+|python-api-asyncio.create_task| |python-api-RuntimeError|
+
+Изменено в версии 3.13: Закройте данный корутин, если целевая группа не
+активна.
+
+Изменено в версии 3.14: Прохождение всех kwargs до loop.create_task()
+|python-api-asyncio.loop.create_task|
+
+*python-api-asyncio.TaskGroup.cancel*
+
+cancel()
+
+Это неисключительный, ранний выход из жизни целевой группы - полезный, как
+только цель группы была достигнута или ее услуги больше не нужны.
+
+cancel() будет вызываться для выполнения любых задач в группе, которые еще не
+выполнены, а также для родительского (тела) группы. Менеджер контекста целевой
+группы выйдет из without asyncio.CancelledError.
+|python-api-asyncio.Task.cancel| |python-api-asyncio.CancelledError|
+
+Если cancel() вызывается перед входом в целевую группу, группа отменяется при
+входе.Это полезно для шаблонов, где один фрагмент кода передает
+неиспользованный экземпляр asyncio.TaskGroup другому, чтобы иметь возможность
+отменить что-либо, запущенное в группе.
+|python-api-asyncio.TaskGroup|
+
+cancel() является идемпотентным и может быть вызван после выхода из группы.
+
+Несколько способов использования cancel():
+
+вызов его из органа целевой группы на основании какого-либо условия или
+события;
+
+передать экземпляр целевой группы на задания для детей через create_task(),
+что позволит ребенку условно отменить всю группу.
+|python-api-asyncio.create_task|
+
+передать экземпляр целевой группы или связанный метод cancel() какой-либо
+другой задаче before, открывающей целевую группу, позволяющую удаленную отмену
+
+Добавлено в версии 3.15.
+
+Пример:
+
+>
+    async def main():
+        async with asyncio.TaskGroup() as tg:
+            task1 = tg.create_task(some_coro(...))
+            task2 = tg.create_task(another_coro(...))
+        print(f"Both tasks have completed now: {task1.result()}, {task2.result()}")
+<
+
+Заявление async with будет ждать завершения всех задач в группе. Пока вы
+ждете, в группу все равно могут быть добавлены новые задачи (например, путем
+передачи tg в одну из корутин и вызова tg.create_task() в этой корутине).
+Также есть возможность запросить прекращение всей целевой группы с
+tg.cancel(), исходя из некоторого условия. Как только последняя задача будет
+завершена и блок async with будет выведен, новые задачи не могут быть
+добавлены в группу.
+
+В первый раз, когда какая-либо из задач, принадлежащих группе, терпит неудачу
+за исключением asyncio.CancelledError, остальные задачи в группе отменяются.
+После этого в группу не могут быть добавлены никакие дополнительные задачи. В
+этот момент, если тело заявления async with все еще активно (т.е. __aexit__()
+еще не был назван), задача, непосредственно содержащая утверждение async with,
+также отменяется. Полученный asyncio.CancelledError прервет await, но он не
+будет выдуваться из содержащего заявления async with.
+|python-api-asyncio.CancelledError| |python-api-object.__aexit__|
+
+После того, как все задачи выполнены, если какие-либо задачи не справились с
+исключением, отличным от asyncio.CancelledError, эти исключения объединяются в
+ExceptionGroup или BaseExceptionGroup (при необходимости; см. их
+документацию), которая затем поднимается.
+|python-api-asyncio.CancelledError| |python-api-ExceptionGroup|
+|python-api-BaseExceptionGroup|
+
+Если какая-либо задача не справляется с KeyboardInterrupt или SystemExit,
+целевая группа все равно отменяет оставшиеся задачи и ждет их, но затем
+начальные KeyboardInterrupt или SystemExit переоцениваются вместо
+ExceptionGroup или BaseExceptionGroup.
+|python-api-KeyboardInterrupt| |python-api-SystemExit|
+|python-api-ExceptionGroup| |python-api-BaseExceptionGroup|
+
+Если корпус заявления async with выходит с исключением (так __aexit__()
+называется с набором исключений), то это трактуется так же, как если бы одна
+из задач не удалась: остальные задачи отменяются и затем ждут, а исключения
+без отмены группируются в группу исключений и поднимаются. Исключение,
+переданное в __aexit__(), если это не asyncio.CancelledError, также входит в
+группу исключений. Тот же особый случай делается для KeyboardInterrupt и
+SystemExit, как и в предыдущем пункте. Существует дополнительный специальный
+случай, сделанный только для тела async with: если он поднимает GeneratorExit
+и ни одна из других задач не поднимает исключения, о которых сообщалось бы, то
+GeneratorExit пересчитывается.
+|python-api-object.__aexit__| |python-api-asyncio.CancelledError|
+|python-api-KeyboardInterrupt| |python-api-SystemExit|
+|python-api-GeneratorExit|
+
+Целевые группы стараются не смешивать внутреннюю отмену, используемую для
+«пробуждения» их __aexit__(), с запросами на отмену задачи, в которой они
+работают, сделанными другими сторонами.В частности, когда одна целевая группа
+синтаксически вложена в другую, и обе испытывают исключение в одной из своих
+детских задач одновременно, внутренняя целевая группа обработает свои
+исключения, а затем внешняя целевая группа получит еще одну отмену и
+обработает свои собственные исключения.
+|python-api-object.__aexit__|
+
+В случае, когда целевая группа отменяется извне и также должна поднять
+ExceptionGroup, она вызовет метод cancel() родительской задачи. Это
+гарантирует, что asyncio.CancelledError будет поднят на следующем await,
+поэтому отмена не потеряна.
+|python-api-ExceptionGroup| |python-api-asyncio.Task.cancel|
+|python-api-asyncio.CancelledError| |python-doc-reference-expressions|
+
+Группы задач сохраняют количество отмен, сообщенное asyncio.Task.cancelling().
+|python-api-asyncio.Task.cancelling|
+
+Изменено в версии 3.13: Улучшение обработки одновременных внутренних и внешних
+аннулирований и правильное сохранение количества аннулирований.
+
+Изменено в версии 3.15: Добавление специального корпуса для GeneratorExit.
+|python-api-GeneratorExit|
+
+*python-doc-library-asyncio-task--sleeping*
+
+Sleeping
+|python-doc-library-asyncio-task|
+
+*python-api-asyncio.sleep*
+
+async asyncio.sleep(delay, result=None)
+
+Блокируйте на delay секунды.
+
+Если result предоставляется, он возвращается абоненту, когда коротин
+завершается.
+
+sleep() всегда приостанавливает текущую задачу, позволяя выполнять другие
+задачи.
+
+Установка задержки на 0 обеспечивает оптимизированный путь, позволяющий
+выполнять другие задачи. Это может использоваться длительными функциями, чтобы
+избежать блокировки цикла событий на весь период вызова функции.
+
+Пример корутина, отображающего текущую дату каждую секунду в течение 5 секунд:
+
+>
+    import asyncio
+    import datetime as dt
+
+    async def display_date():
+        loop = asyncio.get_running_loop()
+        end_time = loop.time() + 5.0
+        while True:
+            print(dt.datetime.now())
+            if (loop.time() + 1.0) >= end_time:
+                break
+            await asyncio.sleep(1)
+
+    asyncio.run(display_date())
+<
+
+Изменено в версии 3.10: Удаление параметра loop.
+
+Изменено в версии 3.13: Повышает ValueError, если delay - nan.
+|python-api-ValueError| |python-api-math.nan|
+
+*python-doc-library-asyncio-task--running-tasks-concurrently*
+
+Задание выполняется одновременно
+|python-doc-library-asyncio-task|
+
+*python-api-asyncio.gather*
+
+awaitable asyncio.gather(*aws, return_exceptions=False)
+
+Запуск Ожидаемые объекты в последовательности aws concurrently.
+|python-doc-library-asyncio-task|
+
+Если какой-либо ожидаемый в aws является корутиной, он автоматически
+запланирован как Задание.
+
+Если все ожидаемые значения выполнены успешно, то результатом является сводный
+список возвращенных значений.Порядок значений результатов соответствует
+порядку ожидаемых значений в aws.
+
+Если return_exceptions является False (по умолчанию), первое поднятое
+исключение немедленно распространяется на задачу, которая ожидает на gather().
+Другие ожидаемые в последовательности aws не будут отменены и будут продолжать
+работать.
+
+Если return_exceptions является True, то исключения рассматриваются как
+успешные результаты и агрегируются в списке результатов.
+
+Если gather() — cancelled, то все представленные ожидаемые (которые еще не
+завершены) — это также cancelled.
+
+Если какая-либо задача или будущее из последовательности aws является
+cancelled, то это рассматривается как если бы она подняла CancelledError -
+вызов gather() в этом случае not отменен. Это делается для предотвращения
+отмены одной представленной задачи / будущего, чтобы вызвать отмену других
+задач / будущих.
+|python-api-asyncio.CancelledError|
+
+Примечание
+
+Новая альтернатива для создания и выполнения задач одновременно и ожидания их
+завершения asyncio.TaskGroup. TaskGroup обеспечивает более сильные гарантии
+безопасности, чем gather для планирования гнездования подзадач: если задача
+(или подзадача, задача, запланированная задачей) вызывает исключение,
+TaskGroup, в то время как gather не будет, отменять оставшиеся запланированные
+задачи.
+|python-api-asyncio.TaskGroup|
+
+Пример:
+
+>
+    import asyncio
+
+    async def factorial(name, number):
+        f = 1
+        for i in range(2, number + 1):
+            print(f"Task {name}: Compute factorial({number}), currently i={i}...")
+            await asyncio.sleep(1)
+            f *= i
+        print(f"Task {name}: factorial({number}) = {f}")
+        return f
+
+    async def main():
+        # Schedule three calls *concurrently*:
+        L = await asyncio.gather(
+            factorial("A", 2),
+            factorial("B", 3),
+            factorial("C", 4),
+        )
+        print(L)
+
+    asyncio.run(main())
+
+    # Expected output:
+    #
+    #     Task A: Compute factorial(2), currently i=2...
+    #     Task B: Compute factorial(3), currently i=2...
+    #     Task C: Compute factorial(4), currently i=2...
+    #     Task A: factorial(2) = 2
+    #     Task B: Compute factorial(3), currently i=3...
+    #     Task C: Compute factorial(4), currently i=3...
+    #     Task B: factorial(3) = 6
+    #     Task C: Compute factorial(4), currently i=4...
+    #     Task C: factorial(4) = 24
+    #     [2, 6, 24]
+<
+
+Примечание
+
+Если return_exceptions ложный, отмена сбора () после того, как он был помечен,
+не отменяет никаких представленных ожидаемых. Например, сбор может быть
+помечен после распространения исключения для абонента, поэтому вызов
+gather.cancel() после получения исключения (поднятого одним из ожидаемых) от
+сбора не отменяет никаких других ожидаемых.
+
+Изменено в версии 3.7: Если gather отменяется, отмена распространяется
+независимо от return_exceptions.
+
+Изменено в версии 3.10: Удаление параметра loop.
+
+Устарело, начиная с версии 3.10: Предупреждение об амортизации выдается, если
+не приводятся позиционные аргументы или не все позиционные аргументы являются
+объектами, подобными будущему, и не существует цикла событий.
+
+*python-doc-library-asyncio-task--eager-task-factory*
+
+Завод Eager Task
+|python-doc-library-asyncio-task|
+
+*python-api-asyncio.eager_task_factory*
+
+asyncio.eager_task_factory(loop, coro, *, name=None, context=None)
+
+Завод задач для нетерпеливого выполнения задач.
+
+При использовании этой фабрики (через
+loop.set_task_factory(asyncio.eager_task_factory)) корутины начинают
+выполняться синхронно во время строительства Task. Задания планируются только
+в цикле событий, если они блокируются. Это может быть улучшением
+производительности, поскольку накладные расходы на планирование цикла избегают
+для корутин, которые выполняются синхронно.
+|python-api-asyncio.loop.set_task_factory| |python-api-asyncio.Task|
+
+Распространенным примером, когда это полезно, являются корутины, которые
+используют кэширование или запоминание, чтобы избежать фактического ввода /
+вывода, когда это возможно.
+
+Примечание
+
+Немедленное выполнение корутина — это семантические изменения. Если корутина
+возвращается или поднимается, задача никогда не запланирована на цикл событий.
+Если корутинное исполнение блокирует, задача запланирована на цикл событий.
+Это изменение может вносить изменения поведения в существующие приложения.
+Например, порядок выполнения задачи приложения, вероятно, изменится.
+
+Добавлено в версии 3.12.
+
+*python-api-asyncio.create_eager_task_factory*
+
+asyncio.create_eager_task_factory(custom_task_constructor)
+
+Создайте завод по производству задач, аналогичный eager_task_factory(),
+используя предоставленный custom_task_constructor при создании новой задачи
+вместо стандартного Task.
+|python-api-asyncio.eager_task_factory| |python-api-asyncio.Task|
+
+custom_task_constructor должен быть callable с подписью, соответствующей
+подписи Task.__init__.Вызываемый должен возвращать asyncio.Task-совместимый
+объект.
+|python-api-asyncio.Task|
+
+Эта функция возвращает callable, предназначенный для использования в качестве
+фабрики задач цикла событий через loop.set_task_factory(factory).
+|python-api-asyncio.loop.set_task_factory|
+
+Добавлено в версии 3.12.
+
+*python-doc-library-asyncio-task--shielding-from-cancellation*
+
+Защита от отмены
+|python-doc-library-asyncio-task|
+
+*python-api-asyncio.shield*
+
+awaitable asyncio.shield(aw)
+
+Защитите Ожидаемый объект от того, чтобы быть cancelled.
+|python-doc-library-asyncio-task| |python-api-asyncio.Task.cancel|
+
+Если aw является корутинным, то он автоматически запускается как задача.
+
+Заявление:
+
+>
+    task = asyncio.create_task(something())
+    res = await shield(task)
+<
+
+эквивалентны:
+
+>
+    res = await something()
+<
+
+except, что если корутин, содержащий его, отменяется, то Задание, работающее в
+something(), не отменяется. С точки зрения something() отмена не произошла.
+Хотя его абонент по-прежнему отменяется, так что выражение «ожидание» все
+равно поднимает CancelledError.
+|python-api-asyncio.CancelledError|
+
+Если something() отменяется другими способами (т.е. изнутри себя), это также
+отменяет shield().
+
+Если требуется полностью игнорировать отмену (не рекомендуется), функция
+shield() должна сочетаться с пробным/за исключением пункта, а именно:
+
+>
+    task = asyncio.create_task(something())
+    try:
+        res = await shield(task)
+    except CancelledError:
+        res = None
+<
+
+Важно
+
+Сохраните ссылку на задачи, переданные этой функции, чтобы избежать задачи,
+исчезающей в середине выполнения. В цикле событий только слабые ссылки на
+задачи. Задача, на которую не ссылаются в других местах, может собирать мусор
+в любое время, даже до того, как она будет выполнена.
+
+Изменено в версии 3.10: Удаление параметра loop.
+
+Устарело, начиная с версии 3.10: Предупреждение об амортизации испускается,
+если aw не является объектом, похожим на будущее, и нет цикла событий.
+
+*python-doc-library-asyncio-task--timeouts*
+
+Timeouts
+|python-doc-library-asyncio-task|
+
+*python-api-asyncio.timeout*
+
+asyncio.timeout(delay)
+
+Возврат Менеджер асинхронного контекста, который может быть использован для
+ограничения времени, затрачиваемого на ожидание чего-либо.
+|python-doc-reference-datamodel|
+
+delay может быть либо None, либо поплавковым/интовым числом секунд
+ожидания.Если delay — None, то не будет применяться ограничение по времени;
+это может быть полезно, если задержка неизвестна при создании менеджера
+контекста.
+
+В любом случае, контекстный менеджер может быть перенесен после создания с
+использованием Timeout.reschedule().
+|python-api-asyncio.Timeout.reschedule|
+
+Пример:
+
+>
+    async def main():
+        async with asyncio.timeout(10):
+            await long_running_task()
+<
+
+Если для завершения long_running_task требуется более 10 секунд, менеджер
+контекста отменит текущую задачу и обработает полученный
+asyncio.CancelledError внутренне, превратив его в TimeoutError, который можно
+поймать и обработать.
+|python-api-asyncio.CancelledError| |python-api-TimeoutError|
+
+Примечание
+
+Контекстный менеджер asyncio.timeout() — это то, что превращает
+asyncio.CancelledError в TimeoutError, а это означает, что TimeoutError может
+быть пойман только outside контекстного менеджера.
+|python-api-asyncio.timeout| |python-api-asyncio.CancelledError|
+|python-api-TimeoutError|
+
+Пример ловли TimeoutError:
+|python-api-TimeoutError|
+
+>
+    async def main():
+        try:
+            async with asyncio.timeout(10):
+                await long_running_task()
+        except TimeoutError:
+            print("The long operation timed out, but we've handled it.")
+
+        print("This statement will run regardless.")
+<
+
+Контекстный менеджер, созданный asyncio.timeout(), может быть перенесен на
+другой срок и проверен.
+|python-api-asyncio.timeout|
+
+*python-api-asyncio.Timeout*
+Перечень элементов: |python-members-api-asyncio.Timeout|
+
+class asyncio.Timeout(when)
+
+Менеджер асинхронного контекста для отмены просроченных корутин.
+|python-doc-reference-datamodel|
+
+Предпочитает использовать asyncio.timeout() или asyncio.timeout_at(), а не
+непосредственно инстанцировать Timeout.
+|python-api-asyncio.timeout| |python-api-asyncio.timeout_at|
+
+when должен быть абсолютным временем, в которое контекст должен отсчитываться,
+как измерено часами цикла событий:
+
+Если when — None, тайм-аут никогда не запустится.
+
+Если when < loop.time(), тайм-аут будет запущен на следующей итерации цикла
+событий.
+
+*python-api-asyncio.Timeout.when*
+
+when() → float | None
+
+Возврат текущего срока или None, если текущий срок не установлен.
+
+*python-api-asyncio.Timeout.reschedule*
+
+reschedule(when: float | None)
+
+Перенеси тайм-аут.
+
+*python-api-asyncio.Timeout.expired*
+
+expired() → bool
+
+Возврат, если контекстный менеджер превысил свой срок (срок действия).
+
+Пример:
+
+>
+    async def main():
+        try:
+            # We do not know the timeout when starting, so we pass ``None``.
+            async with asyncio.timeout(None) as cm:
+                # We know the timeout now, so we reschedule it.
+                new_deadline = get_running_loop().time() + 10
+                cm.reschedule(new_deadline)
+
+                await long_running_task()
+        except TimeoutError:
+            pass
+
+        if cm.expired():
+            print("Looks like we haven't finished on time.")
+<
+
+Менеджеры контекста тайм-аута могут быть безопасно вложены.
+
+Добавлено в версии 3.11.
+
+*python-api-asyncio.timeout_at*
+
+asyncio.timeout_at(when)
+
+Как и asyncio.timeout(), за исключением when, это абсолютное время, чтобы
+перестать ждать, или None.
+|python-api-asyncio.timeout|
+
+Пример:
+
+>
+    async def main():
+        loop = get_running_loop()
+        deadline = loop.time() + 20
+        try:
+            async with asyncio.timeout_at(deadline):
+                await long_running_task()
+        except TimeoutError:
+            print("The long operation timed out, but we've handled it.")
+
+        print("This statement will run regardless.")
+<
+
+Добавлено в версии 3.11.
+
+*python-api-asyncio.wait_for*
+
+async asyncio.wait_for(aw, timeout)
+
+Ждите, пока aw awaitable завершится тайм-аутом.
+|python-doc-library-asyncio-task|
+
+timeout может быть либо None, либо поплавком, либо целым числом секунд
+ожидания. Если timeout - None, блокируйте до завершения будущего.
+
+Если тайм-аут происходит, он отменяет aw и повышает TimeoutError.
+|python-api-TimeoutError|
+
+Чтобы предотвратить отмену aw, заверните его в shield().
+|python-api-asyncio.shield|
+
+Функция будет ждать, пока будущее фактически не будет отменено, поэтому общее
+время ожидания может превысить timeout.
+
+Если ожидание будет отменено, то и будущий aw тоже будет отменен.
+
+Пример:
+
+>
+    async def eternity():
+        # Sleep for one hour
+        await asyncio.sleep(3600)
+        print('yay!')
+
+    async def main():
+        # Wait for at most 1 second
+        try:
+            await asyncio.wait_for(eternity(), timeout=1.0)
+        except TimeoutError:
+            print('timeout!')
+
+    asyncio.run(main())
+
+    # Expected output:
+    #
+    #     timeout!
+<
+
+Изменено в версии 3.7: Когда aw отменяется из-за тайм-аута, wait_for ждет
+отмены aw. Ранее он сразу же поднял TimeoutError.
+|python-api-TimeoutError|
+
+Изменено в версии 3.10: Удаление параметра loop.
+
+Изменено в версии 3.11: Повышает TimeoutError вместо asyncio.TimeoutError.
+|python-api-TimeoutError| |python-api-asyncio.TimeoutError|
+
+Изменено в версии 3.12: Внедренный с использованием asyncio.timeout(),
+корутин, принятый как aw, больше не завернут в Task, когда timeout
+положителен.
+|python-api-asyncio.timeout| |python-api-asyncio.Task|
+
+*python-doc-library-asyncio-task--waiting-primitives*
+
+Ждем примитивных
+|python-doc-library-asyncio-task|
+
+*python-api-asyncio.wait*
+
+async asyncio.wait(aws, *, timeout=None, return_when=ALL_COMPLETED)
+
+Запускайте Future и Task экземпляры в aws одновременно и блокируйте до
+состояния, указанного return_when.
+|python-api-asyncio.Future| |python-api-asyncio.Task|
+
+aws не должен быть пустым.
+
+Возвращает два набора задач/будущих: (done, pending).
+
+Использование:
+
+>
+    done, pending = await asyncio.wait(aws)
+<
+
+timeout (флот или int), если указано, может использоваться для управления
+максимальным количеством секунд ожидания перед возвращением.
+
+Обратите внимание, что эта функция не поднимает TimeoutError. Фьючерсы или
+задачи, которые не выполняются, когда происходит тайм-аут, просто возвращаются
+во втором наборе.
+|python-api-TimeoutError|
+
+return_when указывает, когда эта функция должна вернуться. Она должна быть
+одной из следующих констант:
+
+постоянный
+
+Описание
+
+*python-api-asyncio.FIRST_COMPLETED*
+
+asyncio.FIRST_COMPLETED
+
+Функция вернется, когда любое будущее закончится или будет отменено.
+
+*python-api-asyncio.FIRST_EXCEPTION*
+
+asyncio.FIRST_EXCEPTION
+
+Функция вернется, когда любое будущее закончится, поднимая исключение. Если
+будущее не поднимает исключение, то оно эквивалентно ALL_COMPLETED.
+|python-api-asyncio.ALL_COMPLETED|
+
+*python-api-asyncio.ALL_COMPLETED*
+
+asyncio.ALL_COMPLETED
+
+Функция вернется, когда все фьючерсы закончатся или будут отменены.
+
+В отличие от wait_for(), wait() не отменяет фьючерсы, когда происходит
+тайм-аут.
+|python-api-asyncio.wait_for|
+
+Если wait() отменяется, то фьючерсы на aws не отменяются и продолжают
+работать.
+
+Изменено в версии 3.10: Удаление параметра loop.
+
+Изменено в версии 3.11: Передача корутинных объектов в wait() напрямую
+запрещена.
+
+Изменено в версии 3.12: Добавлена поддержка генераторов, дающих задачи.
+
+*python-api-asyncio.as_completed*
+
+asyncio.as_completed(aws, *, timeout=None)
+
+Запуск Ожидаемые объекты в aws повторяется одновременно. Возвращенный объект
+может быть итерирован для получения результатов ожидаемых по мере их
+завершения.
+|python-doc-library-asyncio-task|
+
+Объект, возвращаемый as_completed(), может быть итерирован как асинхронный
+итератор или обычный iterator. При использовании асинхронной итерации,
+ожидаемые исходно поставляемые объекты выдаются, если они являются задачами
+или фьючерсами. Это позволяет легко соотносить ранее запланированные задачи с
+их результатами. Пример:
+
+>
+    ipv4_connect = create_task(open_connection("127.0.0.1", 80))
+    ipv6_connect = create_task(open_connection("::1", 80))
+    tasks = [ipv4_connect, ipv6_connect]
+
+    async for earliest_connect in as_completed(tasks):
+        # earliest_connect is done. The result can be obtained by
+        # awaiting it or calling earliest_connect.result()
+        reader, writer = await earliest_connect
+
+        if earliest_connect is ipv6_connect:
+            print("IPv6 connection established.")
+        else:
+            print("IPv4 connection established.")
+<
+
+Во время асинхронной итерации неявно созданные задачи будут предоставляться
+для ожидаемых, которые не являются задачами или фьючерсами.
+
+При использовании в качестве простого итератора каждая итерация дает новый
+корутин, который возвращает результат или повышает исключение из следующего
+завершенного ожидаемого. Этот шаблон совместим с версиями Python старше 3.13:
+
+>
+    ipv4_connect = create_task(open_connection("127.0.0.1", 80))
+    ipv6_connect = create_task(open_connection("::1", 80))
+    tasks = [ipv4_connect, ipv6_connect]
+
+    for next_connect in as_completed(tasks):
+        # next_connect is not one of the original task objects. It must be
+        # awaited to obtain the result value or raise the exception of the
+        # awaitable that finishes next.
+        reader, writer = await next_connect
+<
+
+TimeoutError поднимается, если тайм-аут происходит до того, как все ожидаемые
+будут выполнены. Это поднимается контуром async for во время асинхронной
+итерации или корутинами, полученными во время простой итерации.
+|python-api-TimeoutError|
+
+as_completed() не отменяет задачи, выполняемые на поставленных ожидаемых: если
+происходит тайм-аут или итерация отменяется, оставшиеся задачи продолжают
+выполняться.
+
+Изменено в версии 3.10: Удаление параметра loop.
+
+Устарело, начиная с версии 3.10: Предупреждение об износе излучается, если не
+все ожидаемые объекты в aws являются объектами, похожими на будущее, и нет
+цикла событий.
+
+Изменено в версии 3.12: Добавлена поддержка генераторов, дающих задачи.
+
+Изменено в версии 3.13: Результат теперь может быть использован как
+асинхронный итератор или как простой iterator (ранее это был только простой
+итератор).
+
+*python-doc-library-asyncio-task--running-in-threads*
+
+Бег в нитях
+|python-doc-library-asyncio-task|
+
+*python-api-asyncio.to_thread*
+
+async asyncio.to_thread(func, /, *args, **kwargs)
+
+Асинхронно запускается функция func в отдельном потоке.
+
+Любые *args и **kwargs, поставляемые для этой функции, непосредственно
+передаются в func.Кроме того, текущий contextvars.Context распространяется,
+позволяя доступ к контекстным переменным из потока цикла событий в отдельном
+потоке.
+|python-api-contextvars.Context|
+
+Верните корутин, который можно ожидать, чтобы получить конечный результат
+func.
+
+Эта функция корутина в первую очередь предназначена для выполнения связанных с
+IO функций/методов, которые в противном случае блокировали бы цикл событий,
+если бы они выполнялись в основной нити.
+
+>
+    def blocking_io():
+        print(f"start blocking_io at {time.strftime('%X')}")
+        # Note that time.sleep() can be replaced with any blocking
+        # IO-bound operation, such as file operations.
+        time.sleep(1)
+        print(f"blocking_io complete at {time.strftime('%X')}")
+
+    async def main():
+        print(f"started main at {time.strftime('%X')}")
+
+        await asyncio.gather(
+            asyncio.to_thread(blocking_io),
+            asyncio.sleep(1))
+
+        print(f"finished main at {time.strftime('%X')}")
+
+
+    asyncio.run(main())
+
+    # Expected output:
+    #
+    # started main at 19:50:53
+    # start blocking_io at 19:50:53
+    # blocking_io complete at 19:50:54
+    # finished main at 19:50:54
+<
+
+Прямое вызов blocking_io() в любом корутине блокировал бы цикл событий на его
+продолжительность, в результате чего получалась бы дополнительная 1 секунда
+времени выполнения. Вместо этого, используя asyncio.to_thread(), мы можем
+запустить его в отдельном потоке, не блокируя цикл событий.
+
+Примечание
+
+Из-за GIL asyncio.to_thread() обычно может использоваться только для
+неблокировки функций, связанных с IO. Однако для модулей расширения, которые
+выпускают GIL или альтернативные реализации Python, которые не имеют его,
+asyncio.to_thread() также может использоваться для функций, связанных с
+процессором.
+
+Добавлено в версии 3.9.
+
+*python-doc-library-asyncio-task--scheduling-from-other-threads*
+
+Расписание из других потоков
+|python-doc-library-asyncio-task|
+
+*python-api-asyncio.run_coroutine_threadsafe*
+
+asyncio.run_coroutine_threadsafe(coro, loop)
+
+Подайте корутин в данный цикл событий.
+
+Верните concurrent.futures.Future, чтобы дождаться результата от другого
+потока ОС.
+|python-api-concurrent.futures.Future|
+
+Эта функция должна быть вызвана из другого потока ОС, чем тот, где запускается
+цикл событий.
+
+>
+    def in_thread(loop: asyncio.AbstractEventLoop) -> None:
+        # Run some blocking IO
+        pathlib.Path("example.txt").write_text("hello world", encoding="utf8")
+
+        # Create a coroutine
+        coro = asyncio.sleep(1, result=3)
+
+        # Submit the coroutine to a given loop
+        future = asyncio.run_coroutine_threadsafe(coro, loop)
+
+        # Wait for the result with an optional timeout argument
+        assert future.result(timeout=2) == 3
+
+    async def amain() -> None:
+        # Get the running loop
+        loop = asyncio.get_running_loop()
+
+        # Run something in a thread
+        await asyncio.to_thread(in_thread, loop)
+<
+
+Также можно обойти и наоборот. Пример:
+
+>
+    @contextlib.contextmanager
+    def loop_in_thread() -> Generator[asyncio.AbstractEventLoop]:
+        loop_fut = concurrent.futures.Future[asyncio.AbstractEventLoop]()
+        stop_event = asyncio.Event()
+
+        async def main() -> None:
+            loop_fut.set_result(asyncio.get_running_loop())
+            await stop_event.wait()
+
+        with concurrent.futures.ThreadPoolExecutor(1) as tpe:
+            complete_fut = tpe.submit(asyncio.run, main())
+            for fut in concurrent.futures.as_completed((loop_fut, complete_fut)):
+                if fut is loop_fut:
+                    loop = loop_fut.result()
+                    try:
+                        yield loop
+                    finally:
+                        loop.call_soon_threadsafe(stop_event.set)
+                else:
+                    fut.result()
+
+    # Create a loop in another thread
+    with loop_in_thread() as loop:
+        # Create a coroutine
+        coro = asyncio.sleep(1, result=3)
+
+        # Submit the coroutine to a given loop
+        future = asyncio.run_coroutine_threadsafe(coro, loop)
+
+        # Wait for the result with an optional timeout argument
+        assert future.result(timeout=2) == 3
+<
+
+Если в корутине будет поднято исключение, то будет оповещено возвращенное
+Будущее. Его также можно использовать для отмены задания в цикле событий:
+
+>
+    try:
+        result = future.result(timeout)
+    except TimeoutError:
+        print('The coroutine took too long, cancelling the task...')
+        future.cancel()
+    except Exception as exc:
+        print(f'The coroutine raised an exception: {exc!r}')
+    else:
+        print(f'The coroutine returned: {result!r}')
+<
+
+См. раздел параллелизм и многопоточность документации.
+|python-doc-library-asyncio-dev|
+
+В отличие от других функций асинхронизации, эта функция требует, чтобы
+аргумент loop был передан явно.
+
+Добавлено в версии 3.5.1.
+
+*python-doc-library-asyncio-task--introspection*
+
+Introspection
+|python-doc-library-asyncio-task|
+
+*python-api-asyncio.current_task*
+
+asyncio.current_task(loop=None)
+
+Возврат текущего экземпляра Task или None, если не выполняется задача.
+|python-api-asyncio.Task|
+
+Если loop - None, то get_running_loop() используется для получения текущего
+цикла.
+|python-api-asyncio.get_running_loop|
+
+Добавлено в версии 3.7.
+
+*python-api-asyncio.all_tasks*
+
+asyncio.all_tasks(loop=None)
+
+Возврат набора еще не законченных объектов Task, управляемых циклом.
+|python-api-asyncio.Task|
+
+Если loop — None, то get_running_loop() используется для получения текущего
+цикла.
+|python-api-asyncio.get_running_loop|
+
+Добавлено в версии 3.7.
+
+*python-api-asyncio.iscoroutine*
+
+asyncio.iscoroutine(obj)
+
+Возврат True, если obj является корутинным объектом.
+
+Добавлено в версии 3.4.
+
+*python-doc-library-asyncio-task--task-object*
+
+Объект задачи
+|python-doc-library-asyncio-task|
+
+*python-api-asyncio.Task*
+Перечень элементов: |python-members-api-asyncio.Task|
+
+class asyncio.Task(coro, *, loop=None, name=None, context=None,
+eager_start=False)
+
+Объект Future-like, который работает на Python корутин. Не безвреден для
+потоков.
+|python-api-asyncio.Future| |python-doc-library-asyncio-task|
+
+Задачи используются для запуска корутин в петлях событий. Если корутина
+ожидает в будущем, задача приостанавливает выполнение корутина и ждет
+завершения будущего. Когда будущее done, выполнение обернутого корутина
+возобновляется.
+
+В петлях событий используется кооперативное планирование: петля событий
+запускает одну задачу за раз.В то время как задача ожидает завершения
+будущего, петля событий запускает другие задачи, обратный вызов или выполняет
+операции ввода-вывода.
+
+Используйте функцию asyncio.create_task() высокого уровня для создания задач,
+или функции loop.create_task() или ensure_future() низкого уровня.
+|python-api-asyncio.create_task| |python-api-asyncio.loop.create_task|
+|python-api-asyncio.ensure_future|
+
+Чтобы отменить запущенную задачу, используйте метод cancel(). Назвав его,
+задача заставит забросить исключение CancelledError в обернутый корутин. Если
+корутин ожидает на объекте, похожем на будущее, во время отмены, ожидаемый
+объект будет отменен.
+|python-api-asyncio.Task.cancel| |python-api-asyncio.CancelledError|
+
+cancelled() можно использовать для проверки того, была ли отменена Задание.
+Метод возвращает True, если обернутый корутин не подавлял исключение
+CancelledError и фактически был отменен.
+|python-api-asyncio.Task.cancelled| |python-api-asyncio.CancelledError|
+
+asyncio.Task наследует от Future все свои API, кроме Future.set_result() и
+Future.set_exception().
+|python-api-asyncio.Task| |python-api-asyncio.Future|
+|python-api-asyncio.Future.set_result|
+|python-api-asyncio.Future.set_exception|
+
+Дополнительный аргумент context, содержащий только ключевое слово, позволяет
+указать пользовательский contextvars.Context для запуска coro. Если context не
+предусмотрен, задача копирует текущий контекст и позже запускает его корутин в
+скопированном контексте.
+|python-api-contextvars.Context|
+
+Необязательный аргумент eager_start, содержащий только ключевое слово,
+позволяет с нетерпением начинать выполнение asyncio.Task во время создания
+задачи. Если установлена True и цикл событий запущен, задача начнет выполнять
+корутин сразу, до первого раза, когда корутин блокирует. Если корутин
+возвращается или повышается без блокировки, задача будет с нетерпением
+завершена и пропустит планирование в цикл событий.
+|python-api-asyncio.Task|
+
+Задачи generic по типу возврата их обернутых корутин.
+|python-doc-library-typing--generics|
+
+Изменено в версии 3.7: Добавлена поддержка модуля contextvars.
+|python-api-module-contextvars|
+
+Изменено в версии 3.8: Добавлен параметр name.
+
+Устарело, начиная с версии 3.10: Предупреждение об амортизации выдается, если
+loop не указан и нет цикла событий.
+
+Изменено в версии 3.11: Добавлен параметр context.
+
+Изменено в версии 3.12: Добавлен параметр eager_start.
+
+*python-api-asyncio.Task.done*
+
+done()
+
+Возврат True, если задача done.
+
+Задание done, когда завернутый корутин либо возвращал значение, либо поднимал
+исключение, либо задание отменялось.
+
+*python-api-asyncio.Task.result*
+
+result()
+
+Верните результат задания.
+
+Если задача done, результат обернутого корутина возвращается (или если корутин
+поднял исключение, то это исключение пересчитывается).
+
+Если задача была cancelled, то этот метод вызывает исключение CancelledError.
+|python-api-asyncio.CancelledError|
+
+Если результат задачи еще не доступен, этот метод вызывает исключение
+InvalidStateError.
+|python-api-asyncio.InvalidStateError|
+
+*python-api-asyncio.Task.exception*
+
+exception()
+
+Верните исключение из задания.
+
+Если в обернутом корутине поднято исключение, то исключение возвращается. Если
+обернутый корутин возвращается нормально, этот способ возвращает None.
+
+Если задача была cancelled, то этот метод вызывает исключение CancelledError.
+|python-api-asyncio.CancelledError|
+
+Если задача еще не done, этот метод вызывает исключение InvalidStateError.
+|python-api-asyncio.InvalidStateError|
+
+*python-api-asyncio.Task.add_done_callback*
+
+add_done_callback(callback, *, context=None)
+
+Добавьте обратный вызов, который будет запущен, когда задача done.
+
+Этот метод должен использоваться только в низкоуровневом коде обратного
+вызова.
+
+Смотрите документацию Future.add_done_callback() для более подробной
+информации.
+|python-api-asyncio.Future.add_done_callback|
+
+*python-api-asyncio.Task.remove_done_callback*
+
+remove_done_callback(callback)
+
+Удалите callback из списка обратных вызовов.
+
+Этот метод должен использоваться только в низкоуровневом коде обратного
+вызова.
+
+Смотрите документацию Future.remove_done_callback() для более подробной
+информации.
+|python-api-asyncio.Future.remove_done_callback|
+
+*python-api-asyncio.Task.get_stack*
+
+get_stack(*, limit=None)
+
+Верните список кадров стека для этой задачи.
+
+Если обернутый корутин не выполнен, это возвращает стек, где он приостановлен.
+Если корутин успешно завершен или отменен, это возвращает пустой список. Если
+корутин был прекращен исключением, это возвращает список кадров трассбека.
+
+Фреймы всегда заказываются от самых старых до самых новых.
+
+Только одна рама стека возвращается для подвешенного корутина.
+
+Опциональный аргумент limit устанавливает максимальное количество кадров для
+возврата; по умолчанию все доступные кадры возвращаются. Порядок возвращаемого
+списка отличается в зависимости от того, возвращается ли стек или трассбек:
+возвращаются новейшие кадры стека, но возвращаются самые старые кадры
+трассбека. (Это соответствует поведению модуля трассбека).
+
+*python-api-asyncio.Task.print_stack*
+
+print_stack(*, limit=None, file=None)
+
+Распечатайте стек или трассировку для этой задачи.
+
+Это приводит к выходу, подобному модулю трассировки для кадров, извлеченных
+get_stack().
+|python-api-asyncio.Task.get_stack|
+
+Аргумент limit передается непосредственно get_stack().
+|python-api-asyncio.Task.get_stack|
+
+Аргумент file представляет собой поток ввода/вывода, к которому записывается
+выход; по умолчанию вывод записывается в sys.stdout.
+|python-api-sys.stdout|
+
+*python-api-asyncio.Task.get_coro*
+
+get_coro()
+
+Возвратить корутинный объект, завернутый Task.
+
+Примечание
+
+Это вернет None для задач, которые уже с нетерпением завершены. См. Завод по
+производству задач Eager.
+|python-doc-library-asyncio-task--eager-task-factory|
+
+Добавлено в версии 3.8.
+
+Изменено в версии 3.12: Недавно добавленное выполнение задачи означает, что
+результат может быть None.
+
+*python-api-asyncio.Task.get_context*
+
+get_context()
+
+Возврат объекта contextvars.Context, связанного с задачей.
+|python-api-contextvars.Context|
+
+Добавлено в версии 3.12.
+
+*python-api-asyncio.Task.get_name*
+
+get_name()
+
+Верните название задания.
+
+Если имя не было явно назначено для Задачи, реализация Asyncio Task по
+умолчанию генерирует имя по умолчанию во время инстанциации.
+
+Добавлено в версии 3.8.
+
+*python-api-asyncio.Task.set_name*
+
+set_name(value)
+
+Укажите название задачи.
+
+Аргумент value может быть любым объектом, который затем преобразуется в
+строку.
+
+В реализации задачи по умолчанию имя будет видно в выводе repr() объекта
+задачи.
+|python-api-repr|
+
+Добавлено в версии 3.8.
+
+*python-api-asyncio.Task.cancel*
+
+cancel(msg=None)
+
+Запросить решение задачи отменить.
+
+Если задача уже done или cancelled, верните False, в противном случае верните
+True.
+
+Метод предусматривает, что исключение CancelledError будет выброшено в
+обернутый корутин в следующем цикле цикла событий.
+|python-api-asyncio.CancelledError|
+
+Корутин тогда имеет шанс очистить или даже отклонить запрос, подавляя
+исключение с блоком try......except CancelledError...finally. Поэтому, в
+отличие от Future.cancel(), Task.cancel() не гарантирует, что Задание будет
+отменено, хотя подавление отмены полностью не распространено и активно не
+рекомендуется. Если корутин все же решит подавить отмену, ему нужно позвонить
+Task.uncancel() в дополнение к уловке исключения.
+|python-doc-reference-compound_stmts| |python-api-asyncio.Future.cancel|
+|python-api-asyncio.Task.uncancel|
+
+Если отменяемая задача в настоящее время ожидает объект, похожий на будущее,
+то ожидаемый объект также будет отменен. Эта отмена распространяется по всей
+цепочке ожидаемых объектов.
+
+Изменено в версии 3.9: Добавлен параметр msg.
+
+Изменено в версии 3.11: Параметр msg распространяется от отмененной задачи к
+ее ожидающему.
+
+Следующий пример иллюстрирует, как корутины могут перехватить запрос на
+отмену:
+
+>
+    async def cancel_me():
+        print('cancel_me(): before sleep')
+
+        try:
+            # Wait for 1 hour
+            await asyncio.sleep(3600)
+        except asyncio.CancelledError:
+            print('cancel_me(): cancel sleep')
+            raise
+        finally:
+            print('cancel_me(): after sleep')
+
+    async def main():
+        # Create a "cancel_me" Task
+        task = asyncio.create_task(cancel_me())
+
+        # Wait for 1 second
+        await asyncio.sleep(1)
+
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            print("main(): cancel_me is cancelled now")
+
+    asyncio.run(main())
+
+    # Expected output:
+    #
+    #     cancel_me(): before sleep
+    #     cancel_me(): cancel sleep
+    #     cancel_me(): after sleep
+    #     main(): cancel_me is cancelled now
+<
+
+*python-api-asyncio.Task.cancelled*
+
+cancelled()
+
+Возврат True, если задача cancelled.
+
+Задача cancelled, когда отмена была запрошена с cancel(), и обернутый корутин
+распространял исключение CancelledError, брошенное в него.
+|python-api-asyncio.Task.cancel| |python-api-asyncio.CancelledError|
+
+*python-api-asyncio.Task.uncancel*
+
+uncancel()
+
+Уменьшить количество запросов на отмену для этой задачи.
+
+Возвращает оставшееся количество запросов на отмену.
+
+Обратите внимание, что после выполнения отмененной задачи дальнейшие вызовы
+uncancel() неэффективны.
+
+Добавлено в версии 3.11.
+
+Этот метод используется внутренними компонентами Asyncio и не ожидается, что
+он будет использоваться кодом конечного пользователя. В частности, если задача
+успешно отменяется, это позволяет элементам структурированной параллели, таким
+как Группы задач и asyncio.timeout(), продолжать работу, изолируя отмену
+соответствующего структурированного блока.
+|python-doc-library-asyncio-task| |python-api-asyncio.timeout|
+
+>
+    async def make_request_with_timeout():
+        try:
+            async with asyncio.timeout(1):
+                # Structured block affected by the timeout:
+                await make_request()
+                await make_another_request()
+        except TimeoutError:
+            log("There was a timeout")
+        # Outer code not affected by the timeout:
+        await unrelated_code()
+<
+
+В то время как блок с make_request() и make_another_request() может быть
+отменен из-за тайм-аута, unrelated_code() должен продолжать работать даже в
+случае тайм-аута. Это реализовано с uncancel(). TaskGroup менеджеры контекста
+используют uncancel() аналогичным образом.
+|python-api-asyncio.TaskGroup| |python-api-asyncio.Task.uncancel|
+
+Если код конечного пользователя по какой-то причине подавляет отмену, поймав
+CancelledError, он должен назвать этот метод, чтобы удалить состояние отмены.
+|python-api-asyncio.CancelledError|
+
+Когда этот метод уменьшает количество аннулирований до нуля, метод проверяет,
+был ли предыдущий вызов cancel() организован для того, чтобы CancelledError
+был брошен в задачу. Если он еще не был брошен, это соглашение будет отменено
+(путем сброса внутреннего флага _must_cancel).
+|python-api-asyncio.Task.cancel| |python-api-asyncio.CancelledError|
+
+Изменено в версии 3.13: Изменен, чтобы отменить ожидающие отмену запросы при
+достижении нуля.
+
+*python-api-asyncio.Task.cancelling*
+
+cancelling()
+
+Возвратить количество ожидающих отмен запросов на эту Задачу, т.е. количество
+звонков на cancel() меньше числа звонков uncancel().
+|python-api-asyncio.Task.cancel| |python-api-asyncio.Task.uncancel|
+
+Обратите внимание, что если это число больше нуля, но задача все еще
+выполняется, cancelled() все равно вернется False. Это потому, что это число
+можно снизить, позвонив uncancel(), что может привести к тому, что задача не
+будет отменена, в конце концов, если запросы на отмену сойдут к нулю.
+|python-api-asyncio.Task.cancelled| |python-api-asyncio.Task.uncancel|
+
+Этот метод используется внутренними компонентами Asyncio и не ожидается, что
+он будет использоваться кодом конечного пользователя. uncancel() Для более
+подробной информации.
+|python-api-asyncio.Task.uncancel|
+
+Добавлено в версии 3.11.
+
+
+vim:tw=78:ts=8:ft=help:norl:

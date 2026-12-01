@@ -1,0 +1,164 @@
+*react-api-react-compiler-gating*
+gating
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+Опция `gating` позволяет осуществлять условную компиляцию, позволяя
+контролировать, когда оптимизированный код используется во время выполнения.
+
+The `gating` option enables conditional compilation, allowing you to control
+when optimized code is used at runtime.
+
+>
+    {
+      gating: {
+        source: 'my-feature-flags',
+        importSpecifierName: 'shouldUseCompiler'
+      }
+    }
+<
+
+Справка ~
+
+`gating` ~
+
+Настраивает отображение флага функции Runtime для компилируемых функций.
+
+Configures runtime feature flag gating for compiled functions.
+
+Type ~
+
+>
+    {
+      source: string;
+      importSpecifierName: string;
+    } | null
+<
+
+Default value ~
+
+`null`
+
+Properties ~
+
+** `source` **: Модульный путь для импорта флага функции от - **
+`importSpecifierName` **: Наименование экспортируемой функции для импорта
+
+- **`source`**: Module path to import the feature flag from -
+**`importSpecifierName`**: Name of the exported function to import
+
+Особенности ~
+
+- Функция «завязывания» должна возвращать булеву - как скомпилированная, так
+и оригинальная версии увеличивают размер пакета - импорт добавляется в
+каждый файл с скомпилированными функциями
+
+- The gating function must return a boolean - Both compiled and original
+versions increase bundle size - The import is added to every file with
+compiled functions
+
+Использование ~
+
+Basic feature flag setup ~
+
+1.Создать модуль флага функции:
+
+1. Create a feature flag module:
+
+>
+    // src/utils/feature-flags.js
+    export function shouldUseCompiler() {
+      // your logic here
+      return getFeatureFlag('react-compiler-enabled');
+    }
+<
+
+2. Настройте компилятор:
+
+2. Configure the compiler:
+
+>
+    {
+      gating: {
+        source: './src/utils/feature-flags',
+        importSpecifierName: 'shouldUseCompiler'
+      }
+    }
+<
+
+3. Компилятор генерирует закрытый код:
+
+3. The compiler generates gated code:
+
+>
+    // Input
+    function Button(props) {
+      return <button>{props.label}</button>;
+    }
+    
+    // Output (simplified)
+    import { shouldUseCompiler } from './src/utils/feature-flags';
+    
+    const Button = shouldUseCompiler()
+      ? function Button_optimized(props) { /* compiled version */ }
+      : function Button_original(props) { /* original version */ };
+<
+
+Обратите внимание, что функция «отображение» оценивается один раз в
+модульное время, поэтому после того, как пакет JS был разобран и оценен,
+выбор компонента остается неизменным для остальной части сеанса браузера.
+
+Note that the gating function is evaluated once at module time, so once the
+JS bundle has been parsed and evaluated the choice of component stays static
+for the rest of the browser session.
+
+Разбор ошибок ~
+
+Feature flag not working ~
+
+Проверьте, что ваш модуль флага экспортирует правильную функцию:
+
+Verify your flag module exports the correct function:
+
+>
+    // ❌ Wrong: Default export
+    export default function shouldUseCompiler() {
+      return true;
+    }
+    
+    // ✅ Correct: Named export matching importSpecifierName
+    export function shouldUseCompiler() {
+      return true;
+    }
+<
+
+Import errors ~
+
+Убедитесь, что путь источника правильный:
+
+Ensure the source path is correct:
+
+>
+    // ❌ Wrong: Relative to babel.config.js
+    {
+      source: './src/flags',
+      importSpecifierName: 'flag'
+    }
+    
+    // ✅ Correct: Module resolution path
+    {
+      source: '@myapp/feature-flags',
+      importSpecifierName: 'flag'
+    }
+    
+    // ✅ Also correct: Absolute path from project root
+    {
+      source: './src/utils/flags',
+      importSpecifierName: 'flag'
+    }
+<
+
+vim:tw=78:ft=help:norl:

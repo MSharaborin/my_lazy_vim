@@ -14,4 +14,4 @@ rustup component add rust-analyzer
 ```
 
 Открой `nvim` — LazyVim доустановит плагины.  
-Python venv: в `.py` файле нажми `Space cv`.
+Python venv: в `.py` файле нажми `Space pv`.

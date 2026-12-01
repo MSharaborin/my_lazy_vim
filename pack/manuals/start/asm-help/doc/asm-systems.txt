@@ -1,0 +1,268 @@
+*asm-systems.txt*            Ассемблер — системы, инструменты и тесты
+Оглавление |asm-help|. Граница вызовов |asm-abi|.
+
+==============================================================================
+ФАЙЛЫ И АРГУМЕНТЫ ТЕРМИНАЛА                       *asm-files* *asm-файлы*
+
+Операции с файлами выполняют libc и ядро. Держите разбор аргументов,
+проверку ошибок и освобождение дескрипторов в C, а функцию обработки
+буфера — в ассемблере. Разные ОС и архитектуры могут использовать
+разные номера системных вызовов и соглашения об ошибках.
+
+Сохраните код AArch64 для macOS как count.s.
+>asm
+    .text
+    .globl _count_lf
+    _count_lf:
+        mov x2, #0
+        cbz x1, 2f
+    1:
+        ldrb w3, [x0], #1
+        cmp w3, #10
+        cinc x2, x2, eq
+        subs x1, x1, #1
+        b.ne 1b
+    2:
+        mov x0, x2
+        ret
+<
+count_lf выполняет size_t count_lf(const unsigned char *p, size_t n).
+Размер n задаёт доступный диапазон. Для пустого диапазона возвращает
+0. Функция считает байт LF, включая последний LF в файле.
+Создайте файл count.c со следующим содержимым.
+>c
+    #include <stdint.h>
+    #include <stdio.h>
+
+    extern size_t count_lf(const unsigned char *p, size_t n);
+
+    int main(int argc, char **argv)
+    {
+        if (argc != 2) {
+            fputs("usage: count FILE\n", stderr);
+            return 2;
+        }
+        FILE *file = fopen(argv[1], "rb");
+        if (!file) {
+            perror(argv[1]);
+            return 1;
+        }
+
+        unsigned char buf[4096];
+        size_t total = 0;
+        size_t n;
+        while ((n = fread(buf, 1, sizeof buf, file)) != 0) {
+            size_t part = count_lf(buf, n);
+            if (part > SIZE_MAX - total) {
+                fputs("count overflow\n", stderr);
+                fclose(file);
+                return 1;
+            }
+            total += part;
+        }
+        int error = ferror(file);
+        if (fclose(file) == EOF || error) {
+            fputs("file read/close failed\n", stderr);
+            return 1;
+        }
+        printf("%zu\n", total);
+        return 0;
+    }
+<
+Соберите программу и запустите её с образцом.
+>sh
+    clang -arch arm64 -Wall -Wextra -g count.c count.s -o count
+    printf 'one\ntwo\n' > sample.txt
+    ./count sample.txt
+<
+Ожидается 2. С недоступным файлом код 1, без аргумента 2.
+fread(buf, 1, size, file) возвращает число байтов до EOF или ошибки.
+ferror отличает ошибку от EOF. Этот подход сохраняет одинаковый
+алгоритм для файла, сокета или буфера, полученного другим путём.
+См. |asm-memory|, |asm-sockets|.
+
+==============================================================================
+ЛОКАЛЬНЫЙ СОКЕТ                                 *asm-sockets* *asm-сокеты*
+
+POSIX socketpair создаёт пару связанных дескрипторов без адреса
+интернета. Пример передаёт массив трёх байтов и использует ассемблерный
+count_lf из |asm-files|. Дескрипторы закрывает C-программа. Для TCP
+последовательность клиентской стороны socket → connect → send/recv
+→ close. Для серверной добавляются bind, listen и accept.
+TCP является потоком. Запрос на n байтов может принять или отправить
+меньше. Учитывайте EOF и прерывание EINTR, для неблокирующего режима
+обрабатывайте EAGAIN/EWOULDBLOCK. Для UDP существуют границы датаграмм.
+
+Добавьте local.c рядом с count.s.
+>c
+    #include <stdio.h>
+    #include <sys/socket.h>
+    #include <unistd.h>
+
+    extern size_t count_lf(const unsigned char *p, size_t n);
+
+    int main(void)
+    {
+        int fd[2];
+        if (socketpair(AF_UNIX, SOCK_DGRAM, 0, fd) == -1) {
+            perror("socketpair");
+            return 1;
+        }
+        const unsigned char payload[] = {'a', '\n', '\n'};
+        unsigned char input[8];
+        ssize_t sent = send(fd[0], payload, sizeof payload, 0);
+        if (sent != (ssize_t)sizeof payload) {
+            perror("send");
+            close(fd[0]);
+            close(fd[1]);
+            return 1;
+        }
+        ssize_t n = recv(fd[1], input, sizeof input, 0);
+        close(fd[0]);
+        close(fd[1]);
+        if (n < 0) {
+            perror("recv");
+            return 1;
+        }
+        size_t count = count_lf(input, (size_t)n);
+        printf("%zu\n", count);
+        return count == 2 ? 0 : 1;
+    }
+<
+clang -arch arm64 -Wall -Wextra local.c count.s -o local && ./local
+выводит 2. Пример рассчитан на POSIX. SOCK_DGRAM включён, чтобы один
+send соответствовал одному recv. Для обычного сетевого приложения
+добавьте ограничение размеров и сроки операций. Сокеты не входят в
+машинную ISA. Для Wasm доступ к сети задаётся хостом, см. |wasm-web|.
+
+==============================================================================
+СИСТЕМНЫЕ ВЫЗОВЫ                                 *asm-syscalls* *asm-система*
+
+В Linux x86-64 номер syscall идёт в rax, аргументы в rdi, rsi, rdx,
+r10, r8, r9. Результат в rax, rcx и r11 перезаписываются. Сырой
+возврат -errno в диапазоне -4095…-1 означает ошибку. libc обычно
+преобразует его в -1 и задаёт errno. Соглашение функции C
+использует rcx как четвёртый аргумент. Номера ниже относятся только
+к Linux x86-64. На macOS вызывайте libc.
+
+Для Linux x86-64 сохраните приведённый код как syshello.s.
+>asm
+    .intel_syntax noprefix
+    .section .rodata
+    msg:
+        .ascii "Hello, Linux!\n"
+    .set msg_len, . - msg
+
+    .text
+    .globl _start
+    _start:
+        mov edi, 1
+        lea rsi, [rip + msg]
+        mov edx, offset msg_len
+    1:
+        mov eax, 1
+        syscall
+        cmp rax, -4
+        je 1b
+        test rax, rax
+        jle 2f
+        add rsi, rax
+        sub rdx, rax
+        jne 1b
+        xor edi, edi
+        jmp 3f
+    2:
+        mov edi, 1
+    3:
+        mov eax, 60
+        syscall
+
+    .section .note.GNU-stack,"",@progbits
+<
+На Linux x86-64 clang -nostdlib -static syshello.s -o syshello.
+Запуск выводит Hello, Linux! и возвращает 0. write имеет номер 1,
+exit — 60, -4 — EINTR, который можно повторить. При частичной
+записи цикл продвигает адрес и уменьшает остаток. C runtime не
+запускается. _start — вход процесса, ему некуда вернуться через ret.
+
+Архитектура AArch64 Linux использует svc #0, номер в x8 и
+аргументы x0…x5. Darwin использует другой интерфейс ядра. Вызовы
+_libc удобнее и переносимее. Для подпроцесса и терминала в C
+используйте posix_spawn, waitpid, isatty и termios.
+Пример работы с argv см. в |asm-files|.
+
+==============================================================================
+ОТЛАДКА, СИМВОЛЫ И ДИЗАССЕМБЛИРОВАНИЕ               *asm-debug* *asm-отладка*
+
+Соберите demo из |asm-memory| с -g и запустите LLDB в macOS.
+>sh
+    file demo
+    xcrun llvm-objdump -d demo
+    xcrun llvm-objdump -r sum.o
+    nm demo
+    lldb ./demo
+<
+Для команды с sum.o сначала выполните clang -arch arm64 -c sum.s -o
+sum.o. -d выводит команды, -r — релокации. В Linux применяются
+objdump -d/-r или llvm-objdump. Для Intel-синтаксиса x86 GNU objdump
+используйте -M intel. Исходные символы и секции помогают соотнести
+дизассемблирование с вашим кодом.
+
+В LLDB поставьте точку останова в sum_i32 перед запуском.
+>
+    (lldb) breakpoint set --name sum_i32
+    (lldb) run
+    (lldb) disassemble --frame
+    (lldb) register read x0 x1 x2 pc sp
+    (lldb) memory read --format x --size 4 --count 4 $x0
+    (lldb) thread step-inst
+    (lldb) thread backtrace
+    (lldb) continue
+<
+При входе x1 равен 4, а x0 указывает на массив 2, -4, 9, 3.
+После continue программа печатает 10. Для x86-64 используйте rdi/rsi
+вместо x0/x1. Без запущенного процесса доступны breakpoint set и
+disassemble --name sum_i32. Если символа нет, проверьте nm и
+соответствие имени ABI. Дизассемблер может выбрать другой псевдоним
+той же кодировки.
+
+Для падения из-за памяти проверьте регистр с адресом, размер буфера
+и причину остановки. Системы вроде AddressSanitizer, включённые для C,
+не вставляют проверки в написанные вручную инструкции .s.
+Для функций, которые меняют стек, используйте корректные unwind-правила.
+Например, .cfi_def_cfa_offset 16 описывает изменение CFA на 16,
+а .cfi_offset x30, -8 описывает сохранённый LR в кадре AArch64.
+Проверяйте frame record и соответствие директив фактическим сохранениям.
+
+==============================================================================
+ПРОЕКТ, ТЕСТЫ И ДИАГНОСТИКА СБОРКИ                     *asm-project* *asm-проект*
+
+В проекте храните публичные сигнатуры в .h, драйвер и тесты в .c,
+отдельные исходники для архитектур в каталоге asm/. Для начала
+соберите файлы по одному и затем передайте их линкеру.
+>sh
+    clang -arch arm64 -g -c sum.s -o sum.o
+    clang -arch arm64 -g -Wall -Wextra -Werror -c main.c -o main.o
+    clang -arch arm64 sum.o main.o -o demo
+    ./demo
+<
+Файлы sum.s и main.c берите из |asm-memory|. Ожидается 10.
+Отдельный тест для нулевой длины уже проверяет отсутствие чтения p.
+Добавьте однозначные тесты с отрицательными элементами, длиной 1
+и последним байтом на конце допустимого диапазона.
+Для gdb на Linux понятия аналогичны: break, run, stepi, info registers.
+
+Диагностика сборки ~
+  unknown mnemonic             проверьте целевой -arch/-target и ISA
+  invalid operand              проверьте ширину, размер и immediate
+  undefined symbol             проверьте .globl, ABI и список .o
+  incompatible architecture    все объектные файлы должны иметь одну цель
+  relocation out of range      выберите подходящую форму адресации или PIC
+
+В нативном ассемблере ядро языка — машинные инструменты ISA. Файлы,
+JSON, PostgreSQL, MongoDB и Elasticsearch подключаются через C ABI
+к библиотеке или сервису. Публичные структуры описывайте на C и
+сверяйте sizeof/offsetof. Контракт сборки и библиотек зависит от
+платформы. На Wasm те же операции требуют имён импорта или WASI.
+
+vim:tw=78:ft=help:norl:

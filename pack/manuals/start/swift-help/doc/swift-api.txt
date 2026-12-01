@@ -1,0 +1,250 @@
+*swift-api.txt*            Swift — основные вызовы и практические примеры
+                                                                        *swift-api*
+Оглавление |swift-help|. Полный указатель зафиксированных объявлений
+см. в |swift-stdlib|. По типу доступны ссылки на его объявления и члены.
+
+  |swift-api-print|          stdout и TextOutputStream
+  |swift-api-readLine|       ввод с терминала
+  |swift-api-Int|            разбор чисел, переполнение
+  |swift-api-String|         строки и индексы
+  |swift-api-Optional|       обработка отсутствующего значения
+  |swift-api-Array|          последовательные элементы
+  |swift-api-Array.map|      преобразование массива
+  |swift-api-Array.compactMap| фильтрация результатов преобразования
+  |swift-api-Dictionary|     ключи и значения
+  |swift-api-CommandLine|    argv
+  |swift-api-FileManager|    работа с каталогами
+  |swift-api-Data.write|     запись файла
+  |swift-api-JSONDecoder|    декодирование JSON
+  |swift-api-URLSession.data| запрос HTTP
+
+==============================================================================
+print                                                        *swift-api-print*
+
+    func print(_ items: Any..., separator: String = " ",
+               terminator: String = "\n")
+
+items — ноль или более выводимых значений, separator вставляется
+между ними, terminator после последнего. Результат Void, throws нет.
+Для пользовательского потока есть перегрузка с to: inout Target,
+где Target: TextOutputStream. Следующее тело сохраняет строку в String.
+>swift
+    var result = ""
+    print("Ada", 42, separator: "=", terminator: "", to: &result)
+    print(result)
+<
+Результат Ada=42. Для отладки типов и структур смотрите debugPrint,
+dump, CustomStringConvertible и Mirror в |swift-stdlib|.
+
+readLine                                                  *swift-api-readLine*
+
+    func readLine(strippingNewline: Bool = true) -> String?
+
+Считывает строку stdin. true удаляет конец строки, false сохраняет
+его. При EOF возвращается nil. Когда пустая строка приходит вместе
+с переводом строки, результатом по умолчанию будет .some("").
+Если сохранить print(readLine() ?? "EOF") в input.swift и передать
+printf 'Ada\n' | swift input.swift, вывод Ada. Пример без ввода
+возвращает EOF после окончания stdin.
+
+==============================================================================
+Int                                                           *swift-api-Int*
+
+    init?(_ text: some StringProtocol, radix: Int = 10)
+    func addingReportingOverflow(_ other: Int)
+        -> (partialValue: Int, overflow: Bool)
+
+Ширина Int зависит от архитектуры. Разбор возвращает nil для неверного
+числа, пробелов в целой строке или результата вне диапазона. radix
+должен лежать в 2…36, иначе нарушен контракт вызова. При проверке
+арифметики добавление возвращает результат в ширине Int и флаг
+переполнения. См. |swift-basics|, |swift-operators|.
+
+>swift
+    print(Int("2a", radix: 16) ?? -1)
+    print(Int("text") == nil)
+    print(Int.max.addingReportingOverflow(1).overflow)
+<
+Результаты 42, true и true. Указатель членов |swift-symbol-Int|.
+
+String                                                     *swift-api-String*
+
+    func index(_ i: String.Index, offsetBy distance: Int,
+               limitedBy limit: String.Index) -> String.Index?
+
+String — Unicode-строка с индексами по Character. limit задаёт границу
+в направлении движения. При пересечении этой границы результат nil.
+Индексы должны быть действительными для этой строки. endIndex —
+сентинел, обращение по нему через subscript приводит к trap.
+
+>swift
+    let text = "e\u{301}👋"
+    if let second = text.index(text.startIndex, offsetBy: 1, limitedBy: text.endIndex),
+       second != text.endIndex {
+        print(text[second])
+    }
+<
+Ожидается 👋. См. |swift-strings| и указатель членов |swift-symbol-String|.
+
+Optional                                                 *swift-api-Optional*
+
+    enum Optional<Wrapped> { case none; case some(Wrapped) }
+
+Форма T? хранит отсутствие или одно значение. map преобразует .some
+и оборачивает результат. flatMap применяет преобразование, которое
+уже возвращает Optional, без дополнительного вложения. Ошибки из
+выбрасывающего преобразования передаются вызывающему коду.
+
+>swift
+    let raw: String? = "7"
+    print(raw.flatMap { Int($0) } ?? -1)
+    print(raw.map { $0 + "!" } ?? "empty")
+<
+Результаты 7 и 7!. См. |swift-optionals| и |swift-symbol-Optional|.
+
+==============================================================================
+Array                                                       *swift-api-Array*
+
+Array<Element> хранит упорядоченную последовательность с изменяемой
+длиной. Индексы обычного массива 0..<count, последний элемент
+можно взять через .last. Для проверки границ используйте indices.
+Индексация за пределами массива вызывает trap. Две копии массива
+имеют независимую семантику изменения содержимого.
+
+  |swift-api-Array.map| |swift-api-Array.compactMap|
+  |swift-api-Array.append| |swift-api-Array.popLast|
+  |swift-symbol-Array| — указатель всех членов из графа Swift 6.4.3.
+
+append                                               *swift-api-Array.append*
+popLast                                             *swift-api-Array.popLast*
+
+    mutating func append(_ newElement: Element)
+    mutating func popLast() -> Element?
+
+append добавляет элемент в конец, при необходимости расширяет буфер,
+возвращает Void. popLast убирает и выдаёт последний элемент,
+либо nil у пустого Array. removeLast() у пустого массива
+нарушает предусловие. Пример:
+>swift
+    var values = [1]
+    values.append(42)
+    print(values.popLast() ?? 0)
+    print(values.popLast() ?? 0)
+    print(values.popLast() ?? 0)
+<
+Ожидаются 42, 1 и 0.
+
+map                                                     *swift-api-Array.map*
+
+    func map<T, E>(_ transform: (Element) throws(E) -> T)
+        throws(E) -> [T] where E: Error
+
+Вызывает transform один раз на элемент в порядке массива.
+Коллекция результата содержит то же число элементов, но может иметь
+другой тип элементов. Ошибка преобразования прерывает вызов.
+Для невыбрасывающего преобразования try не нужен.
+
+>swift
+    let values = [1, 2, 3]
+    let labels = values.map { "item-\($0)" }
+    print(labels.joined(separator: ", "))
+<
+Ожидается item-1, item-2, item-3. См. |swift-api-Array.compactMap|.
+
+compactMap                                       *swift-api-Array.compactMap*
+
+    func compactMap<ElementOfResult>(
+        _ transform: (Element) throws -> ElementOfResult?
+    ) rethrows -> [ElementOfResult]
+
+Преобразует элементы и пропускает результаты nil. Ошибки
+преобразования пробрасываются. Пустой результат допустим.
+
+>swift
+    let numbers = ["7", "x", "35"].compactMap { Int($0) }
+    print(numbers.reduce(0, +))
+<
+Результат 42. Преобразование может менять тип элементов.
+Для обхода см. |swift-collections|.
+
+Dictionary                                             *swift-api-Dictionary*
+
+    subscript(key: Key) -> Value? { get set }
+    subscript(key: Key, default defaultValue: @autoclosure () -> Value)
+        -> Value { get set }
+
+Key должен соответствовать Hashable. Первый subscript возвращает nil
+для отсутствующего ключа и удаляет запись при присваивании nil.
+Второй читает запасное значение или даёт изменяемый доступ.
+Чтение запасного значения не вставляет ключ.
+
+>swift
+    var counts: [String: Int] = [:]
+    counts["a", default: 0] += 2
+    print(counts["a"] ?? 0)
+    counts["a"] = nil
+    print(counts.isEmpty)
+<
+Вывод 2 и true. См. |swift-symbol-Dictionary|.
+
+==============================================================================
+АРГУМЕНТЫ, ФАЙЛЫ И СЕТЬ
+
+CommandLine                                           *swift-api-CommandLine*
+
+    static var arguments: [String] { get }
+
+Содержит данные запуска, включая argv[0], если он предоставлен.
+CommandLine.arguments.dropFirst().first ?? "Ada" даёт первый
+пользовательский аргумент или Ada. Полная программа |swift-start|.
+Для запуска дочернего процесса |swift-process|. Другие члены
+|swift-symbol-CommandLine|.
+
+FileManager                                           *swift-api-FileManager*
+
+    static var `default`: FileManager { get }
+    func createDirectory(at url: URL, withIntermediateDirectories: Bool,
+                         attributes: [FileAttributeKey: Any]? = nil) throws
+    func removeItem(at url: URL) throws
+
+Foundation. default выдаёт стандартный объект. createDirectory
+создаёт каталог и при true создаёт его отсутствующие предки.
+attributes задаёт атрибуты. removeItem рекурсивно удаляет объект
+по URL. Результат Void. Ошибки файловой системы передаются через
+throws. Пример |swift-files| использует только новый временный
+каталог. Для пересылки байтов см. |swift-api-Data.write|.
+
+Data.write                                             *swift-api-Data.write*
+
+    func write(to url: URL, options: Data.WritingOptions = []) throws
+
+Foundation. url — файловый URL. .atomic помещает данные во
+временный файл и затем заменяет назначение, .withoutOverwriting
+отклоняет перезапись. Ошибки включают недоступный каталог,
+запрет записи или нехватку места. Result — Void. Запись и
+обратное чтение UTF-8 показаны в |swift-files|.
+
+JSONDecoder                                           *swift-api-JSONDecoder*
+
+    func decode<T>(_ type: T.Type, from data: Data) throws -> T
+        where T: Decodable
+
+Foundation. type — метатип ожидаемого значения, data — байты JSON.
+Помимо DecodingError может пробросить ошибку реализации
+Decodable.init(from:). Настраиваемые keyDecodingStrategy и
+dateDecodingStrategy влияют на интерпретацию данных.
+Пример Player и обратное кодирование в |swift-json|.
+
+URLSession.data                                   *swift-api-URLSession.data*
+
+    func data(for request: URLRequest, delegate: (any URLSessionTaskDelegate)? = nil)
+        async throws -> (Data, URLResponse)
+
+Foundation на Darwin, FoundationNetworking на ряде других платформ.
+request задаёт URL, метод, заголовки и тело. delegate опционально
+обрабатывает события этой задачи. Ответ и байты возвращаются вместе.
+Сетевые ошибки и отмена приходят через throws. HTTP 404 остаётся
+ответом, поэтому отдельно проверяйте HTTPURLResponse.statusCode.
+Полный пример с подставной сессией |swift-http|.
+
+vim:tw=78:ft=help:norl:

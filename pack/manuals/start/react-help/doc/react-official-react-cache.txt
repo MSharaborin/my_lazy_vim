@@ -1,0 +1,813 @@
+*react-api-cache*
+cache
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+<RSC>
+
+`cache` предназначен только для использования с компонентами React Server.
+
+`cache` is only for use with React Server Components.
+
+|react-api-rsc-server-components|
+
+</RSC>
+
+`cache` позволяет кэшировать результат сбора данных или вычислений.
+
+`cache` lets you cache the result of a data fetch or computation.
+
+>
+    const cachedFn = cache(fn);
+<
+
+Справка ~
+
+`cache(fn)` ~
+
+Вызовите `cache` вне каких-либо компонентов для создания версии функции с
+кэшированием.
+
+Call `cache` outside of any components to create a version of the function
+with caching.
+
+>
+    import {cache} from 'react';
+    import calculateMetrics from 'lib/metrics';
+    
+    const getMetrics = cache(calculateMetrics);
+    
+    function Chart({data}) {
+      const report = getMetrics(data);
+      // ...
+    }
+<
+
+Когда `getMetrics` впервые вызывается с помощью `data`, `getMetrics`
+вызывает `calculateMetrics(data)` и сохраняет результат в кэше. Если
+`getMetrics` вызывается снова с тем же `data`, он возвращает кэшированный
+результат вместо того, чтобы снова вызывать `calculateMetrics(data)`.
+
+When `getMetrics` is first called with `data`, `getMetrics` will call
+`calculateMetrics(data)` and store the result in cache. If `getMetrics` is
+called again with the same `data`, it will return the cached result instead
+of calling `calculateMetrics(data)` again.
+
+Смотрите больше примеров ниже.
+
+See more examples below.
+
+Параметры ~
+
+`fn`: функция, для которой вы хотите кэшировать результаты. `fn` может
+принимать любые аргументы и возвращать любое значение.
+
+- `fn`: The function you want to cache results for. `fn` can take any
+arguments and return any value.
+
+Возвращаемое значение ~
+
+`cache` возвращает кэшированную версию `fn` с подписью того же типа. При
+этом `fn` не вызывается.
+
+`cache` returns a cached version of `fn` with the same type signature. It
+does not call `fn` in the process.
+
+При вызове `cachedFn` с заданными аргументами сначала проверяет, существует
+ли в кэше кэшированный результат. Если кэшированный результат существует, он
+возвращает результат. Если нет, он вызывает `fn` с аргументами, сохраняет
+результат в кэше и возвращает результат. Единственный раз, когда `fn`
+вызывается, это когда есть промах кэша.
+
+When calling `cachedFn` with given arguments, it first checks if a cached
+result exists in the cache. If a cached result exists, it returns the
+result. If not, it calls `fn` with the arguments, stores the result in the
+cache, and returns the result. The only time `fn` is called is when there is
+a cache miss.
+
+Оптимизация значений возврата кэширования на основе входов известна как
+_memoization_.Мы называем функцию, возвращенную из `cache`, мемуированной
+функцией.
+
+The optimization of caching return values based on inputs is known as
+_memoization_. We refer to the function returned from `cache` as a memoized
+function.
+
+Особенности ~
+
+- React will invalidate the cache for all memoized functions for each server
+request. - Each call to `cache` creates a new function. This means that
+calling `cache` with the same function multiple times will return different
+memoized functions that do not share the same cache. - `cachedFn` will also
+cache errors. If `fn` throws an error for certain arguments, it will be
+cached, and the same error is re-thrown when `cachedFn` is called with those
+same arguments. - `cache` is for use in Server Components only.
+
+|react-api-rsc-server-components|
+
+Использование ~
+
+Cache an expensive computation ~
+
+Используйте `cache` для пропуска дубликатов.
+
+Use `cache` to skip duplicate work.
+
+>
+    import {cache} from 'react';
+    import calculateUserMetrics from 'lib/user';
+    
+    const getUserMetrics = cache(calculateUserMetrics);
+    
+    function Profile({user}) {
+      const metrics = getUserMetrics(user);
+      // ...
+    }
+    
+    function TeamReport({users}) {
+      for (let user in users) {
+        const metrics = getUserMetrics(user);
+        // ...
+      }
+      // ...
+    }
+<
+
+Если один и тот же объект `user` отображается как в `Profile`, так и в
+`TeamReport`, два компонента могут совместно работать и вызывать
+`calculateUserMetrics` только один раз для этого `user`.
+
+If the same `user` object is rendered in both `Profile` and `TeamReport`,
+the two components can share work and only call `calculateUserMetrics` once
+for that `user`.
+
+Предположим, что `Profile` отображается первым. Он вызовет < CodeStep
+step={1}> `getUserMetrics` </ CodeStep> и проверит, есть ли кэшированный
+результат. Поскольку `getUserMetrics` вызывается с этим `user`, будет
+пропущен кэш. `getUserMetrics` затем вызовет `calculateUserMetrics` с этим
+`user` и запишет результат в кэш.
+
+Assume `Profile` is rendered first. It will call <CodeStep
+step={1}>`getUserMetrics`</CodeStep>, and check if there is a cached result.
+Since it is the first time `getUserMetrics` is called with that `user`,
+there will be a cache miss. `getUserMetrics` will then call
+`calculateUserMetrics` with that `user` and write the result to cache.
+
+Когда `TeamReport` отображает свой список `users` и достигает того же
+объекта `user`, он вызовет < CodeStep step={2}> `getUserMetrics` </
+CodeStep> и прочитает результат из кэша.
+
+When `TeamReport` renders its list of `users` and reaches the same `user`
+object, it will call <CodeStep step={2}>`getUserMetrics`</CodeStep> and read
+the result from cache.
+
+Если `calculateUserMetrics` можно прервать, пройдя `AbortSignal`, вы можете
+использовать `cacheSignal()` для отмены дорогостоящих вычислений, если React
+закончил рендеринг. `calculateUserMetrics` может уже обрабатывать отмену
+внутри, используя `cacheSignal` напрямую.
+
+If `calculateUserMetrics` can be aborted by passing an `AbortSignal`, you
+can use `cacheSignal()` to cancel the expensive computation if React has
+finished rendering. `calculateUserMetrics` may already handle cancellation
+internally by using `cacheSignal` directly.
+
+|react-api-cacheSignal|
+
+Calling different memoized functions will read from different caches. ~
+
+Для доступа к одному и тому же кэшу компоненты должны вызывать одну и ту же
+запомнившуюся функцию.
+
+To access the same cache, components must call the same memoized function.
+
+>
+    // Temperature.js
+    import {cache} from 'react';
+    import {calculateWeekReport} from './report';
+    
+    export function Temperature({cityData}) {
+      // 🚩 Wrong: Calling `cache` in component creates new `getWeekReport` for each render
+      const getWeekReport = cache(calculateWeekReport);
+      const report = getWeekReport(cityData);
+      // ...
+    }
+<
+
+>
+    // Precipitation.js
+    import {cache} from 'react';
+    import {calculateWeekReport} from './report';
+    
+    // 🚩 Wrong: `getWeekReport` is only accessible for `Precipitation` component.
+    const getWeekReport = cache(calculateWeekReport);
+    
+    export function Precipitation({cityData}) {
+      const report = getWeekReport(cityData);
+      // ...
+    }
+<
+
+В приведенном выше примере < CodeStep step={2}> `Precipitation` </ CodeStep
+> и < CodeStep step={1}> `Temperature` </ CodeStep > каждый вызов `cache`
+для создания новой мемуированной функции с собственным поиском кэша. Если
+оба компонента отображаются для одного и того же `cityData`, они будут
+выполнять дубликатную работу для вызова `calculateWeekReport`.
+
+In the above example, <CodeStep step={2}>`Precipitation`</CodeStep> and
+<CodeStep step={1}>`Temperature`</CodeStep> each call `cache` to create a
+new memoized function with their own cache look-up. If both components
+render for the same `cityData`, they will do duplicate work to call
+`calculateWeekReport`.
+
+Кроме того, `Temperature` создает < CodeStep step={1}> новую запомнившуюся
+функцию </ CodeStep> каждый раз, когда компонент отображается, что не
+позволяет использовать кэш-обмен.
+
+In addition, `Temperature` creates a <CodeStep step={1}>new memoized
+function</CodeStep> each time the component is rendered which doesn't allow
+for any cache sharing.
+
+Чтобы максимизировать попадание кэша и уменьшить работу, два компонента
+должны вызывать одну и ту же запомнившуюся функцию для доступа к одному и
+тому же кэшу. Вместо этого определите запомнившуюся функцию в выделенном
+модуле, который может быть `import`-отредактированным между компонентами.
+
+To maximize cache hits and reduce work, the two components should call the
+same memoized function to access the same cache. Instead, define the
+memoized function in a dedicated module that can be `import`-ed across
+components.
+
+>
+    // getWeekReport.js
+    import {cache} from 'react';
+    import {calculateWeekReport} from './report';
+    
+    export default cache(calculateWeekReport);
+<
+
+>
+    // Temperature.js
+    import getWeekReport from './getWeekReport';
+    
+    export default function Temperature({cityData}) {
+        const report = getWeekReport(cityData);
+      // ...
+    }
+<
+
+>
+    // Precipitation.js
+    import getWeekReport from './getWeekReport';
+    
+    export default function Precipitation({cityData}) {
+      const report = getWeekReport(cityData);
+      // ...
+    }
+<
+
+Здесь оба компонента называют <CodeStep step={3}> той же самой
+мемоизированной функцией </CodeStep>, экспортируемой из `./getWeekReport.js`
+для чтения и записи в тот же кэш.
+
+Here, both components call the <CodeStep step={3}>same memoized
+function</CodeStep> exported from `./getWeekReport.js` to read and write to
+the same cache.
+
+Share a snapshot of data ~
+
+Чтобы обмениваться снимком данных между компонентами, вызовите `cache` с
+функцией извлечения данных, такой как `fetch`. Когда несколько компонентов
+выполняют один и тот же вывод данных, выполняется только один запрос, и
+возвращаемые данные кэшируются и совместно используются между компонентами.
+Все компоненты относятся к одному и тому же снимку данных на рендере
+сервера.
+
+To share a snapshot of data between components, call `cache` with a
+data-fetching function like `fetch`. When multiple components make the same
+data fetch, only one request is made and the data returned is cached and
+shared across components. All components refer to the same snapshot of data
+across the server render.
+
+>
+    import {cache} from 'react';
+    import {fetchTemperature} from './api.js';
+    
+    const getTemperature = cache(async (city) => {
+        return await fetchTemperature(city);
+    });
+    
+    async function AnimatedWeatherCard({city}) {
+        const temperature = await getTemperature(city);
+        // ...
+    }
+    
+    async function MinimalWeatherCard({city}) {
+        const temperature = await getTemperature(city);
+        // ...
+    }
+<
+
+Если `AnimatedWeatherCard` и `MinimalWeatherCard` оба отображают для одного
+и того же < CodeStep step={1}>city</CodeStep>, они получат один и тот же
+снимок данных из < CodeStep step={2}> памятуемой функции</CodeStep>.
+
+If `AnimatedWeatherCard` and `MinimalWeatherCard` both render for the same
+<CodeStep step={1}>city</CodeStep>, they will receive the same snapshot of
+data from the <CodeStep step={2}>memoized function</CodeStep>.
+
+Если `AnimatedWeatherCard` и `MinimalWeatherCard` поставляют разные
+аргументы <CodeStep step={1}>city</CodeStep> <CodeStep step={2}>
+`getTemperature` </CodeStep>, то `fetchTemperature` будет называться дважды,
+и каждый сайт вызова будет получать разные данные.
+
+If `AnimatedWeatherCard` and `MinimalWeatherCard` supply different <CodeStep
+step={1}>city</CodeStep> arguments to <CodeStep
+step={2}>`getTemperature`</CodeStep>, then `fetchTemperature` will be called
+twice and each call site will receive different data.
+
+Шаг < CodeStep={1}>city</CodeStep> действует как кэш-ключ.
+
+The <CodeStep step={1}>city</CodeStep> acts as a cache key.
+
+< Шаг CodeStep={3}> Асинхронное рендеринг</CodeStep> поддерживается только
+для компонентов сервера.
+
+<CodeStep step={3}>Asynchronous rendering</CodeStep> is only supported for
+Server Components.
+
+>
+    async function AnimatedWeatherCard({city}) {
+        const temperature = await getTemperature(city);
+        // ...
+    }
+<
+
+Для отображения компонентов, использующих асинхронные данные в компонентах
+клиента, см. документацию `use()`.
+
+To render components that use asynchronous data in Client Components, see
+`use()` documentation.
+
+|react-api-use|
+
+Preload data ~
+
+Кэшируя длительный сбор данных, вы можете начать асинхронную работу до
+рендеринга компонента.
+
+By caching a long-running data fetch, you can kick off asynchronous work
+prior to rendering the component.
+
+>
+    const getUser = cache(async (id) => {
+      return await db.user.query(id);
+    });
+    
+    async function Profile({id}) {
+      const user = await getUser(id);
+      return (
+        <section>
+          <img src={user.profilePic} />
+          <h2>{user.name}</h2>
+        </section>
+      );
+    }
+    
+    function Page({id}) {
+      // ✅ Good: start fetching the user data
+      getUser(id);
+      // ... some computational work
+      return (
+        <>
+          <Profile id={id} />
+        </>
+      );
+    }
+<
+
+При рендеринге `Page` компонент вызывает < CodeStep step={1}> `getUser` </
+CodeStep>, но обратите внимание, что он не использует возвращенные данные.
+Этот ранний < CodeStep step={1}> `getUser` </ CodeStep> вызов запускает
+асинхронный запрос базы данных, который происходит, когда `Page` выполняет
+другую вычислительную работу и визуализацию детей.
+
+When rendering `Page`, the component calls <CodeStep
+step={1}>`getUser`</CodeStep> but note that it doesn't use the returned
+data. This early <CodeStep step={1}>`getUser`</CodeStep> call kicks off the
+asynchronous database query that occurs while `Page` is doing other
+computational work and rendering children.
+
+When rendering `Profile`, we call <CodeStep step={2}>`getUser`</CodeStep>
+again. If the initial <CodeStep step={1}>`getUser`</CodeStep> call has
+already returned and cached the user data, when `Profile` <CodeStep
+step={2}>asks and waits for this data</CodeStep>, it can simply read from
+the cache without requiring another remote procedure call. If the <CodeStep
+step={1}> initial data request</CodeStep> hasn't been completed, preloading
+data in this pattern reduces delay in data-fetching.
+
+Caching asynchronous work ~
+
+При оценке асинхронной функции вы получите Обещание для этой работы.
+Обещание содержит состояние этой работы (_pending_, _fulfilled_, _failed_) и
+ее конечный результат.
+
+When evaluating an asynchronous function, you will receive a Promise for
+that work. The promise holds the state of that work (_pending_, _fulfilled_,
+_failed_) and its eventual settled result.
+
+В этом примере асинхронная функция < шаг CodeStep={1}> `fetchData` </
+CodeStep > возвращает обещание, которое ожидает `fetch`.
+
+In this example, the asynchronous function <CodeStep
+step={1}>`fetchData`</CodeStep> returns a promise that is awaiting the
+`fetch`.
+
+>
+    async function fetchData() {
+      return await fetch(`http://localhost`);
+    }
+    
+    const getData = cache(fetchData);
+    
+    async function MyComponent() {
+      getData();
+      // ... some computational work
+      await getData();
+      // ...
+    }
+<
+
+При вызове < CodeStep step={2}> `getData` </ CodeStep > в первый раз
+кэшируется обещание, возвращенное из < CodeStep step={1}> `fetchData` </
+CodeStep>.
+
+In calling <CodeStep step={2}>`getData`</CodeStep> the first time, the
+promise returned from <CodeStep step={1}>`fetchData`</CodeStep> is cached.
+Subsequent look-ups will then return the same promise.
+
+Обратите внимание, что первый < CodeStep шаг ={2}> `getData` </ CodeStep >
+вызов не `await`, тогда как < CodeStep шаг ={3}> второй </ CodeStep> делает.
+`await` является оператором JavaScript, который будет ждать и возвращать
+урегулированный результат обещания. Первый < CodeStep шаг ={2}> `getData` </
+CodeStep > вызов просто инициирует `fetch`, чтобы кэшировать обещание для
+второго < CodeStep шаг ={3}> `getData` </ CodeStep > для поиска.
+
+Notice that the first <CodeStep step={2}>`getData`</CodeStep> call does not
+`await` whereas the <CodeStep step={3}>second</CodeStep> does. `await` is a
+JavaScript operator that will wait and return the settled result of the
+promise. The first <CodeStep step={2}>`getData`</CodeStep> call simply
+initiates the `fetch` to cache the promise for the second <CodeStep
+step={3}>`getData`</CodeStep> to look-up.
+
+Если по <CodeStep step={3}> второму вызову</CodeStep> обещание по-прежнему
+_pending_, то `await` сделает паузу для результата.Оптимизация заключается в
+том, что пока мы ждем на `fetch`, React может продолжить вычислительную
+работу, тем самым сократив время ожидания для <CodeStep step={3}> второго
+вызова</CodeStep>.
+
+If by the <CodeStep step={3}>second call</CodeStep> the promise is still
+_pending_, then `await` will pause for the result. The optimization is that
+while we wait on the `fetch`, React can continue with computational work,
+thus reducing the wait time for the <CodeStep step={3}>second
+call</CodeStep>.
+
+Если обещание уже выполнено, либо до ошибки, либо до результата _fulfilled_,
+`await` немедленно вернет это значение.
+
+If the promise is already settled, either to an error or the _fulfilled_
+result, `await` will return that value immediately. In both outcomes, there
+is a performance benefit.
+
+Calling a memoized function outside of a component will not use the cache. ~
+
+>
+    import {cache} from 'react';
+    
+    const getUser = cache(async (userId) => {
+      return await db.user.query(userId);
+    });
+    
+    // 🚩 Wrong: Calling memoized function outside of component will not memoize.
+    getUser('demo-id');
+    
+    async function DemoProfile() {
+      // ✅ Good: `getUser` will memoize.
+      const user = await getUser('demo-id');
+      return <Profile user={user} />;
+    }
+<
+
+React предоставляет кэш-доступ только к запоминаемой функции в компоненте.
+При вызове < CodeStep step={1}> `getUser` </ CodeStep> за пределами
+компонента он все равно будет оценивать функцию, но не читать или обновлять
+кэш.
+
+React only provides cache access to the memoized function in a component.
+When calling <CodeStep step={1}>`getUser`</CodeStep> outside of a component,
+it will still evaluate the function but not read or update the cache.
+
+Это связано с тем, что кэш-доступ предоставляется через контекст, доступный
+только из компонента.
+
+This is because cache access is provided through a context which is only
+accessible from a component.
+
+|react-learn-passing-data-deeply-with-context|
+
+When should I use `cache`, `memo`, or `useMemo`? ~
+
+|react-api-memo|  |react-api-useMemo|
+
+Все упомянутые API предлагают запоминание, но разница в том, что они
+предназначены для запоминания, кто может получить доступ к кэшу, и когда их
+кэш недействителен.
+
+All mentioned APIs offer memoization but the difference is what they're
+intended to memoize, who can access the cache, and when their cache is
+invalidated.
+
+`useMemo` ~
+
+В общем, следует использовать `useMemo` для кэширования дорогостоящих
+вычислений в клиентском компоненте по рендерам. В качестве примера можно
+привести преобразование данных внутри компонента.
+
+In general, you should use `useMemo` for caching an expensive computation in
+a Client Component across renders. As an example, to memoize a
+transformation of data within a component.
+
+|react-api-useMemo|
+
+>
+    'use client';
+    
+    function WeatherReport({record}) {
+      const avgTemp = useMemo(() => calculateAvg(record), record);
+      // ...
+    }
+    
+    function App() {
+      const record = getRecord();
+      return (
+        <>
+          <WeatherReport record={record} />
+          <WeatherReport record={record} />
+        </>
+      );
+    }
+<
+
+В этом примере `App` отображает два `WeatherReport` с одной и той же
+записью. Несмотря на то, что оба компонента выполняют одну и ту же работу,
+они не могут совместно выполнять работу. Кэш `useMemo` является локальным
+для компонента.
+
+In this example, `App` renders two `WeatherReport`s with the same record.
+Even though both components do the same work, they cannot share work.
+`useMemo`'s cache is only local to the component.
+
+Однако `useMemo` гарантирует, что если `App` переоформляется и объект
+`record` не изменится, каждый экземпляр компонента пропустит работу и будет
+использовать замешанное значение `avgTemp`. `useMemo` будет кэшировать
+только последнее вычисление `avgTemp` с заданными зависимостями.
+
+However, `useMemo` does ensure that if `App` re-renders and the `record`
+object doesn't change, each component instance would skip work and use the
+memoized value of `avgTemp`. `useMemo` will only cache the last computation
+of `avgTemp` with the given dependencies.
+
+`cache` ~
+
+В общем, вы должны использовать `cache` в компонентах сервера для
+запоминания работы, которая может быть разделена между компонентами.
+
+In general, you should use `cache` in Server Components to memoize work that
+can be shared across components.
+
+>
+    const cachedFetchReport = cache(fetchReport);
+    
+    function WeatherReport({city}) {
+      const report = cachedFetchReport(city);
+      // ...
+    }
+    
+    function App() {
+      const city = "Los Angeles";
+      return (
+        <>
+          <WeatherReport city={city} />
+          <WeatherReport city={city} />
+        </>
+      );
+    }
+<
+
+Переписывая предыдущий пример для использования `cache`, в этом случае
+<CodeStep step={3}> второй экземпляр `WeatherReport` </CodeStep> сможет
+пропустить дубликат работы и прочитать из того же кэша, что и <CodeStep
+step={1}> первый `WeatherReport` </CodeStep>.Другое отличие от предыдущего
+примера заключается в том, что `cache` также рекомендуется для <CodeStep
+step={2}>, запоминая данные fetches</CodeStep>, в отличие от `useMemo`,
+который должен использоваться только для вычислений.
+
+Re-writing the previous example to use `cache`, in this case the <CodeStep
+step={3}>second instance of `WeatherReport`</CodeStep> will be able to skip
+duplicate work and read from the same cache as the <CodeStep step={1}>first
+`WeatherReport`</CodeStep>. Another difference from the previous example is
+that `cache` is also recommended for <CodeStep step={2}>memoizing data
+fetches</CodeStep>, unlike `useMemo` which should only be used for
+computations.
+
+В настоящее время `cache` должен использоваться только в компонентах
+сервера, и кэш будет недействительным по всем запросам сервера.
+
+At this time, `cache` should only be used in Server Components and the cache
+will be invalidated across server requests.
+
+`memo` ~
+
+Вы должны использовать `memo`, чтобы предотвратить повторное воспроизведение
+компонента, если его реквизит не изменился.
+
+You should use `memo` to prevent a component re-rendering if its props are
+unchanged.
+
+>
+    'use client';
+    
+    function WeatherReport({record}) {
+      const avgTemp = calculateAvg(record);
+      // ...
+    }
+    
+    const MemoWeatherReport = memo(WeatherReport);
+    
+    function App() {
+      const record = getRecord();
+      return (
+        <>
+          <MemoWeatherReport record={record} />
+          <MemoWeatherReport record={record} />
+        </>
+      );
+    }
+<
+
+В этом примере оба компонента `MemoWeatherReport` будут называться
+`calculateAvg` при первом рендеринге. Однако, если `App` переоформляется,
+без изменений в `record`, ни один из реквизитов не изменится, и
+`MemoWeatherReport` не будет повторно рендериться.
+
+In this example, both `MemoWeatherReport` components will call
+`calculateAvg` when first rendered. However, if `App` re-renders, with no
+changes to `record`, none of the props have changed and `MemoWeatherReport`
+will not re-render.
+
+По сравнению с `useMemo`, `memo` запоминает рендер компонента на основе
+реквизита против конкретных вычислений. Подобно `useMemo`, памятуемый
+компонент кэширует только последний рендер с последними значениями
+реквизита. Как только реквизит изменяется, кэш аннулирует и компонент
+повторно рендерится.
+
+Compared to `useMemo`, `memo` memoizes the component render based on props
+vs. specific computations. Similar to `useMemo`, the memoized component only
+caches the last render with the last prop values. Once the props change, the
+cache invalidates and the component re-renders.
+
+Разбор ошибок ~
+
+My memoized function still runs even though I've called it with the same arguments ~
+
+См. вышеупомянутые подводные камни * Название различных запоминаемых функций
+будет считываться из разных кэшей. * Название запоминаемой функции вне
+компонента не будет использовать кэш.
+
+See prior mentioned pitfalls * Calling different memoized functions will
+read from different caches. * Calling a memoized function outside of a
+component will not use the cache.
+
+Если ни одно из вышеперечисленных положений не применяется, может возникнуть
+проблема с тем, как React проверяет, существует ли что-то в кэше.
+
+If none of the above apply, it may be a problem with how React checks if
+something exists in cache.
+
+Если ваши аргументы не являются примитивными (например, объекты, функции,
+массивы), убедитесь, что вы передаете одну и ту же ссылку на объект.
+
+If your arguments are not primitives (ex. objects, functions, arrays),
+ensure you're passing the same object reference.
+
+При вызове запомненной функции React будет искать входные аргументы, чтобы
+увидеть, кэшируется ли уже результат. React будет использовать поверхностное
+равенство аргументов, чтобы определить, есть ли кэш-нажатие.
+
+When calling a memoized function, React will look up the input arguments to
+see if a result is already cached. React will use shallow equality of the
+arguments to determine if there is a cache hit.
+
+>
+    import {cache} from 'react';
+    
+    const calculateNorm = cache((vector) => {
+      // ...
+    });
+    
+    function MapMarker(props) {
+      // 🚩 Wrong: props is an object that changes every render.
+      const length = calculateNorm(props);
+      // ...
+    }
+    
+    function App() {
+      return (
+        <>
+          <MapMarker x={10} y={10} z={10} />
+          <MapMarker x={10} y={10} z={10} />
+        </>
+      );
+    }
+<
+
+В этом случае два `MapMarker` выглядят так, будто они выполняют одну и ту же
+работу и называют `calculateNorm` с одинаковым значением `{x: 10, y: 10,
+z:10}`. Несмотря на то, что объекты содержат одинаковые значения, они не
+являются одной и той же ссылкой на объект, поскольку каждый компонент
+создает свой собственный объект `props`.
+
+In this case the two `MapMarker`s look like they're doing the same work and
+calling `calculateNorm` with the same value of `{x: 10, y: 10, z:10}`. Even
+though the objects contain the same values, they are not the same object
+reference as each component creates its own `props` object.
+
+React вызовет `Object.is` на входе, чтобы проверить, есть ли кэш-нападение.
+
+React will call `Object.is` on the input to verify if there is a cache hit.
+
+>
+    import {cache} from 'react';
+    
+    const calculateNorm = cache((x, y, z) => {
+      // ...
+    });
+    
+    function MapMarker(props) {
+      // ✅ Good: Pass primitives to memoized function
+      const length = calculateNorm(props.x, props.y, props.z);
+      // ...
+    }
+    
+    function App() {
+      return (
+        <>
+          <MapMarker x={10} y={10} z={10} />
+          <MapMarker x={10} y={10} z={10} />
+        </>
+      );
+    }
+<
+
+Одним из способов решения этой проблемы может быть передача векторных
+измерений `calculateNorm`. Это работает, потому что сами измерения являются
+примитивными.
+
+One way to address this could be to pass the vector dimensions to
+`calculateNorm`. This works because the dimensions themselves are
+primitives.
+
+Другим решением может быть передача самого векторного объекта в качестве
+опоры на компонент. Нам нужно будет передать один и тот же объект обоим
+экземплярам компонентов.
+
+Another solution may be to pass the vector object itself as a prop to the
+component. We'll need to pass the same object to both component instances.
+
+>
+    import {cache} from 'react';
+    
+    const calculateNorm = cache((vector) => {
+      // ...
+    });
+    
+    function MapMarker(props) {
+      // ✅ Good: Pass the same `vector` object
+      const length = calculateNorm(props.vector);
+      // ...
+    }
+    
+    function App() {
+      const vector = [10, 10, 10];
+      return (
+        <>
+          <MapMarker vector={vector} />
+          <MapMarker vector={vector} />
+        </>
+      );
+    }
+<
+
+vim:tw=78:ft=help:norl:

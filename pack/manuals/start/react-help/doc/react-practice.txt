@@ -1,0 +1,291 @@
+ПЕРВЫЙ КОМПОНЕНТ                                      *react-start* *react-запуск*
+
+Компонент — функция, возвращающая описание интерфейса. Имена пользовательских
+компонентов начинайте с заглавной буквы. Для примеров JSX ниже используйте
+проект React со сборщиком, например Vite с шаблоном react. Укажите react и
+react-dom версии 19.3.1. В index.html требуется <div id="root"></div>.
+
+Компонент App.jsx и точка входа в одном файле. При загрузке отображается
+«Привет, React!».
+>
+    import { createRoot } from "react-dom/client";
+
+    function App() {
+      return <h1>Привет, React!</h1>;
+    }
+
+    const element = document.getElementById("root");
+    if (!element) throw new Error("нет элемента root");
+    createRoot(element).render(<App />);
+<
+Для TSX см. |typescript-jsx|. Для запуска без компиляции JSX
+используйте createElement или серверный пример из |react-ssr|.
+См. |react-api-createRoot|, |react-api-createElement|.
+
+JSX, PROPS И СПИСКИ                                       *react-props*
+
+  <Item label={text} /> — передать значение в props.
+  {expression} — вставить результат выражения в JSX.
+  list.map(item => <Row key={item.id} />) — отобразить список.
+  key — идентификатор соседа в списке, React не передаёт его как prop.
+
+Назначьте App корневым компонентом из |react-start|. Отображаются две
+строки «Аня» и «Миша».
+>
+    function Item({ label }) {
+      return <li>{label}</li>;
+    }
+
+    export default function App() {
+      const data = [{ id: 1, label: "Аня" }, { id: 2, label: "Миша" }];
+      return <ul>{data.map(item => <Item key={item.id} label={item.label} />)}</ul>;
+    }
+<
+Props — снимок на один рендер. Для изменения передайте callback и
+обновите состояние там, где хранятся данные. Есть условные выражения
+condition ? <A/> : <B/>. Значение 0 в конструкции count && <A/>
+может отобразиться как текст 0.
+См. |react-learn-rendering-lists| и |react-state|.
+
+СОСТОЯНИЕ И СОБЫТИЯ                                *react-state* *react-состояние*
+
+  const [value, setValue] = useState(initial) — хранить данные между рендерами.
+  setValue(next) — поставить обновление в очередь.
+  setValue(prev => next) — вычислить его по ожидающему состоянию.
+  onClick={handler} — передать функцию для будущего события.
+
+После каждого нажатия счёт растёт на один. Используйте App из блока
+в шаблоне запуска.
+>
+    import { useState } from "react";
+
+    export default function App() {
+      const [count, setCount] = useState(41);
+      return <button onClick={() => setCount(n => n + 1)}>{count}</button>;
+    }
+<
+Внутри текущего обработчика count остаётся прежним снимком. При
+обновлении массива или объекта верните новое значение. Хуки вызывайте
+на верхнем уровне компонента или своего хука. См. |react-api-useState|
+и |react-api-rules-rules-of-hooks|.
+
+ЭФФЕКТЫ И ОЧИСТКА                                   *react-effects* *react-эффекты*
+
+  useEffect(setup, deps) — синхронизировать компонент с внешним ресурсом.
+  setup может вернуть функцию очистки. React вызывает её перед новой
+      настройкой при изменении зависимостей и при удалении компонента.
+  useEffectEvent(fn) — вынести из эффекта вызов с актуальными значениями
+      без повторной подписки на их изменения.
+
+Компонент показывает число событий resize после своего подключения.
+После удаления компонента подписка снимается.
+>
+    import { useEffect, useState } from "react";
+
+    export default function App() {
+      const [count, setCount] = useState(0);
+      useEffect(() => {
+        const onResize = () => setCount(n => n + 1);
+        window.addEventListener("resize", onResize);
+        return () => window.removeEventListener("resize", onResize);
+      }, []);
+      return <output>{count}</output>;
+    }
+<
+В StrictMode разработческий запуск может повторить настройку и очистку.
+Расчёт производного значения делайте при рендере. useEffect подходит
+для внешних ресурсов и не выполняется при SSR.
+См. |react-api-useEffect|, |react-api-useEffectEvent|.
+
+CONTEXT И REDUCER                                   *react-context* *react-контекст*
+
+  createContext(defaultValue) — создать контекст.
+  <Context value={item}> — предоставить значение потомкам.
+  useContext(Context) — прочитать ближайшее значение.
+  const [state, dispatch] = useReducer(reducer, initial) — хранить состояние
+      через функцию перехода reducer(current, action).
+
+Кнопка отображает «Счёт: 41». После нажатия получается «Счёт: 42».
+>
+    import { createContext, useContext, useReducer } from "react";
+
+    const Label = createContext("Значение");
+
+    function Counter() {
+      const label = useContext(Label);
+      const [count, dispatch] = useReducer(
+        (state, action) => action === "inc" ? state + 1 : state, 41
+      );
+      return <button onClick={() => dispatch("inc")}>{label}: {count}</button>;
+    }
+
+    export default function App() {
+      return <Label value="Счёт"><Counter /></Label>;
+    }
+<
+reducer должен быть чистым. Context передаёт значения через дерево,
+например тему или локаль. Для данных одного компонента подходит props.
+См. |react-api-createContext|, |react-api-useReducer|, |react-api-useContext|.
+
+REFS И DOM                                                 *react-refs*
+
+  const ref = useRef(null) — сохраняемый объект с полем current.
+  <input ref={ref} /> — React устанавливает DOM-узел в current.
+  ref.current?.focus() — выполнить действие в обработчике.
+  useImperativeHandle(ref, createHandle, deps) — ограничить выставляемый API.
+
+Нажатие кнопки перемещает фокус в поле.
+>
+    import { useRef } from "react";
+
+    export default function App() {
+      const input = useRef(null);
+      return <>
+        <input ref={input} aria-label="Имя" />
+        <button onClick={() => input.current?.focus()}>Фокус</button>
+      </>;
+    }
+<
+Изменение ref.current не запускает рендер. В React 19 ref можно
+передать как prop функции-компоненту. Используйте эффект или обработчик
+для доступа к узлу после подключения.
+См. |react-api-useRef| и |react-api-useImperativeHandle|.
+
+ФОРМЫ                                               *react-forms* *react-формы*
+
+  value и onChange — управляемый ввод.
+  defaultValue — начальное значение неуправляемого ввода.
+  <form action={fn}> — вызов действия с FormData.
+  [state, formAction, isPending] = useActionState(action, initial)
+      хранит возвращаемое действием состояние.
+  useFormStatus() — прочитать состояние родительской формы из потомка.
+
+После ввода «Аня» и отправки форма показывает «Привет, Аня!».
+>
+    import { useActionState } from "react";
+    import { useFormStatus } from "react-dom";
+
+    async function greet(_, data) {
+      const name = String(data.get("name") ?? "").trim();
+      return name ? `Привет, ${name}!` : "Укажите имя";
+    }
+
+    function Submit() {
+      const { pending } = useFormStatus();
+      return <button disabled={pending}>Отправить</button>;
+    }
+
+    export default function App() {
+      const [message, action] = useActionState(greet, "");
+      return (
+        <form action={action}>
+          <input name="name" aria-label="Имя" />
+          <Submit />
+          <output>{message}</output>
+        </form>
+      );
+    }
+<
+Проверяйте данные на сервере, если действие отправляется на сервер.
+Для доступной ошибки показывайте понятное сообщение рядом с полем.
+См. |react-api-useActionState| и |react-api-useFormStatus|.
+
+ASYNC, SUSPENSE И ПЕРЕХОДЫ                                 *react-async*
+                                                        *react-асинхронность*
+
+  <Suspense fallback={...}> — временное состояние для приостановленного
+      дочернего дерева. Подходит для lazy и чтения совместимого ресурса.
+  use(promise) — прочитать результат ресурса при рендере.
+  useTransition() — получить isPending и startTransition.
+  startTransition(fn) — пометить обновление как переход.
+
+Используйте один стабильный Promise. Пока результат не готов, видна
+заглушка, затем отображается 42.
+>
+    import { Suspense, use } from "react";
+
+    const value = Promise.resolve(42);
+    function Result() {
+      return <output>{use(value)}</output>;
+    }
+    export default function App() {
+      return <Suspense fallback={<p>Загрузка…</p>}><Result /></Suspense>;
+    }
+<
+При отклонении Promise нужен Error Boundary. Загрузка в useEffect
+сама по себе не активирует Suspense. Для fetch проверяйте response.ok
+и отменяйте устаревший запрос. Сетевой пример см. |javascript-http|.
+См. |react-api-Suspense|, |react-api-use|, |react-api-useTransition|.
+
+СЕРВЕРНЫЙ РЕНДЕРИНГ И ГИДРАТАЦИЯ                           *react-ssr*
+
+  renderToString(node) — получить строку HTML.
+  renderToPipeableStream(node, options) — отдать поток Node.js.
+  renderToReadableStream(node, options) — получить Web Stream.
+  hydrateRoot(container, node, options?) — подключить React к своему HTML.
+
+В новом каталоге выполните npm init -y и
+npm install --save-exact react@19.3.1 react-dom@19.3.1.
+Сохраните пример как main.mjs. node main.mjs выводит «<strong>42</strong>».
+>
+    import { createElement } from "react";
+    import { renderToString } from "react-dom/server";
+
+    const html = renderToString(createElement("strong", null, "42"));
+    console.log(html);
+<
+При гидратации клиентский компонент должен сначала вывести то же дерево,
+что и сервер. Не используйте случайность или часовой пояс клиента для
+первого рендера без согласования данных. SSR и React Server Components
+решают разные задачи. См. |react-api-hydrateRoot| и
+|react-api-renderToPipeableStream|.
+
+REACT 19.3                                                *react-new*
+
+  ViewTransition — обернуть часть дерева для анимации изменений браузером.
+  Fragment с ref — получить FragmentInstance для группы DOM-узлов.
+  Activity — скрывать части дерева с сохранением их состояния.
+
+Компонент ниже меняет подпись. На поддерживаемом браузере обновление
+в переходе может анимироваться. Итоговый текст — «Готово».
+>
+    import { startTransition, useState, ViewTransition } from "react";
+
+    export default function App() {
+      const [shown, setShown] = useState(false);
+      return <>
+        <button onClick={() => startTransition(() => setShown(true))}>
+          Показать
+        </button>
+        <ViewTransition><p>{shown ? "Готово" : "Ожидание"}</p></ViewTransition>
+      </>;
+    }
+<
+Проверьте браузерную поддержку для анимаций. Поведение FragmentInstance,
+Activity и ViewTransition описано в |react-api-Fragment|,
+|react-api-Activity| и |react-api-ViewTransition|.
+
+ТЕСТЫ И ОТЛАДКА                                        *react-testing* *react-тесты*
+                                                              *react-отладка*
+
+Сохраните как result.test.mjs в проекте React. Команда
+node --test result.test.mjs проверит статическую разметку. Результат —
+один прошедший тест.
+>
+    import assert from "node:assert/strict";
+    import test from "node:test";
+    import { createElement } from "react";
+    import { renderToStaticMarkup } from "react-dom/server";
+
+    test("вывод результата", () => {
+      const html = renderToStaticMarkup(createElement("output", null, "42"));
+      assert.equal(html, "<output>42</output>");
+    });
+<
+Для событий нужен DOM или браузер. act помогает дождаться обновлений
+в тестовой среде. Проверяйте наблюдаемое поведение и доступные имена
+элементов. В React DevTools изучайте props, состояние и причины
+перерендера. Включайте StrictMode, чтобы видеть ошибки очистки в разработке.
+См. |react-api-act|, |react-api-StrictMode|, |react-api-Profiler|.
+
+vim:tw=78:ft=help:norl:

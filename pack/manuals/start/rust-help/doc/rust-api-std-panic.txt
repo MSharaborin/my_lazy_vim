@@ -1,0 +1,3957 @@
+Rust 1.100.0  |rust-help|  |rust-coverage|
+
+============================================================================
+*rust-api-std::panic::BacktraceStyle*
+std::panic::BacktraceStyle
+
+Конфигурация для того, будет ли и как панический крюк по умолчанию
+захватывать и отображать обратную сторону.
+
+Связанные элементы ~
+
+|rust-api-std::panic::BacktraceStyle::Full|
+|rust-api-std::panic::BacktraceStyle::Off|
+|rust-api-std::panic::BacktraceStyle::Short|
+
+>
+    #[non_exhaustive]pub enum BacktraceStyle {
+        Short,
+        Full,
+        Off,
+    }
+<
+
+ ⁇  Это ночной эксперимент API. (panic_backtrace_config # 93346)
+
+🔬This is a nightly-only experimental API. (panic_backtrace_config #93346)
+
+The configuration for whether and how the default panic hook will capture
+and display the backtrace.
+
+Variants (Non-exhaustive) ~
+
+*rust-api-std::panic::BacktraceStyle::Short*
+Short ~
+
+ ⁇  Это ночной эксперимент API. (panic_backtrace_config # 93346)
+
+🔬This is a nightly-only experimental API. (panic_backtrace_config #93346)
+
+Prints a terser backtrace which ideally only contains relevant information.
+
+*rust-api-std::panic::BacktraceStyle::Full*
+Full ~
+
+ ⁇  Это ночной эксперимент API. (panic_backtrace_config # 93346)
+
+🔬This is a nightly-only experimental API. (panic_backtrace_config #93346)
+
+Prints a backtrace with all possible information.
+
+*rust-api-std::panic::BacktraceStyle::Off*
+Off ~
+
+ ⁇  Это ночной эксперимент API. (panic_backtrace_config # 93346)
+
+🔬This is a nightly-only experimental API. (panic_backtrace_config #93346)
+
+Disable collecting and displaying backtraces.
+
+Реализации трейтов ~
+
+impl Clone for BacktraceStyle ~
+
+*rust-api-std::panic::BacktraceStyle::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-std::panic::BacktraceStyle::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self) ~
+
+source
+
+Read more
+
+impl Copy for BacktraceStyle ~
+
+impl Debug for BacktraceStyle ~
+
+*rust-api-std::panic::BacktraceStyle::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl Eq for BacktraceStyle ~
+
+impl PartialEq for BacktraceStyle ~
+
+*rust-api-std::panic::BacktraceStyle::eq*
+fn eq(&self, other: &Self) -> bool ~
+
+==
+
+Read more
+
+*rust-api-std::panic::BacktraceStyle::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+impl StructuralPartialEq for BacktraceStyle ~
+
+============================================================================
+*rust-api-std::panic::abort_on_unwind*
+std::panic::abort_on_unwind
+
+Призывает к закрытию, прерывает, если закрытие разматывается.
+
+>
+    pub fn abort_on_unwind<F, R>(f: F) -> Rwhere
+        F: FnOnce() -> R,
+<
+
+🔬This is a nightly-only experimental API. (abort_unwind #130338)
+
+Invokes a closure, aborting if the closure unwinds.
+
+When compiled with aborting panics, this function is effectively a no-op.
+With unwinding panics, an unwind results in another call into the panic hook
+followed by a process abort.
+
+Notes ~
+
+Instead of using this function, code should attempt to support unwinding.
+Implementing Drop allows you to restore invariants uniformly in both return
+and unwind paths.
+
+|rust-api-std::ops::Drop|
+
+If an unwind can lead to logical issues but not soundness issues, you should
+allow the unwind. Opting out of UnwindSafe indicates to your consumers that
+they need to consider correctness in the face of unwinds.
+
+|rust-api-std::panic::UnwindSafe|
+
+If an unwind would be unsound, then this function should be used in order to
+prevent unwinds. However, note that extern "C" fn will automatically convert
+unwinds to aborts, so using this function isn’t necessary for FFI.
+
+============================================================================
+*rust-api-std::panic::always_abort*
+std::panic::always_abort
+
+Делает все будущие паники прерванными напрямую, не запуская панический
+крючок или не раскручивая.
+
+>
+    pub fn always_abort()
+<
+
+🔬This is a nightly-only experimental API. (panic_always_abort #84438)
+
+Makes all future panics abort directly without running the panic hook or
+unwinding.
+
+There is no way to undo this; the effect lasts until the process exits or
+execs (or the equivalent).
+
+Use after fork ~
+
+This function is particularly useful for calling after libc::fork. After
+fork, in a multithreaded program it is (on many platforms) not safe to call
+the allocator. It is also generally highly undesirable for an unwind to
+unwind past the fork, because that results in the unwind propagating to code
+that was only ever expecting to run in the parent.
+
+panic::always_abort() helps avoid both of these. It directly avoids any
+further unwinding, and if there is a panic, the abort will occur without
+allocating provided that the arguments to panic can be formatted without
+allocating.
+
+Examples
+
+>
+    #![feature(panic_always_abort)]
+    use std::panic;
+    
+    panic::always_abort();
+    
+    let _ = panic::catch_unwind(|| {
+        panic!("inside the catch");
+    });
+    
+    // We will have aborted already, due to the panic.
+    unreachable!();
+<
+
+============================================================================
+*rust-api-std::panic::catch_unwind*
+std::panic::catch_unwind
+
+Призывает к закрытию, фиксируя причину раскручивающейся паники, если она
+возникает.
+
+>
+    pub fn catch_unwind<F: FnOnce() -> R + UnwindSafe, R>(f: F) -> Result<R>
+<
+
+Invokes a closure, capturing the cause of an unwinding panic if one occurs.
+
+This function will return Ok with the closure’s result if the closure does
+not panic, and will return Err(cause) if the closure panics. The cause
+returned is the object with which panic was originally invoked.
+
+Rust functions that are expected to be called from foreign code that does
+not support unwinding (such as C compiled with -fno-exceptions) should be
+defined using extern "C", which ensures that if the Rust code panics, it is
+automatically caught and the process is aborted. If this is the desired
+behavior, it is not necessary to use catch_unwind explicitly. This function
+should instead be used when more graceful error-handling is needed.
+
+It is not recommended to use this function for a general try/catch
+mechanism. The Result type is more appropriate to use for functions that can
+fail on a regular basis. Additionally, this function is not guaranteed to
+catch all panics, see the “Notes” section below.
+
+|rust-api-std::thread::Result|
+
+The closure provided is required to adhere to the UnwindSafe trait to ensure
+that all captured variables are safe to cross this boundary. The purpose of
+this bound is to encode the concept of exception safety in the type system.
+Most usage of this function should not need to worry about this bound as
+programs are naturally unwind safe without unsafe code. If it becomes a
+problem the AssertUnwindSafe wrapper struct can be used to quickly assert
+that the usage here is indeed unwind safe.
+
+|rust-api-std::panic::UnwindSafe|  |rust-api-std::panic::AssertUnwindSafe|
+
+Notes ~
+
+This function might not catch all Rust panics. A Rust panic is not always
+implemented via unwinding, but can be implemented by aborting the process as
+well. This function only catches unwinding panics, not those that abort the
+process.
+
+If a custom panic hook has been set, it will be invoked before the panic is
+caught, before unwinding.
+
+Although unwinding into Rust code with a foreign exception (e.g. an
+exception thrown from C++ code, or a panic! in Rust code compiled or linked
+with a different runtime) via an appropriate ABI (e.g. "C-unwind") is
+permitted, catching such an exception using this function will have one of
+two behaviors, and it is unspecified which will occur:
+
+• The process aborts, after executing all destructors of f and the functions
+it called.
+
+• The function returns a Result::Err containing an opaque type.
+
+Finally, be careful in how you drop the result of this function. If it is
+Err, it contains the panic payload, and dropping that may in turn panic!
+
+Примеры ~
+
+>
+    use std::panic;
+    
+    let result = panic::catch_unwind(|| {
+        println!("hello!");
+    });
+    assert!(result.is_ok());
+    
+    let result = panic::catch_unwind(|| {
+        panic!("oh no!");
+    });
+    assert!(result.is_err());
+<
+
+============================================================================
+*rust-api-std::panic::get_backtrace_style*
+std::panic::get_backtrace_style
+
+Проверяет, будет ли панический крюк стандартной библиотеки захватывать и
+печатать обратную сторону.
+
+>
+    pub fn get_backtrace_style() -> Option<BacktraceStyle>
+<
+
+ ⁇  Это ночной эксперимент API. (panic_backtrace_config # 93346)
+
+🔬This is a nightly-only experimental API. (panic_backtrace_config #93346)
+
+Checks whether the standard library’s panic hook will capture and print a
+backtrace.
+
+This function will, if a backtrace style has not been set via
+set_backtrace_style, read the environment variable RUST_BACKTRACE to
+determine a default value for the backtrace formatting:
+
+|rust-api-std::panic::set_backtrace_style|
+
+The first call to get_backtrace_style may read the RUST_BACKTRACE
+environment variable if set_backtrace_style has not been called to override
+the default value. After a call to set_backtrace_style or
+get_backtrace_style, any changes to RUST_BACKTRACE will have no effect.
+
+RUST_BACKTRACE is read according to these rules:
+
+• 0 for BacktraceStyle::Off
+
+• full for BacktraceStyle::Full
+
+• 1 for BacktraceStyle::Short
+
+• Other values are currently BacktraceStyle::Short, but this may change in
+the future
+
+Returns None if backtraces aren’t currently supported.
+
+============================================================================
+*rust-api-std::panic::panic_any*
+std::panic::panic_any
+
+Паника текущей нити с данным сообщением как паника полезной нагрузки.
+
+>
+    pub fn panic_any<M: 'static + Any + Send>(msg: M) -> !
+<
+
+Panics the current thread with the given message as the panic payload.
+
+The message can be of any (Any + Send) type, not just strings.
+
+The message is wrapped in a Box<'static + Any + Send>, which can be accessed
+later using PanicHookInfo::payload.
+
+|rust-api-std::panic::PanicHookInfo::payload|
+
+See the panic! macro for more information about panicking.
+
+|rust-api-std::panic|
+
+============================================================================
+*rust-api-std::panic::resume_unwind*
+std::panic::resume_unwind
+
+Вызывает панику, не вызывая панического крючка.
+
+>
+    pub fn resume_unwind(payload: Box<dyn Any + Send>) -> !
+<
+
+Triggers a panic without invoking the panic hook.
+
+This is designed to be used in conjunction with catch_unwind to, for
+example, carry a panic across a layer of C code.
+
+|rust-api-std::panic::catch_unwind|
+
+Notes ~
+
+Note that panics in Rust are not always implemented via unwinding, but they
+may be implemented by aborting the process. If this function is called when
+panics are implemented this way then this function will abort the process,
+not trigger an unwind.
+
+Примеры ~
+
+ⓘ
+
+>
+    use std::panic;
+    
+    let result = panic::catch_unwind(|| {
+        if 1 != 2 {
+            panic!("oh no!");
+        }
+    });
+    
+    if let Err(err) = result {
+        panic::resume_unwind(err);
+    }
+<
+
+============================================================================
+*rust-api-std::panic::set_backtrace_style*
+std::panic::set_backtrace_style
+
+Настраивается, будет ли панический крюк по умолчанию захватывать и
+отображать обратную сторону.
+
+>
+    pub fn set_backtrace_style(style: BacktraceStyle)
+<
+
+ ⁇  Это ночной эксперимент API. (panic_backtrace_config # 93346)
+
+🔬This is a nightly-only experimental API. (panic_backtrace_config #93346)
+
+Configures whether the default panic hook will capture and display a
+backtrace.
+
+The default value for this setting may be set by the RUST_BACKTRACE
+environment variable; see the details in get_backtrace_style.
+
+|rust-api-std::panic::get_backtrace_style|
+
+============================================================================
+*rust-api-std::panic::set_hook*
+std::panic::set_hook
+
+Регистрирует пользовательский панический крюк, заменяя ранее
+зарегистрированный крюк.
+
+>
+    pub fn set_hook(hook: Box<dyn Fn(&PanicHookInfo<'_>) + Sync + Send + 'static>)
+<
+
+Registers a custom panic hook, replacing the previously registered hook.
+
+The panic hook is invoked when a thread panics, but before the panic runtime
+is invoked. As such, the hook will run with both the aborting and unwinding
+runtimes.
+
+The default hook, which is registered at startup, prints a message to
+standard error and generates a backtrace if requested. This behavior can be
+customized using the set_hook function. The current hook can be retrieved
+while reinstating the default hook with the take_hook function.
+
+|rust-api-std::panic::take_hook|
+
+The hook is provided with a PanicHookInfo struct which contains information
+about the origin of the panic, including the payload passed to panic! and
+the source code location from which the panic originated.
+
+The panic hook is a global resource.
+
+Паники ~
+
+Panics if called from a panicking thread.
+
+Примеры ~
+
+The following will print “Custom panic hook”:
+
+ⓘ
+
+>
+    use std::panic;
+    
+    panic::set_hook(Box::new(|_| {
+        println!("Custom panic hook");
+    }));
+    
+    panic!("Normal panic");
+<
+
+============================================================================
+*rust-api-std::panic::take_hook*
+std::panic::take_hook
+
+Отключает текущий панический крюк и возвращает его, регистрируя на его месте
+крюк по умолчанию.
+
+>
+    pub fn take_hook() -> Box<dyn Fn(&PanicHookInfo<'_>) + Sync + Send + 'static>
+<
+
+Unregisters the current panic hook and returns it, registering the default
+hook in its place.
+
+See also the function set_hook.
+
+|rust-api-std::panic::set_hook|
+
+If the default hook is registered it will be returned, but remain
+registered.
+
+Паники ~
+
+Panics if called from a panicking thread.
+
+Примеры ~
+
+The following will print “Normal panic”:
+
+ⓘ
+
+>
+    use std::panic;
+    
+    panic::set_hook(Box::new(|_| {
+        println!("Custom panic hook");
+    }));
+    
+    let _ = panic::take_hook();
+    
+    panic!("Normal panic");
+<
+
+============================================================================
+*rust-api-std::panic::update_hook*
+std::panic::update_hook
+
+Атомная комбинация `take_hook` и `set_hook`. Используйте это, чтобы заменить
+панический обработчик новым паническим обработчиком, который что-то делает,
+а затем выполняет старый обработчик.
+
+>
+    pub fn update_hook<F>(hook_fn: F)where
+        F: Fn(&(dyn Fn(&PanicHookInfo<'_>) + Send + Sync + 'static), &PanicHookInfo<'_>) + Sync + Send + 'static,
+<
+
+🔬This is a nightly-only experimental API. (panic_update_hook #92649)
+
+Atomic combination of take_hook and set_hook. Use this to replace the panic
+handler with a new panic handler that does something and then executes the
+old handler.
+
+|rust-api-std::panic::take_hook|  |rust-api-std::panic::set_hook|
+
+Паники ~
+
+Panics if called from a panicking thread.
+
+Примеры ~
+
+The following will print the custom message, and then the normal output of
+panic.
+
+ⓘ
+
+>
+    #![feature(panic_update_hook)]
+    use std::panic;
+    
+    // Equivalent to
+    // let prev = panic::take_hook();
+    // panic::set_hook(Box::new(move |info| {
+    //     println!("...");
+    //     prev(info);
+    // }));
+    panic::update_hook(move |prev, info| {
+        println!("Print custom message and execute panic handler as usual");
+        prev(info);
+    });
+    
+    panic!("Custom and then normal");
+<
+
+============================================================================
+*rust-api-module-std::panic*
+std::panic
+
+Паническая поддержка в стандартной библиотеке.
+
+Содержимое модуля ~
+
+Panic support in the standard library.
+
+Структуры ~
+
+|rust-api-std::panic::AssertUnwindSafe|
+
+Простая обертка вокруг типа, чтобы утверждать, что она безопасна.
+
+A simple wrapper around a type to assert that it is unwind safe.
+
+|rust-api-std::panic::Location|
+
+Структура, содержащая информацию о местонахождении паники.
+
+A struct containing information about the location of a panic.
+
+|rust-api-std::panic::PanicHookInfo|
+
+Структура, предоставляющая информацию о панике.
+
+A struct providing information about a panic.
+
+Перечисления ~
+
+|rust-api-std::panic::BacktraceStyle|
+
+Конфигурация для того, будет ли и как панический крюк по умолчанию
+захватывать и отображать обратную сторону.
+
+The configuration for whether and how the default panic hook will capture
+and display the backtrace.
+
+Трейты ~
+
+|rust-api-std::panic::RefUnwindSafe|
+
+Маркерная черта, представляющая типы, где общая ссылка считается безопасной.
+
+A marker trait representing types where a shared reference is considered
+unwind safe.
+
+|rust-api-std::panic::UnwindSafe|
+
+Маркерная черта, которая представляет собой «панику безопасных» типов в
+ржавчине.
+
+A marker trait which represents “panic safe” types in Rust.
+
+Функции ~
+
+|rust-api-std::panic::catch_unwind|
+
+Призывает к закрытию, фиксируя причину раскручивающейся паники, если она
+возникает.
+
+Invokes a closure, capturing the cause of an unwinding panic if one occurs.
+
+|rust-api-std::panic::panic_any|
+
+Паника текущей нити с данным сообщением как паника полезной нагрузки.
+
+Panics the current thread with the given message as the panic payload.
+
+|rust-api-std::panic::resume_unwind|
+
+Вызывает панику, не вызывая панического крючка.
+
+Triggers a panic without invoking the panic hook.
+
+|rust-api-std::panic::set_hook|
+
+Регистрирует пользовательский панический крюк, заменяя ранее
+зарегистрированный крюк.
+
+Registers a custom panic hook, replacing the previously registered hook.
+
+|rust-api-std::panic::take_hook|
+
+Отключает текущий панический крюк и возвращает его, регистрируя на его месте
+крюк по умолчанию.
+
+Unregisters the current panic hook and returns it, registering the default
+hook in its place.
+
+|rust-api-std::panic::abort_on_unwind|
+
+Призывает к закрытию, прерывает, если закрытие разматывается.
+
+Invokes a closure, aborting if the closure unwinds.
+
+|rust-api-std::panic::always_abort|
+
+Делает все будущие паники прерванными напрямую, не запуская панический
+крючок или не раскручивая.
+
+Makes all future panics abort directly without running the panic hook or
+unwinding.
+
+|rust-api-std::panic::get_backtrace_style|
+
+Проверяет, будет ли панический крюк стандартной библиотеки захватывать и
+печатать обратную сторону.
+
+Checks whether the standard library’s panic hook will capture and print a
+backtrace.
+
+|rust-api-std::panic::set_backtrace_style|
+
+Настраивается, будет ли панический крюк по умолчанию захватывать и
+отображать обратную сторону.
+
+Configures whether the default panic hook will capture and display a
+backtrace.
+
+|rust-api-std::panic::update_hook|
+
+Atomic combination of take_hook and set_hook. Use this to replace the panic
+handler with a new panic handler that does something and then executes the
+old handler.
+
+|rust-api-std::panic::take_hook|  |rust-api-std::panic::set_hook|
+
+Псевдонимы типов ~
+
+|rust-api-std::panic::PanicInfo|
+
+Структура, предоставляющая информацию о панике.
+
+A struct providing information about a panic.
+
+============================================================================
+*rust-api-std::panic::AssertUnwindSafe*
+std::panic::AssertUnwindSafe
+
+Простая обертка вокруг типа, чтобы утверждать, что она безопасна.
+
+Связанные элементы ~
+
+|rust-api-std::panic::AssertUnwindSafe::0|
+
+>
+    pub struct AssertUnwindSafe<T>(pub T);
+<
+
+A simple wrapper around a type to assert that it is unwind safe.
+
+When using catch_unwind it may be the case that some of the closed over
+variables are not unwind safe. For example if &mut T is captured the
+compiler will generate a warning indicating that it is not unwind safe. It
+might not be the case, however, that this is actually a problem due to the
+specific usage of catch_unwind if unwind safety is specifically taken into
+account. This wrapper struct is useful for a quick and lightweight
+annotation that a variable is indeed unwind safe.
+
+|rust-api-std::panic::catch_unwind|
+
+Примеры ~
+
+One way to use AssertUnwindSafe is to assert that the entire closure itself
+is unwind safe, bypassing all checks for all variables:
+
+>
+    use std::panic::{self, AssertUnwindSafe};
+    
+    let mut variable = 4;
+    
+    // This code will not compile because the closure captures `&mut variable`
+    // which is not considered unwind safe by default.
+    
+    // panic::catch_unwind(|| {
+    //     variable += 3;
+    // });
+    
+    // This, however, will compile due to the `AssertUnwindSafe` wrapper
+    let result = panic::catch_unwind(AssertUnwindSafe(|| {
+        variable += 3;
+    }));
+    // ...
+<
+
+Wrapping the entire closure amounts to a blanket assertion that all captured
+variables are unwind safe. This has the downside that if new captures are
+added in the future, they will also be considered unwind safe. Therefore,
+you may prefer to just wrap individual captures, as shown below. This is
+more annotation, but it ensures that if a new capture is added which is not
+unwind safe, you will get a compilation error at that time, which will allow
+you to consider whether that new capture in fact represent a bug or not.
+
+>
+    use std::panic::{self, AssertUnwindSafe};
+    
+    let mut variable = 4;
+    let other_capture = 3;
+    
+    let result = {
+        let mut wrapper = AssertUnwindSafe(&mut variable);
+        panic::catch_unwind(move || {
+            **wrapper += other_capture;
+        })
+    };
+    // ...
+<
+
+Tuple Fields ~
+
+*rust-api-std::panic::AssertUnwindSafe::0*
+0: T
+
+Реализации трейтов ~
+
+impl<S> AsyncIterator for AssertUnwindSafe<S>where S: AsyncIterator, ~
+
+*rust-api-std::panic::AssertUnwindSafe::Item*
+type Item = <S as AsyncIterator>::Item ~
+
+ ⁇  Это ночной эксперимент API. (асинхронизатор # 79024)
+
+🔬This is a nightly-only experimental API. (async_iterator #79024)
+
+*rust-api-std::panic::AssertUnwindSafe::poll_next*
+fn poll_next( self: Pin<&mut AssertUnwindSafe<S>>, cx: &mut Context<'_>, ) -> Poll<Option<<S as AsyncIterator>::Item>> ~
+
+ ⁇  Это ночной эксперимент API. (асинхронизатор # 79024)
+
+🔬This is a nightly-only experimental API. (async_iterator #79024)
+
+None
+
+Read more
+
+*rust-api-std::panic::AssertUnwindSafe::size_hint*
+fn size_hint(&self) -> (usize, Option<usize>) ~
+
+ ⁇  Это ночной эксперимент API. (асинхронизатор # 79024)
+
+🔬This is a nightly-only experimental API. (async_iterator #79024)
+
+Read more
+
+1.16.0
+
+impl<T> Debug for AssertUnwindSafe<T>where T: Debug, ~
+
+*rust-api-std::panic::AssertUnwindSafe::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error> ~
+
+Read more
+
+1.62.0
+
+impl<T> Default for AssertUnwindSafe<T>where T: Default, ~
+
+*rust-api-std::panic::AssertUnwindSafe::default*
+fn default() -> AssertUnwindSafe<T> ⓘ ~
+
+Read more
+
+1.9.0 (const: unstable)
+
+impl<T> Deref for AssertUnwindSafe<T> ~
+
+*rust-api-std::panic::AssertUnwindSafe::Target*
+type Target = T ~
+
+*rust-api-std::panic::AssertUnwindSafe::deref*
+fn deref(&self) -> &T ~
+
+1.9.0 (const: unstable)
+
+impl<T> DerefMut for AssertUnwindSafe<T> ~
+
+*rust-api-std::panic::AssertUnwindSafe::deref_mut*
+fn deref_mut(&mut self) -> &mut T ~
+
+1.9.0
+
+impl<R, F> FnOnce() for AssertUnwindSafe<F>where F: FnOnce() -> R, ~
+
+*rust-api-std::panic::AssertUnwindSafe::Output*
+type Output = R ~
+
+*rust-api-std::panic::AssertUnwindSafe::call_once*
+extern "rust-call" fn call_once(self, _args: ()) -> R ~
+
+Это ночной эксперимент API. (fn_traits # 29625)
+
+🔬This is a nightly-only experimental API. (fn_traits #29625)
+
+1.96.0
+
+impl<T> From<T> for AssertUnwindSafe<T>where T: UnwindSafe, ~
+
+If a value’s type is already UnwindSafe, wrapping it in AssertUnwindSafe is
+never incorrect.
+
+*rust-api-std::panic::AssertUnwindSafe::from*
+fn from(value: T) -> AssertUnwindSafe<T> ⓘ ~
+
+1.36.0
+
+impl<F> Future for AssertUnwindSafe<F>where F: Future, ~
+
+type Output = <F as Future>::Output ~
+
+*rust-api-std::panic::AssertUnwindSafe::poll*
+fn poll( self: Pin<&mut AssertUnwindSafe<F>>, cx: &mut Context<'_>, ) -> Poll<<AssertUnwindSafe<F> as Future>::Output> ~
+
+Read more
+
+1.9.0
+
+impl<T> RefUnwindSafe for AssertUnwindSafe<T> ~
+
+1.9.0
+
+impl<T> UnwindSafe for AssertUnwindSafe<T> ~
+
+============================================================================
+*rust-api-std::panic::Location*
+std::panic::Location
+
+Структура, содержащая информацию о местонахождении паники.
+
+Связанные элементы ~
+
+|rust-api-std::panic::Location::caller|
+|rust-api-std::panic::Location::column|
+|rust-api-std::panic::Location::file|
+|rust-api-std::panic::Location::file_as_c_str|
+|rust-api-std::panic::Location::line|
+
+>
+    pub struct Location<'a> { /* private fields */ }
+<
+
+A struct containing information about the location of a panic.
+
+This structure is created by PanicHookInfo::location() and
+PanicInfo::location().
+
+|rust-api-std::panic::PanicHookInfo::location|
+|rust-api-core::panic::panic_info::PanicInfo|
+
+Примеры ~
+
+ⓘ
+
+>
+    use std::panic;
+    
+    panic::set_hook(Box::new(|panic_info| {
+        if let Some(location) = panic_info.location() {
+            println!("panic occurred in file '{}' at line {}", location.file(), location.line());
+        } else {
+            println!("panic occurred but can't get location information...");
+        }
+    }));
+    
+    panic!("Normal panic");
+<
+
+Comparisons ~
+
+Comparisons for equality and ordering are made in file, line, then column
+priority. Files are compared as strings, not Path, which could be
+unexpected. See Location::file’s documentation for more discussion.
+
+Реализации ~
+
+impl<'a> Location<'a> ~
+
+*rust-api-std::panic::Location::caller*
+1.46.0 (const: 1.79.0)
+
+pub const fn caller() -> &'static Location<'static> ~
+
+Если абонент этой функции аннотируется, то его местоположение вызова будет
+возвращено, и так далее до первого вызова в не отслеживаемом корпусе
+функции.
+
+Returns the source location of the caller of this function. If that
+function’s caller is annotated then its call location will be returned, and
+so on up the stack to the first call within a non-tracked function body.
+
+Примеры ~
+
+>
+    use std::panic::Location;
+    
+    /// ```
+    ///      |1        |11       |21       |31       |41
+    ///    +-|---------|---------|---------|---------|--------
+    /// 15 | #[track_caller]
+    /// 16 | fn new_location() -> &'static Location<'static> {
+    /// 17 |     Location::caller()
+    ///    |     ------------------| the value of this expression depends on the caller,
+    ///    |                       | since the function is marked #[track_caller]
+    /// 18 | }
+    /// ```
+    #[track_caller]
+    fn new_location() -> &'static Location<'static> {
+        Location::caller()
+    }
+    
+    /// ```
+    ///      |1  |5    |11       |21       |31       |41       |51
+    ///    +-|---|-----|---------|---------|---------|---------|---
+    /// 29 | fn constant_location() -> &'static Location<'static> {
+    /// 30 |     new_location()
+    ///    |     ^ any invocation of constant_location() points here,
+    ///    |       no matter the location it is called from
+    /// 31 | }
+    /// ```
+    fn constant_location() -> &'static Location<'static> {
+        new_location()
+    }
+    
+    fn main() {
+        //      |1  |5    |11       |21       |31       |41       |51
+        //    +-|---|-----|---------|---------|---------|---------|---
+        // 29 | fn constant_location() -> &'static Location<'static> {
+        // 30 |     new_location()
+        //    |     ^ `let constant` points here
+        // 31 | }
+        let constant = constant_location();
+        assert_eq!(constant.file(), file!());
+        assert_eq!((constant.line(), constant.column()), (30, 5));
+    
+        let constant_2 = constant_location();
+        assert_eq!(
+            (constant.file(), constant.line(), constant.column()),
+            (constant_2.file(), constant_2.line(), constant_2.column())
+        );
+    
+        //      |1        |11  |16  |21       |31
+        //    +-|---------|----|----|---------|------
+        // 55 |     let here = new_location();
+        //    |                ^ `let here` points here, as `new_location()` is the callsite
+        // 56 |     assert_eq!(here.file(), file!());
+        let here = new_location();
+        assert_eq!(here.file(), file!());
+        assert_eq!((here.line(), here.column()), (55, 16));
+    
+        //      |1        |11       |21       ||32      |41       |51
+        //    +-|---------|---------|---------||--------|---------|------
+        // 64 |     let yet_another_location = new_location();
+        //    |                                ^ `let yet_another_location` points here
+        // 65 |     assert_eq!(here.file(), yet_another_location.file());
+        let yet_another_location = new_location();
+        assert_eq!(here.file(), yet_another_location.file());
+        assert_ne!(
+            (here.line(), here.column()),
+            (yet_another_location.line(), yet_another_location.column())
+        );
+    }
+<
+
+*rust-api-std::panic::Location::file*
+1.10.0 (const: 1.79.0)
+
+pub const fn file(&self) -> &'a str ~
+
+Возвращает имя исходного файла, из которого возникла паника.
+
+Returns the name of the source file from which the panic originated.
+
+&str, not &Path ~
+
+The returned name refers to a source path on the compiling system, but it
+isn’t valid to represent this directly as a &Path. The compiled code may run
+on a different system with a different Path implementation than the system
+providing the contents and this library does not currently have a different
+“host path” type.
+
+The most surprising behavior occurs when “the same” file is reachable via
+multiple paths in the module system (usually using the #[path = "..."]
+attribute or similar), which can cause what appears to be identical code to
+return differing values from this function.
+
+Cross-compilation ~
+
+This value is not suitable for passing to Path::new or similar constructors
+when the host platform and target platform differ.
+
+Примеры ~
+
+ⓘ
+
+>
+    use std::panic;
+    
+    panic::set_hook(Box::new(|panic_info| {
+        if let Some(location) = panic_info.location() {
+            println!("panic occurred in file '{}'", location.file());
+        } else {
+            println!("panic occurred but can't get location information...");
+        }
+    }));
+    
+    panic!("Normal panic");
+<
+
+*rust-api-std::panic::Location::file_as_c_str*
+1.92.0 (const: 1.92.0)
+
+pub const fn file_as_c_str(&self) -> &'a CStr ~
+
+Возвращает имя исходного файла в виде nul-terminated CStr.
+
+Returns the name of the source file as a nul-terminated CStr.
+
+This is useful for interop with APIs that expect C/C++ __FILE__ or
+std::source_location::file_name, both of which return a nul-terminated const
+char*.
+
+*rust-api-std::panic::Location::line*
+1.10.0 (const: 1.79.0)
+
+pub const fn line(&self) -> u32 ~
+
+Возвращает номер строки, из которой возникла паника.
+
+Returns the line number from which the panic originated.
+
+Примеры ~
+
+ⓘ
+
+>
+    use std::panic;
+    
+    panic::set_hook(Box::new(|panic_info| {
+        if let Some(location) = panic_info.location() {
+            println!("panic occurred at line {}", location.line());
+        } else {
+            println!("panic occurred but can't get location information...");
+        }
+    }));
+    
+    panic!("Normal panic");
+<
+
+*rust-api-std::panic::Location::column*
+1.25.0 (const: 1.79.0)
+
+pub const fn column(&self) -> u32 ~
+
+Возвращает колонну, из которой возникла паника.
+
+Returns the column from which the panic originated.
+
+Примеры ~
+
+ⓘ
+
+>
+    use std::panic;
+    
+    panic::set_hook(Box::new(|panic_info| {
+        if let Some(location) = panic_info.location() {
+            println!("panic occurred at column {}", location.column());
+        } else {
+            println!("panic occurred but can't get location information...");
+        }
+    }));
+    
+    panic!("Normal panic");
+<
+
+Реализации трейтов ~
+
+1.10.0
+
+impl<'a> Clone for Location<'a> ~
+
+*rust-api-std::panic::Location::clone*
+fn clone(&self) -> Location<'a> ~
+
+Read more
+
+*rust-api-std::panic::Location::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self) ~
+
+source
+
+Read more
+
+1.10.0
+
+impl<'a> Copy for Location<'a> ~
+
+1.10.0
+
+impl Debug for Location<'_> ~
+
+*rust-api-std::panic::Location::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error> ~
+
+Read more
+
+1.26.0
+
+impl Display for Location<'_> ~
+
+fn fmt(&self, formatter: &mut Formatter<'_>) -> Result<(), Error> ~
+
+Read more
+
+1.10.0 (const: unstable)
+
+impl Eq for Location<'_> ~
+
+1.10.0
+
+impl Hash for Location<'_> ~
+
+*rust-api-std::panic::Location::hash*
+fn hash<H>(&self, state: &mut H)where H: Hasher, ~
+
+Hasher
+
+Read more
+
+*rust-api-std::panic::Location::hash_slice*
+1.3.0
+
+fn hash_slice<H>(data: &[Self], state: &mut H)where H: Hasher, Self: Sized, ~
+
+Hasher
+
+Read more
+
+1.10.0 (const: unstable)
+
+impl Ord for Location<'_> ~
+
+*rust-api-std::panic::Location::cmp*
+fn cmp(&self, other: &Location<'_>) -> Ordering ~
+
+Ordering
+
+self
+
+other
+
+Read more
+
+*rust-api-std::panic::Location::max*
+1.21.0 (const: unstable)
+
+fn max(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::panic::Location::min*
+1.21.0 (const: unstable)
+
+fn min(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::panic::Location::clamp*
+1.50.0 (const: unstable)
+
+fn clamp(self, min: Self, max: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::panic::Location::clamp_to*
+fn clamp_to<R>(self, range: R) -> Selfwhere Self: Sized, R: ClampBounds<Self>, ~
+
+ ⁇  Это ночной эксперимент API. (зажим_to # 147781)
+
+🔬This is a nightly-only experimental API. (clamp_to #147781)
+
+Read more
+
+1.10.0 (const: unstable)
+
+impl PartialEq for Location<'_> ~
+
+*rust-api-std::panic::Location::eq*
+fn eq(&self, other: &Location<'_>) -> bool ~
+
+==
+
+Read more
+
+*rust-api-std::panic::Location::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.10.0 (const: unstable)
+
+impl PartialOrd for Location<'_> ~
+
+*rust-api-std::panic::Location::partial_cmp*
+fn partial_cmp(&self, other: &Location<'_>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+*rust-api-std::panic::Location::lt*
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+*rust-api-std::panic::Location::le*
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+*rust-api-std::panic::Location::gt*
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+*rust-api-std::panic::Location::ge*
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.10.0
+
+impl Send for Location<'_> ~
+
+1.10.0
+
+impl Sync for Location<'_> ~
+
+============================================================================
+*rust-api-std::panic::PanicHookInfo*
+std::panic::PanicHookInfo
+
+Структура, предоставляющая информацию о панике.
+
+Связанные элементы ~
+
+|rust-api-std::panic::PanicHookInfo::can_unwind|
+|rust-api-std::panic::PanicHookInfo::location|
+|rust-api-std::panic::PanicHookInfo::payload|
+|rust-api-std::panic::PanicHookInfo::payload_as_str|
+
+>
+    pub struct PanicHookInfo<'a> { /* private fields */ }
+<
+
+A struct providing information about a panic.
+
+PanicHookInfo structure is passed to a panic hook set by the set_hook
+function.
+
+|rust-api-std::panic::set_hook|
+
+Примеры ~
+
+ⓘ
+
+>
+    use std::panic;
+    
+    panic::set_hook(Box::new(|panic_info| {
+        println!("panic occurred: {panic_info}");
+    }));
+    
+    panic!("critical system failure");
+<
+
+Реализации ~
+
+impl<'a> PanicHookInfo<'a> ~
+
+*rust-api-std::panic::PanicHookInfo::payload*
+1.10.0
+
+pub fn payload(&self) -> &(dyn Any + Send) ~
+
+Возвращает полезную нагрузку, связанную с паникой.
+
+Returns the payload associated with the panic.
+
+This will commonly, but not always, be a &'static str or String. If you only
+care about such payloads, use payload_as_str instead.
+
+|rust-api-std::string::String|
+
+A invocation of the panic!() macro in Rust 2021 or later will always result
+in a panic payload of type &'static str or String.
+
+Only an invocation of panic_any (or, in Rust 2018 and earlier, panic!(x)
+where x is something other than a string) can result in a panic payload
+other than a &'static str or String.
+
+|rust-api-std::panic::panic_any|
+
+Примеры ~
+
+ⓘ
+
+>
+    use std::panic;
+    
+    panic::set_hook(Box::new(|panic_info| {
+        if let Some(s) = panic_info.payload().downcast_ref::<&str>() {
+            println!("panic occurred: {s:?}");
+        } else if let Some(s) = panic_info.payload().downcast_ref::<String>() {
+            println!("panic occurred: {s:?}");
+        } else {
+            println!("panic occurred");
+        }
+    }));
+    
+    panic!("Normal panic");
+<
+
+*rust-api-std::panic::PanicHookInfo::payload_as_str*
+1.91.0
+
+pub fn payload_as_str(&self) -> Option<&str> ~
+
+Возвращает полезную нагрузку, связанную с паникой, если это струна.
+
+Returns the payload associated with the panic, if it is a string.
+
+This returns the payload if it is of type &'static str or String.
+
+A invocation of the panic!() macro in Rust 2021 or later will always result
+in a panic payload where payload_as_str returns Some.
+
+Only an invocation of panic_any (or, in Rust 2018 and earlier, panic!(x)
+where x is something other than a string) can result in a panic payload
+where payload_as_str returns None.
+
+|rust-api-std::panic::panic_any|
+
+Example ~
+
+ⓘ
+
+>
+    std::panic::set_hook(Box::new(|panic_info| {
+        if let Some(s) = panic_info.payload_as_str() {
+            println!("panic occurred: {s:?}");
+        } else {
+            println!("panic occurred");
+        }
+    }));
+    
+    panic!("Normal panic");
+<
+
+*rust-api-std::panic::PanicHookInfo::location*
+1.10.0
+
+pub fn location(&self) -> Option<&'static Location<'static>> ~
+
+Возвращает информацию о месте, откуда возникла паника, если таковая имеется.
+
+Returns information about the location from which the panic originated, if
+available.
+
+This method will currently always return Some, but this may change in future
+versions.
+
+|rust-api-std::option::Option::Some|
+
+Примеры ~
+
+ⓘ
+
+>
+    use std::panic;
+    
+    panic::set_hook(Box::new(|panic_info| {
+        if let Some(location) = panic_info.location() {
+            println!("panic occurred in file '{}' at line {}",
+                location.file(),
+                location.line(),
+            );
+        } else {
+            println!("panic occurred but can't get location information...");
+        }
+    }));
+    
+    panic!("Normal panic");
+<
+
+*rust-api-std::panic::PanicHookInfo::can_unwind*
+pub fn can_unwind(&self) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (panic_can_unwind # 92988)
+
+🔬This is a nightly-only experimental API. (panic_can_unwind #92988)
+
+Returns whether the panic handler is allowed to unwind the stack from the
+point where the panic occurred.
+
+This is true for most kinds of panics with the exception of panics caused by
+trying to unwind out of a Drop implementation or a function whose ABI does
+not support unwinding.
+
+It is safe for a panic handler to unwind even when this function returns
+false, however this will simply cause the panic handler to be called again.
+
+Реализации трейтов ~
+
+1.81.0
+
+impl<'a> Debug for PanicHookInfo<'a> ~
+
+*rust-api-std::panic::PanicHookInfo::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.26.0
+
+impl Display for PanicHookInfo<'_> ~
+
+fn fmt(&self, formatter: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+============================================================================
+*rust-api-std::panic::RefUnwindSafe*
+std::panic::RefUnwindSafe
+
+Маркерная черта, представляющая типы, где общая ссылка считается безопасной.
+
+>
+    pub auto trait RefUnwindSafe { }
+<
+
+A marker trait representing types where a shared reference is considered
+unwind safe.
+
+This trait is namely not implemented by UnsafeCell, the root of all interior
+mutability.
+
+|rust-api-std::cell::UnsafeCell|
+
+This is a “helper marker trait” used to provide impl blocks for the
+UnwindSafe trait, for more information see that documentation.
+
+|rust-api-std::panic::UnwindSafe|
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+Auto implementors ~
+
+impl !RefUnwindSafe for Command ~
+
+impl !RefUnwindSafe for std::io::Error ~
+
+impl !RefUnwindSafe for OnceState ~
+
+impl !RefUnwindSafe for std::fs::TryLockError ~
+
+impl RefUnwindSafe for ! ~
+
+impl RefUnwindSafe for () ~
+
+impl RefUnwindSafe for Abi ~
+
+impl RefUnwindSafe for AccessError ~
+
+impl RefUnwindSafe for AddrParseError ~
+
+impl RefUnwindSafe for std::mem::Alignment ~
+
+impl RefUnwindSafe for std::fmt::Alignment ~
+
+impl RefUnwindSafe for AllocError ~
+
+impl RefUnwindSafe for AncillaryError ~
+
+impl RefUnwindSafe for Args ~
+
+impl RefUnwindSafe for ArgsOs ~
+
+impl RefUnwindSafe for AsciiChar ~
+
+impl RefUnwindSafe for Assume ~
+
+impl RefUnwindSafe for AtomicOrdering ~
+
+impl RefUnwindSafe for Backtrace ~
+
+impl RefUnwindSafe for BacktraceFrame ~
+
+impl RefUnwindSafe for BacktraceStatus ~
+
+impl RefUnwindSafe for BacktraceStyle ~
+
+impl RefUnwindSafe for BarrierWaitResult ~
+
+impl RefUnwindSafe for BasicBlock ~
+
+impl RefUnwindSafe for BorrowError ~
+
+impl RefUnwindSafe for BorrowMutError ~
+
+impl RefUnwindSafe for Builder ~
+
+impl RefUnwindSafe for ByteStr ~
+
+impl RefUnwindSafe for ByteString ~
+
+impl RefUnwindSafe for CStr ~
+
+impl RefUnwindSafe for CString ~
+
+impl RefUnwindSafe for CastKind ~
+
+impl RefUnwindSafe for CharCase ~
+
+impl RefUnwindSafe for CharTryFromError ~
+
+impl RefUnwindSafe for Child ~
+
+impl RefUnwindSafe for ChildStderr ~
+
+impl RefUnwindSafe for ChildStdin ~
+
+impl RefUnwindSafe for ChildStdout ~
+
+impl RefUnwindSafe for CommandResolvedEnvs ~
+
+impl RefUnwindSafe for std::sync::nonpoison::Condvar ~
+
+impl RefUnwindSafe for Const ~
+
+impl RefUnwindSafe for DebugAsHex ~
+
+impl RefUnwindSafe for DecodeUtf16Error ~
+
+impl RefUnwindSafe for DefaultHasher ~
+
+impl RefUnwindSafe for Dir ~
+
+impl RefUnwindSafe for DirBuilder ~
+
+impl RefUnwindSafe for DirEntry ~
+
+impl RefUnwindSafe for Duration ~
+
+impl RefUnwindSafe for DynTrait ~
+
+impl RefUnwindSafe for DynTraitPredicate ~
+
+impl RefUnwindSafe for std::io::Empty ~
+
+impl RefUnwindSafe for std::fmt::Error ~
+
+impl RefUnwindSafe for ErrorKind ~
+
+impl RefUnwindSafe for std::char::EscapeDebug ~
+
+impl RefUnwindSafe for std::ascii::EscapeDefault ~
+
+impl RefUnwindSafe for std::char::EscapeDefault ~
+
+impl RefUnwindSafe for std::char::EscapeUnicode ~
+
+impl RefUnwindSafe for ExitCode ~
+
+impl RefUnwindSafe for ExitStatus ~
+
+impl RefUnwindSafe for ExitStatusError ~
+
+impl RefUnwindSafe for FieldId ~
+
+impl RefUnwindSafe for File ~
+
+impl RefUnwindSafe for FileTimes ~
+
+impl RefUnwindSafe for FileType ~
+
+impl RefUnwindSafe for FnPtr ~
+
+impl RefUnwindSafe for FormattingOptions ~
+
+impl RefUnwindSafe for FpCategory ~
+
+impl RefUnwindSafe for FromBytesUntilNulError ~
+
+impl RefUnwindSafe for FromBytesWithNulError ~
+
+impl RefUnwindSafe for FromUtf8Error ~
+
+impl RefUnwindSafe for FromUtf16Error ~
+
+impl RefUnwindSafe for FromVecWithNulError ~
+
+impl RefUnwindSafe for Generic ~
+
+impl RefUnwindSafe for GenericType ~
+
+impl RefUnwindSafe for GetDisjointMutError ~
+
+impl RefUnwindSafe for Global ~
+
+impl RefUnwindSafe for HandleOrInvalid ~
+
+impl RefUnwindSafe for HandleOrNull ~
+
+impl RefUnwindSafe for Instant ~
+
+impl RefUnwindSafe for IntErrorKind ~
+
+impl RefUnwindSafe for IntoChars ~
+
+impl RefUnwindSafe for IntoIncoming ~
+
+impl RefUnwindSafe for IntoStringError ~
+
+impl RefUnwindSafe for InvalidHandleError ~
+
+impl RefUnwindSafe for IpAddr ~
+
+impl RefUnwindSafe for Ipv4Addr ~
+
+impl RefUnwindSafe for Ipv6Addr ~
+
+impl RefUnwindSafe for Ipv6MulticastScope ~
+
+impl RefUnwindSafe for JoinPathsError ~
+
+impl RefUnwindSafe for Layout ~
+
+impl RefUnwindSafe for LayoutError ~
+
+impl RefUnwindSafe for Lifetime ~
+
+impl RefUnwindSafe for LocalWaker ~
+
+impl RefUnwindSafe for Locality ~
+
+impl RefUnwindSafe for Metadata ~
+
+impl RefUnwindSafe for NormalizeError ~
+
+impl RefUnwindSafe for NulError ~
+
+impl RefUnwindSafe for NullHandleError ~
+
+impl RefUnwindSafe for OneSidedRangeBound ~
+
+impl RefUnwindSafe for OpenOptions ~
+
+impl RefUnwindSafe for std::sync::atomic::Ordering ~
+
+impl RefUnwindSafe for std::cmp::Ordering ~
+
+impl RefUnwindSafe for OsStr ~
+
+impl RefUnwindSafe for OsString ~
+
+impl RefUnwindSafe for Output ~
+
+impl RefUnwindSafe for OwnedFd ~
+
+impl RefUnwindSafe for OwnedHandle ~
+
+impl RefUnwindSafe for OwnedSocket ~
+
+impl RefUnwindSafe for ParseBoolError ~
+
+impl RefUnwindSafe for ParseCharError ~
+
+impl RefUnwindSafe for ParseFloatError ~
+
+impl RefUnwindSafe for ParseIntError ~
+
+impl RefUnwindSafe for Path ~
+
+impl RefUnwindSafe for PathBuf ~
+
+impl RefUnwindSafe for Permissions ~
+
+impl RefUnwindSafe for PhantomPinned ~
+
+impl RefUnwindSafe for PidFd ~
+
+impl RefUnwindSafe for PipeReader ~
+
+impl RefUnwindSafe for PipeWriter ~
+
+impl RefUnwindSafe for PointerCoercion ~
+
+impl RefUnwindSafe for RandomState ~
+
+impl RefUnwindSafe for RangeFull ~
+
+impl RefUnwindSafe for RawWaker ~
+
+impl RefUnwindSafe for RawWakerVTable ~
+
+impl RefUnwindSafe for ReadDir ~
+
+impl RefUnwindSafe for RecvError ~
+
+impl RefUnwindSafe for std::sync::mpsc::RecvTimeoutError ~
+
+impl RefUnwindSafe for std::io::Repeat ~
+
+impl RefUnwindSafe for ReturnToArg ~
+
+impl RefUnwindSafe for Safety ~
+
+impl RefUnwindSafe for SearchStep ~
+
+impl RefUnwindSafe for SeekFrom ~
+
+impl RefUnwindSafe for Shutdown ~
+
+impl RefUnwindSafe for Sign ~
+
+impl RefUnwindSafe for SimdAlign ~
+
+impl RefUnwindSafe for Sink ~
+
+impl RefUnwindSafe for SipHasher ~
+
+impl RefUnwindSafe for std::net::SocketAddr ~
+
+impl RefUnwindSafe for std::os::unix::net::SocketAddr ~
+
+impl RefUnwindSafe for std::os::windows::net::SocketAddr ~
+
+impl RefUnwindSafe for SocketAddrV4 ~
+
+impl RefUnwindSafe for SocketAddrV6 ~
+
+impl RefUnwindSafe for SocketCred ~
+
+impl RefUnwindSafe for Stdin ~
+
+impl RefUnwindSafe for Stdio ~
+
+impl RefUnwindSafe for Str ~
+
+impl RefUnwindSafe for String ~
+
+impl RefUnwindSafe for StripPrefixError ~
+
+impl RefUnwindSafe for System ~
+
+impl RefUnwindSafe for SystemRng ~
+
+impl RefUnwindSafe for SystemTime ~
+
+impl RefUnwindSafe for SystemTimeError ~
+
+impl RefUnwindSafe for TcpListener ~
+
+impl RefUnwindSafe for TcpStream ~
+
+impl RefUnwindSafe for Thread ~
+
+impl RefUnwindSafe for ThreadId ~
+
+impl RefUnwindSafe for ToCasefold ~
+
+impl RefUnwindSafe for ToLowercase ~
+
+impl RefUnwindSafe for ToTitlecase ~
+
+impl RefUnwindSafe for ToUppercase ~
+
+impl RefUnwindSafe for Trait ~
+
+impl RefUnwindSafe for TryFromCharError ~
+
+impl RefUnwindSafe for TryFromFloatSecsError ~
+
+impl RefUnwindSafe for TryFromIntError ~
+
+impl RefUnwindSafe for TryFromSliceError ~
+
+impl RefUnwindSafe for std::sync::mpsc::TryRecvError ~
+
+impl RefUnwindSafe for TryReserveError ~
+
+impl RefUnwindSafe for TryReserveErrorKind ~
+
+impl RefUnwindSafe for Type ~
+
+impl RefUnwindSafe for TypeId ~
+
+impl RefUnwindSafe for TypeKind ~
+
+impl RefUnwindSafe for UCred ~
+
+impl RefUnwindSafe for UdpSocket ~
+
+impl RefUnwindSafe for UnixDatagram ~
+
+impl RefUnwindSafe for std::os::unix::net::UnixListener ~
+
+impl RefUnwindSafe for std::os::windows::net::UnixListener ~
+
+impl RefUnwindSafe for std::os::unix::net::UnixStream ~
+
+impl RefUnwindSafe for std::os::windows::net::UnixStream ~
+
+impl RefUnwindSafe for UnorderedKeyError ~
+
+impl RefUnwindSafe for UnwindActionArg ~
+
+impl RefUnwindSafe for UnwindTerminateReason ~
+
+impl RefUnwindSafe for Utf8Error ~
+
+impl RefUnwindSafe for VarError ~
+
+impl RefUnwindSafe for VariantId ~
+
+impl RefUnwindSafe for Vars ~
+
+impl RefUnwindSafe for VarsOs ~
+
+impl RefUnwindSafe for WaitTimeoutResult ~
+
+impl RefUnwindSafe for Waker ~
+
+impl RefUnwindSafe for WouldBlock ~
+
+impl RefUnwindSafe for WriterPanicked ~
+
+impl RefUnwindSafe for bool ~
+
+impl RefUnwindSafe for c_void ~
+
+impl RefUnwindSafe for char ~
+
+impl RefUnwindSafe for f16 ~
+
+impl RefUnwindSafe for f32 ~
+
+impl RefUnwindSafe for f64 ~
+
+impl RefUnwindSafe for f128 ~
+
+impl RefUnwindSafe for i8 ~
+
+impl RefUnwindSafe for i16 ~
+
+impl RefUnwindSafe for i32 ~
+
+impl RefUnwindSafe for i64 ~
+
+impl RefUnwindSafe for i128 ~
+
+impl RefUnwindSafe for isize ~
+
+impl RefUnwindSafe for std::os::macos::raw::stat ~
+
+impl RefUnwindSafe for std::os::linux::raw::stat ~
+
+impl RefUnwindSafe for str ~
+
+impl RefUnwindSafe for u8 ~
+
+impl RefUnwindSafe for u16 ~
+
+impl RefUnwindSafe for u32 ~
+
+impl RefUnwindSafe for u64 ~
+
+impl RefUnwindSafe for u128 ~
+
+impl RefUnwindSafe for usize ~
+
+impl<'a, 'b, const N: usize> RefUnwindSafe for CharArrayRefSearcher<'a, 'b, N> ~
+
+impl<'a, 'b> !RefUnwindSafe for DebugList<'a, 'b> ~
+
+impl<'a, 'b> !RefUnwindSafe for DebugMap<'a, 'b> ~
+
+impl<'a, 'b> !RefUnwindSafe for DebugSet<'a, 'b> ~
+
+impl<'a, 'b> !RefUnwindSafe for DebugStruct<'a, 'b> ~
+
+impl<'a, 'b> !RefUnwindSafe for DebugTuple<'a, 'b> ~
+
+impl<'a, 'b> RefUnwindSafe for CharSliceSearcher<'a, 'b> ~
+
+impl<'a, 'b> RefUnwindSafe for StrSearcher<'a, 'b> ~
+
+impl<'a, A> RefUnwindSafe for std::option::Iter<'a, A>where A: RefUnwindSafe, ~
+
+impl<'a, A> RefUnwindSafe for std::option::IterMut<'a, A>where A: RefUnwindSafe, ~
+
+impl<'a, B> RefUnwindSafe for Cow<'a, B>where <B as ToOwned>::Owned: RefUnwindSafe, B: RefUnwindSafe + ?Sized, ~
+
+impl<'a, F> RefUnwindSafe for CharPredicateSearcher<'a, F>where F: RefUnwindSafe, ~
+
+impl<'a, I, A> RefUnwindSafe for std::collections::vec_deque::Splice<'a, I, A>where I: RefUnwindSafe, <I as Iterator>::Item: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<'a, I, A> RefUnwindSafe for std::vec::Splice<'a, I, A>where I: RefUnwindSafe, <I as Iterator>::Item: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<'a, I> RefUnwindSafe for ByRefSized<'a, I>where I: RefUnwindSafe, ~
+
+impl<'a, K, A> RefUnwindSafe for std::collections::btree_set::CursorMut<'a, K, A>where A: RefUnwindSafe, K: RefUnwindSafe, ~
+
+impl<'a, K, A> RefUnwindSafe for std::collections::btree_set::CursorMutKey<'a, K, A>where A: RefUnwindSafe, K: RefUnwindSafe, ~
+
+impl<'a, K, A> RefUnwindSafe for std::collections::hash_set::Drain<'a, K, A>where A: RefUnwindSafe, K: RefUnwindSafe, ~
+
+impl<'a, K, F, A> RefUnwindSafe for std::collections::hash_set::ExtractIf<'a, K, F, A>where F: RefUnwindSafe, A: RefUnwindSafe, K: RefUnwindSafe, ~
+
+impl<'a, K, V, A> RefUnwindSafe for std::collections::btree_map::CursorMut<'a, K, V, A>where A: RefUnwindSafe, K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V, A> RefUnwindSafe for std::collections::btree_map::CursorMutKey<'a, K, V, A>where A: RefUnwindSafe, K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V, A> RefUnwindSafe for std::collections::hash_map::Drain<'a, K, V, A>where A: RefUnwindSafe, K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V, A> RefUnwindSafe for std::collections::hash_map::Entry<'a, K, V, A>where K: RefUnwindSafe, A: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V, A> RefUnwindSafe for std::collections::btree_map::Entry<'a, K, V, A>where K: RefUnwindSafe, A: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V, A> RefUnwindSafe for std::collections::hash_map::OccupiedEntry<'a, K, V, A>where A: RefUnwindSafe, K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V, A> RefUnwindSafe for std::collections::btree_map::OccupiedEntry<'a, K, V, A>where A: RefUnwindSafe, K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V, A> RefUnwindSafe for std::collections::hash_map::OccupiedError<'a, K, V, A>where K: RefUnwindSafe, V: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<'a, K, V, A> RefUnwindSafe for std::collections::btree_map::OccupiedError<'a, K, V, A>where K: RefUnwindSafe, V: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<'a, K, V, A> RefUnwindSafe for std::collections::hash_map::VacantEntry<'a, K, V, A>where K: RefUnwindSafe, A: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V, A> RefUnwindSafe for std::collections::btree_map::VacantEntry<'a, K, V, A>where K: RefUnwindSafe, A: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V, F, A> RefUnwindSafe for std::collections::hash_map::ExtractIf<'a, K, V, F, A>where F: RefUnwindSafe, A: RefUnwindSafe, K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V, R, F, A> RefUnwindSafe for std::collections::btree_map::ExtractIf<'a, K, V, R, F, A>where F: RefUnwindSafe, A: RefUnwindSafe, R: RefUnwindSafe, K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V> RefUnwindSafe for std::collections::btree_map::Cursor<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V> RefUnwindSafe for std::collections::hash_map::Iter<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V> RefUnwindSafe for std::collections::btree_map::Iter<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V> RefUnwindSafe for std::collections::hash_map::IterMut<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V> RefUnwindSafe for std::collections::btree_map::IterMut<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V> RefUnwindSafe for std::collections::hash_map::Keys<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V> RefUnwindSafe for std::collections::btree_map::Keys<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V> RefUnwindSafe for std::collections::btree_map::Range<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V> RefUnwindSafe for RangeMut<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V> RefUnwindSafe for std::collections::hash_map::Values<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V> RefUnwindSafe for std::collections::btree_map::Values<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V> RefUnwindSafe for std::collections::hash_map::ValuesMut<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V> RefUnwindSafe for std::collections::btree_map::ValuesMut<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K> RefUnwindSafe for std::collections::btree_set::Cursor<'a, K>where K: RefUnwindSafe, ~
+
+impl<'a, K> RefUnwindSafe for std::collections::hash_set::Iter<'a, K>where K: RefUnwindSafe, ~
+
+impl<'a, P> RefUnwindSafe for MatchIndices<'a, P>where <P as Pattern>::Searcher<'a>: RefUnwindSafe, ~
+
+impl<'a, P> RefUnwindSafe for Matches<'a, P>where <P as Pattern>::Searcher<'a>: RefUnwindSafe, ~
+
+impl<'a, P> RefUnwindSafe for RMatchIndices<'a, P>where <P as Pattern>::Searcher<'a>: RefUnwindSafe, ~
+
+impl<'a, P> RefUnwindSafe for RMatches<'a, P>where <P as Pattern>::Searcher<'a>: RefUnwindSafe, ~
+
+impl<'a, P> RefUnwindSafe for std::str::RSplit<'a, P>where <P as Pattern>::Searcher<'a>: RefUnwindSafe, ~
+
+impl<'a, P> RefUnwindSafe for std::str::RSplitN<'a, P>where <P as Pattern>::Searcher<'a>: RefUnwindSafe, ~
+
+impl<'a, P> RefUnwindSafe for RSplitTerminator<'a, P>where <P as Pattern>::Searcher<'a>: RefUnwindSafe, ~
+
+impl<'a, P> RefUnwindSafe for std::str::Split<'a, P>where <P as Pattern>::Searcher<'a>: RefUnwindSafe, ~
+
+impl<'a, P> RefUnwindSafe for std::str::SplitInclusive<'a, P>where <P as Pattern>::Searcher<'a>: RefUnwindSafe, ~
+
+impl<'a, P> RefUnwindSafe for std::str::SplitN<'a, P>where <P as Pattern>::Searcher<'a>: RefUnwindSafe, ~
+
+impl<'a, P> RefUnwindSafe for SplitTerminator<'a, P>where <P as Pattern>::Searcher<'a>: RefUnwindSafe, ~
+
+impl<'a, T, A> RefUnwindSafe for std::collections::linked_list::Cursor<'a, T, A>where A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, A> RefUnwindSafe for std::collections::linked_list::CursorMut<'a, T, A>where A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, A> RefUnwindSafe for std::collections::btree_set::Difference<'a, T, A>where T: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<'a, T, A> RefUnwindSafe for std::collections::binary_heap::Drain<'a, T, A>where T: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<'a, T, A> RefUnwindSafe for std::collections::vec_deque::Drain<'a, T, A>where T: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<'a, T, A> RefUnwindSafe for std::vec::Drain<'a, T, A>where T: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<'a, T, A> RefUnwindSafe for DrainSorted<'a, T, A>where A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, A> RefUnwindSafe for std::collections::btree_set::Entry<'a, T, A>where A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, A> RefUnwindSafe for std::collections::btree_set::Intersection<'a, T, A>where T: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<'a, T, A> RefUnwindSafe for std::collections::btree_set::OccupiedEntry<'a, T, A>where A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, A> RefUnwindSafe for std::collections::binary_heap::PeekMut<'a, T, A>where A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, A> RefUnwindSafe for std::vec::PeekMut<'a, T, A>where A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, A> RefUnwindSafe for std::collections::btree_set::VacantEntry<'a, T, A>where T: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<'a, T, F, A> RefUnwindSafe for std::collections::linked_list::ExtractIf<'a, T, F, A>where F: RefUnwindSafe, A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, F, A> RefUnwindSafe for std::collections::vec_deque::ExtractIf<'a, T, F, A>where F: RefUnwindSafe, A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, F, A> RefUnwindSafe for std::vec::ExtractIf<'a, T, F, A>where F: RefUnwindSafe, A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, P> RefUnwindSafe for ChunkBy<'a, T, P>where P: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, P> RefUnwindSafe for ChunkByMut<'a, T, P>where P: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, P> RefUnwindSafe for std::slice::RSplit<'a, T, P>where P: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, P> RefUnwindSafe for RSplitMut<'a, T, P>where P: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, P> RefUnwindSafe for std::slice::RSplitN<'a, T, P>where P: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, P> RefUnwindSafe for RSplitNMut<'a, T, P>where P: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, P> RefUnwindSafe for std::slice::Split<'a, T, P>where P: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, P> RefUnwindSafe for std::slice::SplitInclusive<'a, T, P>where P: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, P> RefUnwindSafe for SplitInclusiveMut<'a, T, P>where P: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, P> RefUnwindSafe for SplitMut<'a, T, P>where P: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, P> RefUnwindSafe for std::slice::SplitN<'a, T, P>where P: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, P> RefUnwindSafe for SplitNMut<'a, T, P>where P: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, R, F, A> RefUnwindSafe for std::collections::btree_set::ExtractIf<'a, T, R, F, A>where F: RefUnwindSafe, A: RefUnwindSafe, R: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, S, A> RefUnwindSafe for std::collections::hash_set::Difference<'a, T, S, A>where S: RefUnwindSafe, A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, S, A> RefUnwindSafe for std::collections::hash_set::Entry<'a, T, S, A>where T: RefUnwindSafe, S: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<'a, T, S, A> RefUnwindSafe for std::collections::hash_set::Intersection<'a, T, S, A>where S: RefUnwindSafe, A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, S, A> RefUnwindSafe for std::collections::hash_set::OccupiedEntry<'a, T, S, A>where S: RefUnwindSafe, A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, S, A> RefUnwindSafe for std::collections::hash_set::SymmetricDifference<'a, T, S, A>where S: RefUnwindSafe, A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, S, A> RefUnwindSafe for std::collections::hash_set::Union<'a, T, S, A>where S: RefUnwindSafe, A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, S, A> RefUnwindSafe for std::collections::hash_set::VacantEntry<'a, T, S, A>where T: RefUnwindSafe, S: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<'a, T, const N: usize> RefUnwindSafe for ArrayWindows<'a, T, N>where T: RefUnwindSafe, ~
+
+impl<'a, T> !RefUnwindSafe for std::sync::nonpoison::MutexGuard<'a, T> ~
+
+impl<'a, T> RefUnwindSafe for BorrowedCursor<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for Chunks<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for ChunksExact<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for ChunksExactMut<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for ChunksMut<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for std::sync::mpmc::Iter<'a, T> ~
+
+impl<'a, T> RefUnwindSafe for std::sync::mpsc::Iter<'a, T> ~
+
+impl<'a, T> RefUnwindSafe for std::collections::binary_heap::Iter<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for std::collections::btree_set::Iter<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for std::collections::linked_list::Iter<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for std::collections::vec_deque::Iter<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for std::result::Iter<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for std::slice::Iter<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for std::collections::linked_list::IterMut<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for std::collections::vec_deque::IterMut<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for std::result::IterMut<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for std::slice::IterMut<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for std::sync::nonpoison::MappedMutexGuard<'a, T>where T: RefUnwindSafe + ?Sized, ~
+
+impl<'a, T> RefUnwindSafe for std::sync::MappedMutexGuard<'a, T>where T: RefUnwindSafe + ?Sized, ~
+
+impl<'a, T> RefUnwindSafe for std::sync::MutexGuard<'a, T>where T: ?Sized, ~
+
+impl<'a, T> RefUnwindSafe for RChunks<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for RChunksExact<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for RChunksExactMut<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for RChunksMut<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for std::collections::btree_set::Range<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for ReentrantLockGuard<'a, T>where T: RefUnwindSafe + ?Sized, ~
+
+impl<'a, T> RefUnwindSafe for std::collections::btree_set::SymmetricDifference<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for std::sync::mpmc::TryIter<'a, T> ~
+
+impl<'a, T> RefUnwindSafe for std::sync::mpsc::TryIter<'a, T> ~
+
+impl<'a, T> RefUnwindSafe for std::collections::btree_set::Union<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> RefUnwindSafe for Windows<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, const N: usize> RefUnwindSafe for CharArraySearcher<'a, N> ~
+
+impl<'a> !RefUnwindSafe for ContextBuilder<'a> ~
+
+impl<'a> !RefUnwindSafe for Formatter<'a> ~
+
+impl<'a> !RefUnwindSafe for PanicHookInfo<'a> ~
+
+impl<'a> !RefUnwindSafe for Request<'a> ~
+
+impl<'a> RefUnwindSafe for Ancestors<'a> ~
+
+impl<'a> RefUnwindSafe for AncillaryData<'a> ~
+
+impl<'a> RefUnwindSafe for Arguments<'a> ~
+
+impl<'a> RefUnwindSafe for std::str::Bytes<'a> ~
+
+impl<'a> RefUnwindSafe for CharIndices<'a> ~
+
+impl<'a> RefUnwindSafe for CharSearcher<'a> ~
+
+impl<'a> RefUnwindSafe for Chars<'a> ~
+
+impl<'a> RefUnwindSafe for CommandArgs<'a> ~
+
+impl<'a> RefUnwindSafe for CommandEnvs<'a> ~
+
+impl<'a> RefUnwindSafe for Component<'a> ~
+
+impl<'a> RefUnwindSafe for Components<'a> ~
+
+impl<'a> RefUnwindSafe for Context<'a> ~
+
+impl<'a> RefUnwindSafe for std::ffi::c_str::Display<'a> ~
+
+impl<'a> RefUnwindSafe for std::ffi::os_str::Display<'a> ~
+
+impl<'a> RefUnwindSafe for std::path::Display<'a> ~
+
+impl<'a> RefUnwindSafe for std::string::Drain<'a> ~
+
+impl<'a> RefUnwindSafe for EncodeUtf16<'a> ~
+
+impl<'a> RefUnwindSafe for EncodeWide<'a> ~
+
+impl<'a> RefUnwindSafe for EscapeAscii<'a> ~
+
+impl<'a> RefUnwindSafe for std::str::EscapeDebug<'a> ~
+
+impl<'a> RefUnwindSafe for std::str::EscapeDefault<'a> ~
+
+impl<'a> RefUnwindSafe for std::str::EscapeUnicode<'a> ~
+
+impl<'a> RefUnwindSafe for std::net::Incoming<'a> ~
+
+impl<'a> RefUnwindSafe for std::os::unix::net::Incoming<'a> ~
+
+impl<'a> RefUnwindSafe for std::os::windows::net::Incoming<'a> ~
+
+impl<'a> RefUnwindSafe for IoSlice<'a> ~
+
+impl<'a> RefUnwindSafe for IoSliceMut<'a> ~
+
+impl<'a> RefUnwindSafe for std::path::Iter<'a> ~
+
+impl<'a> RefUnwindSafe for std::str::Lines<'a> ~
+
+impl<'a> RefUnwindSafe for LinesAny<'a> ~
+
+impl<'a> RefUnwindSafe for Location<'a> ~
+
+impl<'a> RefUnwindSafe for Messages<'a> ~
+
+impl<'a> RefUnwindSafe for PhantomContravariantLifetime<'a> ~
+
+impl<'a> RefUnwindSafe for PhantomCovariantLifetime<'a> ~
+
+impl<'a> RefUnwindSafe for PhantomInvariantLifetime<'a> ~
+
+impl<'a> RefUnwindSafe for Prefix<'a> ~
+
+impl<'a> RefUnwindSafe for PrefixComponent<'a> ~
+
+impl<'a> RefUnwindSafe for ProcThreadAttributeList<'a> ~
+
+impl<'a> RefUnwindSafe for ProcThreadAttributeListBuilder<'a> ~
+
+impl<'a> RefUnwindSafe for ScmCredentials<'a> ~
+
+impl<'a> RefUnwindSafe for ScmRights<'a> ~
+
+impl<'a> RefUnwindSafe for SocketAncillary<'a> ~
+
+impl<'a> RefUnwindSafe for SplitAsciiWhitespace<'a> ~
+
+impl<'a> RefUnwindSafe for SplitPaths<'a> ~
+
+impl<'a> RefUnwindSafe for SplitWhitespace<'a> ~
+
+impl<'a> RefUnwindSafe for StdinLock<'a> ~
+
+impl<'a> RefUnwindSafe for Utf8Chunk<'a> ~
+
+impl<'a> RefUnwindSafe for Utf8Chunks<'a> ~
+
+impl<'a> RefUnwindSafe for Utf8Pattern<'a> ~
+
+impl<'a> RefUnwindSafe for VaList<'a> ~
+
+impl<'b, T> !RefUnwindSafe for Ref<'b, T> ~
+
+impl<'b, T> !RefUnwindSafe for RefMut<'b, T> ~
+
+impl<'data, T> RefUnwindSafe for BorrowedBuf<'data, T>where T: RefUnwindSafe, ~
+
+impl<'fd> RefUnwindSafe for BorrowedFd<'fd> ~
+
+impl<'handle> RefUnwindSafe for BorrowedHandle<'handle> ~
+
+impl<'rwlock, T> !RefUnwindSafe for std::sync::nonpoison::RwLockWriteGuard<'rwlock, T> ~
+
+impl<'rwlock, T> RefUnwindSafe for std::sync::nonpoison::MappedRwLockReadGuard<'rwlock, T>where T: RefUnwindSafe + ?Sized, ~
+
+impl<'rwlock, T> RefUnwindSafe for std::sync::MappedRwLockReadGuard<'rwlock, T>where T: RefUnwindSafe + ?Sized, ~
+
+impl<'rwlock, T> RefUnwindSafe for std::sync::nonpoison::MappedRwLockWriteGuard<'rwlock, T>where T: RefUnwindSafe + ?Sized, ~
+
+impl<'rwlock, T> RefUnwindSafe for std::sync::MappedRwLockWriteGuard<'rwlock, T>where T: RefUnwindSafe + ?Sized, ~
+
+impl<'rwlock, T> RefUnwindSafe for std::sync::nonpoison::RwLockReadGuard<'rwlock, T>where T: RefUnwindSafe + ?Sized, ~
+
+impl<'rwlock, T> RefUnwindSafe for std::sync::RwLockReadGuard<'rwlock, T>where T: RefUnwindSafe + ?Sized, ~
+
+impl<'rwlock, T> RefUnwindSafe for std::sync::RwLockWriteGuard<'rwlock, T>where T: ?Sized, ~
+
+impl<'scope, 'env> RefUnwindSafe for Scope<'scope, 'env> ~
+
+impl<'scope, T> !RefUnwindSafe for ScopedJoinHandle<'scope, T> ~
+
+impl<'socket> RefUnwindSafe for BorrowedSocket<'socket> ~
+
+impl<A, B> RefUnwindSafe for std::iter::Chain<A, B>where A: RefUnwindSafe, B: RefUnwindSafe, ~
+
+impl<A, B> RefUnwindSafe for Zip<A, B>where A: RefUnwindSafe, B: RefUnwindSafe, ~
+
+impl<A> RefUnwindSafe for std::option::IntoIter<A>where A: RefUnwindSafe, ~
+
+impl<A> RefUnwindSafe for OptionFlatten<A>where A: RefUnwindSafe, ~
+
+impl<A> RefUnwindSafe for RangeFromIter<A>where A: RefUnwindSafe, ~
+
+impl<A> RefUnwindSafe for RangeInclusiveIter<A>where A: RefUnwindSafe, ~
+
+impl<A> RefUnwindSafe for RangeIter<A>where A: RefUnwindSafe, ~
+
+impl<A> RefUnwindSafe for std::iter::Repeat<A>where A: RefUnwindSafe, ~
+
+impl<A> RefUnwindSafe for RepeatN<A>where A: RefUnwindSafe, ~
+
+impl<B, C> RefUnwindSafe for ControlFlow<B, C>where C: RefUnwindSafe, B: RefUnwindSafe, ~
+
+impl<B> RefUnwindSafe for std::io::Lines<B>where B: RefUnwindSafe, ~
+
+impl<B> RefUnwindSafe for std::io::Split<B>where B: RefUnwindSafe, ~
+
+impl<Dyn> !RefUnwindSafe for DynMetadata<Dyn> ~
+
+impl<E> RefUnwindSafe for Report<E>where E: RefUnwindSafe, ~
+
+impl<F> RefUnwindSafe for std::iter::FromFn<F>where F: RefUnwindSafe, ~
+
+impl<F> RefUnwindSafe for std::fmt::FromFn<F>where F: RefUnwindSafe, ~
+
+impl<F> RefUnwindSafe for OnceWith<F>where F: RefUnwindSafe, ~
+
+impl<F> RefUnwindSafe for PollFn<F>where F: RefUnwindSafe, ~
+
+impl<F> RefUnwindSafe for RepeatWith<F>where F: RefUnwindSafe, ~
+
+impl<G> RefUnwindSafe for FromCoroutine<G>where G: RefUnwindSafe, ~
+
+impl<H> RefUnwindSafe for BuildHasherDefault<H> ~
+
+impl<I, F, const N: usize> RefUnwindSafe for MapWindows<I, F, N>where F: RefUnwindSafe, I: RefUnwindSafe, <I as Iterator>::Item: RefUnwindSafe, ~
+
+impl<I, F> RefUnwindSafe for FilterMap<I, F>where I: RefUnwindSafe, F: RefUnwindSafe, ~
+
+impl<I, F> RefUnwindSafe for Inspect<I, F>where I: RefUnwindSafe, F: RefUnwindSafe, ~
+
+impl<I, F> RefUnwindSafe for Map<I, F>where I: RefUnwindSafe, F: RefUnwindSafe, ~
+
+impl<I, G> RefUnwindSafe for IntersperseWith<I, G>where G: RefUnwindSafe, I: RefUnwindSafe, <I as Iterator>::Item: RefUnwindSafe, ~
+
+impl<I, P> RefUnwindSafe for Filter<I, P>where I: RefUnwindSafe, P: RefUnwindSafe, ~
+
+impl<I, P> RefUnwindSafe for MapWhile<I, P>where I: RefUnwindSafe, P: RefUnwindSafe, ~
+
+impl<I, P> RefUnwindSafe for SkipWhile<I, P>where I: RefUnwindSafe, P: RefUnwindSafe, ~
+
+impl<I, P> RefUnwindSafe for TakeWhile<I, P>where I: RefUnwindSafe, P: RefUnwindSafe, ~
+
+impl<I, St, F> RefUnwindSafe for Scan<I, St, F>where I: RefUnwindSafe, F: RefUnwindSafe, St: RefUnwindSafe, ~
+
+impl<I, U, F> RefUnwindSafe for FlatMap<I, U, F>where <U as IntoIterator>::IntoIter: RefUnwindSafe, I: RefUnwindSafe, F: RefUnwindSafe, ~
+
+impl<I, const N: usize> RefUnwindSafe for ArrayChunks<I, N>where I: RefUnwindSafe, <I as Iterator>::Item: RefUnwindSafe, ~
+
+impl<I> RefUnwindSafe for Cloned<I>where I: RefUnwindSafe, ~
+
+impl<I> RefUnwindSafe for Copied<I>where I: RefUnwindSafe, ~
+
+impl<I> RefUnwindSafe for Cycle<I>where I: RefUnwindSafe, ~
+
+impl<I> RefUnwindSafe for DecodeUtf16<I>where I: RefUnwindSafe, ~
+
+impl<I> RefUnwindSafe for Enumerate<I>where I: RefUnwindSafe, ~
+
+impl<I> RefUnwindSafe for Flatten<I>where <<I as Iterator>::Item as IntoIterator>::IntoIter: RefUnwindSafe, I: RefUnwindSafe, ~
+
+impl<I> RefUnwindSafe for FromIter<I>where I: RefUnwindSafe, ~
+
+impl<I> RefUnwindSafe for Fuse<I>where I: RefUnwindSafe, ~
+
+impl<I> RefUnwindSafe for Intersperse<I>where <I as Iterator>::Item: Sized + RefUnwindSafe, I: RefUnwindSafe, ~
+
+impl<I> RefUnwindSafe for Peekable<I>where I: RefUnwindSafe, <I as Iterator>::Item: RefUnwindSafe, ~
+
+impl<I> RefUnwindSafe for Skip<I>where I: RefUnwindSafe, ~
+
+impl<I> RefUnwindSafe for StepBy<I>where I: RefUnwindSafe, ~
+
+impl<I> RefUnwindSafe for std::iter::Take<I>where I: RefUnwindSafe, ~
+
+impl<Idx> RefUnwindSafe for std::ops::Range<Idx>where Idx: RefUnwindSafe, ~
+
+impl<Idx> RefUnwindSafe for std::range::Range<Idx>where Idx: RefUnwindSafe, ~
+
+impl<Idx> RefUnwindSafe for std::ops::RangeFrom<Idx>where Idx: RefUnwindSafe, ~
+
+impl<Idx> RefUnwindSafe for std::range::RangeFrom<Idx>where Idx: RefUnwindSafe, ~
+
+impl<Idx> RefUnwindSafe for std::ops::RangeInclusive<Idx>where Idx: RefUnwindSafe, ~
+
+impl<Idx> RefUnwindSafe for std::range::RangeInclusive<Idx>where Idx: RefUnwindSafe, ~
+
+impl<Idx> RefUnwindSafe for RangeTo<Idx>where Idx: RefUnwindSafe, ~
+
+impl<Idx> RefUnwindSafe for std::ops::RangeToInclusive<Idx>where Idx: RefUnwindSafe, ~
+
+impl<Idx> RefUnwindSafe for std::range::RangeToInclusive<Idx>where Idx: RefUnwindSafe, ~
+
+impl<K, A> RefUnwindSafe for std::collections::hash_set::IntoIter<K, A>where A: RefUnwindSafe, K: RefUnwindSafe, ~
+
+impl<K, V, A> RefUnwindSafe for BTreeMap<K, V, A>where A: RefUnwindSafe, K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<K, V, A> RefUnwindSafe for std::collections::hash_map::IntoIter<K, V, A>where A: RefUnwindSafe, K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<K, V, A> RefUnwindSafe for std::collections::btree_map::IntoIter<K, V, A>where A: RefUnwindSafe, K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<K, V, A> RefUnwindSafe for std::collections::hash_map::IntoKeys<K, V, A>where A: RefUnwindSafe, K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<K, V, A> RefUnwindSafe for std::collections::btree_map::IntoKeys<K, V, A>where A: RefUnwindSafe, K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<K, V, A> RefUnwindSafe for std::collections::hash_map::IntoValues<K, V, A>where A: RefUnwindSafe, K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<K, V, A> RefUnwindSafe for std::collections::btree_map::IntoValues<K, V, A>where A: RefUnwindSafe, K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<K, V, S, A> RefUnwindSafe for HashMap<K, V, S, A>where S: RefUnwindSafe, A: RefUnwindSafe, K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<P> RefUnwindSafe for MaybeDangling<P>where P: RefUnwindSafe + ?Sized, ~
+
+impl<Ptr> RefUnwindSafe for Pin<Ptr>where Ptr: RefUnwindSafe, ~
+
+impl<R> RefUnwindSafe for BufReader<R>where R: RefUnwindSafe + ?Sized, ~
+
+impl<R> RefUnwindSafe for std::io::Bytes<R>where R: RefUnwindSafe, ~
+
+impl<Ret, T> RefUnwindSafe for fn(T₁, T₂, …, Tₙ) -> Ret ~
+
+impl<T, A = Global> !RefUnwindSafe for UniqueRc<T, A> ~
+
+impl<T, A = Global> !RefUnwindSafe for std::rc::Weak<T, A> ~
+
+impl<T, A> RefUnwindSafe for Arc<T, A>where A: RefUnwindSafe, T: RefUnwindSafe + ?Sized, ~
+
+impl<T, A> RefUnwindSafe for BTreeSet<T, A>where A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<T, A> RefUnwindSafe for BinaryHeap<T, A>where A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<T, A> RefUnwindSafe for Box<T, A>where A: RefUnwindSafe, T: RefUnwindSafe + ?Sized, ~
+
+impl<T, A> RefUnwindSafe for std::collections::btree_set::IntoIter<T, A>where A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<T, A> RefUnwindSafe for std::collections::linked_list::IntoIter<T, A>where A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<T, A> RefUnwindSafe for std::collections::vec_deque::IntoIter<T, A>where A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<T, A> RefUnwindSafe for std::collections::binary_heap::IntoIter<T, A>where T: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<T, A> RefUnwindSafe for std::vec::IntoIter<T, A>where T: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<T, A> RefUnwindSafe for IntoIterSorted<T, A>where A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<T, A> RefUnwindSafe for LinkedList<T, A>where A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<T, A> RefUnwindSafe for UniqueArc<T, A>where A: RefUnwindSafe, T: RefUnwindSafe + ?Sized, ~
+
+impl<T, A> RefUnwindSafe for Vec<T, A>where A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<T, A> RefUnwindSafe for VecDeque<T, A>where A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<T, A> RefUnwindSafe for std::sync::Weak<T, A>where A: RefUnwindSafe, T: RefUnwindSafe + ?Sized, ~
+
+impl<T, E> RefUnwindSafe for Result<T, E>where T: RefUnwindSafe, E: RefUnwindSafe, ~
+
+impl<T, F = fn() -> T> !RefUnwindSafe for LazyCell<T, F> ~
+
+impl<T, F> RefUnwindSafe for DropGuard<T, F>where T: RefUnwindSafe, F: RefUnwindSafe, ~
+
+impl<T, F> RefUnwindSafe for Successors<T, F>where F: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<T, S, A> RefUnwindSafe for HashSet<T, S, A>where S: RefUnwindSafe, A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<T, U> RefUnwindSafe for std::io::Chain<T, U>where T: RefUnwindSafe, U: RefUnwindSafe, ~
+
+impl<T, const N: usize, A> RefUnwindSafe for BoxedArrayIntoIter<T, N, A>where T: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<T, const N: usize> RefUnwindSafe for std::array::IntoIter<T, N>where T: RefUnwindSafe, ~
+
+impl<T, const N: usize> RefUnwindSafe for Mask<T, N>where T: RefUnwindSafe, ~
+
+impl<T, const N: usize> RefUnwindSafe for Simd<T, N>where T: RefUnwindSafe, ~
+
+impl<T, const N: usize> RefUnwindSafe for [MaybeUninit<T>; N]where T: RefUnwindSafe, ~
+
+impl<T, const N: usize> RefUnwindSafe for [Option<T>; N]where T: RefUnwindSafe, ~
+
+impl<T, const N: usize> RefUnwindSafe for [T; N]where T: RefUnwindSafe, ~
+
+impl<T, const VARIANT: u32, const FIELD: u32> RefUnwindSafe for FieldRepresentingType<T, VARIANT, FIELD>where T: ?Sized, ~
+
+impl<T> !RefUnwindSafe for Atomic<T> ~
+
+impl<T> !RefUnwindSafe for Cell<T> ~
+
+impl<T> !RefUnwindSafe for CovariantUnsafeCell<T> ~
+
+impl<T> !RefUnwindSafe for JoinHandle<T> ~
+
+impl<T> !RefUnwindSafe for std::sync::nonpoison::Mutex<T> ~
+
+impl<T> !RefUnwindSafe for OnceCell<T> ~
+
+impl<T> !RefUnwindSafe for RefCell<T> ~
+
+impl<T> !RefUnwindSafe for std::sync::nonpoison::RwLock<T> ~
+
+impl<T> !RefUnwindSafe for SyncUnsafeCell<T> ~
+
+impl<T> !RefUnwindSafe for TraitImpl<T> ~
+
+impl<T> !RefUnwindSafe for UnsafePinned<T> ~
+
+impl<T> RefUnwindSafe for (T₁, T₂, …, Tₙ)where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for *const Twhere T: RefUnwindSafe + ?Sized, ~
+
+impl<T> RefUnwindSafe for *mut Twhere T: RefUnwindSafe + ?Sized, ~
+
+impl<T> RefUnwindSafe for Bound<T>where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for Complex<T>where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for std::io::Cursor<T>where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for Discriminant<T>where <T as DiscriminantKind>::Discriminant: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for std::iter::Empty<T> ~
+
+impl<T> RefUnwindSafe for std::sync::mpmc::IntoIter<T> ~
+
+impl<T> RefUnwindSafe for std::sync::mpsc::IntoIter<T> ~
+
+impl<T> RefUnwindSafe for std::result::IntoIter<T>where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for LocalKey<T> ~
+
+impl<T> RefUnwindSafe for ManuallyDrop<T>where T: RefUnwindSafe + ?Sized, ~
+
+impl<T> RefUnwindSafe for MaybeUninit<T>where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for NonNull<T>where T: RefUnwindSafe + ?Sized, ~
+
+impl<T> RefUnwindSafe for NumBuffer<T>where <T as NumBufferTrait>::Buf: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for std::iter::Once<T>where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for Option<T>where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for Pending<T> ~
+
+impl<T> RefUnwindSafe for PhantomContravariant<T>where T: ?Sized, ~
+
+impl<T> RefUnwindSafe for PhantomCovariant<T>where T: ?Sized, ~
+
+impl<T> RefUnwindSafe for PhantomData<T>where T: RefUnwindSafe + ?Sized, ~
+
+impl<T> RefUnwindSafe for PhantomInvariant<T>where T: ?Sized, ~
+
+impl<T> RefUnwindSafe for PoisonError<T>where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for Poll<T>where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for Ready<T>where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for std::sync::mpsc::Receiver<T> ~
+
+impl<T> RefUnwindSafe for std::sync::oneshot::Receiver<T> ~
+
+impl<T> RefUnwindSafe for std::sync::oneshot::RecvTimeoutError<T> ~
+
+impl<T> RefUnwindSafe for Rev<T>where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for Reverse<T>where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for Saturating<T>where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for SendError<T>where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for SendTimeoutError<T>where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for std::sync::mpsc::Sender<T> ~
+
+impl<T> RefUnwindSafe for std::sync::oneshot::Sender<T> ~
+
+impl<T> RefUnwindSafe for SyncSender<T> ~
+
+impl<T> RefUnwindSafe for SyncView<T>where T: RefUnwindSafe + ?Sized, ~
+
+impl<T> RefUnwindSafe for std::io::Take<T>where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for ThinBox<T>where T: RefUnwindSafe + ?Sized, ~
+
+impl<T> RefUnwindSafe for std::sync::TryLockError<T>where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for std::sync::oneshot::TryRecvError<T> ~
+
+impl<T> RefUnwindSafe for TrySendError<T>where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for Wrapping<T>where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for Yeet<T>where T: RefUnwindSafe, ~
+
+impl<T> RefUnwindSafe for [T]where T: RefUnwindSafe, ~
+
+impl<W> !RefUnwindSafe for IntoInnerError<W> ~
+
+impl<W> RefUnwindSafe for BufWriter<W>where W: RefUnwindSafe + ?Sized, ~
+
+impl<W> RefUnwindSafe for LineWriter<W>where W: RefUnwindSafe + ?Sized, ~
+
+impl<Y, R> RefUnwindSafe for CoroutineState<Y, R>where Y: RefUnwindSafe, R: RefUnwindSafe, ~
+
+impl<const N: usize> RefUnwindSafe for [u8; N] ~
+
+============================================================================
+*rust-api-std::panic::UnwindSafe*
+std::panic::UnwindSafe
+
+Маркерная черта, которая представляет собой «панику безопасных» типов в
+ржавчине.
+
+>
+    pub auto trait UnwindSafe { }
+<
+
+A marker trait which represents “panic safe” types in Rust.
+
+This trait is implemented by default for many types and behaves similarly in
+terms of inference of implementation to the Send and Sync traits. The
+purpose of this trait is to encode what types are safe to cross a
+catch_unwind boundary with no fear of unwind safety.
+
+|rust-api-std::marker::Send|  |rust-api-std::marker::Sync|
+|rust-api-std::panic::catch_unwind|
+
+What is unwind safety? ~
+
+In Rust a function can “return” early if it either panics or calls a
+function which transitively panics. This sort of control flow is not always
+anticipated, and has the possibility of causing subtle bugs through a
+combination of two critical components:
+
+• A data structure is in a temporarily invalid state when the thread panics.
+
+• This broken invariant is then later observed.
+
+Typically in Rust, it is difficult to perform step (2) because catching a
+panic involves either spawning a thread (which in turn makes it difficult to
+later witness broken invariants) or using the catch_unwind function in this
+module. Additionally, even if an invariant is witnessed, it typically isn’t
+a problem in Rust because there are no uninitialized values (like in C or
+C++).
+
+It is possible, however, for logical invariants to be broken in Rust, which
+can end up causing behavioral bugs. Another key aspect of unwind safety in
+Rust is that, in the absence of unsafe code, a panic cannot lead to memory
+unsafety.
+
+That was a bit of a whirlwind tour of unwind safety, but for more
+information about unwind safety and how it applies to Rust, see an
+associated RFC.
+
+What is UnwindSafe? ~
+
+Now that we’ve got an idea of what unwind safety is in Rust, it’s also
+important to understand what this trait represents. As mentioned above, one
+way to witness broken invariants is through the catch_unwind function in
+this module as it allows catching a panic and then re-using the environment
+of the closure.
+
+Simply put, a type T implements UnwindSafe if it cannot easily allow
+witnessing a broken invariant through the use of catch_unwind (catching a
+panic). This trait is an auto trait, so it is automatically implemented for
+many types, and it is also structurally composed (e.g., a struct is unwind
+safe if all of its components are unwind safe).
+
+Note, however, that this is not an unsafe trait, so there is not a succinct
+contract that this trait is providing. Instead it is intended as more of a
+“speed bump” to alert users of catch_unwind that broken invariants may be
+witnessed and may need to be accounted for.
+
+Who implements UnwindSafe? ~
+
+Types such as &mut T and &RefCell<T> are examples which are not unwind safe.
+The general idea is that any mutable state which can be shared across
+catch_unwind is not unwind safe by default. This is because it is very easy
+to witness a broken invariant outside of catch_unwind as the data is simply
+accessed as usual.
+
+Types like &Mutex<T>, however, are unwind safe because they implement
+poisoning by default. They still allow witnessing a broken invariant, but
+they already provide their own “speed bumps” to do so.
+
+When should UnwindSafe be used? ~
+
+It is not intended that most types or functions need to worry about this
+trait. It is only used as a bound on the catch_unwind function and as
+mentioned above, the lack of unsafe means it is mostly an advisory. The
+AssertUnwindSafe wrapper struct can be used to force this trait to be
+implemented for any closed over variables passed to catch_unwind.
+
+|rust-api-std::panic::AssertUnwindSafe|
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+Auto implementors ~
+
+impl !UnwindSafe for Barrier ~
+
+impl !UnwindSafe for Command ~
+
+impl !UnwindSafe for std::sync::nonpoison::Condvar ~
+
+impl !UnwindSafe for std::io::Error ~
+
+impl !UnwindSafe for std::fs::TryLockError ~
+
+impl UnwindSafe for ! ~
+
+impl UnwindSafe for () ~
+
+impl UnwindSafe for Abi ~
+
+impl UnwindSafe for AccessError ~
+
+impl UnwindSafe for AddrParseError ~
+
+impl UnwindSafe for std::mem::Alignment ~
+
+impl UnwindSafe for std::fmt::Alignment ~
+
+impl UnwindSafe for AllocError ~
+
+impl UnwindSafe for AncillaryError ~
+
+impl UnwindSafe for Args ~
+
+impl UnwindSafe for ArgsOs ~
+
+impl UnwindSafe for AsciiChar ~
+
+impl UnwindSafe for Assume ~
+
+impl UnwindSafe for AtomicOrdering ~
+
+impl UnwindSafe for Backtrace ~
+
+impl UnwindSafe for BacktraceFrame ~
+
+impl UnwindSafe for BacktraceStatus ~
+
+impl UnwindSafe for BacktraceStyle ~
+
+impl UnwindSafe for BarrierWaitResult ~
+
+impl UnwindSafe for BasicBlock ~
+
+impl UnwindSafe for BorrowError ~
+
+impl UnwindSafe for BorrowMutError ~
+
+impl UnwindSafe for Builder ~
+
+impl UnwindSafe for ByteStr ~
+
+impl UnwindSafe for ByteString ~
+
+impl UnwindSafe for CStr ~
+
+impl UnwindSafe for CString ~
+
+impl UnwindSafe for CastKind ~
+
+impl UnwindSafe for CharCase ~
+
+impl UnwindSafe for CharTryFromError ~
+
+impl UnwindSafe for Child ~
+
+impl UnwindSafe for ChildStderr ~
+
+impl UnwindSafe for ChildStdin ~
+
+impl UnwindSafe for ChildStdout ~
+
+impl UnwindSafe for CommandResolvedEnvs ~
+
+impl UnwindSafe for Const ~
+
+impl UnwindSafe for DebugAsHex ~
+
+impl UnwindSafe for DecodeUtf16Error ~
+
+impl UnwindSafe for DefaultHasher ~
+
+impl UnwindSafe for Dir ~
+
+impl UnwindSafe for DirBuilder ~
+
+impl UnwindSafe for DirEntry ~
+
+impl UnwindSafe for Duration ~
+
+impl UnwindSafe for DynTrait ~
+
+impl UnwindSafe for DynTraitPredicate ~
+
+impl UnwindSafe for std::io::Empty ~
+
+impl UnwindSafe for std::fmt::Error ~
+
+impl UnwindSafe for ErrorKind ~
+
+impl UnwindSafe for std::char::EscapeDebug ~
+
+impl UnwindSafe for std::ascii::EscapeDefault ~
+
+impl UnwindSafe for std::char::EscapeDefault ~
+
+impl UnwindSafe for std::char::EscapeUnicode ~
+
+impl UnwindSafe for ExitCode ~
+
+impl UnwindSafe for ExitStatus ~
+
+impl UnwindSafe for ExitStatusError ~
+
+impl UnwindSafe for FieldId ~
+
+impl UnwindSafe for File ~
+
+impl UnwindSafe for FileTimes ~
+
+impl UnwindSafe for FileType ~
+
+impl UnwindSafe for FnPtr ~
+
+impl UnwindSafe for FormattingOptions ~
+
+impl UnwindSafe for FpCategory ~
+
+impl UnwindSafe for FromBytesUntilNulError ~
+
+impl UnwindSafe for FromBytesWithNulError ~
+
+impl UnwindSafe for FromUtf8Error ~
+
+impl UnwindSafe for FromUtf16Error ~
+
+impl UnwindSafe for FromVecWithNulError ~
+
+impl UnwindSafe for Generic ~
+
+impl UnwindSafe for GenericType ~
+
+impl UnwindSafe for GetDisjointMutError ~
+
+impl UnwindSafe for Global ~
+
+impl UnwindSafe for HandleOrInvalid ~
+
+impl UnwindSafe for HandleOrNull ~
+
+impl UnwindSafe for Instant ~
+
+impl UnwindSafe for IntErrorKind ~
+
+impl UnwindSafe for IntoChars ~
+
+impl UnwindSafe for IntoIncoming ~
+
+impl UnwindSafe for IntoStringError ~
+
+impl UnwindSafe for InvalidHandleError ~
+
+impl UnwindSafe for IpAddr ~
+
+impl UnwindSafe for Ipv4Addr ~
+
+impl UnwindSafe for Ipv6Addr ~
+
+impl UnwindSafe for Ipv6MulticastScope ~
+
+impl UnwindSafe for JoinPathsError ~
+
+impl UnwindSafe for Layout ~
+
+impl UnwindSafe for LayoutError ~
+
+impl UnwindSafe for Lifetime ~
+
+impl UnwindSafe for LocalWaker ~
+
+impl UnwindSafe for Locality ~
+
+impl UnwindSafe for Metadata ~
+
+impl UnwindSafe for NormalizeError ~
+
+impl UnwindSafe for NulError ~
+
+impl UnwindSafe for NullHandleError ~
+
+impl UnwindSafe for OnceState ~
+
+impl UnwindSafe for OneSidedRangeBound ~
+
+impl UnwindSafe for OpenOptions ~
+
+impl UnwindSafe for std::sync::atomic::Ordering ~
+
+impl UnwindSafe for std::cmp::Ordering ~
+
+impl UnwindSafe for OsStr ~
+
+impl UnwindSafe for OsString ~
+
+impl UnwindSafe for Output ~
+
+impl UnwindSafe for OwnedFd ~
+
+impl UnwindSafe for OwnedHandle ~
+
+impl UnwindSafe for OwnedSocket ~
+
+impl UnwindSafe for ParseBoolError ~
+
+impl UnwindSafe for ParseCharError ~
+
+impl UnwindSafe for ParseFloatError ~
+
+impl UnwindSafe for ParseIntError ~
+
+impl UnwindSafe for Path ~
+
+impl UnwindSafe for PathBuf ~
+
+impl UnwindSafe for Permissions ~
+
+impl UnwindSafe for PhantomPinned ~
+
+impl UnwindSafe for PidFd ~
+
+impl UnwindSafe for PipeReader ~
+
+impl UnwindSafe for PipeWriter ~
+
+impl UnwindSafe for PointerCoercion ~
+
+impl UnwindSafe for RandomState ~
+
+impl UnwindSafe for RangeFull ~
+
+impl UnwindSafe for RawWaker ~
+
+impl UnwindSafe for RawWakerVTable ~
+
+impl UnwindSafe for ReadDir ~
+
+impl UnwindSafe for RecvError ~
+
+impl UnwindSafe for std::sync::mpsc::RecvTimeoutError ~
+
+impl UnwindSafe for std::io::Repeat ~
+
+impl UnwindSafe for ReturnToArg ~
+
+impl UnwindSafe for Safety ~
+
+impl UnwindSafe for SearchStep ~
+
+impl UnwindSafe for SeekFrom ~
+
+impl UnwindSafe for Shutdown ~
+
+impl UnwindSafe for Sign ~
+
+impl UnwindSafe for SimdAlign ~
+
+impl UnwindSafe for Sink ~
+
+impl UnwindSafe for SipHasher ~
+
+impl UnwindSafe for std::net::SocketAddr ~
+
+impl UnwindSafe for std::os::unix::net::SocketAddr ~
+
+impl UnwindSafe for std::os::windows::net::SocketAddr ~
+
+impl UnwindSafe for SocketAddrV4 ~
+
+impl UnwindSafe for SocketAddrV6 ~
+
+impl UnwindSafe for SocketCred ~
+
+impl UnwindSafe for Stdin ~
+
+impl UnwindSafe for Stdio ~
+
+impl UnwindSafe for Str ~
+
+impl UnwindSafe for String ~
+
+impl UnwindSafe for StripPrefixError ~
+
+impl UnwindSafe for System ~
+
+impl UnwindSafe for SystemRng ~
+
+impl UnwindSafe for SystemTime ~
+
+impl UnwindSafe for SystemTimeError ~
+
+impl UnwindSafe for TcpListener ~
+
+impl UnwindSafe for TcpStream ~
+
+impl UnwindSafe for Thread ~
+
+impl UnwindSafe for ThreadId ~
+
+impl UnwindSafe for ToCasefold ~
+
+impl UnwindSafe for ToLowercase ~
+
+impl UnwindSafe for ToTitlecase ~
+
+impl UnwindSafe for ToUppercase ~
+
+impl UnwindSafe for Trait ~
+
+impl UnwindSafe for TryFromCharError ~
+
+impl UnwindSafe for TryFromFloatSecsError ~
+
+impl UnwindSafe for TryFromIntError ~
+
+impl UnwindSafe for TryFromSliceError ~
+
+impl UnwindSafe for std::sync::mpsc::TryRecvError ~
+
+impl UnwindSafe for TryReserveError ~
+
+impl UnwindSafe for TryReserveErrorKind ~
+
+impl UnwindSafe for Type ~
+
+impl UnwindSafe for TypeId ~
+
+impl UnwindSafe for TypeKind ~
+
+impl UnwindSafe for UCred ~
+
+impl UnwindSafe for UdpSocket ~
+
+impl UnwindSafe for UnixDatagram ~
+
+impl UnwindSafe for std::os::unix::net::UnixListener ~
+
+impl UnwindSafe for std::os::windows::net::UnixListener ~
+
+impl UnwindSafe for std::os::unix::net::UnixStream ~
+
+impl UnwindSafe for std::os::windows::net::UnixStream ~
+
+impl UnwindSafe for UnorderedKeyError ~
+
+impl UnwindSafe for UnwindActionArg ~
+
+impl UnwindSafe for UnwindTerminateReason ~
+
+impl UnwindSafe for Utf8Error ~
+
+impl UnwindSafe for VarError ~
+
+impl UnwindSafe for VariantId ~
+
+impl UnwindSafe for Vars ~
+
+impl UnwindSafe for VarsOs ~
+
+impl UnwindSafe for WaitTimeoutResult ~
+
+impl UnwindSafe for Waker ~
+
+impl UnwindSafe for WouldBlock ~
+
+impl UnwindSafe for WriterPanicked ~
+
+impl UnwindSafe for bool ~
+
+impl UnwindSafe for c_void ~
+
+impl UnwindSafe for char ~
+
+impl UnwindSafe for f16 ~
+
+impl UnwindSafe for f32 ~
+
+impl UnwindSafe for f64 ~
+
+impl UnwindSafe for f128 ~
+
+impl UnwindSafe for i8 ~
+
+impl UnwindSafe for i16 ~
+
+impl UnwindSafe for i32 ~
+
+impl UnwindSafe for i64 ~
+
+impl UnwindSafe for i128 ~
+
+impl UnwindSafe for isize ~
+
+impl UnwindSafe for std::os::macos::raw::stat ~
+
+impl UnwindSafe for std::os::linux::raw::stat ~
+
+impl UnwindSafe for str ~
+
+impl UnwindSafe for u8 ~
+
+impl UnwindSafe for u16 ~
+
+impl UnwindSafe for u32 ~
+
+impl UnwindSafe for u64 ~
+
+impl UnwindSafe for u128 ~
+
+impl UnwindSafe for usize ~
+
+impl<'a, 'b, const N: usize> UnwindSafe for CharArrayRefSearcher<'a, 'b, N> ~
+
+impl<'a, 'b> !UnwindSafe for DebugList<'a, 'b> ~
+
+impl<'a, 'b> !UnwindSafe for DebugMap<'a, 'b> ~
+
+impl<'a, 'b> !UnwindSafe for DebugSet<'a, 'b> ~
+
+impl<'a, 'b> !UnwindSafe for DebugStruct<'a, 'b> ~
+
+impl<'a, 'b> !UnwindSafe for DebugTuple<'a, 'b> ~
+
+impl<'a, 'b> UnwindSafe for CharSliceSearcher<'a, 'b> ~
+
+impl<'a, 'b> UnwindSafe for StrSearcher<'a, 'b> ~
+
+impl<'a, A> !UnwindSafe for std::option::IterMut<'a, A> ~
+
+impl<'a, A> UnwindSafe for std::option::Iter<'a, A>where A: RefUnwindSafe, ~
+
+impl<'a, B> UnwindSafe for Cow<'a, B>where <B as ToOwned>::Owned: UnwindSafe, B: RefUnwindSafe + ?Sized, ~
+
+impl<'a, F> UnwindSafe for CharPredicateSearcher<'a, F>where F: UnwindSafe, ~
+
+impl<'a, I, A> UnwindSafe for std::collections::vec_deque::Splice<'a, I, A>where I: UnwindSafe, <I as Iterator>::Item: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<'a, I, A> UnwindSafe for std::vec::Splice<'a, I, A>where I: UnwindSafe, <I as Iterator>::Item: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<'a, I> !UnwindSafe for ByRefSized<'a, I> ~
+
+impl<'a, K, A = Global> !UnwindSafe for std::collections::btree_set::CursorMut<'a, K, A> ~
+
+impl<'a, K, A = Global> !UnwindSafe for std::collections::btree_set::CursorMutKey<'a, K, A> ~
+
+impl<'a, K, A> UnwindSafe for std::collections::hash_set::Drain<'a, K, A>where A: RefUnwindSafe, K: RefUnwindSafe, ~
+
+impl<'a, K, F, A = Global> !UnwindSafe for std::collections::hash_set::ExtractIf<'a, K, F, A> ~
+
+impl<'a, K, V, A = Global> !UnwindSafe for std::collections::btree_map::CursorMut<'a, K, V, A> ~
+
+impl<'a, K, V, A = Global> !UnwindSafe for std::collections::btree_map::CursorMutKey<'a, K, V, A> ~
+
+impl<'a, K, V, A = Global> !UnwindSafe for std::collections::hash_map::Entry<'a, K, V, A> ~
+
+impl<'a, K, V, A = Global> !UnwindSafe for std::collections::btree_map::Entry<'a, K, V, A> ~
+
+impl<'a, K, V, A = Global> !UnwindSafe for std::collections::hash_map::OccupiedEntry<'a, K, V, A> ~
+
+impl<'a, K, V, A = Global> !UnwindSafe for std::collections::btree_map::OccupiedEntry<'a, K, V, A> ~
+
+impl<'a, K, V, A = Global> !UnwindSafe for std::collections::hash_map::OccupiedError<'a, K, V, A> ~
+
+impl<'a, K, V, A = Global> !UnwindSafe for std::collections::btree_map::OccupiedError<'a, K, V, A> ~
+
+impl<'a, K, V, A = Global> !UnwindSafe for std::collections::hash_map::VacantEntry<'a, K, V, A> ~
+
+impl<'a, K, V, A = Global> !UnwindSafe for std::collections::btree_map::VacantEntry<'a, K, V, A> ~
+
+impl<'a, K, V, A> UnwindSafe for std::collections::hash_map::Drain<'a, K, V, A>where A: RefUnwindSafe, K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V, F, A = Global> !UnwindSafe for std::collections::hash_map::ExtractIf<'a, K, V, F, A> ~
+
+impl<'a, K, V, R, F, A = Global> !UnwindSafe for std::collections::btree_map::ExtractIf<'a, K, V, R, F, A> ~
+
+impl<'a, K, V> !UnwindSafe for std::collections::hash_map::IterMut<'a, K, V> ~
+
+impl<'a, K, V> !UnwindSafe for std::collections::btree_map::IterMut<'a, K, V> ~
+
+impl<'a, K, V> !UnwindSafe for RangeMut<'a, K, V> ~
+
+impl<'a, K, V> !UnwindSafe for std::collections::hash_map::ValuesMut<'a, K, V> ~
+
+impl<'a, K, V> !UnwindSafe for std::collections::btree_map::ValuesMut<'a, K, V> ~
+
+impl<'a, K, V> UnwindSafe for std::collections::btree_map::Cursor<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V> UnwindSafe for std::collections::hash_map::Iter<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V> UnwindSafe for std::collections::btree_map::Iter<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V> UnwindSafe for std::collections::hash_map::Keys<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V> UnwindSafe for std::collections::btree_map::Keys<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V> UnwindSafe for std::collections::btree_map::Range<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V> UnwindSafe for std::collections::hash_map::Values<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K, V> UnwindSafe for std::collections::btree_map::Values<'a, K, V>where K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<'a, K> UnwindSafe for std::collections::btree_set::Cursor<'a, K>where K: RefUnwindSafe, ~
+
+impl<'a, K> UnwindSafe for std::collections::hash_set::Iter<'a, K>where K: RefUnwindSafe, ~
+
+impl<'a, P> UnwindSafe for MatchIndices<'a, P>where <P as Pattern>::Searcher<'a>: UnwindSafe, ~
+
+impl<'a, P> UnwindSafe for Matches<'a, P>where <P as Pattern>::Searcher<'a>: UnwindSafe, ~
+
+impl<'a, P> UnwindSafe for RMatchIndices<'a, P>where <P as Pattern>::Searcher<'a>: UnwindSafe, ~
+
+impl<'a, P> UnwindSafe for RMatches<'a, P>where <P as Pattern>::Searcher<'a>: UnwindSafe, ~
+
+impl<'a, P> UnwindSafe for std::str::RSplit<'a, P>where <P as Pattern>::Searcher<'a>: UnwindSafe, ~
+
+impl<'a, P> UnwindSafe for std::str::RSplitN<'a, P>where <P as Pattern>::Searcher<'a>: UnwindSafe, ~
+
+impl<'a, P> UnwindSafe for RSplitTerminator<'a, P>where <P as Pattern>::Searcher<'a>: UnwindSafe, ~
+
+impl<'a, P> UnwindSafe for std::str::Split<'a, P>where <P as Pattern>::Searcher<'a>: UnwindSafe, ~
+
+impl<'a, P> UnwindSafe for std::str::SplitInclusive<'a, P>where <P as Pattern>::Searcher<'a>: UnwindSafe, ~
+
+impl<'a, P> UnwindSafe for std::str::SplitN<'a, P>where <P as Pattern>::Searcher<'a>: UnwindSafe, ~
+
+impl<'a, P> UnwindSafe for SplitTerminator<'a, P>where <P as Pattern>::Searcher<'a>: UnwindSafe, ~
+
+impl<'a, T, A = Global> !UnwindSafe for std::collections::linked_list::CursorMut<'a, T, A> ~
+
+impl<'a, T, A = Global> !UnwindSafe for DrainSorted<'a, T, A> ~
+
+impl<'a, T, A = Global> !UnwindSafe for std::collections::btree_set::Entry<'a, T, A> ~
+
+impl<'a, T, A = Global> !UnwindSafe for std::collections::btree_set::OccupiedEntry<'a, T, A> ~
+
+impl<'a, T, A = Global> !UnwindSafe for std::collections::binary_heap::PeekMut<'a, T, A> ~
+
+impl<'a, T, A = Global> !UnwindSafe for std::vec::PeekMut<'a, T, A> ~
+
+impl<'a, T, A = Global> !UnwindSafe for std::collections::btree_set::VacantEntry<'a, T, A> ~
+
+impl<'a, T, A> UnwindSafe for std::collections::linked_list::Cursor<'a, T, A>where A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, A> UnwindSafe for std::collections::btree_set::Difference<'a, T, A>where T: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<'a, T, A> UnwindSafe for std::collections::binary_heap::Drain<'a, T, A>where T: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<'a, T, A> UnwindSafe for std::collections::vec_deque::Drain<'a, T, A>where T: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<'a, T, A> UnwindSafe for std::vec::Drain<'a, T, A>where T: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<'a, T, A> UnwindSafe for std::collections::btree_set::Intersection<'a, T, A>where T: RefUnwindSafe, A: RefUnwindSafe, ~
+
+impl<'a, T, F, A = Global> !UnwindSafe for std::collections::linked_list::ExtractIf<'a, T, F, A> ~
+
+impl<'a, T, F, A = Global> !UnwindSafe for std::collections::vec_deque::ExtractIf<'a, T, F, A> ~
+
+impl<'a, T, F, A = Global> !UnwindSafe for std::vec::ExtractIf<'a, T, F, A> ~
+
+impl<'a, T, P> !UnwindSafe for ChunkByMut<'a, T, P> ~
+
+impl<'a, T, P> !UnwindSafe for RSplitMut<'a, T, P> ~
+
+impl<'a, T, P> !UnwindSafe for RSplitNMut<'a, T, P> ~
+
+impl<'a, T, P> !UnwindSafe for SplitInclusiveMut<'a, T, P> ~
+
+impl<'a, T, P> !UnwindSafe for SplitMut<'a, T, P> ~
+
+impl<'a, T, P> !UnwindSafe for SplitNMut<'a, T, P> ~
+
+impl<'a, T, P> UnwindSafe for ChunkBy<'a, T, P>where P: UnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, P> UnwindSafe for std::slice::RSplit<'a, T, P>where P: UnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, P> UnwindSafe for std::slice::RSplitN<'a, T, P>where P: UnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, P> UnwindSafe for std::slice::Split<'a, T, P>where P: UnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, P> UnwindSafe for std::slice::SplitInclusive<'a, T, P>where P: UnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, P> UnwindSafe for std::slice::SplitN<'a, T, P>where P: UnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, R, F, A = Global> !UnwindSafe for std::collections::btree_set::ExtractIf<'a, T, R, F, A> ~
+
+impl<'a, T, S, A = Global> !UnwindSafe for std::collections::hash_set::Entry<'a, T, S, A> ~
+
+impl<'a, T, S, A = Global> !UnwindSafe for std::collections::hash_set::OccupiedEntry<'a, T, S, A> ~
+
+impl<'a, T, S, A = Global> !UnwindSafe for std::collections::hash_set::VacantEntry<'a, T, S, A> ~
+
+impl<'a, T, S, A> UnwindSafe for std::collections::hash_set::Difference<'a, T, S, A>where S: RefUnwindSafe, A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, S, A> UnwindSafe for std::collections::hash_set::Intersection<'a, T, S, A>where S: RefUnwindSafe, A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, S, A> UnwindSafe for std::collections::hash_set::SymmetricDifference<'a, T, S, A>where S: RefUnwindSafe, A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, S, A> UnwindSafe for std::collections::hash_set::Union<'a, T, S, A>where S: RefUnwindSafe, A: RefUnwindSafe, T: RefUnwindSafe, ~
+
+impl<'a, T, const N: usize> UnwindSafe for ArrayWindows<'a, T, N>where T: RefUnwindSafe, ~
+
+impl<'a, T> !UnwindSafe for ChunksExactMut<'a, T> ~
+
+impl<'a, T> !UnwindSafe for ChunksMut<'a, T> ~
+
+impl<'a, T> !UnwindSafe for std::collections::linked_list::IterMut<'a, T> ~
+
+impl<'a, T> !UnwindSafe for std::collections::vec_deque::IterMut<'a, T> ~
+
+impl<'a, T> !UnwindSafe for std::result::IterMut<'a, T> ~
+
+impl<'a, T> !UnwindSafe for std::slice::IterMut<'a, T> ~
+
+impl<'a, T> !UnwindSafe for std::sync::nonpoison::MappedMutexGuard<'a, T> ~
+
+impl<'a, T> !UnwindSafe for std::sync::MappedMutexGuard<'a, T> ~
+
+impl<'a, T> !UnwindSafe for std::sync::nonpoison::MutexGuard<'a, T> ~
+
+impl<'a, T> !UnwindSafe for RChunksExactMut<'a, T> ~
+
+impl<'a, T> !UnwindSafe for RChunksMut<'a, T> ~
+
+impl<'a, T> UnwindSafe for BorrowedCursor<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> UnwindSafe for Chunks<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> UnwindSafe for ChunksExact<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> UnwindSafe for std::sync::mpmc::Iter<'a, T> ~
+
+impl<'a, T> UnwindSafe for std::sync::mpsc::Iter<'a, T> ~
+
+impl<'a, T> UnwindSafe for std::collections::binary_heap::Iter<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> UnwindSafe for std::collections::btree_set::Iter<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> UnwindSafe for std::collections::linked_list::Iter<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> UnwindSafe for std::collections::vec_deque::Iter<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> UnwindSafe for std::result::Iter<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> UnwindSafe for std::slice::Iter<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> UnwindSafe for std::sync::MutexGuard<'a, T>where T: ?Sized, ~
+
+impl<'a, T> UnwindSafe for RChunks<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> UnwindSafe for RChunksExact<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> UnwindSafe for std::collections::btree_set::Range<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> UnwindSafe for ReentrantLockGuard<'a, T>where T: RefUnwindSafe + ?Sized, ~
+
+impl<'a, T> UnwindSafe for std::collections::btree_set::SymmetricDifference<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> UnwindSafe for std::sync::mpmc::TryIter<'a, T> ~
+
+impl<'a, T> UnwindSafe for std::sync::mpsc::TryIter<'a, T> ~
+
+impl<'a, T> UnwindSafe for std::collections::btree_set::Union<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, T> UnwindSafe for Windows<'a, T>where T: RefUnwindSafe, ~
+
+impl<'a, const N: usize> UnwindSafe for CharArraySearcher<'a, N> ~
+
+impl<'a> !UnwindSafe for ContextBuilder<'a> ~
+
+impl<'a> !UnwindSafe for Formatter<'a> ~
+
+impl<'a> !UnwindSafe for IoSliceMut<'a> ~
+
+impl<'a> !UnwindSafe for PanicHookInfo<'a> ~
+
+impl<'a> !UnwindSafe for Request<'a> ~
+
+impl<'a> !UnwindSafe for SocketAncillary<'a> ~
+
+impl<'a> UnwindSafe for Ancestors<'a> ~
+
+impl<'a> UnwindSafe for AncillaryData<'a> ~
+
+impl<'a> UnwindSafe for Arguments<'a> ~
+
+impl<'a> UnwindSafe for std::str::Bytes<'a> ~
+
+impl<'a> UnwindSafe for CharIndices<'a> ~
+
+impl<'a> UnwindSafe for CharSearcher<'a> ~
+
+impl<'a> UnwindSafe for Chars<'a> ~
+
+impl<'a> UnwindSafe for CommandArgs<'a> ~
+
+impl<'a> UnwindSafe for CommandEnvs<'a> ~
+
+impl<'a> UnwindSafe for Component<'a> ~
+
+impl<'a> UnwindSafe for Components<'a> ~
+
+impl<'a> UnwindSafe for Context<'a> ~
+
+impl<'a> UnwindSafe for std::ffi::c_str::Display<'a> ~
+
+impl<'a> UnwindSafe for std::ffi::os_str::Display<'a> ~
+
+impl<'a> UnwindSafe for std::path::Display<'a> ~
+
+impl<'a> UnwindSafe for std::string::Drain<'a> ~
+
+impl<'a> UnwindSafe for EncodeUtf16<'a> ~
+
+impl<'a> UnwindSafe for EncodeWide<'a> ~
+
+impl<'a> UnwindSafe for EscapeAscii<'a> ~
+
+impl<'a> UnwindSafe for std::str::EscapeDebug<'a> ~
+
+impl<'a> UnwindSafe for std::str::EscapeDefault<'a> ~
+
+impl<'a> UnwindSafe for std::str::EscapeUnicode<'a> ~
+
+impl<'a> UnwindSafe for std::net::Incoming<'a> ~
+
+impl<'a> UnwindSafe for std::os::unix::net::Incoming<'a> ~
+
+impl<'a> UnwindSafe for std::os::windows::net::Incoming<'a> ~
+
+impl<'a> UnwindSafe for IoSlice<'a> ~
+
+impl<'a> UnwindSafe for std::path::Iter<'a> ~
+
+impl<'a> UnwindSafe for std::str::Lines<'a> ~
+
+impl<'a> UnwindSafe for LinesAny<'a> ~
+
+impl<'a> UnwindSafe for Location<'a> ~
+
+impl<'a> UnwindSafe for Messages<'a> ~
+
+impl<'a> UnwindSafe for PhantomContravariantLifetime<'a> ~
+
+impl<'a> UnwindSafe for PhantomCovariantLifetime<'a> ~
+
+impl<'a> UnwindSafe for PhantomInvariantLifetime<'a> ~
+
+impl<'a> UnwindSafe for Prefix<'a> ~
+
+impl<'a> UnwindSafe for PrefixComponent<'a> ~
+
+impl<'a> UnwindSafe for ProcThreadAttributeList<'a> ~
+
+impl<'a> UnwindSafe for ProcThreadAttributeListBuilder<'a> ~
+
+impl<'a> UnwindSafe for ScmCredentials<'a> ~
+
+impl<'a> UnwindSafe for ScmRights<'a> ~
+
+impl<'a> UnwindSafe for SplitAsciiWhitespace<'a> ~
+
+impl<'a> UnwindSafe for SplitPaths<'a> ~
+
+impl<'a> UnwindSafe for SplitWhitespace<'a> ~
+
+impl<'a> UnwindSafe for StdinLock<'a> ~
+
+impl<'a> UnwindSafe for Utf8Chunk<'a> ~
+
+impl<'a> UnwindSafe for Utf8Chunks<'a> ~
+
+impl<'a> UnwindSafe for Utf8Pattern<'a> ~
+
+impl<'a> UnwindSafe for VaList<'a> ~
+
+impl<'b, T> !UnwindSafe for Ref<'b, T> ~
+
+impl<'b, T> !UnwindSafe for RefMut<'b, T> ~
+
+impl<'data, T> !UnwindSafe for BorrowedBuf<'data, T> ~
+
+impl<'fd> UnwindSafe for BorrowedFd<'fd> ~
+
+impl<'handle> UnwindSafe for BorrowedHandle<'handle> ~
+
+impl<'rwlock, T> !UnwindSafe for std::sync::nonpoison::MappedRwLockWriteGuard<'rwlock, T> ~
+
+impl<'rwlock, T> !UnwindSafe for std::sync::MappedRwLockWriteGuard<'rwlock, T> ~
+
+impl<'rwlock, T> !UnwindSafe for std::sync::nonpoison::RwLockWriteGuard<'rwlock, T> ~
+
+impl<'rwlock, T> UnwindSafe for std::sync::nonpoison::MappedRwLockReadGuard<'rwlock, T>where T: RefUnwindSafe + ?Sized, ~
+
+impl<'rwlock, T> UnwindSafe for std::sync::MappedRwLockReadGuard<'rwlock, T>where T: RefUnwindSafe + ?Sized, ~
+
+impl<'rwlock, T> UnwindSafe for std::sync::nonpoison::RwLockReadGuard<'rwlock, T>where T: RefUnwindSafe + ?Sized, ~
+
+impl<'rwlock, T> UnwindSafe for std::sync::RwLockReadGuard<'rwlock, T>where T: RefUnwindSafe + ?Sized, ~
+
+impl<'rwlock, T> UnwindSafe for std::sync::RwLockWriteGuard<'rwlock, T>where T: ?Sized, ~
+
+impl<'scope, 'env> !UnwindSafe for Scope<'scope, 'env> ~
+
+impl<'scope, T> !UnwindSafe for ScopedJoinHandle<'scope, T> ~
+
+impl<'socket> UnwindSafe for BorrowedSocket<'socket> ~
+
+impl<A, B> UnwindSafe for std::iter::Chain<A, B>where A: UnwindSafe, B: UnwindSafe, ~
+
+impl<A, B> UnwindSafe for Zip<A, B>where A: UnwindSafe, B: UnwindSafe, ~
+
+impl<A> UnwindSafe for std::option::IntoIter<A>where A: UnwindSafe, ~
+
+impl<A> UnwindSafe for OptionFlatten<A>where A: UnwindSafe, ~
+
+impl<A> UnwindSafe for RangeFromIter<A>where A: UnwindSafe, ~
+
+impl<A> UnwindSafe for RangeInclusiveIter<A>where A: UnwindSafe, ~
+
+impl<A> UnwindSafe for RangeIter<A>where A: UnwindSafe, ~
+
+impl<A> UnwindSafe for std::iter::Repeat<A>where A: UnwindSafe, ~
+
+impl<A> UnwindSafe for RepeatN<A>where A: UnwindSafe, ~
+
+impl<B, C> UnwindSafe for ControlFlow<B, C>where C: UnwindSafe, B: UnwindSafe, ~
+
+impl<B> UnwindSafe for std::io::Lines<B>where B: UnwindSafe, ~
+
+impl<B> UnwindSafe for std::io::Split<B>where B: UnwindSafe, ~
+
+impl<Dyn> !UnwindSafe for DynMetadata<Dyn> ~
+
+impl<E> UnwindSafe for Report<E>where E: UnwindSafe, ~
+
+impl<F> UnwindSafe for std::iter::FromFn<F>where F: UnwindSafe, ~
+
+impl<F> UnwindSafe for std::fmt::FromFn<F>where F: UnwindSafe, ~
+
+impl<F> UnwindSafe for OnceWith<F>where F: UnwindSafe, ~
+
+impl<F> UnwindSafe for PollFn<F>where F: UnwindSafe, ~
+
+impl<F> UnwindSafe for RepeatWith<F>where F: UnwindSafe, ~
+
+impl<G> UnwindSafe for FromCoroutine<G>where G: UnwindSafe, ~
+
+impl<H> UnwindSafe for BuildHasherDefault<H> ~
+
+impl<I, F, const N: usize> UnwindSafe for MapWindows<I, F, N>where F: UnwindSafe, I: UnwindSafe, <I as Iterator>::Item: UnwindSafe, ~
+
+impl<I, F> UnwindSafe for FilterMap<I, F>where I: UnwindSafe, F: UnwindSafe, ~
+
+impl<I, F> UnwindSafe for Inspect<I, F>where I: UnwindSafe, F: UnwindSafe, ~
+
+impl<I, F> UnwindSafe for Map<I, F>where I: UnwindSafe, F: UnwindSafe, ~
+
+impl<I, G> UnwindSafe for IntersperseWith<I, G>where G: UnwindSafe, I: UnwindSafe, <I as Iterator>::Item: UnwindSafe, ~
+
+impl<I, P> UnwindSafe for Filter<I, P>where I: UnwindSafe, P: UnwindSafe, ~
+
+impl<I, P> UnwindSafe for MapWhile<I, P>where I: UnwindSafe, P: UnwindSafe, ~
+
+impl<I, P> UnwindSafe for SkipWhile<I, P>where I: UnwindSafe, P: UnwindSafe, ~
+
+impl<I, P> UnwindSafe for TakeWhile<I, P>where I: UnwindSafe, P: UnwindSafe, ~
+
+impl<I, St, F> UnwindSafe for Scan<I, St, F>where I: UnwindSafe, F: UnwindSafe, St: UnwindSafe, ~
+
+impl<I, U, F> UnwindSafe for FlatMap<I, U, F>where <U as IntoIterator>::IntoIter: UnwindSafe, I: UnwindSafe, F: UnwindSafe, ~
+
+impl<I, const N: usize> UnwindSafe for ArrayChunks<I, N>where I: UnwindSafe, <I as Iterator>::Item: UnwindSafe, ~
+
+impl<I> UnwindSafe for Cloned<I>where I: UnwindSafe, ~
+
+impl<I> UnwindSafe for Copied<I>where I: UnwindSafe, ~
+
+impl<I> UnwindSafe for Cycle<I>where I: UnwindSafe, ~
+
+impl<I> UnwindSafe for DecodeUtf16<I>where I: UnwindSafe, ~
+
+impl<I> UnwindSafe for Enumerate<I>where I: UnwindSafe, ~
+
+impl<I> UnwindSafe for Flatten<I>where <<I as Iterator>::Item as IntoIterator>::IntoIter: UnwindSafe, I: UnwindSafe, ~
+
+impl<I> UnwindSafe for FromIter<I>where I: UnwindSafe, ~
+
+impl<I> UnwindSafe for Fuse<I>where I: UnwindSafe, ~
+
+impl<I> UnwindSafe for Intersperse<I>where <I as Iterator>::Item: Sized + UnwindSafe, I: UnwindSafe, ~
+
+impl<I> UnwindSafe for Peekable<I>where I: UnwindSafe, <I as Iterator>::Item: UnwindSafe, ~
+
+impl<I> UnwindSafe for Skip<I>where I: UnwindSafe, ~
+
+impl<I> UnwindSafe for StepBy<I>where I: UnwindSafe, ~
+
+impl<I> UnwindSafe for std::iter::Take<I>where I: UnwindSafe, ~
+
+impl<Idx> UnwindSafe for std::ops::Range<Idx>where Idx: UnwindSafe, ~
+
+impl<Idx> UnwindSafe for std::range::Range<Idx>where Idx: UnwindSafe, ~
+
+impl<Idx> UnwindSafe for std::ops::RangeFrom<Idx>where Idx: UnwindSafe, ~
+
+impl<Idx> UnwindSafe for std::range::RangeFrom<Idx>where Idx: UnwindSafe, ~
+
+impl<Idx> UnwindSafe for std::ops::RangeInclusive<Idx>where Idx: UnwindSafe, ~
+
+impl<Idx> UnwindSafe for std::range::RangeInclusive<Idx>where Idx: UnwindSafe, ~
+
+impl<Idx> UnwindSafe for RangeTo<Idx>where Idx: UnwindSafe, ~
+
+impl<Idx> UnwindSafe for std::ops::RangeToInclusive<Idx>where Idx: UnwindSafe, ~
+
+impl<Idx> UnwindSafe for std::range::RangeToInclusive<Idx>where Idx: UnwindSafe, ~
+
+impl<K, A> UnwindSafe for std::collections::hash_set::IntoIter<K, A>where A: UnwindSafe, K: UnwindSafe + RefUnwindSafe, ~
+
+impl<K, V, A> UnwindSafe for std::collections::btree_map::IntoIter<K, V, A>where A: UnwindSafe, K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<K, V, A> UnwindSafe for std::collections::hash_map::IntoIter<K, V, A>where A: UnwindSafe, K: UnwindSafe + RefUnwindSafe, V: UnwindSafe + RefUnwindSafe, ~
+
+impl<K, V, A> UnwindSafe for std::collections::btree_map::IntoKeys<K, V, A>where A: UnwindSafe, K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<K, V, A> UnwindSafe for std::collections::hash_map::IntoKeys<K, V, A>where A: UnwindSafe, K: UnwindSafe + RefUnwindSafe, V: UnwindSafe + RefUnwindSafe, ~
+
+impl<K, V, A> UnwindSafe for std::collections::btree_map::IntoValues<K, V, A>where A: UnwindSafe, K: RefUnwindSafe, V: RefUnwindSafe, ~
+
+impl<K, V, A> UnwindSafe for std::collections::hash_map::IntoValues<K, V, A>where A: UnwindSafe, K: UnwindSafe + RefUnwindSafe, V: UnwindSafe + RefUnwindSafe, ~
+
+impl<K, V, S = RandomState, A = Global> !UnwindSafe for HashMap<K, V, S, A> ~
+
+impl<P> UnwindSafe for MaybeDangling<P>where P: UnwindSafe + ?Sized, ~
+
+impl<Ptr> UnwindSafe for Pin<Ptr>where Ptr: UnwindSafe, ~
+
+impl<R> UnwindSafe for BufReader<R>where R: UnwindSafe + ?Sized, ~
+
+impl<R> UnwindSafe for std::io::Bytes<R>where R: UnwindSafe, ~
+
+impl<Ret, T> UnwindSafe for fn(T₁, T₂, …, Tₙ) -> Ret ~
+
+impl<T, A = Global> !UnwindSafe for UniqueRc<T, A> ~
+
+impl<T, A = Global> !UnwindSafe for std::rc::Weak<T, A> ~
+
+impl<T, A> UnwindSafe for BTreeSet<T, A>where A: UnwindSafe, T: RefUnwindSafe, ~
+
+impl<T, A> UnwindSafe for BinaryHeap<T, A>where A: UnwindSafe, T: UnwindSafe, ~
+
+impl<T, A> UnwindSafe for Box<T, A>where A: UnwindSafe, T: UnwindSafe + ?Sized, ~
+
+impl<T, A> UnwindSafe for std::collections::linked_list::IntoIter<T, A>where A: UnwindSafe, T: RefUnwindSafe + UnwindSafe, ~
+
+impl<T, A> UnwindSafe for std::collections::btree_set::IntoIter<T, A>where A: UnwindSafe, T: RefUnwindSafe, ~
+
+impl<T, A> UnwindSafe for std::collections::vec_deque::IntoIter<T, A>where A: UnwindSafe, T: UnwindSafe, ~
+
+impl<T, A> UnwindSafe for std::collections::binary_heap::IntoIter<T, A>where T: UnwindSafe, A: UnwindSafe, ~
+
+impl<T, A> UnwindSafe for IntoIterSorted<T, A>where A: UnwindSafe, T: UnwindSafe, ~
+
+impl<T, A> UnwindSafe for LinkedList<T, A>where A: UnwindSafe, T: RefUnwindSafe + UnwindSafe, ~
+
+impl<T, A> UnwindSafe for UniqueArc<T, A>where A: UnwindSafe, T: RefUnwindSafe + UnwindSafe + ?Sized, ~
+
+impl<T, A> UnwindSafe for Vec<T, A>where A: UnwindSafe, T: UnwindSafe, ~
+
+impl<T, A> UnwindSafe for VecDeque<T, A>where A: UnwindSafe, T: UnwindSafe, ~
+
+impl<T, A> UnwindSafe for std::sync::Weak<T, A>where A: UnwindSafe, T: RefUnwindSafe + ?Sized, ~
+
+impl<T, E> UnwindSafe for Result<T, E>where T: UnwindSafe, E: UnwindSafe, ~
+
+impl<T, F> UnwindSafe for DropGuard<T, F>where T: UnwindSafe, F: UnwindSafe, ~
+
+impl<T, F> UnwindSafe for LazyCell<T, F>where F: UnwindSafe, T: UnwindSafe, ~
+
+impl<T, F> UnwindSafe for Successors<T, F>where F: UnwindSafe, T: UnwindSafe, ~
+
+impl<T, S, A> UnwindSafe for HashSet<T, S, A>where S: UnwindSafe, A: UnwindSafe, T: UnwindSafe, ~
+
+impl<T, U> UnwindSafe for std::io::Chain<T, U>where T: UnwindSafe, U: UnwindSafe, ~
+
+impl<T, const N: usize, A> UnwindSafe for BoxedArrayIntoIter<T, N, A>where T: UnwindSafe, A: UnwindSafe, ~
+
+impl<T, const N: usize> UnwindSafe for std::array::IntoIter<T, N>where T: UnwindSafe, ~
+
+impl<T, const N: usize> UnwindSafe for Mask<T, N>where T: UnwindSafe, ~
+
+impl<T, const N: usize> UnwindSafe for Simd<T, N>where T: UnwindSafe, ~
+
+impl<T, const N: usize> UnwindSafe for [MaybeUninit<T>; N]where T: UnwindSafe, ~
+
+impl<T, const N: usize> UnwindSafe for [Option<T>; N]where T: UnwindSafe, ~
+
+impl<T, const N: usize> UnwindSafe for [T; N]where T: UnwindSafe, ~
+
+impl<T, const VARIANT: u32, const FIELD: u32> UnwindSafe for FieldRepresentingType<T, VARIANT, FIELD>where T: ?Sized, ~
+
+impl<T> !UnwindSafe for JoinHandle<T> ~
+
+impl<T> !UnwindSafe for std::sync::nonpoison::Mutex<T> ~
+
+impl<T> !UnwindSafe for TraitImpl<T> ~
+
+impl<T> UnwindSafe for (T₁, T₂, …, Tₙ)where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for Atomic<T>where <T as AtomicPrimitive>::Storage: UnwindSafe, ~
+
+impl<T> UnwindSafe for Bound<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for Cell<T>where T: UnwindSafe + ?Sized, ~
+
+impl<T> UnwindSafe for Complex<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for CovariantUnsafeCell<T>where T: UnwindSafe + ?Sized, ~
+
+impl<T> UnwindSafe for std::io::Cursor<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for Discriminant<T>where <T as DiscriminantKind>::Discriminant: UnwindSafe, ~
+
+impl<T> UnwindSafe for std::iter::Empty<T> ~
+
+impl<T> UnwindSafe for std::sync::mpmc::IntoIter<T> ~
+
+impl<T> UnwindSafe for std::sync::mpsc::IntoIter<T> ~
+
+impl<T> UnwindSafe for std::result::IntoIter<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for LocalKey<T> ~
+
+impl<T> UnwindSafe for ManuallyDrop<T>where T: UnwindSafe + ?Sized, ~
+
+impl<T> UnwindSafe for MaybeUninit<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for NumBuffer<T>where <T as NumBufferTrait>::Buf: UnwindSafe, T: UnwindSafe, ~
+
+impl<T> UnwindSafe for std::iter::Once<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for OnceCell<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for Option<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for Pending<T> ~
+
+impl<T> UnwindSafe for PhantomContravariant<T>where T: ?Sized, ~
+
+impl<T> UnwindSafe for PhantomCovariant<T>where T: ?Sized, ~
+
+impl<T> UnwindSafe for PhantomData<T>where T: UnwindSafe + ?Sized, ~
+
+impl<T> UnwindSafe for PhantomInvariant<T>where T: ?Sized, ~
+
+impl<T> UnwindSafe for PoisonError<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for Poll<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for Ready<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for std::sync::mpsc::Receiver<T> ~
+
+impl<T> UnwindSafe for std::sync::oneshot::Receiver<T> ~
+
+impl<T> UnwindSafe for std::sync::oneshot::RecvTimeoutError<T> ~
+
+impl<T> UnwindSafe for RefCell<T>where T: UnwindSafe + ?Sized, ~
+
+impl<T> UnwindSafe for Rev<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for Reverse<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for std::sync::nonpoison::RwLock<T>where T: UnwindSafe + ?Sized, ~
+
+impl<T> UnwindSafe for Saturating<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for SendError<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for SendTimeoutError<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for std::sync::mpsc::Sender<T> ~
+
+impl<T> UnwindSafe for std::sync::oneshot::Sender<T> ~
+
+impl<T> UnwindSafe for SyncSender<T> ~
+
+impl<T> UnwindSafe for SyncUnsafeCell<T>where T: UnwindSafe + ?Sized, ~
+
+impl<T> UnwindSafe for SyncView<T>where T: UnwindSafe + ?Sized, ~
+
+impl<T> UnwindSafe for std::io::Take<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for ThinBox<T>where T: UnwindSafe + ?Sized, ~
+
+impl<T> UnwindSafe for std::sync::TryLockError<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for std::sync::oneshot::TryRecvError<T> ~
+
+impl<T> UnwindSafe for TrySendError<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for UnsafeCell<T>where T: UnwindSafe + ?Sized, ~
+
+impl<T> UnwindSafe for UnsafePinned<T>where T: UnwindSafe + ?Sized, ~
+
+impl<T> UnwindSafe for Wrapping<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for Yeet<T>where T: UnwindSafe, ~
+
+impl<T> UnwindSafe for [T]where T: UnwindSafe, ~
+
+impl<W> !UnwindSafe for IntoInnerError<W> ~
+
+impl<W> UnwindSafe for BufWriter<W>where W: UnwindSafe + ?Sized, ~
+
+impl<W> UnwindSafe for LineWriter<W>where W: UnwindSafe + ?Sized, ~
+
+impl<Y, R> UnwindSafe for CoroutineState<Y, R>where Y: UnwindSafe, R: UnwindSafe, ~
+
+impl<const N: usize> UnwindSafe for [u8; N] ~
+
+============================================================================
+*rust-api-std::panic::PanicInfo*
+std::panic::PanicInfo
+
+Структура, предоставляющая информацию о панике.
+
+>
+    pub type PanicInfo<'a> = PanicHookInfo<'a>;
+<
+
+👎Deprecated since 1.82.0: use PanicHookInfo instead
+
+A struct providing information about a panic.
+
+PanicInfo has been renamed to PanicHookInfo to avoid confusion with
+core::panic::PanicInfo.
+
+|rust-api-std::panic::PanicHookInfo|
+|rust-api-core::panic::panic_info::PanicInfo|
+
+Aliased Type ~
+
+>
+    pub struct PanicInfo<'a> { /* private fields */ }
+<
+
+vim:tw=78:ft=help:norl:

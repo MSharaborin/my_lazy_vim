@@ -1,0 +1,84 @@
+СОКЕТЫ И СЕТИ                              *python-network* *python-сокеты*
+                                               *python-сокет* *python-сети*
+
+  |python-tcp|  Соединение и чтение до конца потока
+  |python-udp|  Запрос и ответ отдельными датаграммами
+  |python-подсети|  Проверка IP-адреса и префикса
+
+TCP — принять соединение и прочитать сообщение ~               *python-tcp*
+  Сервер
+    socket.socket(AF_INET, SOCK_STREAM) — создать TCP-сокет для IPv4.
+    server.bind((host, port)) — привязать адрес. Порт 0 поручает выбор ОС.
+    server.listen() — начать принимать подключения.
+    conn, addr = server.accept() — получить сокет соединения и адрес клиента.
+  Клиент
+    socket.create_connection((host, port), timeout=2) — подключиться к серверу.
+  Обмен
+    conn.sendall(data) — передать все байты или возбудить исключение.
+    conn.recv(n) — получить до n байтов. TCP сохраняет порядок байтов,
+        границы отдельных вызовов sendall() при получении не видны.
+    conn.shutdown(socket.SHUT_WR) — завершить отправку, оставив чтение.
+    b"" от recv(n) при n > 0 — другая сторона завершила передачу и все
+        ранее отправленные байты прочитаны.
+
+В этом примере конец сообщения отмечается завершением отправки. Обе стороны
+работают на одном компьютере. Запустите программу один раз в одном терминале.
+>
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        server.settimeout(2)
+        with socket.create_connection(server.getsockname(), timeout=2) as client:
+            conn, address = server.accept()
+            with conn:
+                conn.settimeout(2)
+                client.sendall("привет".encode("utf-8"))
+                client.shutdown(socket.SHUT_WR)
+                parts = []
+                while chunk := conn.recv(3):
+                    parts.append(chunk)
+                print(b"".join(parts).decode("utf-8"))  # привет
+<
+Собирайте байты до декодирования: граница чтения может проходить посреди
+символа UTF-8. При отсутствии слушающего сервера возможен
+ConnectionRefusedError, при истечении тайм-аута — TimeoutError.
+
+Подробно: |python-api-socket.socket.bind|, |python-api-socket.socket.listen|,
+|python-api-socket.socket.accept|, |python-api-socket.create_connection|,
+|python-api-socket.socket.sendall|, |python-api-socket.socket.recv|.
+
+UDP — отправить датаграмму и получить ответ                      *python-udp*
+  socket.socket(AF_INET, SOCK_DGRAM) — создать UDP-сокет.
+  sock.sendto(data, addr) — отправить одну датаграмму по адресу addr.
+  data, addr = sock.recvfrom(n) — получить байты одной датаграммы и адрес
+      отправителя. Буфер должен вмещать всё сообщение. Пустая датаграмма
+      допустима. Доставку и порядок UDP не гарантирует.
+>
+    import socket
+
+    with (socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as server,
+          socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client):
+        server.bind(("127.0.0.1", 0))
+        server.settimeout(2)
+        client.settimeout(2)
+        client.sendto(b"ping", server.getsockname())
+        data, sender = server.recvfrom(1024)
+        server.sendto(data.upper(), sender)
+        reply, _ = client.recvfrom(1024)
+        print(reply)  # b'PING'
+<
+Подробно: |python-api-socket.socket.sendto|, |python-api-socket.socket.recvfrom|.
+
+Проверить принадлежность адреса подсети ~                  *python-подсети*
+  ip_address(text) — разобрать адрес IPv4 или IPv6.
+  ip_network(text) — разобрать сеть с длиной префикса.
+>
+    from ipaddress import ip_address, ip_network
+
+    print(ip_address("192.0.2.7") in ip_network("192.0.2.0/24"))  # True
+<
+Подробно: |python-api-ipaddress.ip_address|, |python-api-ipaddress.ip_network|.
+
+vim:tw=78:ft=help:norl:

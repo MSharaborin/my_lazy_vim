@@ -1,0 +1,4268 @@
+*go-api-module-image*
+Пакет image · Go 1.27.4
+
+|go-help|  |go-api-index|
+
+В пакетном изображении реализована базовая библиотека 2D изображений.
+
+Package image implements a basic 2-D image library.
+
+The fundamental interface is called Image. An Image contains colors, which
+are described in the image/color package.
+
+|go-api-image.Image|
+
+Values of the Image interface are created either by calling functions such
+as NewRGBA and NewPaletted, or by calling Decode on an io.Reader containing
+image data in a format such as GIF, JPEG or PNG. Decoding any particular
+image format requires the prior registration of a decoder function.
+Registration is typically automatic as a side effect of initializing that
+format's package so that, to decode a PNG image, it suffices to have
+
+|go-api-image.Image|  |go-api-image.NewRGBA|  |go-api-image.NewPaletted|
+|go-api-image.Decode|  |go-api-io.Reader|
+
+>
+    import _ "image/png"
+<
+
+in a program's main package. The _ means to import a package purely for its
+initialization side effects.
+
+See "The Go image package" for more details:
+
+# соображения безопасности
+
+# Security Considerations
+
+The image package can be used to parse arbitrarily large images, which can
+cause resource exhaustion on machines which do not have enough memory to
+store them. When operating on arbitrary images, DecodeConfig should be
+called before Decode, so that the program can decide whether the image, as
+defined in the returned header, can be safely decoded with the available
+resources. A call to Decode which produces an extremely large image, as
+defined in the header returned by DecodeConfig, is not considered a security
+issue, regardless of whether the image is itself malformed or not. A call to
+DecodeConfig which returns a header which does not match the image returned
+by Decode may be considered a security issue, and should be reported per the
+[Go Security Policy].
+
+|go-api-image.DecodeConfig|  |go-api-image.Decode|
+
+[Go Security Policy]:
+
+СОСТАВ ПАКЕТА ~
+
+  |go-api-image.Alpha|  тип
+  |go-api-image.Alpha16|  тип
+  |go-api-image.Black|  переменная
+  |go-api-image.CMYK|  тип
+  |go-api-image.Config|  тип
+  |go-api-image.Decode|  функция
+  |go-api-image.DecodeConfig|  функция
+  |go-api-image.ErrFormat|  переменная
+  |go-api-image.Gray|  тип
+  |go-api-image.Gray16|  тип
+  |go-api-image.Image|  тип
+  |go-api-image.NRGBA|  тип
+  |go-api-image.NRGBA64|  тип
+  |go-api-image.NYCbCrA|  тип
+  |go-api-image.NewAlpha|  функция
+  |go-api-image.NewAlpha16|  функция
+  |go-api-image.NewCMYK|  функция
+  |go-api-image.NewGray|  функция
+  |go-api-image.NewGray16|  функция
+  |go-api-image.NewNRGBA|  функция
+  |go-api-image.NewNRGBA64|  функция
+  |go-api-image.NewNYCbCrA|  функция
+  |go-api-image.NewPaletted|  функция
+  |go-api-image.NewRGBA|  функция
+  |go-api-image.NewRGBA64|  функция
+  |go-api-image.NewUniform|  функция
+  |go-api-image.NewYCbCr|  функция
+  |go-api-image.Opaque|  переменная
+  |go-api-image.Paletted|  тип
+  |go-api-image.PalettedImage|  тип
+  |go-api-image.Point|  тип
+  |go-api-image.Pt|  функция
+  |go-api-image.RGBA|  тип
+  |go-api-image.RGBA64|  тип
+  |go-api-image.RGBA64Image|  тип
+  |go-api-image.Rect|  функция
+  |go-api-image.Rectangle|  тип
+  |go-api-image.RegisterFormat|  функция
+  |go-api-image.Transparent|  переменная
+  |go-api-image.Uniform|  тип
+  |go-api-image.White|  переменная
+  |go-api-image.YCbCr|  тип
+  |go-api-image.YCbCrSubsampleRatio|  тип
+  |go-api-image.YCbCrSubsampleRatio410|  константа
+  |go-api-image.YCbCrSubsampleRatio411|  константа
+  |go-api-image.YCbCrSubsampleRatio420|  константа
+  |go-api-image.YCbCrSubsampleRatio422|  константа
+  |go-api-image.YCbCrSubsampleRatio440|  константа
+  |go-api-image.YCbCrSubsampleRatio444|  константа
+  |go-api-image.ZP|  переменная
+  |go-api-image.ZR|  переменная
+
+Пример пакета ~
+
+>
+    package main
+    
+    import (
+        "encoding/base64"
+        "fmt"
+        "image"
+        "log"
+        "strings"
+    
+        // Packages image/gif and image/jpeg are not used explicitly in the code
+        // below, but are imported for their initialization side-effects, which
+        // allow image.Decode and image.DecodeConfig to understand GIF and JPEG
+        // formatted images. Uncomment the line below to also understand PNG:
+        // _ "image/png"
+        _ "image/gif"
+        _ "image/jpeg"
+    )
+    
+    func main() {
+        // Decode the JPEG data. If reading from file, create a reader with
+        //
+        // reader, err := os.Open("testdata/video-001.q50.420.jpeg")
+        // if err != nil {
+        //     log.Fatal(err)
+        // }
+        // defer reader.Close()
+        reader := base64.NewDecoder(base64.StdEncoding, strings.NewReader(data))
+        m, _, err := image.Decode(reader)
+        if err != nil {
+            log.Fatal(err)
+        }
+        bounds := m.Bounds()
+    
+        // Calculate a 16-bin histogram for m's red, green, blue and alpha components.
+        //
+        // An image's bounds do not necessarily start at (0, 0), so the two loops start
+        // at bounds.Min.Y and bounds.Min.X. Looping over Y first and X second is more
+        // likely to result in better memory access patterns than X first and Y second.
+        var histogram [16][4]int
+        for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+            for x := bounds.Min.X; x < bounds.Max.X; x++ {
+                r, g, b, a := m.At(x, y).RGBA()
+                // A color's RGBA method returns values in the range [0, 65535].
+                // Shifting by 12 reduces this to the range [0, 15].
+                histogram[r>>12][0]++
+                histogram[g>>12][1]++
+                histogram[b>>12][2]++
+                histogram[a>>12][3]++
+            }
+        }
+    
+        // Print the results.
+        fmt.Printf("%-14s %6s %6s %6s %6s\n", "bin", "red", "green", "blue", "alpha")
+        for i, x := range histogram {
+            fmt.Printf("0x%04x-0x%04x: %6d %6d %6d %6d\n", i<<12, (i+1)<<12-1, x[0], x[1], x[2], x[3])
+        }
+    }
+    
+    const data = `
+    /9j/4AAQSkZJRgABAQIAHAAcAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdA
+    SFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2Nj
+    Y2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCABnAJYDASIAAhEBAxEB/8QA
+    HwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIh
+    MUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVW
+    V1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXG
+    x8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQF
+    BgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAV
+    YnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOE
+    hYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq
+    8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDlwKMD0pwzSiuK57QzGDxS7D6in8Y5ximnAPUfSlcq4m3ilUYp
+    2OKXHvRcVxnTtS7c07HNFK4DQPakC4PNOA+tOx70XAjK/So5gBGP94fzqfvUVx/qxx/EP51UXqRP4WSE
+    cmgjilP3jSEZqS0IO/NGDnpUiocDg/McDjvV6HTPOdVWYgsM5KcfzzQ2JySM2jp6VYu7SWzmMUwG4cgj
+    kMPUVBjjtTGtRu0Zopw+lFFxhinrGzuqqMsxAA9yaXFSRv5cqSEcIwYj6GpuZ30O30fSLKzhUpbpNMv3
+    5XGTn29BV28jt7pPLuIVljPBBFVreYx+VbqAjycgt3x14zRcNOxGyVFHQkIc/wA61exyKLbuzjdZ046d
+    ftEuTEw3Rk9SPT8P8Kpbea3tchbyVae4JkjbbGpGdwOM89Af6ViFTWUtGdcXoM2+woK1JtpNtTcoZt+l
+    Jt7ZqTbRtouFyPFRXI/c9D94fzqzioLsfuD/ALw/nVReqIn8LJCOTSY+tSMOTmkIpXLRu+F0t5pJxPHG
+    wjjUAuBjJJz1+laD6Pai+WaK9SBX6puzn6ZP+NV/Dkdtc6ZNbyAFwxLAHDYPv6VoQ21nPNEEiQGEFRtk
+    Gf0NaWTOeW7Of8QwGG4MRZnEbYXPJwRnOR0zWNXW+KrqBLUWi5EjbWCgcAA9c/gRXKYqZaGlK/LqMH0F
+    FLtHvRSNiYD2pSDTgpp6p0ywUHoTULXYxcktzrdCf7Xo8LP/AKyEmMNjJ46dfbFWJ5TDGNwB9lFUvDV9
+    YrbfYGbyrjcWG88S57g+vtV26ZIvMlumKwwjLZ6V0WfU54yTvYwtbubea2WNWbzg4bYQeBgj8OtYeKhj
+    u4y2HQxqxOD1xzxmrWAQCCGB6EGsaikndmsJxeiYzBo280/Z7UbayuaXGY5oIp+2lx9KLjIsVDeD/Rj/
+    ALy/zq1t96r3y4tT/vL/ADq4P3kRP4WSleTSFKkkKoCW4GaqNcMxIjXj1pxjKT0FKrGC1Nrw3vGrKkYz
+    5kTAr6455/HH510UdwPtRgWCbzF5+YYUf4Vwun39xpmoR3qASMmQUJwGU9Rnt/8AWrpbrxhb8/ZdOmaQ
+    gAGZwFH5ZJrpVKVlY5ZYhN6kXiu2eO/ikZlIljAAB5yM549OawSOOlPuLqe+umuLqTfM4OSOAo7ADsKh
+    hl/cRsTuJHPv7mlKi3sVTxNtGP20VJhThgSQaK52mnZnUqsWrpkyeUrr5pABOAPU1AGaXUCWJISHGPfP
+    P8qL7BiKnsMg46H3qrbzupbj5mPTPTpXVSglG551SpzSsXJ4/MBUgYIxyKpySyGBYJriV1D7kRpCVH4V
+    bSeNJ4xchni3DeqnBI+td7F4b0mKIRjT45VbktJlzk455+n6VtYzv2PNwFZWBHBGKVJDGVC54/nXQeMN
+    NttLNkba1jgWVWDmM8bhg4/nzXLSSbXVj6fyNKUdNRp21RtIRJGrjuM0u3FQ2DbodvcEkfQmrW2vLqLl
+    k0ejCXNFMj2/jQV9qkxSYNRcsZiq2oI32N2CkhWXJxwOe9XMcVt6hoPn6dFaW0wgRpNzvKDlz6+/0rai
+    ryv2Jm9LHJai+ZRGCBjnr71ErdAxAY9B611t1Y2cunbbaOQ3FvKZI3UqGlZMbiWwfcfhV231iwvLSM3U
+    lt5Uq52TuZG+hGMA12xXJGxxzjzybOQtNOvb5j9ktZJhnBIHyg+5PFX38JayqK/2eLJIBUTgkDA9q7ex
+    itrSHFpGsUbndhRgc+g7VNIyfZJAoJZUbb3I46CtFJMylBo8sdWhmYMuCnylc9wef5VUT7+1chc5NS7h
+    sUZO5RtIPUH3pkBDOxxxmqM9TQtn+WilhHfHaik43KTG3Z4IyPyrNVjGCsZ+dmwv6V3cXhSG8sYpJLud
+    JJIwxChdoJGcYx/Wkg8DafA4knvLiQr/ALqj+VQpKw3FtnFFfvbiSMgZJ6/jXp2n3d9cQRBTFsKD96EP
+    oOxPU/8A68VVtbbRtMVntbePKDLTSHJH/Aj/AEqHTvE66rq72VugMMcbSGTnL4wMAfjT5n0HyW3L+s6b
+    baxaJBdzN+7bcrxkAhun0rz3VNCv7e7lgigknWI43xLu6jjIHTjtXqfkpPGVYsBkghTikgsYIN/lhgXb
+    cxLkknp/ShczQ7xtY8vtEmhkj8yGRBuCnehUcnHcVtmwfJ/fQ8e7f/E12txZW91C0U6b42xlST2OR/Ko
+    Bo1gM/uW55/1jf41nOipu7LhV5FZHIGzI6zwj/vr/Ck+yr3uYf8Ax7/CutbQdMb71tn/ALaN/jSf8I/p
+    X/PoP++2/wAan6rAr6wzkWt0II+1Rc/7Lf4Vd1eeCSKBbdZDdShYoiZNoyfY10P/AAj2lf8APmP++2/x
+    oPh/SjKspsozIuNrZORjp3qo0FHYPb3OZt7ae3SzjuItsiRSAgnccl/UA+3Q1yNjKLR4ZZYY5VD7tkv3
+    WwO/+e1evPp9nI257aJm6bioz1z1+tY+s6Hplnot9PbWMMcqwOFcLyOO1bJWMZSTOPHi+9w3mosrlyd2
+    9lCj02g9P/1e9a3hzxAbl2ikZRcdQueHHt7j864Y8Z4I4oRzG6urFWU5BHBB7HNJxTFGbR6he6Vpmtgm
+    eLy5zwZI/lb8fX8azIvBUUTHdfSFP4QsYB/HNZ+k+KEnRY75hHOvAk6K/v7H9K6yyvlnQBmDZ6GsnzR0
+    N0oy1RzOtaN/Y1tHNFO06u+zYy4I4Jzx9KKveJblXuordSGES5b6n/62PzorKVdp2LjQTVyWz8UWEWlq
+    jSgyxfJt6EgdDzWTdeLIZGO7zHI/hVajGmWWP+PWL8qwlAIURrhpMAHHJA71pRcZrToZzcoEuo6heakA
+    GHk245CZ6/X1qPTLq40q+W5t2QybSpDAkEEc55/zilk5k2r91eKhLDzWz2rpsczbbuemeD76fUNG865I
+    MiysmQMZAAwa3a5j4ftu0ByP+fh/5CulkLLG7INzhSVHqe1Fh3uOoqn9qQQxyhndmHIxwOmSR2xQ13KD
+    KoiBZOV9JBnt707MVy5RWdNdy7wRGf3bfMinnO1jg+vY03WXLaJO3mhQ20b0zwpYf0qlG7S7icrJs08U
+    VwumgC+YiQyeVtZH567hzj8aSL949oGhE/2v5pJCDkksQwBHC4/+vXQ8LZ2uYxxCavY7us/xCcaBfn0h
+    b+VP0bnSrb94ZMJgOecj1rl/GfidUE2k2gy5+SeQjgA/wj3rlas2jdao48qrjLAGkSKPk4Gc1WMj92I+
+    lIJnU8OfxPWo5inBokmtQTmM4OOh71b0q6vbFmWCbaxHyqQGAP0PT8KhSTzVyo5ocSKA5VfTOTmqsmRd
+    pl99XjPzThzK3zOeOSeveirNmkgg/fIpYsTkYORxRXmzlTjJqx6EVUcU7mhkKCzdAK59QI9zYxtG1fYU
+    UVtgtmY4nZEa8Ak9aqFv3rfSiiu1nMeifDv/AJF+T/r4f+QrqqKKQwzQenNFFMCOKFIgNuThdoJ5OPSk
+    ubeK6t3gnXdG4wwziiii/UTKMOg6dbzJLFE4dSCP3rEdeOM8805tDsGMvySgSsS6rM6gk9eAcUUVftZt
+    3uyVGNthuq3Eei6DK8H7sRR7YuMgHtXkc8rzTNLM26RyWY+p70UVnLY0iEsUipG7rhZBlDkc1HgYoorM
+    0HwyBXGeRjmrcUhMg2ghezd//rUUVcTKW5s2jZtY/QDaOKKKK8ip8bPRj8KP/9k=
+    `
+<
+
+Ожидаемый вывод ~
+
+>
+    bin               red  green   blue  alpha
+    0x0000-0x0fff:    362    793   7245      0
+    0x1000-0x1fff:    648   2963   1036      0
+    0x2000-0x2fff:   1072   2301    977      0
+    0x3000-0x3fff:    819   2266    982      0
+    0x4000-0x4fff:    537   1303    541      0
+    0x5000-0x5fff:    321    964    261      0
+    0x6000-0x6fff:    321    375    177      0
+    0x7000-0x7fff:    599    278    213      0
+    0x8000-0x8fff:   3478    228    275      0
+    0x9000-0x9fff:   2260    233    328      0
+    0xa000-0xafff:    921    282    374      0
+    0xb000-0xbfff:    322    335    395      0
+    0xc000-0xcfff:    228    388    299      0
+    0xd000-0xdfff:    261    415    277      0
+    0xe000-0xefff:    516    423    297      0
+    0xf000-0xffff:   2785   1903   1773  15450
+<
+
+============================================================================
+*go-api-image.Alpha*
+image.Alpha
+
+Поля и методы ~
+
+|go-api-image.Alpha.AlphaAt|  |go-api-image.Alpha.At|
+|go-api-image.Alpha.Bounds|  |go-api-image.Alpha.ColorModel|
+|go-api-image.Alpha.Opaque|  |go-api-image.Alpha.Pix|
+|go-api-image.Alpha.PixOffset|  |go-api-image.Alpha.RGBA64At|
+|go-api-image.Alpha.Rect|  |go-api-image.Alpha.Set|
+|go-api-image.Alpha.SetAlpha|  |go-api-image.Alpha.SetRGBA64|
+|go-api-image.Alpha.Stride|  |go-api-image.Alpha.SubImage|
+
+>
+    type Alpha struct {
+        Pix []uint8
+    
+        Stride int
+    
+        Rect Rectangle
+    }
+<
+
+Альфа — это изображение в памяти, которое при методе возвращает значения
+[color.Alpha].
+
+Alpha is an in-memory image whose At method returns [color.Alpha] values.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha.AlphaAt*
+image.Alpha.AlphaAt
+
+В перечне API с Go 1.4.
+
+>
+    func (p *Alpha) AlphaAt(x, y int) color.Alpha
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha.At*
+image.Alpha.At
+
+>
+    func (p *Alpha) At(x, y int) color.Color
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha.Bounds*
+image.Alpha.Bounds
+
+>
+    func (p *Alpha) Bounds() Rectangle
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha.ColorModel*
+image.Alpha.ColorModel
+
+>
+    func (p *Alpha) ColorModel() color.Model
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha.Opaque*
+image.Alpha.Opaque
+
+>
+    func (p *Alpha) Opaque() bool
+<
+
+Опаке сканирует все изображение и сообщает, полностью ли оно непрозрачно.
+
+Opaque scans the entire image and reports whether it is fully opaque.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha.Pix*
+image.Alpha.Pix
+
+>
+    Pix []uint8
+<
+
+Pix удерживает пиксели изображения в качестве альфа-значения. Пиксель при
+(x, y) начинается при Pix[(y-Rect.Min.Y)*Stride + (x-Rect.Min.X)*1].
+
+Pix holds the image's pixels, as alpha values. The pixel at (x, y) starts at
+Pix[(y-Rect.Min.Y)*Stride + (x-Rect.Min.X)*1].
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha.PixOffset*
+image.Alpha.PixOffset
+
+>
+    func (p *Alpha) PixOffset(x, y int) int
+<
+
+PixOffset возвращает индекс первого элемента Pix, который соответствует
+пикселю при (x, y).
+
+PixOffset returns the index of the first element of Pix that corresponds to
+the pixel at (x, y).
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha.RGBA64At*
+image.Alpha.RGBA64At
+
+В перечне API с Go 1.17.
+
+>
+    func (p *Alpha) RGBA64At(x, y int) color.RGBA64
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha.Rect*
+image.Alpha.Rect
+
+>
+    Rect Rectangle
+<
+
+Rect - это границы изображения.
+
+Rect is the image's bounds.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha.Set*
+image.Alpha.Set
+
+>
+    func (p *Alpha) Set(x, y int, c color.Color)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha.SetAlpha*
+image.Alpha.SetAlpha
+
+>
+    func (p *Alpha) SetAlpha(x, y int, c color.Alpha)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha.SetRGBA64*
+image.Alpha.SetRGBA64
+
+В перечне API с Go 1.17.
+
+>
+    func (p *Alpha) SetRGBA64(x, y int, c color.RGBA64)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha.Stride*
+image.Alpha.Stride
+
+>
+    Stride int
+<
+
+Страйд — это шаг пикса (в байтах) между вертикально смежными пикселями.
+
+Stride is the Pix stride (in bytes) between vertically adjacent pixels.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha.SubImage*
+image.Alpha.SubImage
+
+>
+    func (p *Alpha) SubImage(r Rectangle) Image
+<
+
+SubImage возвращает изображение, представляющее часть изображения p, видимую
+через r. Возвращенное значение разделяет пиксели с исходным изображением.
+
+SubImage returns an image representing the portion of the image p visible
+through r. The returned value shares pixels with the original image.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha16*
+image.Alpha16
+
+Поля и методы ~
+
+|go-api-image.Alpha16.Alpha16At|  |go-api-image.Alpha16.At|
+|go-api-image.Alpha16.Bounds|  |go-api-image.Alpha16.ColorModel|
+|go-api-image.Alpha16.Opaque|  |go-api-image.Alpha16.Pix|
+|go-api-image.Alpha16.PixOffset|  |go-api-image.Alpha16.RGBA64At|
+|go-api-image.Alpha16.Rect|  |go-api-image.Alpha16.Set|
+|go-api-image.Alpha16.SetAlpha16|  |go-api-image.Alpha16.SetRGBA64|
+|go-api-image.Alpha16.Stride|  |go-api-image.Alpha16.SubImage|
+
+>
+    type Alpha16 struct {
+        Pix []uint8
+    
+        Stride int
+    
+        Rect Rectangle
+    }
+<
+
+Alpha16 — это изображение в памяти, которое при методе возвращает значения
+[color.Alpha16].
+
+Alpha16 is an in-memory image whose At method returns [color.Alpha16]
+values.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha16.Alpha16At*
+image.Alpha16.Alpha16At
+
+В перечне API с Go 1.4.
+
+>
+    func (p *Alpha16) Alpha16At(x, y int) color.Alpha16
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha16.At*
+image.Alpha16.At
+
+>
+    func (p *Alpha16) At(x, y int) color.Color
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha16.Bounds*
+image.Alpha16.Bounds
+
+>
+    func (p *Alpha16) Bounds() Rectangle
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha16.ColorModel*
+image.Alpha16.ColorModel
+
+>
+    func (p *Alpha16) ColorModel() color.Model
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha16.Opaque*
+image.Alpha16.Opaque
+
+>
+    func (p *Alpha16) Opaque() bool
+<
+
+Опаке сканирует все изображение и сообщает, полностью ли оно непрозрачно.
+
+Opaque scans the entire image and reports whether it is fully opaque.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha16.Pix*
+image.Alpha16.Pix
+
+>
+    Pix []uint8
+<
+
+Pix удерживает пиксели изображения, как альфа-значения в формате
+big-endian.Пиксель при (x, y) начинается при Pix[(y-Rect.Min.Y)*Stride +
+(x-Rect.Min.X)*2].
+
+Pix holds the image's pixels, as alpha values in big-endian format. The
+pixel at (x, y) starts at Pix[(y-Rect.Min.Y)*Stride + (x-Rect.Min.X)*2].
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha16.PixOffset*
+image.Alpha16.PixOffset
+
+>
+    func (p *Alpha16) PixOffset(x, y int) int
+<
+
+PixOffset возвращает индекс первого элемента Pix, который соответствует
+пикселю при (x, y).
+
+PixOffset returns the index of the first element of Pix that corresponds to
+the pixel at (x, y).
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha16.RGBA64At*
+image.Alpha16.RGBA64At
+
+В перечне API с Go 1.17.
+
+>
+    func (p *Alpha16) RGBA64At(x, y int) color.RGBA64
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha16.Rect*
+image.Alpha16.Rect
+
+>
+    Rect Rectangle
+<
+
+Rect - это границы изображения.
+
+Rect is the image's bounds.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha16.Set*
+image.Alpha16.Set
+
+>
+    func (p *Alpha16) Set(x, y int, c color.Color)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha16.SetAlpha16*
+image.Alpha16.SetAlpha16
+
+>
+    func (p *Alpha16) SetAlpha16(x, y int, c color.Alpha16)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha16.SetRGBA64*
+image.Alpha16.SetRGBA64
+
+В перечне API с Go 1.17.
+
+>
+    func (p *Alpha16) SetRGBA64(x, y int, c color.RGBA64)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha16.Stride*
+image.Alpha16.Stride
+
+>
+    Stride int
+<
+
+Страйд — это шаг пикса (в байтах) между вертикально смежными пикселями.
+
+Stride is the Pix stride (in bytes) between vertically adjacent pixels.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Alpha16.SubImage*
+image.Alpha16.SubImage
+
+>
+    func (p *Alpha16) SubImage(r Rectangle) Image
+<
+
+SubImage возвращает изображение, представляющее часть изображения p, видимую
+через r. Возвращенное значение разделяет пиксели с исходным изображением.
+
+SubImage returns an image representing the portion of the image p visible
+through r. The returned value shares pixels with the original image.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Black*
+image.Black
+
+>
+    var Black
+<
+
+Черный — это непрозрачный черный униформный образ.
+
+Black is an opaque black uniform image.
+
+Исходник: src/image/names.go
+
+============================================================================
+*go-api-image.CMYK*
+image.CMYK
+
+Поля и методы ~
+
+|go-api-image.CMYK.At|  |go-api-image.CMYK.Bounds|
+|go-api-image.CMYK.CMYKAt|  |go-api-image.CMYK.ColorModel|
+|go-api-image.CMYK.Opaque|  |go-api-image.CMYK.Pix|
+|go-api-image.CMYK.PixOffset|  |go-api-image.CMYK.RGBA64At|
+|go-api-image.CMYK.Rect|  |go-api-image.CMYK.Set|
+|go-api-image.CMYK.SetCMYK|  |go-api-image.CMYK.SetRGBA64|
+|go-api-image.CMYK.Stride|  |go-api-image.CMYK.SubImage|
+
+В перечне API с Go 1.5.
+
+>
+    type CMYK struct {
+        Pix []uint8
+    
+        Stride int
+    
+        Rect Rectangle
+    }
+<
+
+CMYK — это изображение в памяти, которое при методе возвращает значения
+[color.CMYK].
+
+CMYK is an in-memory image whose At method returns [color.CMYK] values.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.CMYK.At*
+image.CMYK.At
+
+В перечне API с Go 1.5.
+
+>
+    func (p *CMYK) At(x, y int) color.Color
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.CMYK.Bounds*
+image.CMYK.Bounds
+
+В перечне API с Go 1.5.
+
+>
+    func (p *CMYK) Bounds() Rectangle
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.CMYK.CMYKAt*
+image.CMYK.CMYKAt
+
+В перечне API с Go 1.5.
+
+>
+    func (p *CMYK) CMYKAt(x, y int) color.CMYK
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.CMYK.ColorModel*
+image.CMYK.ColorModel
+
+В перечне API с Go 1.5.
+
+>
+    func (p *CMYK) ColorModel() color.Model
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.CMYK.Opaque*
+image.CMYK.Opaque
+
+В перечне API с Go 1.5.
+
+>
+    func (p *CMYK) Opaque() bool
+<
+
+Опаке сканирует все изображение и сообщает, полностью ли оно непрозрачно.
+
+Opaque scans the entire image and reports whether it is fully opaque.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.CMYK.Pix*
+image.CMYK.Pix
+
+В перечне API с Go 1.5.
+
+>
+    Pix []uint8
+<
+
+Pix удерживает пиксели изображения в порядке C, M, Y, K. Пиксель в (x, y)
+начинается в Pix[(y-Rect.Min.Y)*Stride + (x-Rect.Min.X)*4].
+
+Pix holds the image's pixels, in C, M, Y, K order. The pixel at (x, y)
+starts at Pix[(y-Rect.Min.Y)*Stride + (x-Rect.Min.X)*4].
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.CMYK.PixOffset*
+image.CMYK.PixOffset
+
+В перечне API с Go 1.5.
+
+>
+    func (p *CMYK) PixOffset(x, y int) int
+<
+
+PixOffset возвращает индекс первого элемента Pix, который соответствует
+пикселю при (x, y).
+
+PixOffset returns the index of the first element of Pix that corresponds to
+the pixel at (x, y).
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.CMYK.RGBA64At*
+image.CMYK.RGBA64At
+
+В перечне API с Go 1.17.
+
+>
+    func (p *CMYK) RGBA64At(x, y int) color.RGBA64
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.CMYK.Rect*
+image.CMYK.Rect
+
+В перечне API с Go 1.5.
+
+>
+    Rect Rectangle
+<
+
+Rect - это границы изображения.
+
+Rect is the image's bounds.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.CMYK.Set*
+image.CMYK.Set
+
+В перечне API с Go 1.5.
+
+>
+    func (p *CMYK) Set(x, y int, c color.Color)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.CMYK.SetCMYK*
+image.CMYK.SetCMYK
+
+В перечне API с Go 1.5.
+
+>
+    func (p *CMYK) SetCMYK(x, y int, c color.CMYK)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.CMYK.SetRGBA64*
+image.CMYK.SetRGBA64
+
+В перечне API с Go 1.17.
+
+>
+    func (p *CMYK) SetRGBA64(x, y int, c color.RGBA64)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.CMYK.Stride*
+image.CMYK.Stride
+
+В перечне API с Go 1.5.
+
+>
+    Stride int
+<
+
+Страйд — это шаг пикса (в байтах) между вертикально смежными пикселями.
+
+Stride is the Pix stride (in bytes) between vertically adjacent pixels.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.CMYK.SubImage*
+image.CMYK.SubImage
+
+В перечне API с Go 1.5.
+
+>
+    func (p *CMYK) SubImage(r Rectangle) Image
+<
+
+SubImage возвращает изображение, представляющее часть изображения p, видимую
+через r. Возвращенное значение разделяет пиксели с исходным изображением.
+
+SubImage returns an image representing the portion of the image p visible
+through r. The returned value shares pixels with the original image.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Config*
+image.Config
+
+Поля и методы ~
+
+|go-api-image.Config.ColorModel|  |go-api-image.Config.Height|
+|go-api-image.Config.Width|
+
+>
+    type Config struct {
+        ColorModel    color.Model
+        Width, Height int
+    }
+<
+
+Config содержит цветовую модель и размеры изображения.
+
+Config holds an image's color model and dimensions.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Config.ColorModel*
+image.Config.ColorModel
+
+>
+    ColorModel color.Model
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Config.Height*
+image.Config.Height
+
+>
+    Height int
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Config.Width*
+image.Config.Width
+
+>
+    Width int
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Decode*
+image.Decode
+
+>
+    func Decode(r io.Reader) (Image, string, error)
+<
+
+Декод декодирует изображение, закодированное в зарегистрированном формате.
+Вернутая строка — это имя формата, используемое при регистрации формата.
+Регистрация формата обычно выполняется функцией init в кодеке-специфическом
+пакете.
+
+Decode decodes an image that has been encoded in a registered format. The
+string returned is the format name used during format registration. Format
+registration is typically done by an init function in the codec- specific
+package.
+
+Decoding may allocate memory proportional to the width and height in the
+image header before all pixel data is consumed or validated. When decoding
+untrusted input, call DecodeConfig first to inspect dimensions and reject
+images that would exceed resource limits; see the "Security Considerations"
+section in the image package documentation.
+
+|go-api-image.DecodeConfig|  |go-api-module-image|
+
+Исходник: src/image/format.go
+
+Пример из исходников Go ~
+
+ExampleDecode_untrusted demonstrates decoding an untrusted image file in two
+steps so that unexpectedly large memory allocations can be safely avoided.
+
+>
+    package main
+    
+    import (
+        "bytes"
+        "fmt"
+        "image"
+        "log"
+    
+        // Packages image/gif and image/jpeg are not used explicitly in the code
+        // below, but are imported for their initialization side-effects, which
+        // allow image.Decode and image.DecodeConfig to understand GIF and JPEG
+        // formatted images. Uncomment the line below to also understand PNG:
+        // _ "image/png"
+        _ "image/gif"
+        _ "image/jpeg"
+    )
+    
+    func main() {
+        // This GIF data is a valid 1x1 image (layout matches package gif tests).
+        gifData := []byte{
+            'G', 'I', 'F', '8', '9', 'a',
+            1, 0, 1, 0,
+            128, 0, 0,
+            0, 0, 0, 1, 1, 1,
+            0x21, 0xf9, 0x04, 0x00, 0x00, 0x00, 0xff, 0x00,
+            0x2c,
+            0x00, 0x00, 0x00, 0x00,
+            0x01, 0x00, 0x01, 0x00,
+            0x00,
+            0x02, 0x02, 0x4c, 0x01, 0x00,
+            0x3b,
+        }
+    
+        cfg, _, err := image.DecodeConfig(bytes.NewReader(gifData))
+        if err != nil {
+            log.Fatal(err)
+        }
+    
+        // Use int64 to avoid overflow on 32-bit platforms.
+        const maxPixels = 10000
+        if int64(cfg.Width)*int64(cfg.Height) > maxPixels {
+            fmt.Println("rejected: dimensions too large")
+            return
+        }
+    
+        m, _, err := image.Decode(bytes.NewReader(gifData))
+        if err != nil {
+            log.Fatal(err)
+        }
+        fmt.Println("decoded", m.Bounds().Dx(), m.Bounds().Dy())
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    decoded 1 1
+<
+
+============================================================================
+*go-api-image.DecodeConfig*
+image.DecodeConfig
+
+>
+    func DecodeConfig(r io.Reader) (Config, string, error)
+<
+
+DecodeConfig декодирует цветовую модель и размеры изображения,
+закодированного в зарегистрированном формате. Вернутая строка — это имя
+формата, используемое при регистрации формата. Регистрация формата обычно
+выполняется функцией init в кодеке-специфическом пакете.
+
+DecodeConfig decodes the color model and dimensions of an image that has
+been encoded in a registered format. The string returned is the format name
+used during format registration. Format registration is typically done by an
+init function in the codec-specific package.
+
+DecodeConfig reads only format headers and does not allocate a full-size
+pixel buffer, so it can be used to check dimensions before calling Decode.
+
+|go-api-image.Decode|
+
+Исходник: src/image/format.go
+
+============================================================================
+*go-api-image.ErrFormat*
+image.ErrFormat
+
+>
+    var ErrFormat
+<
+
+ErrFormat указывает на то, что декодирование встречалось с неизвестным
+форматом.
+
+ErrFormat indicates that decoding encountered an unknown format.
+
+Исходник: src/image/format.go
+
+============================================================================
+*go-api-image.Gray*
+image.Gray
+
+Поля и методы ~
+
+|go-api-image.Gray.At|  |go-api-image.Gray.Bounds|
+|go-api-image.Gray.ColorModel|  |go-api-image.Gray.GrayAt|
+|go-api-image.Gray.Opaque|  |go-api-image.Gray.Pix|
+|go-api-image.Gray.PixOffset|  |go-api-image.Gray.RGBA64At|
+|go-api-image.Gray.Rect|  |go-api-image.Gray.Set|
+|go-api-image.Gray.SetGray|  |go-api-image.Gray.SetRGBA64|
+|go-api-image.Gray.Stride|  |go-api-image.Gray.SubImage|
+
+>
+    type Gray struct {
+        Pix []uint8
+    
+        Stride int
+    
+        Rect Rectangle
+    }
+<
+
+Серый — это изображение в памяти, которое при методе возвращает значения
+[color.Gray].
+
+Gray is an in-memory image whose At method returns [color.Gray] values.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray.At*
+image.Gray.At
+
+>
+    func (p *Gray) At(x, y int) color.Color
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray.Bounds*
+image.Gray.Bounds
+
+>
+    func (p *Gray) Bounds() Rectangle
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray.ColorModel*
+image.Gray.ColorModel
+
+>
+    func (p *Gray) ColorModel() color.Model
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray.GrayAt*
+image.Gray.GrayAt
+
+В перечне API с Go 1.4.
+
+>
+    func (p *Gray) GrayAt(x, y int) color.Gray
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray.Opaque*
+image.Gray.Opaque
+
+>
+    func (p *Gray) Opaque() bool
+<
+
+Опаке сканирует все изображение и сообщает, полностью ли оно непрозрачно.
+
+Opaque scans the entire image and reports whether it is fully opaque.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray.Pix*
+image.Gray.Pix
+
+>
+    Pix []uint8
+<
+
+Pix удерживает пиксели изображения в виде серых значений. Пиксель при (x, y)
+начинается при Pix[(y-Rect.Min.Y)*Stride + (x-Rect.Min.X)*1].
+
+Pix holds the image's pixels, as gray values. The pixel at (x, y) starts at
+Pix[(y-Rect.Min.Y)*Stride + (x-Rect.Min.X)*1].
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray.PixOffset*
+image.Gray.PixOffset
+
+>
+    func (p *Gray) PixOffset(x, y int) int
+<
+
+PixOffset возвращает индекс первого элемента Pix, который соответствует
+пикселю при (x, y).
+
+PixOffset returns the index of the first element of Pix that corresponds to
+the pixel at (x, y).
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray.RGBA64At*
+image.Gray.RGBA64At
+
+В перечне API с Go 1.17.
+
+>
+    func (p *Gray) RGBA64At(x, y int) color.RGBA64
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray.Rect*
+image.Gray.Rect
+
+>
+    Rect Rectangle
+<
+
+Rect - это границы изображения.
+
+Rect is the image's bounds.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray.Set*
+image.Gray.Set
+
+>
+    func (p *Gray) Set(x, y int, c color.Color)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray.SetGray*
+image.Gray.SetGray
+
+>
+    func (p *Gray) SetGray(x, y int, c color.Gray)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray.SetRGBA64*
+image.Gray.SetRGBA64
+
+В перечне API с Go 1.17.
+
+>
+    func (p *Gray) SetRGBA64(x, y int, c color.RGBA64)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray.Stride*
+image.Gray.Stride
+
+>
+    Stride int
+<
+
+Страйд — это шаг пикса (в байтах) между вертикально смежными пикселями.
+
+Stride is the Pix stride (in bytes) between vertically adjacent pixels.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray.SubImage*
+image.Gray.SubImage
+
+>
+    func (p *Gray) SubImage(r Rectangle) Image
+<
+
+SubImage возвращает изображение, представляющее часть изображения p, видимую
+через r. Возвращенное значение разделяет пиксели с исходным изображением.
+
+SubImage returns an image representing the portion of the image p visible
+through r. The returned value shares pixels with the original image.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray16*
+image.Gray16
+
+Поля и методы ~
+
+|go-api-image.Gray16.At|  |go-api-image.Gray16.Bounds|
+|go-api-image.Gray16.ColorModel|  |go-api-image.Gray16.Gray16At|
+|go-api-image.Gray16.Opaque|  |go-api-image.Gray16.Pix|
+|go-api-image.Gray16.PixOffset|  |go-api-image.Gray16.RGBA64At|
+|go-api-image.Gray16.Rect|  |go-api-image.Gray16.Set|
+|go-api-image.Gray16.SetGray16|  |go-api-image.Gray16.SetRGBA64|
+|go-api-image.Gray16.Stride|  |go-api-image.Gray16.SubImage|
+
+>
+    type Gray16 struct {
+        Pix []uint8
+    
+        Stride int
+    
+        Rect Rectangle
+    }
+<
+
+Gray16 — это изображение в памяти, которое при методе возвращает значения
+[color.Gray16].
+
+Gray16 is an in-memory image whose At method returns [color.Gray16] values.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray16.At*
+image.Gray16.At
+
+>
+    func (p *Gray16) At(x, y int) color.Color
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray16.Bounds*
+image.Gray16.Bounds
+
+>
+    func (p *Gray16) Bounds() Rectangle
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray16.ColorModel*
+image.Gray16.ColorModel
+
+>
+    func (p *Gray16) ColorModel() color.Model
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray16.Gray16At*
+image.Gray16.Gray16At
+
+В перечне API с Go 1.4.
+
+>
+    func (p *Gray16) Gray16At(x, y int) color.Gray16
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray16.Opaque*
+image.Gray16.Opaque
+
+>
+    func (p *Gray16) Opaque() bool
+<
+
+Опаке сканирует все изображение и сообщает, полностью ли оно непрозрачно.
+
+Opaque scans the entire image and reports whether it is fully opaque.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray16.Pix*
+image.Gray16.Pix
+
+>
+    Pix []uint8
+<
+
+Pix удерживает пиксели изображения, как серые значения в формате big-endian.
+Пиксель при (x, y) начинается при Pix[(y-Rect.Min.Y)*Stride +
+(x-Rect.Min.X)*2].
+
+Pix holds the image's pixels, as gray values in big-endian format. The pixel
+at (x, y) starts at Pix[(y-Rect.Min.Y)*Stride + (x-Rect.Min.X)*2].
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray16.PixOffset*
+image.Gray16.PixOffset
+
+>
+    func (p *Gray16) PixOffset(x, y int) int
+<
+
+PixOffset возвращает индекс первого элемента Pix, который соответствует
+пикселю при (x, y).
+
+PixOffset returns the index of the first element of Pix that corresponds to
+the pixel at (x, y).
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray16.RGBA64At*
+image.Gray16.RGBA64At
+
+В перечне API с Go 1.17.
+
+>
+    func (p *Gray16) RGBA64At(x, y int) color.RGBA64
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray16.Rect*
+image.Gray16.Rect
+
+>
+    Rect Rectangle
+<
+
+Rect - это границы изображения.
+
+Rect is the image's bounds.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray16.Set*
+image.Gray16.Set
+
+>
+    func (p *Gray16) Set(x, y int, c color.Color)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray16.SetGray16*
+image.Gray16.SetGray16
+
+>
+    func (p *Gray16) SetGray16(x, y int, c color.Gray16)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray16.SetRGBA64*
+image.Gray16.SetRGBA64
+
+В перечне API с Go 1.17.
+
+>
+    func (p *Gray16) SetRGBA64(x, y int, c color.RGBA64)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray16.Stride*
+image.Gray16.Stride
+
+>
+    Stride int
+<
+
+Страйд — это шаг пикса (в байтах) между вертикально смежными пикселями.
+
+Stride is the Pix stride (in bytes) between vertically adjacent pixels.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Gray16.SubImage*
+image.Gray16.SubImage
+
+>
+    func (p *Gray16) SubImage(r Rectangle) Image
+<
+
+SubImage возвращает изображение, представляющее часть изображения p, видимую
+через r. Возвращенное значение разделяет пиксели с исходным изображением.
+
+SubImage returns an image representing the portion of the image p visible
+through r. The returned value shares pixels with the original image.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Image*
+image.Image
+
+Поля и методы ~
+
+|go-api-image.Image.At|  |go-api-image.Image.Bounds|
+|go-api-image.Image.ColorModel|
+
+>
+    type Image interface {
+        ColorModel() color.Model
+    
+        Bounds() Rectangle
+    
+        At(x, y int) color.Color
+    }
+<
+
+Изображение представляет собой конечную прямоугольную сетку значений
+[color.Color], взятых из цветовой модели.
+
+Image is a finite rectangular grid of [color.Color] values taken from a
+color model.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Image.At*
+image.Image.At
+
+>
+    At(x, y int) color.Color
+<
+
+При возврате цвет пикселя при (x, y). При (Bounds(. Min.X), Bounds(. Min.Y)
+возвращает верхний левый пиксель сетки. При (Bounds(. Max.X-1, Bounds(.
+Max.Y -1) возвращает нижний правый пиксель сетки).
+
+At returns the color of the pixel at (x, y). At(Bounds().Min.X,
+Bounds().Min.Y) returns the upper-left pixel of the grid.
+At(Bounds().Max.X-1, Bounds().Max.Y-1) returns the lower-right one.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Image.Bounds*
+image.Image.Bounds
+
+>
+    Bounds() Rectangle
+<
+
+Границы возвращают домен, для которого At может возвращать ненулевой цвет.
+Границы не обязательно содержат точку (0, 0).
+
+Bounds returns the domain for which At can return non-zero color. The bounds
+do not necessarily contain the point (0, 0).
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Image.ColorModel*
+image.Image.ColorModel
+
+>
+    ColorModel() color.Model
+<
+
+ColorModel возвращает цветную модель изображения.
+
+ColorModel returns the Image's color model.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA*
+image.NRGBA
+
+Поля и методы ~
+
+|go-api-image.NRGBA.At|  |go-api-image.NRGBA.Bounds|
+|go-api-image.NRGBA.ColorModel|  |go-api-image.NRGBA.NRGBAAt|
+|go-api-image.NRGBA.Opaque|  |go-api-image.NRGBA.Pix|
+|go-api-image.NRGBA.PixOffset|  |go-api-image.NRGBA.RGBA64At|
+|go-api-image.NRGBA.Rect|  |go-api-image.NRGBA.Set|
+|go-api-image.NRGBA.SetNRGBA|  |go-api-image.NRGBA.SetRGBA64|
+|go-api-image.NRGBA.Stride|  |go-api-image.NRGBA.SubImage|
+
+>
+    type NRGBA struct {
+        Pix []uint8
+    
+        Stride int
+    
+        Rect Rectangle
+    }
+<
+
+NRGBA — это изображение в памяти, которое при методе возвращает значения
+[color.NRGBA].
+
+NRGBA is an in-memory image whose At method returns [color.NRGBA] values.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA.At*
+image.NRGBA.At
+
+>
+    func (p *NRGBA) At(x, y int) color.Color
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA.Bounds*
+image.NRGBA.Bounds
+
+>
+    func (p *NRGBA) Bounds() Rectangle
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA.ColorModel*
+image.NRGBA.ColorModel
+
+>
+    func (p *NRGBA) ColorModel() color.Model
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA.NRGBAAt*
+image.NRGBA.NRGBAAt
+
+В перечне API с Go 1.4.
+
+>
+    func (p *NRGBA) NRGBAAt(x, y int) color.NRGBA
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA.Opaque*
+image.NRGBA.Opaque
+
+>
+    func (p *NRGBA) Opaque() bool
+<
+
+Опаке сканирует все изображение и сообщает, полностью ли оно непрозрачно.
+
+Opaque scans the entire image and reports whether it is fully opaque.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA.Pix*
+image.NRGBA.Pix
+
+>
+    Pix []uint8
+<
+
+Pix удерживает пиксели изображения в R, G, B, A порядке. Пиксель в (x, y)
+начинается в Pix[(y-Rect.Min.Y)*Stride + (x-Rect.Min.X)*4].
+
+Pix holds the image's pixels, in R, G, B, A order. The pixel at (x, y)
+starts at Pix[(y-Rect.Min.Y)*Stride + (x-Rect.Min.X)*4].
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA.PixOffset*
+image.NRGBA.PixOffset
+
+>
+    func (p *NRGBA) PixOffset(x, y int) int
+<
+
+PixOffset возвращает индекс первого элемента Pix, который соответствует
+пикселю при (x, y).
+
+PixOffset returns the index of the first element of Pix that corresponds to
+the pixel at (x, y).
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA.RGBA64At*
+image.NRGBA.RGBA64At
+
+В перечне API с Go 1.17.
+
+>
+    func (p *NRGBA) RGBA64At(x, y int) color.RGBA64
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA.Rect*
+image.NRGBA.Rect
+
+>
+    Rect Rectangle
+<
+
+Rect - это границы изображения.
+
+Rect is the image's bounds.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA.Set*
+image.NRGBA.Set
+
+>
+    func (p *NRGBA) Set(x, y int, c color.Color)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA.SetNRGBA*
+image.NRGBA.SetNRGBA
+
+>
+    func (p *NRGBA) SetNRGBA(x, y int, c color.NRGBA)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA.SetRGBA64*
+image.NRGBA.SetRGBA64
+
+В перечне API с Go 1.17.
+
+>
+    func (p *NRGBA) SetRGBA64(x, y int, c color.RGBA64)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA.Stride*
+image.NRGBA.Stride
+
+>
+    Stride int
+<
+
+Страйд — это шаг пикса (в байтах) между вертикально смежными пикселями.
+
+Stride is the Pix stride (in bytes) between vertically adjacent pixels.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA.SubImage*
+image.NRGBA.SubImage
+
+>
+    func (p *NRGBA) SubImage(r Rectangle) Image
+<
+
+SubImage возвращает изображение, представляющее часть изображения p, видимую
+через r. Возвращенное значение разделяет пиксели с исходным изображением.
+
+SubImage returns an image representing the portion of the image p visible
+through r. The returned value shares pixels with the original image.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA64*
+image.NRGBA64
+
+Поля и методы ~
+
+|go-api-image.NRGBA64.At|  |go-api-image.NRGBA64.Bounds|
+|go-api-image.NRGBA64.ColorModel|  |go-api-image.NRGBA64.NRGBA64At|
+|go-api-image.NRGBA64.Opaque|  |go-api-image.NRGBA64.Pix|
+|go-api-image.NRGBA64.PixOffset|  |go-api-image.NRGBA64.RGBA64At|
+|go-api-image.NRGBA64.Rect|  |go-api-image.NRGBA64.Set|
+|go-api-image.NRGBA64.SetNRGBA64|  |go-api-image.NRGBA64.SetRGBA64|
+|go-api-image.NRGBA64.Stride|  |go-api-image.NRGBA64.SubImage|
+
+>
+    type NRGBA64 struct {
+        Pix []uint8
+    
+        Stride int
+    
+        Rect Rectangle
+    }
+<
+
+NRGBA64 — это изображение в памяти, которое при методе возвращает значения
+[color.NRGBA64].
+
+NRGBA64 is an in-memory image whose At method returns [color.NRGBA64]
+values.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA64.At*
+image.NRGBA64.At
+
+>
+    func (p *NRGBA64) At(x, y int) color.Color
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA64.Bounds*
+image.NRGBA64.Bounds
+
+>
+    func (p *NRGBA64) Bounds() Rectangle
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA64.ColorModel*
+image.NRGBA64.ColorModel
+
+>
+    func (p *NRGBA64) ColorModel() color.Model
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA64.NRGBA64At*
+image.NRGBA64.NRGBA64At
+
+В перечне API с Go 1.4.
+
+>
+    func (p *NRGBA64) NRGBA64At(x, y int) color.NRGBA64
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA64.Opaque*
+image.NRGBA64.Opaque
+
+>
+    func (p *NRGBA64) Opaque() bool
+<
+
+Опаке сканирует все изображение и сообщает, полностью ли оно непрозрачно.
+
+Opaque scans the entire image and reports whether it is fully opaque.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA64.Pix*
+image.NRGBA64.Pix
+
+>
+    Pix []uint8
+<
+
+Pix удерживает пиксели изображения в R, G, B, A-ордере и формате большого
+конца. Пиксель в (x, y) начинается в Pix[(y-Rect.Min.Y)*Stride +
+(x-Rect.Min.X)*8].
+
+Pix holds the image's pixels, in R, G, B, A order and big-endian format. The
+pixel at (x, y) starts at Pix[(y-Rect.Min.Y)*Stride + (x-Rect.Min.X)*8].
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA64.PixOffset*
+image.NRGBA64.PixOffset
+
+>
+    func (p *NRGBA64) PixOffset(x, y int) int
+<
+
+PixOffset возвращает индекс первого элемента Pix, который соответствует
+пикселю при (x, y).
+
+PixOffset returns the index of the first element of Pix that corresponds to
+the pixel at (x, y).
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA64.RGBA64At*
+image.NRGBA64.RGBA64At
+
+В перечне API с Go 1.17.
+
+>
+    func (p *NRGBA64) RGBA64At(x, y int) color.RGBA64
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA64.Rect*
+image.NRGBA64.Rect
+
+>
+    Rect Rectangle
+<
+
+Rect - это границы изображения.
+
+Rect is the image's bounds.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA64.Set*
+image.NRGBA64.Set
+
+>
+    func (p *NRGBA64) Set(x, y int, c color.Color)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA64.SetNRGBA64*
+image.NRGBA64.SetNRGBA64
+
+>
+    func (p *NRGBA64) SetNRGBA64(x, y int, c color.NRGBA64)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA64.SetRGBA64*
+image.NRGBA64.SetRGBA64
+
+В перечне API с Go 1.17.
+
+>
+    func (p *NRGBA64) SetRGBA64(x, y int, c color.RGBA64)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA64.Stride*
+image.NRGBA64.Stride
+
+>
+    Stride int
+<
+
+Страйд — это шаг пикса (в байтах) между вертикально смежными пикселями.
+
+Stride is the Pix stride (in bytes) between vertically adjacent pixels.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NRGBA64.SubImage*
+image.NRGBA64.SubImage
+
+>
+    func (p *NRGBA64) SubImage(r Rectangle) Image
+<
+
+SubImage возвращает изображение, представляющее часть изображения p, видимую
+через r. Возвращенное значение разделяет пиксели с исходным изображением.
+
+SubImage returns an image representing the portion of the image p visible
+through r. The returned value shares pixels with the original image.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NYCbCrA*
+image.NYCbCrA
+
+Поля и методы ~
+
+|go-api-image.NYCbCrA.A|  |go-api-image.NYCbCrA.AOffset|
+|go-api-image.NYCbCrA.AStride|  |go-api-image.NYCbCrA.At|
+|go-api-image.NYCbCrA.Bounds|  |go-api-image.NYCbCrA.COffset|
+|go-api-image.NYCbCrA.ColorModel|  |go-api-image.NYCbCrA.NYCbCrAAt|
+|go-api-image.NYCbCrA.Opaque|  |go-api-image.NYCbCrA.RGBA64At|
+|go-api-image.NYCbCrA.SubImage|  |go-api-image.NYCbCrA.YCbCr|
+|go-api-image.NYCbCrA.YCbCrAt|  |go-api-image.NYCbCrA.YOffset|
+
+В перечне API с Go 1.6.
+
+>
+    type NYCbCrA struct {
+        YCbCr
+        A       []uint8
+        AStride int
+    }
+<
+
+NYCbCrA — это в памяти изображение неальфа-умноженных Y’ CbCr — с
+альфа-цветами. A и AStride аналогичны полям Y и YStride встроенного YCbCr.
+
+NYCbCrA is an in-memory image of non-alpha-premultiplied Y'CbCr-with-alpha
+colors. A and AStride are analogous to the Y and YStride fields of the
+embedded YCbCr.
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.NYCbCrA.A*
+image.NYCbCrA.A
+
+В перечне API с Go 1.6.
+
+>
+    A []uint8
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.NYCbCrA.AOffset*
+image.NYCbCrA.AOffset
+
+В перечне API с Go 1.6.
+
+>
+    func (p *NYCbCrA) AOffset(x, y int) int
+<
+
+AOffset возвращает индекс первого элемента A, который соответствует пикселю
+при (x, y).
+
+AOffset returns the index of the first element of A that corresponds to the
+pixel at (x, y).
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.NYCbCrA.AStride*
+image.NYCbCrA.AStride
+
+В перечне API с Go 1.6.
+
+>
+    AStride int
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.NYCbCrA.At*
+image.NYCbCrA.At
+
+В перечне API с Go 1.6.
+
+>
+    func (p *NYCbCrA) At(x, y int) color.Color
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.NYCbCrA.Bounds*
+image.NYCbCrA.Bounds
+
+В перечне API с Go 1.6.
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-image.YCbCr.Bounds|.
+
+============================================================================
+*go-api-image.NYCbCrA.COffset*
+image.NYCbCrA.COffset
+
+В перечне API с Go 1.6.
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-image.YCbCr.COffset|.
+
+============================================================================
+*go-api-image.NYCbCrA.ColorModel*
+image.NYCbCrA.ColorModel
+
+В перечне API с Go 1.6.
+
+>
+    func (p *NYCbCrA) ColorModel() color.Model
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.NYCbCrA.NYCbCrAAt*
+image.NYCbCrA.NYCbCrAAt
+
+В перечне API с Go 1.6.
+
+>
+    func (p *NYCbCrA) NYCbCrAAt(x, y int) color.NYCbCrA
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.NYCbCrA.Opaque*
+image.NYCbCrA.Opaque
+
+В перечне API с Go 1.6.
+
+>
+    func (p *NYCbCrA) Opaque() bool
+<
+
+Опаке сканирует все изображение и сообщает, полностью ли оно непрозрачно.
+
+Opaque scans the entire image and reports whether it is fully opaque.
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.NYCbCrA.RGBA64At*
+image.NYCbCrA.RGBA64At
+
+В перечне API с Go 1.17.
+
+>
+    func (p *NYCbCrA) RGBA64At(x, y int) color.RGBA64
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.NYCbCrA.SubImage*
+image.NYCbCrA.SubImage
+
+В перечне API с Go 1.6.
+
+>
+    func (p *NYCbCrA) SubImage(r Rectangle) Image
+<
+
+SubImage возвращает изображение, представляющее часть изображения p, видимую
+через r. Возвращенное значение разделяет пиксели с исходным изображением.
+
+SubImage returns an image representing the portion of the image p visible
+through r. The returned value shares pixels with the original image.
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.NYCbCrA.YCbCr*
+image.NYCbCrA.YCbCr
+
+>
+    YCbCr
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.NYCbCrA.YCbCrAt*
+image.NYCbCrA.YCbCrAt
+
+В перечне API с Go 1.6.
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-image.YCbCr.YCbCrAt|.
+
+============================================================================
+*go-api-image.NYCbCrA.YOffset*
+image.NYCbCrA.YOffset
+
+В перечне API с Go 1.6.
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-image.YCbCr.YOffset|.
+
+============================================================================
+*go-api-image.NYCbCrA.embedded*
+image.NYCbCrA.embedded
+
+В перечне API с Go 1.6.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    type NYCbCrA struct, embedded YCbCr
+<
+
+============================================================================
+*go-api-image.NewAlpha*
+image.NewAlpha
+
+>
+    func NewAlpha(r Rectangle) *Alpha
+<
+
+NewAlpha возвращает новое изображение Альфа с заданными границами.
+
+NewAlpha returns a new Alpha image with the given bounds.
+
+|go-api-image.Alpha|
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NewAlpha16*
+image.NewAlpha16
+
+>
+    func NewAlpha16(r Rectangle) *Alpha16
+<
+
+NewAlpha16 возвращает новое изображение Alpha16 с заданными границами.
+
+NewAlpha16 returns a new Alpha16 image with the given bounds.
+
+|go-api-image.Alpha16|
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NewCMYK*
+image.NewCMYK
+
+В перечне API с Go 1.5.
+
+>
+    func NewCMYK(r Rectangle) *CMYK
+<
+
+NewCMYK возвращает новое изображение CMYK с заданными границами.
+
+NewCMYK returns a new CMYK image with the given bounds.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NewGray*
+image.NewGray
+
+>
+    func NewGray(r Rectangle) *Gray
+<
+
+NewGray возвращает новое изображение Грея с заданными границами.
+
+NewGray returns a new Gray image with the given bounds.
+
+|go-api-image.Gray|
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NewGray16*
+image.NewGray16
+
+>
+    func NewGray16(r Rectangle) *Gray16
+<
+
+NewGray16 возвращает новое изображение Gray16 с заданными границами.
+
+NewGray16 returns a new Gray16 image with the given bounds.
+
+|go-api-image.Gray16|
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NewNRGBA*
+image.NewNRGBA
+
+>
+    func NewNRGBA(r Rectangle) *NRGBA
+<
+
+NewNRGBA возвращает новое изображение NRGBA с заданными границами.
+
+NewNRGBA returns a new NRGBA image with the given bounds.
+
+|go-api-image.NRGBA|
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NewNRGBA64*
+image.NewNRGBA64
+
+>
+    func NewNRGBA64(r Rectangle) *NRGBA64
+<
+
+NewNRGBA64 возвращает новое изображение NRGBA64 с заданными границами.
+
+NewNRGBA64 returns a new NRGBA64 image with the given bounds.
+
+|go-api-image.NRGBA64|
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NewNYCbCrA*
+image.NewNYCbCrA
+
+В перечне API с Go 1.6.
+
+>
+    func NewNYCbCrA(r Rectangle, subsampleRatio YCbCrSubsampleRatio) *NYCbCrA
+<
+
+NewNYCbCrA возвращает новое изображение NYCbCrA с заданными границами и
+отношением подобразцов.
+
+NewNYCbCrA returns a new NYCbCrA image with the given bounds and subsample
+ratio.
+
+|go-api-image.NYCbCrA|
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.NewPaletted*
+image.NewPaletted
+
+>
+    func NewPaletted(r Rectangle, p color.Palette) *Paletted
+<
+
+NewPaletted возвращает новое изображение с заданной шириной, высотой и
+палитрой.
+
+NewPaletted returns a new Paletted image with the given width, height and
+palette.
+
+|go-api-image.Paletted|
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NewRGBA*
+image.NewRGBA
+
+>
+    func NewRGBA(r Rectangle) *RGBA
+<
+
+NewRGBA возвращает новое изображение RGBA с заданными границами.
+
+NewRGBA returns a new RGBA image with the given bounds.
+
+|go-api-image.RGBA|
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NewRGBA64*
+image.NewRGBA64
+
+>
+    func NewRGBA64(r Rectangle) *RGBA64
+<
+
+NewRGBA64 возвращает новое изображение RGBA64 с заданными границами.
+
+NewRGBA64 returns a new RGBA64 image with the given bounds.
+
+|go-api-image.RGBA64|
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.NewUniform*
+image.NewUniform
+
+>
+    func NewUniform(c color.Color) *Uniform
+<
+
+NewUniform возвращает новое единообразное изображение данного цвета.
+
+NewUniform returns a new Uniform image of the given color.
+
+|go-api-image.Uniform|
+
+Исходник: src/image/names.go
+
+============================================================================
+*go-api-image.NewYCbCr*
+image.NewYCbCr
+
+>
+    func NewYCbCr(r Rectangle, subsampleRatio YCbCrSubsampleRatio) *YCbCr
+<
+
+NewYCbCr возвращает новое изображение YCbCr с заданными границами и
+отношением подобразцов.
+
+NewYCbCr returns a new YCbCr image with the given bounds and subsample
+ratio.
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.Opaque*
+image.Opaque
+
+>
+    var Opaque
+<
+
+Непрозрачный — это полностью непрозрачный однородный образ.
+
+Opaque is a fully opaque uniform image.
+
+Исходник: src/image/names.go
+
+============================================================================
+*go-api-image.Paletted*
+image.Paletted
+
+Поля и методы ~
+
+|go-api-image.Paletted.At|  |go-api-image.Paletted.Bounds|
+|go-api-image.Paletted.ColorIndexAt|  |go-api-image.Paletted.ColorModel|
+|go-api-image.Paletted.Opaque|  |go-api-image.Paletted.Palette|
+|go-api-image.Paletted.Pix|  |go-api-image.Paletted.PixOffset|
+|go-api-image.Paletted.RGBA64At|  |go-api-image.Paletted.Rect|
+|go-api-image.Paletted.Set|  |go-api-image.Paletted.SetColorIndex|
+|go-api-image.Paletted.SetRGBA64|  |go-api-image.Paletted.Stride|
+|go-api-image.Paletted.SubImage|
+
+>
+    type Paletted struct {
+        Pix []uint8
+    
+        Stride int
+    
+        Rect Rectangle
+    
+        Palette color.Palette
+    }
+<
+
+Paletted - это изображение в памяти индексов uint8 в заданную палитру.
+
+Paletted is an in-memory image of uint8 indices into a given palette.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Paletted.At*
+image.Paletted.At
+
+>
+    func (p *Paletted) At(x, y int) color.Color
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Paletted.Bounds*
+image.Paletted.Bounds
+
+>
+    func (p *Paletted) Bounds() Rectangle
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Paletted.ColorIndexAt*
+image.Paletted.ColorIndexAt
+
+>
+    func (p *Paletted) ColorIndexAt(x, y int) uint8
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Paletted.ColorModel*
+image.Paletted.ColorModel
+
+>
+    func (p *Paletted) ColorModel() color.Model
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Paletted.Opaque*
+image.Paletted.Opaque
+
+>
+    func (p *Paletted) Opaque() bool
+<
+
+Опаке сканирует все изображение и сообщает, полностью ли оно непрозрачно.
+
+Opaque scans the entire image and reports whether it is fully opaque.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Paletted.Palette*
+image.Paletted.Palette
+
+>
+    Palette color.Palette
+<
+
+Палетка — это палитра изображения.
+
+Palette is the image's palette.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Paletted.Pix*
+image.Paletted.Pix
+
+>
+    Pix []uint8
+<
+
+Pix удерживает пиксели изображения в виде индексов палитры. Пиксель при (x,
+y) начинается при Pix[(y-Rect.Min.Y)*Stride + (x-Rect.Min.X)*1].
+
+Pix holds the image's pixels, as palette indices. The pixel at (x, y) starts
+at Pix[(y-Rect.Min.Y)*Stride + (x-Rect.Min.X)*1].
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Paletted.PixOffset*
+image.Paletted.PixOffset
+
+>
+    func (p *Paletted) PixOffset(x, y int) int
+<
+
+PixOffset возвращает индекс первого элемента Pix, который соответствует
+пикселю при (x, y).
+
+PixOffset returns the index of the first element of Pix that corresponds to
+the pixel at (x, y).
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Paletted.RGBA64At*
+image.Paletted.RGBA64At
+
+В перечне API с Go 1.17.
+
+>
+    func (p *Paletted) RGBA64At(x, y int) color.RGBA64
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Paletted.Rect*
+image.Paletted.Rect
+
+>
+    Rect Rectangle
+<
+
+Rect - это границы изображения.
+
+Rect is the image's bounds.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Paletted.Set*
+image.Paletted.Set
+
+>
+    func (p *Paletted) Set(x, y int, c color.Color)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Paletted.SetColorIndex*
+image.Paletted.SetColorIndex
+
+>
+    func (p *Paletted) SetColorIndex(x, y int, index uint8)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Paletted.SetRGBA64*
+image.Paletted.SetRGBA64
+
+В перечне API с Go 1.17.
+
+>
+    func (p *Paletted) SetRGBA64(x, y int, c color.RGBA64)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Paletted.Stride*
+image.Paletted.Stride
+
+>
+    Stride int
+<
+
+Страйд — это шаг пикса (в байтах) между вертикально смежными пикселями.
+
+Stride is the Pix stride (in bytes) between vertically adjacent pixels.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Paletted.SubImage*
+image.Paletted.SubImage
+
+>
+    func (p *Paletted) SubImage(r Rectangle) Image
+<
+
+SubImage возвращает изображение, представляющее часть изображения p, видимую
+через r. Возвращенное значение разделяет пиксели с исходным изображением.
+
+SubImage returns an image representing the portion of the image p visible
+through r. The returned value shares pixels with the original image.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.PalettedImage*
+image.PalettedImage
+
+Поля и методы ~
+
+|go-api-image.PalettedImage.At|  |go-api-image.PalettedImage.Bounds|
+|go-api-image.PalettedImage.ColorIndexAt|
+|go-api-image.PalettedImage.ColorModel|
+
+>
+    type PalettedImage interface {
+        ColorIndexAt(x, y int) uint8
+        Image
+    }
+<
+
+PalettedImage — это изображение, цвета которого могут поступать из
+ограниченной палитры. Если m — PalettedImage и m.ColorModel () возвращает
+[color.Palette] p, то m.At (x, y) должен быть эквивалентен p[m.ColorIndexAt
+(x, y)]. Если цветовая модель m не является color.Palette, то поведение
+ColorIndexAt не определено.
+
+PalettedImage is an image whose colors may come from a limited palette. If m
+is a PalettedImage and m.ColorModel() returns a [color.Palette] p, then
+m.At(x, y) should be equivalent to p[m.ColorIndexAt(x, y)]. If m's color
+model is not a color.Palette, then ColorIndexAt's behavior is undefined.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.PalettedImage.At*
+image.PalettedImage.At
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-image.Image.At|.
+
+============================================================================
+*go-api-image.PalettedImage.Bounds*
+image.PalettedImage.Bounds
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-image.Image.Bounds|.
+
+============================================================================
+*go-api-image.PalettedImage.ColorIndexAt*
+image.PalettedImage.ColorIndexAt
+
+>
+    ColorIndexAt(x, y int) uint8
+<
+
+ColorIndexAt возвращает индекс палитры пикселя на (x, y).
+
+ColorIndexAt returns the palette index of the pixel at (x, y).
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.PalettedImage.ColorModel*
+image.PalettedImage.ColorModel
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-image.Image.ColorModel|.
+
+============================================================================
+*go-api-image.Point*
+image.Point
+
+Поля и методы ~
+
+|go-api-image.Point.Add|  |go-api-image.Point.Div|  |go-api-image.Point.Eq|
+|go-api-image.Point.In|  |go-api-image.Point.Mod|  |go-api-image.Point.Mul|
+|go-api-image.Point.String|  |go-api-image.Point.Sub|
+|go-api-image.Point.X|  |go-api-image.Point.Y|
+
+>
+    type Point struct {
+        X, Y int
+    }
+<
+
+Точка - это пара координат X, Y. Оси увеличиваются вправо и вниз.
+
+A Point is an X, Y coordinate pair. The axes increase right and down.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Point.Add*
+image.Point.Add
+
+>
+    func (p Point) Add(q Point) Point
+<
+
+Добавить возвращает вектор p+q.
+
+Add returns the vector p+q.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Point.Div*
+image.Point.Div
+
+>
+    func (p Point) Div(k int) Point
+<
+
+Div возвращает вектор p/k.
+
+Div returns the vector p/k.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Point.Eq*
+image.Point.Eq
+
+>
+    func (p Point) Eq(q Point) bool
+<
+
+Eq сообщает, равны ли p и q.
+
+Eq reports whether p and q are equal.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Point.In*
+image.Point.In
+
+>
+    func (p Point) In(r Rectangle) bool
+<
+
+В отчетах, где p находится в r.
+
+In reports whether p is in r.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Point.Mod*
+image.Point.Mod
+
+>
+    func (p Point) Mod(r Rectangle) Point
+<
+
+Мод возвращает точку q в r так, что p.X - q.X является кратным ширине r, а
+p.Y - q.Y - кратным высоте r.
+
+Mod returns the point q in r such that p.X-q.X is a multiple of r's width
+and p.Y-q.Y is a multiple of r's height.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Point.Mul*
+image.Point.Mul
+
+>
+    func (p Point) Mul(k int) Point
+<
+
+Мул возвращает вектор p*k.
+
+Mul returns the vector p*k.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Point.String*
+image.Point.String
+
+>
+    func (p Point) String() string
+<
+
+Струна возвращает строковое представление p, как "(3,4)".
+
+String returns a string representation of p like "(3,4)".
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Point.Sub*
+image.Point.Sub
+
+>
+    func (p Point) Sub(q Point) Point
+<
+
+Суб возвращает вектор p-q.
+
+Sub returns the vector p-q.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Point.X*
+image.Point.X
+
+>
+    X int
+<
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Point.Y*
+image.Point.Y
+
+>
+    Y int
+<
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Pt*
+image.Pt
+
+>
+    func Pt(X, Y int) Point
+<
+
+Pt — сокращение от Point{X, Y}.
+
+Pt is shorthand for Point{X, Y}.
+
+|go-api-image.Point|
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.RGBA*
+image.RGBA
+
+Поля и методы ~
+
+|go-api-image.RGBA.At|  |go-api-image.RGBA.Bounds|
+|go-api-image.RGBA.ColorModel|  |go-api-image.RGBA.Opaque|
+|go-api-image.RGBA.Pix|  |go-api-image.RGBA.PixOffset|
+|go-api-image.RGBA.RGBA64At|  |go-api-image.RGBA.RGBAAt|
+|go-api-image.RGBA.Rect|  |go-api-image.RGBA.Set|
+|go-api-image.RGBA.SetRGBA|  |go-api-image.RGBA.SetRGBA64|
+|go-api-image.RGBA.Stride|  |go-api-image.RGBA.SubImage|
+
+>
+    type RGBA struct {
+        Pix []uint8
+    
+        Stride int
+    
+        Rect Rectangle
+    }
+<
+
+RGBA — это изображение в памяти, которое при методе возвращает значения
+[color.RGBA].
+
+RGBA is an in-memory image whose At method returns [color.RGBA] values.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA.At*
+image.RGBA.At
+
+>
+    func (p *RGBA) At(x, y int) color.Color
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA.Bounds*
+image.RGBA.Bounds
+
+>
+    func (p *RGBA) Bounds() Rectangle
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA.ColorModel*
+image.RGBA.ColorModel
+
+>
+    func (p *RGBA) ColorModel() color.Model
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA.Opaque*
+image.RGBA.Opaque
+
+>
+    func (p *RGBA) Opaque() bool
+<
+
+Опаке сканирует все изображение и сообщает, полностью ли оно непрозрачно.
+
+Opaque scans the entire image and reports whether it is fully opaque.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA.Pix*
+image.RGBA.Pix
+
+>
+    Pix []uint8
+<
+
+Pix удерживает пиксели изображения в R, G, B, A порядке. Пиксель в (x, y)
+начинается в Pix[(y-Rect.Min.Y)*Stride + (x-Rect.Min.X)*4].
+
+Pix holds the image's pixels, in R, G, B, A order. The pixel at (x, y)
+starts at Pix[(y-Rect.Min.Y)*Stride + (x-Rect.Min.X)*4].
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA.PixOffset*
+image.RGBA.PixOffset
+
+>
+    func (p *RGBA) PixOffset(x, y int) int
+<
+
+PixOffset возвращает индекс первого элемента Pix, который соответствует
+пикселю при (x, y).
+
+PixOffset returns the index of the first element of Pix that corresponds to
+the pixel at (x, y).
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA.RGBA64At*
+image.RGBA.RGBA64At
+
+В перечне API с Go 1.17.
+
+>
+    func (p *RGBA) RGBA64At(x, y int) color.RGBA64
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA.RGBAAt*
+image.RGBA.RGBAAt
+
+В перечне API с Go 1.4.
+
+>
+    func (p *RGBA) RGBAAt(x, y int) color.RGBA
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA.Rect*
+image.RGBA.Rect
+
+>
+    Rect Rectangle
+<
+
+Rect - это границы изображения.
+
+Rect is the image's bounds.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA.Set*
+image.RGBA.Set
+
+>
+    func (p *RGBA) Set(x, y int, c color.Color)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA.SetRGBA*
+image.RGBA.SetRGBA
+
+>
+    func (p *RGBA) SetRGBA(x, y int, c color.RGBA)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA.SetRGBA64*
+image.RGBA.SetRGBA64
+
+В перечне API с Go 1.17.
+
+>
+    func (p *RGBA) SetRGBA64(x, y int, c color.RGBA64)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA.Stride*
+image.RGBA.Stride
+
+>
+    Stride int
+<
+
+Страйд — это шаг пикса (в байтах) между вертикально смежными пикселями.
+
+Stride is the Pix stride (in bytes) between vertically adjacent pixels.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA.SubImage*
+image.RGBA.SubImage
+
+>
+    func (p *RGBA) SubImage(r Rectangle) Image
+<
+
+SubImage возвращает изображение, представляющее часть изображения p, видимую
+через r. Возвращенное значение разделяет пиксели с исходным изображением.
+
+SubImage returns an image representing the portion of the image p visible
+through r. The returned value shares pixels with the original image.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA64*
+image.RGBA64
+
+Поля и методы ~
+
+|go-api-image.RGBA64.At|  |go-api-image.RGBA64.Bounds|
+|go-api-image.RGBA64.ColorModel|  |go-api-image.RGBA64.Opaque|
+|go-api-image.RGBA64.Pix|  |go-api-image.RGBA64.PixOffset|
+|go-api-image.RGBA64.RGBA64At|  |go-api-image.RGBA64.Rect|
+|go-api-image.RGBA64.Set|  |go-api-image.RGBA64.SetRGBA64|
+|go-api-image.RGBA64.Stride|  |go-api-image.RGBA64.SubImage|
+
+>
+    type RGBA64 struct {
+        Pix []uint8
+    
+        Stride int
+    
+        Rect Rectangle
+    }
+<
+
+RGBA64 — это изображение в памяти, которое при методе возвращает значения
+[color.RGBA64].
+
+RGBA64 is an in-memory image whose At method returns [color.RGBA64] values.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA64.At*
+image.RGBA64.At
+
+>
+    func (p *RGBA64) At(x, y int) color.Color
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA64.Bounds*
+image.RGBA64.Bounds
+
+>
+    func (p *RGBA64) Bounds() Rectangle
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA64.ColorModel*
+image.RGBA64.ColorModel
+
+>
+    func (p *RGBA64) ColorModel() color.Model
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA64.Opaque*
+image.RGBA64.Opaque
+
+>
+    func (p *RGBA64) Opaque() bool
+<
+
+Опаке сканирует все изображение и сообщает, полностью ли оно непрозрачно.
+
+Opaque scans the entire image and reports whether it is fully opaque.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA64.Pix*
+image.RGBA64.Pix
+
+>
+    Pix []uint8
+<
+
+Pix удерживает пиксели изображения в R, G, B, A-ордере и формате большого
+конца. Пиксель в (x, y) начинается в Pix[(y-Rect.Min.Y)*Stride +
+(x-Rect.Min.X)*8].
+
+Pix holds the image's pixels, in R, G, B, A order and big-endian format. The
+pixel at (x, y) starts at Pix[(y-Rect.Min.Y)*Stride + (x-Rect.Min.X)*8].
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA64.PixOffset*
+image.RGBA64.PixOffset
+
+>
+    func (p *RGBA64) PixOffset(x, y int) int
+<
+
+PixOffset возвращает индекс первого элемента Pix, который соответствует
+пикселю при (x, y).
+
+PixOffset returns the index of the first element of Pix that corresponds to
+the pixel at (x, y).
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA64.RGBA64At*
+image.RGBA64.RGBA64At
+
+В перечне API с Go 1.4.
+
+>
+    func (p *RGBA64) RGBA64At(x, y int) color.RGBA64
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA64.Rect*
+image.RGBA64.Rect
+
+>
+    Rect Rectangle
+<
+
+Rect - это границы изображения.
+
+Rect is the image's bounds.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA64.Set*
+image.RGBA64.Set
+
+>
+    func (p *RGBA64) Set(x, y int, c color.Color)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA64.SetRGBA64*
+image.RGBA64.SetRGBA64
+
+>
+    func (p *RGBA64) SetRGBA64(x, y int, c color.RGBA64)
+<
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA64.Stride*
+image.RGBA64.Stride
+
+>
+    Stride int
+<
+
+Страйд — это шаг пикса (в байтах) между вертикально смежными пикселями.
+
+Stride is the Pix stride (in bytes) between vertically adjacent pixels.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA64.SubImage*
+image.RGBA64.SubImage
+
+>
+    func (p *RGBA64) SubImage(r Rectangle) Image
+<
+
+SubImage возвращает изображение, представляющее часть изображения p, видимую
+через r. Возвращенное значение разделяет пиксели с исходным изображением.
+
+SubImage returns an image representing the portion of the image p visible
+through r. The returned value shares pixels with the original image.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA64Image*
+image.RGBA64Image
+
+Поля и методы ~
+
+|go-api-image.RGBA64Image.At|  |go-api-image.RGBA64Image.Bounds|
+|go-api-image.RGBA64Image.ColorModel|  |go-api-image.RGBA64Image.RGBA64At|
+
+В перечне API с Go 1.17.
+
+>
+    type RGBA64Image interface {
+        RGBA64At(x, y int) color.RGBA64
+        Image
+    }
+<
+
+RGBA64Image - это изображение, пиксели которого могут быть преобразованы
+непосредственно в color.RGBA64.
+
+RGBA64Image is an Image whose pixels can be converted directly to a
+color.RGBA64.
+
+|go-api-image.Image|
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.RGBA64Image.At*
+image.RGBA64Image.At
+
+В перечне API с Go 1.17.
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-image.Image.At|.
+
+============================================================================
+*go-api-image.RGBA64Image.Bounds*
+image.RGBA64Image.Bounds
+
+В перечне API с Go 1.17.
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-image.Image.Bounds|.
+
+============================================================================
+*go-api-image.RGBA64Image.ColorModel*
+image.RGBA64Image.ColorModel
+
+В перечне API с Go 1.17.
+
+Метод или поле доступно через встроенный тип или псевдоним.
+Исходное объявление см. |go-api-image.Image.ColorModel|.
+
+============================================================================
+*go-api-image.RGBA64Image.RGBA64At*
+image.RGBA64Image.RGBA64At
+
+В перечне API с Go 1.17.
+
+>
+    RGBA64At(x, y int) color.RGBA64
+<
+
+RGBA64At возвращает цвет RGBA64 пикселя при (x, y). Это эквивалентно вызову
+At(x, y). RGBA () и преобразованию полученных значений возврата 32-бит в
+color.RGBA64, но это может избежать выделений от преобразования конкретных
+типов цветов в тип интерфейса color.Color.
+
+RGBA64At returns the RGBA64 color of the pixel at (x, y). It is equivalent
+to calling At(x, y).RGBA() and converting the resulting 32-bit return values
+to a color.RGBA64, but it can avoid allocations from converting concrete
+color types to the color.Color interface type.
+
+Исходник: src/image/image.go
+
+============================================================================
+*go-api-image.Rect*
+image.Rect
+
+>
+    func Rect(x0, y0, x1, y1 int) Rectangle
+<
+
+Rect — сокращение от Rectangle{Pt(x0, y0), Pt(x1, y1)}. Возвращенный
+прямоугольник имеет минимальные и максимальные координаты, если это
+необходимо, чтобы он был хорошо сформирован.
+
+Rect is shorthand for Rectangle{Pt(x0, y0), Pt(x1, y1)}. The returned
+rectangle has minimum and maximum coordinates swapped if necessary so that
+it is well-formed.
+
+|go-api-image.Rectangle|  |go-api-image.Pt|
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle*
+image.Rectangle
+
+Поля и методы ~
+
+|go-api-image.Rectangle.Add|  |go-api-image.Rectangle.At|
+|go-api-image.Rectangle.Bounds|  |go-api-image.Rectangle.Canon|
+|go-api-image.Rectangle.ColorModel|  |go-api-image.Rectangle.Dx|
+|go-api-image.Rectangle.Dy|  |go-api-image.Rectangle.Empty|
+|go-api-image.Rectangle.Eq|  |go-api-image.Rectangle.In|
+|go-api-image.Rectangle.Inset|  |go-api-image.Rectangle.Intersect|
+|go-api-image.Rectangle.Max|  |go-api-image.Rectangle.Min|
+|go-api-image.Rectangle.Overlaps|  |go-api-image.Rectangle.RGBA64At|
+|go-api-image.Rectangle.Size|  |go-api-image.Rectangle.String|
+|go-api-image.Rectangle.Sub|  |go-api-image.Rectangle.Union|
+
+>
+    type Rectangle struct {
+        Min, Max Point
+    }
+<
+
+Прямоугольник содержит точки с Min.X <= X < Max.X , Min.Y <= Y < Max.Y .
+Хорошо сформирован, если Min.X <= Max.X и аналогично для Y. Точки всегда
+хорошо сформированы. Методы прямоугольника всегда возвращают хорошо
+сформированные выходы для хорошо сформированных входов.
+
+A Rectangle contains the points with Min.X <= X < Max.X, Min.Y <= Y < Max.Y.
+It is well-formed if Min.X <= Max.X and likewise for Y. Points are always
+well-formed. A rectangle's methods always return well-formed outputs for
+well-formed inputs.
+
+A Rectangle is also an Image whose bounds are the rectangle itself. At
+returns color.Opaque for points in the rectangle and color.Transparent
+otherwise.
+
+|go-api-image.Image|
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle.Add*
+image.Rectangle.Add
+
+>
+    func (r Rectangle) Add(p Point) Rectangle
+<
+
+Добавить возвращает прямоугольник r, переведенный p.
+
+Add returns the rectangle r translated by p.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle.At*
+image.Rectangle.At
+
+В перечне API с Go 1.5.
+
+>
+    func (r Rectangle) At(x, y int) color.Color
+<
+
+В реализуются интерфейсы Image.
+
+At implements the Image interface.
+
+|go-api-image.Image|
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle.Bounds*
+image.Rectangle.Bounds
+
+В перечне API с Go 1.5.
+
+>
+    func (r Rectangle) Bounds() Rectangle
+<
+
+Bounds реализует интерфейс Image.
+
+Bounds implements the Image interface.
+
+|go-api-image.Image|
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle.Canon*
+image.Rectangle.Canon
+
+>
+    func (r Rectangle) Canon() Rectangle
+<
+
+Канон возвращает каноническую версию r. Возвращенный прямоугольник имеет
+минимальные и максимальные координаты, если это необходимо, чтобы он был
+хорошо сформирован.
+
+Canon returns the canonical version of r. The returned rectangle has minimum
+and maximum coordinates swapped if necessary so that it is well-formed.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle.ColorModel*
+image.Rectangle.ColorModel
+
+В перечне API с Go 1.5.
+
+>
+    func (r Rectangle) ColorModel() color.Model
+<
+
+ColorModel реализует интерфейс Image.
+
+ColorModel implements the Image interface.
+
+|go-api-image.Image|
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle.Dx*
+image.Rectangle.Dx
+
+>
+    func (r Rectangle) Dx() int
+<
+
+Dx возвращает ширину r.
+
+Dx returns r's width.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle.Dy*
+image.Rectangle.Dy
+
+>
+    func (r Rectangle) Dy() int
+<
+
+Dy возвращает рост r.
+
+Dy returns r's height.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle.Empty*
+image.Rectangle.Empty
+
+>
+    func (r Rectangle) Empty() bool
+<
+
+Пустые отчеты о том, не содержит ли прямоугольник точек.
+
+Empty reports whether the rectangle contains no points.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle.Eq*
+image.Rectangle.Eq
+
+>
+    func (r Rectangle) Eq(s Rectangle) bool
+<
+
+Eq сообщает, содержат ли r и s один и тот же набор точек. Все пустые
+прямоугольники считаются равными.
+
+Eq reports whether r and s contain the same set of points. All empty
+rectangles are considered equal.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle.In*
+image.Rectangle.In
+
+>
+    func (r Rectangle) In(s Rectangle) bool
+<
+
+В отчетах, каждая точка в r находится в s.
+
+In reports whether every point in r is in s.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle.Inset*
+image.Rectangle.Inset
+
+>
+    func (r Rectangle) Inset(n int) Rectangle
+<
+
+Вставка возвращает прямоугольник r, введённый n, который может быть
+отрицательным.Если любое из измерений r меньше 2*n, то пустой прямоугольник
+вблизи центра r будет возвращен.
+
+Inset returns the rectangle r inset by n, which may be negative. If either
+of r's dimensions is less than 2*n then an empty rectangle near the center
+of r will be returned.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle.Intersect*
+image.Rectangle.Intersect
+
+>
+    func (r Rectangle) Intersect(s Rectangle) Rectangle
+<
+
+Интерсект возвращает самый большой прямоугольник, содержащийся как r, так и
+s. Если два прямоугольника не перекрываются, то нулевой прямоугольник будет
+возвращен.
+
+Intersect returns the largest rectangle contained by both r and s. If the
+two rectangles do not overlap then the zero rectangle will be returned.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle.Max*
+image.Rectangle.Max
+
+>
+    Max Point
+<
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle.Min*
+image.Rectangle.Min
+
+>
+    Min Point
+<
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle.Overlaps*
+image.Rectangle.Overlaps
+
+>
+    func (r Rectangle) Overlaps(s Rectangle) bool
+<
+
+Перекрытия сообщают, есть ли у r и s непустое пересечение.
+
+Overlaps reports whether r and s have a non-empty intersection.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle.RGBA64At*
+image.Rectangle.RGBA64At
+
+В перечне API с Go 1.17.
+
+>
+    func (r Rectangle) RGBA64At(x, y int) color.RGBA64
+<
+
+RGBA64At реализует интерфейс RGBA64Image.
+
+RGBA64At implements the RGBA64Image interface.
+
+|go-api-image.RGBA64Image|
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle.Size*
+image.Rectangle.Size
+
+>
+    func (r Rectangle) Size() Point
+<
+
+Размер возвращает ширину и высоту r.
+
+Size returns r's width and height.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle.String*
+image.Rectangle.String
+
+>
+    func (r Rectangle) String() string
+<
+
+Струна возвращает строковое представление r, как "(3,4)-(6,5)".
+
+String returns a string representation of r like "(3,4)-(6,5)".
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle.Sub*
+image.Rectangle.Sub
+
+>
+    func (r Rectangle) Sub(p Point) Rectangle
+<
+
+Sub возвращает прямоугольник r, переведенный -p.
+
+Sub returns the rectangle r translated by -p.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.Rectangle.Union*
+image.Rectangle.Union
+
+>
+    func (r Rectangle) Union(s Rectangle) Rectangle
+<
+
+Union возвращает наименьший прямоугольник, содержащий как r, так и s.
+
+Union returns the smallest rectangle that contains both r and s.
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.RegisterFormat*
+image.RegisterFormat
+
+>
+    func RegisterFormat(name, magic string, decode func(io.Reader) (Image, error), decodeConfig func(io.Reader) (Config, error))
+<
+
+RegisterFormat регистрирует формат изображения для использования Decode. Имя
+— это название формата, как «jpeg» или «png». Магия — это магический
+префикс, который идентифицирует кодирование формата. Магическая строка может
+содержать «?» wildcards, которые каждый соответствует любому одному байту.
+Декод — это функция, которая декодирует закодированное изображение.
+DecodeConfig — это функция, которая декодирует только его конфигурацию.
+
+RegisterFormat registers an image format for use by Decode. Name is the name
+of the format, like "jpeg" or "png". Magic is the magic prefix that
+identifies the format's encoding. The magic string can contain "?" wildcards
+that each match any one byte. Decode is the function that decodes the
+encoded image. DecodeConfig is the function that decodes just its
+configuration.
+
+|go-api-image.Decode|  |go-api-image.DecodeConfig|
+
+Исходник: src/image/format.go
+
+============================================================================
+*go-api-image.Transparent*
+image.Transparent
+
+>
+    var Transparent
+<
+
+Прозрачный — это полностью прозрачный однородный образ.
+
+Transparent is a fully transparent uniform image.
+
+Исходник: src/image/names.go
+
+============================================================================
+*go-api-image.Uniform*
+image.Uniform
+
+Поля и методы ~
+
+|go-api-image.Uniform.At|  |go-api-image.Uniform.Bounds|
+|go-api-image.Uniform.C|  |go-api-image.Uniform.ColorModel|
+|go-api-image.Uniform.Convert|  |go-api-image.Uniform.Opaque|
+|go-api-image.Uniform.RGBA|  |go-api-image.Uniform.RGBA64At|
+
+>
+    type Uniform struct {
+        C color.Color
+    }
+<
+
+Униформа — это изображение бесконечного размера однородного цвета. В ней
+реализованы интерфейсы [color.Color], [color.Model] и Image.
+
+Uniform is an infinite-sized Image of uniform color. It implements the
+[color.Color], [color.Model], and Image interfaces.
+
+|go-api-image.Image|
+
+Исходник: src/image/names.go
+
+============================================================================
+*go-api-image.Uniform.At*
+image.Uniform.At
+
+>
+    func (c *Uniform) At(x, y int) color.Color
+<
+
+Исходник: src/image/names.go
+
+============================================================================
+*go-api-image.Uniform.Bounds*
+image.Uniform.Bounds
+
+>
+    func (c *Uniform) Bounds() Rectangle
+<
+
+Исходник: src/image/names.go
+
+============================================================================
+*go-api-image.Uniform.C*
+image.Uniform.C
+
+>
+    C color.Color
+<
+
+Исходник: src/image/names.go
+
+============================================================================
+*go-api-image.Uniform.ColorModel*
+image.Uniform.ColorModel
+
+>
+    func (c *Uniform) ColorModel() color.Model
+<
+
+Исходник: src/image/names.go
+
+============================================================================
+*go-api-image.Uniform.Convert*
+image.Uniform.Convert
+
+>
+    func (c *Uniform) Convert(color.Color) color.Color
+<
+
+Исходник: src/image/names.go
+
+============================================================================
+*go-api-image.Uniform.Opaque*
+image.Uniform.Opaque
+
+>
+    func (c *Uniform) Opaque() bool
+<
+
+Опаке сканирует все изображение и сообщает, полностью ли оно непрозрачно.
+
+Opaque scans the entire image and reports whether it is fully opaque.
+
+Исходник: src/image/names.go
+
+============================================================================
+*go-api-image.Uniform.RGBA*
+image.Uniform.RGBA
+
+>
+    func (c *Uniform) RGBA() (r, g, b, a uint32)
+<
+
+Исходник: src/image/names.go
+
+============================================================================
+*go-api-image.Uniform.RGBA64At*
+image.Uniform.RGBA64At
+
+В перечне API с Go 1.17.
+
+>
+    func (c *Uniform) RGBA64At(x, y int) color.RGBA64
+<
+
+Исходник: src/image/names.go
+
+============================================================================
+*go-api-image.White*
+image.White
+
+>
+    var White
+<
+
+Белый — непрозрачный белый однородный образ.
+
+White is an opaque white uniform image.
+
+Исходник: src/image/names.go
+
+============================================================================
+*go-api-image.YCbCr*
+image.YCbCr
+
+Поля и методы ~
+
+|go-api-image.YCbCr.At|  |go-api-image.YCbCr.Bounds|
+|go-api-image.YCbCr.COffset|  |go-api-image.YCbCr.CStride|
+|go-api-image.YCbCr.Cb|  |go-api-image.YCbCr.ColorModel|
+|go-api-image.YCbCr.Cr|  |go-api-image.YCbCr.Opaque|
+|go-api-image.YCbCr.RGBA64At|  |go-api-image.YCbCr.Rect|
+|go-api-image.YCbCr.SubImage|  |go-api-image.YCbCr.SubsampleRatio|
+|go-api-image.YCbCr.Y|  |go-api-image.YCbCr.YCbCrAt|
+|go-api-image.YCbCr.YOffset|  |go-api-image.YCbCr.YStride|
+
+>
+    type YCbCr struct {
+        Y, Cb, Cr      []uint8
+        YStride        int
+        CStride        int
+        SubsampleRatio YCbCrSubsampleRatio
+        Rect           Rectangle
+    }
+<
+
+YCbCr — это изображение в памяти цветов Y’ CbCr. Существует один образец Y
+на пиксель, но каждый образец Cb и Cr может охватывать один или несколько
+пикселей. YStride — это дельта индекса Y среза между вертикально смежными
+пикселями. CStride — это дельта индекса Cb и Cr среза между вертикально
+смежными пикселями, которые отображают для разделения образцов хрома. Это не
+абсолютное требование, но YStride и len(Y) обычно кратны 8, и:
+
+YCbCr is an in-memory image of Y'CbCr colors. There is one Y sample per
+pixel, but each Cb and Cr sample can span one or more pixels. YStride is the
+Y slice index delta between vertically adjacent pixels. CStride is the Cb
+and Cr slice index delta between vertically adjacent pixels that map to
+separate chroma samples. It is not an absolute requirement, but YStride and
+len(Y) are typically multiples of 8, and:
+
+>
+    For 4:4:4, CStride == YStride/1 && len(Cb) == len(Cr) == len(Y)/1.
+    For 4:2:2, CStride == YStride/2 && len(Cb) == len(Cr) == len(Y)/2.
+    For 4:2:0, CStride == YStride/2 && len(Cb) == len(Cr) == len(Y)/4.
+    For 4:4:0, CStride == YStride/1 && len(Cb) == len(Cr) == len(Y)/2.
+    For 4:1:1, CStride == YStride/4 && len(Cb) == len(Cr) == len(Y)/4.
+    For 4:1:0, CStride == YStride/4 && len(Cb) == len(Cr) == len(Y)/8.
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCr.At*
+image.YCbCr.At
+
+>
+    func (p *YCbCr) At(x, y int) color.Color
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCr.Bounds*
+image.YCbCr.Bounds
+
+>
+    func (p *YCbCr) Bounds() Rectangle
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCr.COffset*
+image.YCbCr.COffset
+
+>
+    func (p *YCbCr) COffset(x, y int) int
+<
+
+COffset возвращает индекс первого элемента Cb или Cr, который соответствует
+пикселю при (x, y).
+
+COffset returns the index of the first element of Cb or Cr that corresponds
+to the pixel at (x, y).
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCr.CStride*
+image.YCbCr.CStride
+
+>
+    CStride int
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCr.Cb*
+image.YCbCr.Cb
+
+>
+    Cb []uint8
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCr.ColorModel*
+image.YCbCr.ColorModel
+
+>
+    func (p *YCbCr) ColorModel() color.Model
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCr.Cr*
+image.YCbCr.Cr
+
+>
+    Cr []uint8
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCr.Opaque*
+image.YCbCr.Opaque
+
+>
+    func (p *YCbCr) Opaque() bool
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCr.RGBA64At*
+image.YCbCr.RGBA64At
+
+В перечне API с Go 1.17.
+
+>
+    func (p *YCbCr) RGBA64At(x, y int) color.RGBA64
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCr.Rect*
+image.YCbCr.Rect
+
+>
+    Rect Rectangle
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCr.SubImage*
+image.YCbCr.SubImage
+
+>
+    func (p *YCbCr) SubImage(r Rectangle) Image
+<
+
+SubImage возвращает изображение, представляющее часть изображения p, видимую
+через r. Возвращенное значение разделяет пиксели с исходным изображением.
+
+SubImage returns an image representing the portion of the image p visible
+through r. The returned value shares pixels with the original image.
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCr.SubsampleRatio*
+image.YCbCr.SubsampleRatio
+
+>
+    SubsampleRatio YCbCrSubsampleRatio
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCr.Y*
+image.YCbCr.Y
+
+>
+    Y []uint8
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCr.YCbCrAt*
+image.YCbCr.YCbCrAt
+
+В перечне API с Go 1.4.
+
+>
+    func (p *YCbCr) YCbCrAt(x, y int) color.YCbCr
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCr.YOffset*
+image.YCbCr.YOffset
+
+>
+    func (p *YCbCr) YOffset(x, y int) int
+<
+
+YOffset возвращает индекс первого элемента Y, который соответствует пикселю
+при (x, y).
+
+YOffset returns the index of the first element of Y that corresponds to the
+pixel at (x, y).
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCr.YStride*
+image.YCbCr.YStride
+
+>
+    YStride int
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCrSubsampleRatio*
+image.YCbCrSubsampleRatio
+
+Поля и методы ~
+
+|go-api-image.YCbCrSubsampleRatio.String|
+
+>
+    type YCbCrSubsampleRatio int
+<
+
+YCbCrSubsampleRatio - это отношение субобразцов хрома, используемое в
+изображении YCbCr.
+
+YCbCrSubsampleRatio is the chroma subsample ratio used in a YCbCr image.
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCrSubsampleRatio.String*
+image.YCbCrSubsampleRatio.String
+
+>
+    func (s YCbCrSubsampleRatio) String() string
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCrSubsampleRatio410*
+image.YCbCrSubsampleRatio410
+
+В перечне API с Go 1.5.
+
+>
+    const YCbCrSubsampleRatio410
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCrSubsampleRatio411*
+image.YCbCrSubsampleRatio411
+
+В перечне API с Go 1.5.
+
+>
+    const YCbCrSubsampleRatio411
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCrSubsampleRatio420*
+image.YCbCrSubsampleRatio420
+
+>
+    const YCbCrSubsampleRatio420
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCrSubsampleRatio422*
+image.YCbCrSubsampleRatio422
+
+>
+    const YCbCrSubsampleRatio422
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCrSubsampleRatio440*
+image.YCbCrSubsampleRatio440
+
+В перечне API с Go 1.1.
+
+>
+    const YCbCrSubsampleRatio440
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.YCbCrSubsampleRatio444*
+image.YCbCrSubsampleRatio444
+
+>
+    const YCbCrSubsampleRatio444 YCbCrSubsampleRatio = iota
+<
+
+Исходник: src/image/ycbcr.go
+
+============================================================================
+*go-api-image.ZP*
+image.ZP
+
+>
+    var ZP Point
+<
+
+ZP — нулевая точка.
+
+ZP is the zero Point.
+
+|go-api-image.Point|
+
+Deprecated: Use a literal image.Point instead.
+
+|go-api-image.Point|
+
+Исходник: src/image/geom.go
+
+============================================================================
+*go-api-image.ZR*
+image.ZR
+
+>
+    var ZR Rectangle
+<
+
+ZR — это нулевой прямоугольник.
+
+ZR is the zero Rectangle.
+
+|go-api-image.Rectangle|
+
+Deprecated: Use a literal image.Rectangle instead.
+
+|go-api-image.Rectangle|
+
+Исходник: src/image/geom.go
+
+vim:tw=78:ft=help:norl:

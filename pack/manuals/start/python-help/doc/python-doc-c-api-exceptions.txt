@@ -1,0 +1,2413 @@
+*python-doc-c-api-exceptions*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-c-api-exceptions--exception-handling*
+
+Исключение - обработка
+
+Функции, описанные в этой главе, позволят вам обрабатывать и поднимать
+исключения Python. Важно понимать некоторые основы обработки исключений
+Python. Она работает как переменная POSIX errno: существует глобальный
+индикатор (по потоку) последней ошибки, которая произошла. Большинство функций
+API C не проясняют это по успеху, но установит его, чтобы указать причину
+ошибки при отказе. Большинство функций API C также возвращают показатель
+ошибки, обычно NULL, если они должны возвращать указатель, или -1, если они
+возвращают целое число (исключение: функции PyArg_* возвращают 1 для успеха и
+0 для отказа).
+
+В частности, индикатор ошибок состоит из трех указателей объектов: типа
+исключения, значения исключения и объекта трассировки. Любой из этих
+указателей может быть NULL, если не установлен (хотя некоторые комбинации
+запрещены, например, вы не можете иметь обратную связь не по NULL, если тип
+исключения - NULL).
+
+Когда функция должна выйти из строя, потому что некоторая функция, которую она
+назвала неудавшейся, обычно не устанавливает индикатор ошибки; функция,
+которую она назвала, уже установила его. Она отвечает за обработку ошибки и
+очистку исключения или возвращение после очистки любых ресурсов, которые она
+содержит (например, ссылки на объекты или выделения памяти); она должна not
+продолжать нормально, если она не готова обрабатывать ошибку. Если возвращение
+из-за ошибки важно указать абоненту, что ошибка не была установлена. Если
+ошибка не обрабатывается или тщательно распространяется, дополнительные вызовы
+в API Python / C могут вести себя не так, как предполагалось, и могут
+потерпеть неудачу таинственным образом.
+
+Примечание
+
+Индикатор ошибок not является результатом sys.exc_info().Первый соответствует
+исключению, которое еще не было поймано (и поэтому все еще распространяется),
+в то время как последний возвращает исключение после того, как оно было
+поймано (и поэтому прекратило распространение).
+|python-api-sys.exc_info|
+
+*python-doc-c-api-exceptions--printing-and-clearing*
+
+Печать и очистка
+
+*python-capi-PyErr_Clear*
+
+void PyErr_Clear()
+Часть
+Стабильный ABI
+.
+
+Очистить индикатор ошибки. Если индикатор ошибки не установлен, то эффекта
+нет.
+
+*python-capi-PyErr_PrintEx*
+
+void PyErr_PrintEx(int set_sys_last_vars)
+Часть
+Стабильный ABI
+.
+
+Распечатайте стандартную трассировку до sys.stderr и очистите индикатор
+ошибки. Unless ошибка является SystemExit, в этом случае не печатается
+трассировка и процесс Python выйдет с кодом ошибки, указанным экземпляром
+SystemExit.
+
+Назовите эту функцию only, когда будет установлен индикатор ошибки. Иначе это
+вызовет фатальную ошибку!
+
+Если set_sys_last_vars ненулевой, переменная sys.last_exc устанавливается в
+печатное исключение. Для обратной совместимости, амортизированные переменные
+sys.last_type, sys.last_value и sys.last_traceback также устанавливаются в
+тип, значение и прослеживаемость этого исключения соответственно.
+|python-api-sys.last_exc| |python-api-sys.last_type|
+|python-api-sys.last_value| |python-api-sys.last_traceback|
+
+Изменено в версии 3.12: Добавлена настройка sys.last_exc.
+|python-api-sys.last_exc|
+
+*python-capi-PyErr_Print*
+
+void PyErr_Print()
+Самостоятельная программа на C. Для сборки см. |python-embed|. Вывод: 3
+
+>
+    #include <Python.h>
+    #include <stdio.h>
+
+    int main(void) {
+        Py_Initialize();
+        PyObject *s = PyUnicode_FromString("abc");
+        if (!s) {
+            PyErr_Print();
+            Py_FinalizeEx();
+            return 1;
+        }
+        printf("%zd\n", PyUnicode_GetLength(s));
+        Py_DECREF(s);
+        return Py_FinalizeEx() < 0;
+    }
+<
+Часть
+Стабильный ABI
+.
+
+Alias для PyErr_PrintEx(1).
+
+*python-capi-PyErr_WriteUnraisable*
+
+void PyErr_WriteUnraisable(PyObject *obj)
+Часть
+Стабильный ABI
+.
+
+Позвоните sys.unraisablehook(), используя текущее исключение и аргумент obj.
+|python-api-sys.unraisablehook|
+
+Эта функция утилиты печатает предупреждающее сообщение sys.stderr, когда
+установлено исключение, но интерпретатор не может фактически поднять
+исключение. Она используется, например, когда исключение происходит в методе
+__del__().
+|python-api-object.__del__|
+
+Функция называется с помощью единственного аргумента obj, который
+идентифицирует контекст, в котором произошло необоснованное исключение. Если
+возможно, репри obj будет напечатан в предупреждающем сообщении. Если obj -
+NULL, печатается только обратная связь.
+
+Исключение необходимо установить при вызове этой функции.
+
+Изменено в версии 3.4: Печать только в том случае, если obj - NULL.
+
+Изменено в версии 3.8: Используйте sys.unraisablehook().
+|python-api-sys.unraisablehook|
+
+*python-capi-PyErr_FormatUnraisable*
+
+void PyErr_FormatUnraisable(const char *format, ...)
+
+Подобно PyErr_WriteUnraisable(), но format и последующие параметры помогают
+форматировать предупреждающее сообщение; они имеют то же значение и значения,
+что и в PyUnicode_FromFormat(). PyErr_WriteUnraisable(obj) примерно
+эквивалентен PyErr_FormatUnraisable("Exception ignored in: %R", obj). Если
+format - NULL, печатается только обратная связь.
+|python-capi-PyErr_WriteUnraisable| |python-capi-PyUnicode_FromFormat|
+
+Добавлено в версии 3.13.
+
+*python-capi-PyErr_DisplayException*
+
+void PyErr_DisplayException(PyObject *exc)
+Часть
+Стабильный ABI
+начиная с версии 3.12.
+
+Печать стандартного индикатора отсчета exc до sys.stderr, включая привязные
+исключения и примечания.
+
+Добавлено в версии 3.12.
+
+*python-capi-PyErr_Display*
+
+void PyErr_Display(PyObject *unused, PyObject *value, PyObject *tb)
+Часть
+Стабильный ABI
+.
+
+Наследственная версия PyErr_DisplayException().
+|python-capi-PyErr_DisplayException|
+
+Печатайте исключение value с его трассировкой до sys.stderr. Если у value нет
+набора трассировочных, tb используется в качестве его трассировки. Первый
+аргумент игнорируется.
+|python-api-sys.stderr|
+
+Если sys.stderr - None, ничего не печатается. Если sys.stderr не установлен,
+исключение сбрасывается в поток C stderr.
+|python-api-sys.stderr|
+
+Устарело, начиная с версии 3.12: Вместо этого используйте
+PyErr_DisplayException().
+|python-capi-PyErr_DisplayException|
+
+*python-doc-c-api-exceptions--raising-exceptions*
+
+Растущие исключения
+
+Эти функции помогают установить индикатор ошибки текущего потока.Для удобства
+некоторые из этих функций всегда возвращают указатель NULL для использования в
+заявлении return.
+
+*python-capi-PyErr_SetString*
+
+void PyErr_SetString(PyObject *type, const char *message)
+Часть
+Стабильный ABI
+.
+
+Это наиболее распространенный способ установки индикатора ошибки. Первый
+аргумент указывает тип исключения; обычно это одно из стандартных исключений,
+например PyExc_RuntimeError. Для него не нужно создавать новый сильная ссылка
+(например, с Py_INCREF()). Второй аргумент — сообщение об ошибке; он
+декодируется из 'utf-8'.
+|python-capi-PyExc_RuntimeError| |python-capi-Py_INCREF|
+
+*python-capi-PyErr_SetObject*
+
+void PyErr_SetObject(PyObject *type, PyObject *value)
+Часть
+Стабильный ABI
+.
+
+Эта функция похожа на PyErr_SetString(), но позволяет задать произвольный
+объект Python для «значения» исключения.
+|python-capi-PyErr_SetString|
+
+*python-capi-PyErr_Format*
+
+PyObject *PyErr_Format(PyObject *exception, const char *format, ...)
+Возвращаемое значение: Всегда NULL.
+Часть
+Стабильный ABI
+.
+
+Эта функция задает индикатор ошибки и возвращает NULL. exception должен быть
+классом исключений Python. format и последующие параметры помогают
+форматировать сообщение об ошибке; они имеют то же значение и значения, что и
+в PyUnicode_FromFormat(). format - это строка, кодируемая ASCII.
+|python-capi-PyUnicode_FromFormat|
+
+*python-capi-PyErr_FormatV*
+
+PyObject *PyErr_FormatV(PyObject *exception, const char *format, va_list
+vargs)
+Возвращаемое значение: Всегда NULL.
+Часть
+Стабильный ABI
+начиная с версии 3.5.
+
+То же самое, что и PyErr_Format(), но с аргументом va_list, а не с переменным
+числом аргументов.
+|python-capi-PyErr_Format|
+
+Добавлено в версии 3.5.
+
+*python-capi-PyErr_SetNone*
+
+void PyErr_SetNone(PyObject *type)
+Часть
+Стабильный ABI
+.
+
+Это сокращение от PyErr_SetObject(type, Py_None).
+
+*python-capi-PyErr_BadArgument*
+
+int PyErr_BadArgument()
+Часть
+Стабильный ABI
+.
+
+Это сокращение для PyErr_SetString(PyExc_TypeError, message), где message
+указывает на то, что встроенная операция была вызвана с незаконным аргументом.
+
+*python-capi-PyErr_NoMemory*
+
+PyObject *PyErr_NoMemory()
+Возвращаемое значение: Всегда NULL.
+Часть
+Стабильный ABI
+.
+
+Это сокращение для PyErr_SetNone(PyExc_MemoryError); он возвращает NULL,
+поэтому функция распределения объектов может записывать return
+PyErr_NoMemory();, когда у него заканчивается память.
+
+*python-capi-PyErr_SetFromErrno*
+
+PyObject *PyErr_SetFromErrno(PyObject *type)
+Возвращаемое значение: Всегда NULL.
+Часть
+Стабильный ABI
+.
+
+Это функция удобства, чтобы поднять исключение, когда функция библиотеки C
+вернула ошибку и установила переменную errno C. Она конструирует объект с
+кортежом, первый элемент которого является целым числом errno значение и
+второй элемент которого является соответствующим сообщением об ошибке
+(полученным из strerror()), а затем вызывает PyErr_SetObject(type, object). На
+Unix, когда значение errno является EINTR, указывая прерванный системный
+вызов, это вызывает PyErr_CheckSignals(), и если это установит индикатор
+ошибки, оставляет его установленным на это. Функция всегда возвращает NULL,
+поэтому функция обертки вокруг системного вызова может записывать return
+PyErr_SetFromErrno(type);, когда системный вызов возвращает ошибку.
+|python-capi-PyErr_CheckSignals|
+
+*python-capi-PyErr_SetFromErrnoWithFilenameObject*
+
+PyObject *PyErr_SetFromErrnoWithFilenameObject(PyObject *type, PyObject
+*filenameObject)
+Возвращаемое значение: Всегда NULL.
+Часть
+Стабильный ABI
+.
+
+Подобно PyErr_SetFromErrno(), при дополнительном поведении, что если
+filenameObject не является NULL, то он передается конструктору type в качестве
+третьего параметра.В случае исключения OSError это используется для
+определения атрибута filename экземпляра исключения.
+|python-capi-PyErr_SetFromErrno| |python-api-OSError|
+
+*python-capi-PyErr_SetFromErrnoWithFilenameObjects*
+
+PyObject *PyErr_SetFromErrnoWithFilenameObjects(PyObject *type, PyObject
+*filenameObject, PyObject *filenameObject2)
+Возвращаемое значение: Всегда NULL.
+Часть
+Стабильный ABI
+начиная с версии 3.7.
+
+Подобно PyErr_SetFromErrnoWithFilenameObject(), но берет второй объект имени
+файла, для повышения ошибок, когда функция, которая принимает два имени файла,
+не работает.
+|python-capi-PyErr_SetFromErrnoWithFilenameObject|
+
+Добавлено в версии 3.4.
+
+*python-capi-PyErr_SetFromErrnoWithFilename*
+
+PyObject *PyErr_SetFromErrnoWithFilename(PyObject *type, const char *filename)
+Возвращаемое значение: Всегда NULL.
+Часть
+Стабильный ABI
+.
+
+Подобно PyErr_SetFromErrnoWithFilenameObject(), но имя файла дается как строка
+C. filename декодируется из кодирование файловой системы и обработчик ошибок.
+|python-capi-PyErr_SetFromErrnoWithFilenameObject|
+
+*python-capi-PyErr_SetFromWindowsErr*
+
+PyObject *PyErr_SetFromWindowsErr(int ierr)
+Возвращаемое значение: Всегда NULL.
+Часть
+Стабильный ABI
+on Windows начиная с версии 3.7.
+
+Это функция удобства для поднятия OSError. Если вызывается с ierr из 0, вместо
+этого используется код ошибки, возвращенный вызовом GetLastError(). Он
+вызывает функцию Win32 FormatMessage() для извлечения описания ошибки Windows,
+данного ierr или GetLastError(), затем он конструирует объект OSError с
+атрибутом winerror, установленным на код ошибки, атрибут strerror,
+установленным на соответствующее сообщение об ошибке (полученное из
+FormatMessage()), а затем вызывает PyErr_SetObject(PyExc_OSError, object). Эта
+функция всегда возвращает NULL.
+|python-api-OSError| |python-api-OSError.winerror|
+|python-api-OSError.strerror|
+
+Доступность: Windows.
+|python-doc-library-intro|
+
+*python-capi-PyErr_SetExcFromWindowsErr*
+
+PyObject *PyErr_SetExcFromWindowsErr(PyObject *type, int ierr)
+Возвращаемое значение: Всегда NULL.
+Часть
+Стабильный ABI
+on Windows начиная с версии 3.7.
+
+Аналогично PyErr_SetFromWindowsErr(), с дополнительным параметром,
+определяющим тип исключения, который должен быть поднят.
+|python-capi-PyErr_SetFromWindowsErr|
+
+Доступность: Windows.
+|python-doc-library-intro|
+
+*python-capi-PyErr_SetFromWindowsErrWithFilename*
+
+PyObject *PyErr_SetFromWindowsErrWithFilename(int ierr, const char *filename)
+Возвращаемое значение: Всегда NULL.
+Часть
+Стабильный ABI
+on Windows начиная с версии 3.7.
+
+Подобно PyErr_SetFromWindowsErr(), с дополнительным поведением, что если
+filename не является NULL, он декодируется из кодирования файловой системы
+(os.fsdecode()) и передается конструктору OSError в качестве третьего
+параметра, который будет использоваться для определения атрибута filename
+экземпляра исключения.
+|python-capi-PyErr_SetFromWindowsErr| |python-api-os.fsdecode|
+|python-api-OSError|
+
+Доступность: Windows.
+|python-doc-library-intro|
+
+*python-capi-PyErr_SetExcFromWindowsErrWithFilenameObject*
+
+PyObject *PyErr_SetExcFromWindowsErrWithFilenameObject(PyObject *type, int
+ierr, PyObject *filename)
+Возвращаемое значение: Всегда NULL.
+Часть
+Стабильный ABI
+on Windows начиная с версии 3.7.
+
+Подобно PyErr_SetExcFromWindowsErr(), с дополнительным поведением, что если
+filename не является NULL, он передается конструктору OSError в качестве
+третьего параметра, который будет использоваться для определения атрибута
+filename в примере исключения.
+|python-capi-PyErr_SetExcFromWindowsErr| |python-api-OSError|
+
+Доступность: Windows.
+|python-doc-library-intro|
+
+*python-capi-PyErr_SetExcFromWindowsErrWithFilenameObjects*
+
+PyObject *PyErr_SetExcFromWindowsErrWithFilenameObjects(PyObject *type, int
+ierr, PyObject *filename, PyObject *filename2)
+Возвращаемое значение: Всегда NULL.
+Часть
+Стабильный ABI
+on Windows начиная с версии 3.7.
+
+Похож на PyErr_SetExcFromWindowsErrWithFilenameObject(), но принимает второй
+объект имени файла.
+|python-capi-PyErr_SetExcFromWindowsErrWithFilenameObject|
+
+Доступность: Windows.
+|python-doc-library-intro|
+
+Добавлено в версии 3.4.
+
+*python-capi-PyErr_SetExcFromWindowsErrWithFilename*
+
+PyObject *PyErr_SetExcFromWindowsErrWithFilename(PyObject *type, int ierr,
+const char *filename)
+Возвращаемое значение: Всегда NULL.
+Часть
+Стабильный ABI
+on Windows начиная с версии 3.7.
+
+Аналогично PyErr_SetFromWindowsErrWithFilename(), с дополнительным параметром,
+определяющим тип исключения, который должен быть поднят.
+|python-capi-PyErr_SetFromWindowsErrWithFilename|
+
+Доступность: Windows.
+|python-doc-library-intro|
+
+*python-capi-PyErr_SetImportError*
+
+PyObject *PyErr_SetImportError(PyObject *msg, PyObject *name, PyObject *path)
+Возвращаемое значение: Всегда NULL.
+Часть
+Стабильный ABI
+начиная с версии 3.7.
+
+Это удобная функция для повышения ImportError. msg будет установлен как строка
+сообщений исключения. name и path, оба из которых могут быть NULL, будут
+установлены как соответствующие атрибуты name и path ImportError.
+|python-api-ImportError|
+
+Добавлено в версии 3.3.
+
+*python-capi-PyErr_SetImportErrorSubclass*
+
+PyObject *PyErr_SetImportErrorSubclass(PyObject *exception, PyObject *msg,
+PyObject *name, PyObject *path)
+Возвращаемое значение: Всегда NULL.
+Часть
+Стабильный ABI
+начиная с версии 3.6.
+
+Подобно PyErr_SetImportError(), эта функция позволяет задать подкласс
+ImportError для повышения.
+|python-capi-PyErr_SetImportError| |python-api-ImportError|
+
+Добавлено в версии 3.6.
+
+*python-capi-PyErr_SyntaxLocationObject*
+
+void PyErr_SyntaxLocationObject(PyObject *filename, int lineno, int
+col_offset)
+
+Если текущее исключение не является SyntaxError, то оно устанавливает
+дополнительные атрибуты, которые заставляют подсистему печати исключения
+думать, что исключение является SyntaxError.
+|python-api-SyntaxError|
+
+Добавлено в версии 3.4.
+
+*python-capi-PyErr_RangedSyntaxLocationObject*
+
+void PyErr_RangedSyntaxLocationObject(PyObject *filename, int lineno, int
+col_offset, int end_lineno, int end_col_offset)
+
+Аналогично PyErr_SyntaxLocationObject(), но также устанавливает информацию
+end_lineno и end_col_offset для текущего исключения.
+|python-capi-PyErr_SyntaxLocationObject|
+
+Добавлено в версии 3.10.
+
+*python-capi-PyErr_SyntaxLocationEx*
+
+void PyErr_SyntaxLocationEx(const char *filename, int lineno, int col_offset)
+Часть
+Стабильный ABI
+начиная с версии 3.7.
+
+Как и PyErr_SyntaxLocationObject(), но filename — это байтовая строка,
+декодированная из кодирование файловой системы и обработчик ошибок.
+|python-capi-PyErr_SyntaxLocationObject|
+
+Добавлено в версии 3.2.
+
+*python-capi-PyErr_SyntaxLocation*
+
+void PyErr_SyntaxLocation(const char *filename, int lineno)
+Часть
+Стабильный ABI
+.
+
+Как и PyErr_SyntaxLocationEx(), но параметр col_offset не учитывается.
+|python-capi-PyErr_SyntaxLocationEx|
+
+*python-capi-PyErr_BadInternalCall*
+
+void PyErr_BadInternalCall()
+Часть
+Стабильный ABI
+.
+
+Это сокращение для PyErr_SetString(PyExc_SystemError, message), где message
+указывает, что внутренняя операция (например, функция API Python / C) была
+вызвана с незаконным аргументом.
+
+*python-capi-PyErr_ProgramTextObject*
+
+PyObject *PyErr_ProgramTextObject(PyObject *filename, int lineno)
+
+Получите исходную строку в filename на линии lineno. filename должен быть
+объектом Python str.
+|python-api-str|
+
+При успехе эта функция возвращает объект строки Python с найденной строкой.
+При неудаче эта функция возвращает NULL без набора исключений.
+
+*python-capi-PyErr_ProgramText*
+
+PyObject *PyErr_ProgramText(const char *filename, int lineno)
+Часть
+Стабильный ABI
+.
+
+Похож на PyErr_ProgramTextObject(), но filename — это const char *, который
+декодируется с кодирование файловой системы и обработчик ошибок, вместо ссылки
+на объект Python.
+|python-capi-PyErr_ProgramTextObject|
+
+*python-doc-c-api-exceptions--issuing-warnings*
+
+Выдача предупреждений
+
+Они отражают аналогичные функции, экспортируемые модулем Python warnings. Они
+обычно печатают предупреждающее сообщение на sys.stderr; однако также
+возможно, что пользователь указал, что предупреждения должны быть превращены в
+ошибки, и в этом случае они будут поднимать исключение. Также возможно, что
+функции поднимают исключение из-за проблемы с механизмом предупреждения.
+Возвратное значение 0, если не было сделано исключение, или -1, если
+исключение было поднято. (Невозможно определить, действительно ли сообщение
+предупреждения напечатано, или причина для исключения; это преднамеренно.)
+Если исключение было поднято, вызывающий абонент должен сделать его нормальную
+обработку исключения (например, ссылки на Py_DECREF()). и возвращает значение
+ошибки.
+|python-api-module-warnings| |python-capi-Py_DECREF|
+
+*python-capi-PyErr_WarnEx*
+
+int PyErr_WarnEx(PyObject *category, const char *message, Py_ssize_t
+stack_level)
+Часть
+Стабильный ABI
+.
+
+Аргумент category представляет собой категорию предупреждения (см. ниже) или
+NULL; аргумент message представляет собой кодированную строку UTF-8.
+stack_level представляет собой положительное число, дающее ряд кадров стека;
+предупреждение будет выдаваться из исполняющейся в настоящее время строки кода
+в этом кадре стека. stack_level из 1 является функцией, вызывающей
+PyErr_WarnEx(), 2 является функцией выше этого и т.д.
+|python-capi-PyErr_WarnEx|
+
+Категории предупреждения должны быть подклассами PyExc_Warning; PyExc_Warning
+является подклассом PyExc_Exception; категория предупреждения по умолчанию -
+PyExc_RuntimeWarning. Стандартные категории предупреждения Python доступны в
+качестве глобальных переменных, имена которых перечислены в Типы
+предупреждений.
+|python-capi-PyExc_Warning| |python-capi-PyExc_Exception|
+|python-capi-PyExc_RuntimeWarning| |python-doc-c-api-exceptions|
+
+Для получения информации о контроле предупреждения см. документацию для модуля
+warnings и опцию -W в документации командной строки. Для управления
+предупреждениями не существует C API.
+|python-api-module-warnings|
+
+*python-capi-PyErr_Warn*
+
+int PyErr_Warn(PyObject *category, const char *message)
+
+Эквивалент PyErr_WarnEx ( category, сообщение, 1).
+|python-capi-PyErr_WarnEx| |python-capi-PyErr_Warn|
+
+*python-capi-PyErr_WarnExplicitObject*
+
+int PyErr_WarnExplicitObject(PyObject *category, PyObject *message, PyObject
+*filename, int lineno, PyObject *module, PyObject *registry)
+
+Выпустить предупреждающее сообщение с явным контролем над всеми
+предупреждающими атрибутами. Это простая обертка вокруг функции Python
+warnings.warn_explicit(); см. там для получения дополнительной информации.
+Аргументы module и registry могут быть установлены на NULL, чтобы получить
+описанный там эффект по умолчанию.
+|python-api-warnings.warn_explicit|
+
+Добавлено в версии 3.4.
+
+*python-capi-PyErr_WarnExplicit*
+
+int PyErr_WarnExplicit(PyObject *category, const char *message, const char
+*filename, int lineno, const char *module, PyObject *registry)
+Часть
+Стабильный ABI
+.
+
+Подобно PyErr_WarnExplicitObject(), за исключением того, что message и module
+являются кодируемыми UTF-8 строками, а filename декодируется из кодирование
+файловой системы и обработчик ошибок.
+|python-capi-PyErr_WarnExplicitObject|
+
+*python-capi-PyErr_WarnFormat*
+
+int PyErr_WarnFormat(PyObject *category, Py_ssize_t stack_level, const char
+*format, ...)
+Часть
+Стабильный ABI
+.
+
+Функция похожа на PyErr_WarnEx(), но использует PyUnicode_FromFormat() для
+форматирования предупреждающего сообщения. format - это строка, кодируемая
+ASCII.
+|python-capi-PyErr_WarnEx| |python-capi-PyUnicode_FromFormat|
+
+Добавлено в версии 3.2.
+
+*python-capi-PyErr_WarnExplicitFormat*
+
+int PyErr_WarnExplicitFormat(PyObject *category, const char *filename, int
+lineno, const char *module, PyObject *registry, const char *format, ...)
+
+Подобно PyErr_WarnExplicit(), но использует PyUnicode_FromFormat() для
+форматирования предупреждающего сообщения. format — это строка, кодируемая
+ASCII.
+|python-capi-PyErr_WarnExplicit| |python-capi-PyUnicode_FromFormat|
+
+Добавлено в версии 3.2.
+
+*python-capi-PyErr_ResourceWarning*
+
+int PyErr_ResourceWarning(PyObject *source, Py_ssize_t stack_level, const char
+*format, ...)
+Часть
+Стабильный ABI
+начиная с версии 3.6.
+
+Функция похожа на PyErr_WarnFormat(), но category является ResourceWarning и
+он переходит от source к warnings.WarningMessage.
+|python-capi-PyErr_WarnFormat| |python-api-ResourceWarning|
+
+Добавлено в версии 3.6.
+
+*python-doc-c-api-exceptions--querying-the-error-indicator*
+
+Запрос индикатора ошибки
+
+*python-capi-PyErr_Occurred*
+
+PyObject *PyErr_Occurred()
+Возвращаемое значение: Заимствованная ссылка.
+Часть
+Стабильный ABI
+.
+
+Проверить, установлен ли индикатор ошибки. Если установлен, вернуть исключение
+type (первый аргумент до последнего вызова одной из функций PyErr_Set* или
+PyErr_Restore()). Если не установлен, вернуть NULL. У вас нет ссылки на
+значение возврата, поэтому вам не нужно Py_DECREF().
+|python-capi-PyErr_Restore| |python-capi-Py_DECREF|
+
+Звонящий должен иметь состояние прикрепленной нити.
+
+Примечание
+
+Не сравнивайте значение возврата с конкретным исключением; используйте вместо
+этого PyErr_ExceptionMatches(), показанный ниже (Сравнение может легко выйти
+из строя, поскольку исключение может быть экземпляром вместо класса, в случае
+исключения класса, или оно может быть подклассом ожидаемого исключения).
+|python-capi-PyErr_ExceptionMatches|
+
+*python-capi-PyErr_ExceptionMatches*
+
+int PyErr_ExceptionMatches(PyObject *exc)
+Часть
+Стабильный ABI
+.
+
+эквивалентный PyErr_GivenExceptionMatches(PyErr_Occurred(), exc) Это должно
+быть вызвано только тогда, когда на самом деле установлено исключение;
+нарушение доступа к памяти произойдет, если не было поднято исключение.
+
+*python-capi-PyErr_GivenExceptionMatches*
+
+int PyErr_GivenExceptionMatches(PyObject *given, PyObject *exc)
+Часть
+Стабильный ABI
+.
+
+Вернуть истинно, если исключение given соответствует типу исключения в exc.
+Если exc является объектом класса, это также возвращается истинно, когда given
+является экземпляром подкласса. Если exc является кортежем, все типы
+исключений в кортеже (и рекурсивно в субъединицах) ищут совпадение.
+
+*python-capi-PyErr_GetRaisedException*
+
+PyObject *PyErr_GetRaisedException(void)
+Возвращаемое значение: Новая ссылка.
+Часть
+Стабильный ABI
+начиная с версии 3.12.
+
+Возвратить исключение, которое в настоящее время поднимается, одновременно
+очистив индикатор ошибки. Возврат NULL, если индикатор ошибки не установлен.
+
+Эта функция используется кодом, который должен улавливать исключения, или
+кодом, который должен временно сохранять и восстанавливать индикатор ошибки.
+
+Например:
+
+>
+    {
+       PyObject *exc = PyErr_GetRaisedException();
+
+       /* ... code that might produce other errors ... */
+
+       PyErr_SetRaisedException(exc);
+    }
+<
+
+См. также
+
+PyErr_GetHandledException(), чтобы сохранить исключение, которое в настоящее
+время обрабатывается.
+|python-capi-PyErr_GetHandledException|
+
+Добавлено в версии 3.12.
+
+*python-capi-PyErr_SetRaisedException*
+
+void PyErr_SetRaisedException(PyObject *exc)
+Часть
+Стабильный ABI
+начиная с версии 3.12.
+
+Установить exc в качестве исключения, которое в настоящее время поднимается,
+очистив существующее исключение, если оно установлено. Если exc является NULL,
+просто очистите существующее исключение.
+
+exc должен быть действительным исключением или NULL.
+
+Это называется «steals» (отсылка к exc).
+
+Добавлено в версии 3.12.
+
+*python-capi-PyErr_Fetch*
+
+void PyErr_Fetch(PyObject **ptype, PyObject **pvalue, PyObject **ptraceback)
+Часть
+Стабильный ABI
+.
+
+Устарело, начиная с версии 3.12: Вместо этого используйте
+PyErr_GetRaisedException().
+|python-capi-PyErr_GetRaisedException|
+
+Если индикатор ошибки не установлен, установите все три переменные на NULL.
+Если он установлен, он будет очищен, и у вас будет ссылка на каждый
+извлеченный объект. Значение и объект отслеживания могут быть NULL, даже если
+объект типа не является.
+
+Примечание
+
+Эта функция обычно используется только устаревшим кодом, который должен
+улавливать исключения или временно сохранять и восстанавливать индикатор
+ошибки.
+
+Например:
+
+>
+    {
+       PyObject *type, *value, *traceback;
+       PyErr_Fetch(&type, &value, &traceback);
+
+       /* ... code that might produce other errors ... */
+
+       PyErr_Restore(type, value, traceback);
+    }
+<
+
+*python-capi-PyErr_Restore*
+
+void PyErr_Restore(PyObject *type, PyObject *value, PyObject *traceback)
+Часть
+Стабильный ABI
+.
+
+Устарело, начиная с версии 3.12: Вместо этого используйте
+PyErr_SetRaisedException().
+|python-capi-PyErr_SetRaisedException|
+
+Установите индикатор ошибки из трех объектов, type, value и traceback, очистив
+существующее исключение, если оно установлено. Если объекты NULL, то индикатор
+ошибки очищается. Не пропустите тип NULL и не-NULL значение или трассировка.
+Тип исключения должен быть класс. Не пропустите недействительный тип
+исключения или значение. (Нарушение этих правил вызовет тонкие проблемы
+позже.) Этот вызов отнимает ссылку на каждый объект: вы должны владеть ссылкой
+на каждый объект до вызова и после вызова вы больше не владеете этими
+ссылками. (Если вы этого не понимаете, не используйте эту функцию. Я
+предупреждал вас.)
+
+Примечание
+
+Эта функция обычно используется только устаревшим кодом, который должен
+временно сохранять и восстанавливать индикатор ошибки. Используйте
+PyErr_Fetch() для сохранения текущего индикатора ошибки.
+|python-capi-PyErr_Fetch|
+
+*python-capi-PyErr_NormalizeException*
+
+void PyErr_NormalizeException(PyObject **exc, PyObject **val, PyObject **tb)
+Часть
+Стабильный ABI
+.
+
+Устарело, начиная с версии 3.12: Используйте PyErr_GetRaisedException(), чтобы
+избежать любой возможной денормализации.
+|python-capi-PyErr_GetRaisedException|
+
+При определенных обстоятельствах значения, возвращаемые PyErr_Fetch() ниже,
+могут быть «ненормализованными», то есть *exc является объектом класса, но
+*val не является экземпляром того же класса. Эта функция может использоваться
+для инстанцирования класса в этом случае. Если значения уже нормализованы,
+ничего не происходит. Задержка нормализации реализуется для повышения
+производительности.
+|python-capi-PyErr_Fetch|
+
+Примечание
+
+Эта функция не задает неявно атрибут __traceback__ на значение исключения.Если
+задание трассировки желательно соответствующим образом, то необходим следующий
+дополнительный фрагмент:
+|python-api-BaseException.__traceback__|
+
+>
+    if (tb != NULL) {
+      PyException_SetTraceback(val, tb);
+    }
+<
+
+*python-capi-PyErr_GetHandledException*
+
+PyObject *PyErr_GetHandledException(void)
+Часть
+Стабильный ABI
+начиная с версии 3.11.
+
+Возвращает активную инстанцию исключения, которая была бы возвращена
+sys.exception(). Это относится к исключению, которое уже было поймано, а не к
+исключению, которое было недавно поднято. Возвращает новую ссылку на
+исключение или NULL. Не изменяет состояние исключения переводчика.
+|python-api-sys.exception|
+
+Примечание
+
+Эта функция обычно не используется кодом, который хочет обрабатывать
+исключения. Скорее, она может использоваться, когда коду нужно временно
+сохранить и восстановить состояние исключения. Используйте
+PyErr_SetHandledException() для восстановления или очистки состояния
+исключения.
+|python-capi-PyErr_SetHandledException|
+
+Добавлено в версии 3.11.
+
+*python-capi-PyErr_SetHandledException*
+
+void PyErr_SetHandledException(PyObject *exc)
+Часть
+Стабильный ABI
+начиная с версии 3.11.
+
+Установить активное исключение, как известно из sys.exception(). Это относится
+к исключению, которое уже было поймано, а не к исключению, которое было
+недавно поднято. Чтобы очистить состояние исключения, пройдите NULL.
+
+Примечание
+
+Эта функция обычно не используется кодом, который хочет обрабатывать
+исключения. Скорее, она может использоваться, когда коду нужно временно
+сохранить и восстановить состояние исключения. Используйте
+PyErr_GetHandledException(), чтобы получить состояние исключения.
+|python-capi-PyErr_GetHandledException|
+
+Добавлено в версии 3.11.
+
+*python-capi-PyErr_GetExcInfo*
+
+void PyErr_GetExcInfo(PyObject **ptype, PyObject **pvalue, PyObject
+**ptraceback)
+Часть
+Стабильный ABI
+начиная с версии 3.7.
+
+Восстановите старое представление информации об исключении, как известно из
+sys.exc_info(). Это относится к исключению, которое уже было поймано, а не к
+исключению, которое было недавно поднято. Возвращает новые ссылки на три
+объекта, любой из которых может быть NULL. Не изменяет состояние информации об
+исключении. Эта функция сохраняется для обратной совместимости.
+Предпочтительнее использовать PyErr_GetHandledException().
+|python-api-sys.exc_info| |python-capi-PyErr_GetHandledException|
+
+Примечание
+
+Эта функция обычно не используется кодом, который хочет обрабатывать
+исключения. Скорее, она может использоваться, когда коду нужно временно
+сохранить и восстановить состояние исключения. Используйте PyErr_SetExcInfo()
+для восстановления или очистки состояния исключения.
+|python-capi-PyErr_SetExcInfo|
+
+Добавлено в версии 3.3.
+
+*python-capi-PyErr_SetExcInfo*
+
+void PyErr_SetExcInfo(PyObject *type, PyObject *value, PyObject *traceback)
+Часть
+Стабильный ABI
+начиная с версии 3.7.
+
+Установите информацию об исключении, как известно из sys.exc_info(). Это
+относится к исключению, которое уже было поймано, а не к исключению, которое
+было недавно поднято. Эта функция «steals» ссылается на аргументы. Чтобы
+очистить состояние исключения, пропустите NULL для всех трех аргументов. Эта
+функция сохраняется для обратной совместимости. Предпочтите использовать
+PyErr_SetHandledException().
+|python-capi-PyErr_SetHandledException|
+
+Примечание
+
+Эта функция обычно не используется кодом, который хочет обрабатывать
+исключения. Скорее, она может использоваться, когда коду нужно временно
+сохранить и восстановить состояние исключения. Используйте PyErr_GetExcInfo()
+для чтения состояния исключения.
+|python-capi-PyErr_GetExcInfo|
+
+Добавлено в версии 3.3.
+
+Изменено в версии 3.11: Аргументы type и traceback больше не используются и
+могут быть NULL. Переводчик теперь выводит их из примера исключения (аргумент
+value). Функция по-прежнему «steals» ссылается на все три аргумента.
+
+*python-doc-c-api-exceptions--signal-handling*
+
+Обработка сигналов
+
+*python-capi-PyErr_CheckSignals*
+
+int PyErr_CheckSignals()
+Часть
+Стабильный ABI
+.
+
+Обработка внешних прерываний, таких как сигналы или активация отладчика,
+обработка которых задерживается до тех пор, пока не будет безопасно запускать
+код Python и/или не будут возникать исключения.
+
+Например, нажатие Ctrl — C вызывает отправку терминалом сигнала signal.SIGINT.
+Эта функция выполняет соответствующий обработчик сигналов Python, что по
+умолчанию повышает исключение KeyboardInterrupt.
+|python-api-signal.SIGINT| |python-api-KeyboardInterrupt|
+
+PyErr_CheckSignals() должен быть назван с помощью долгого кода C достаточно
+часто, чтобы ответ был немедленным для людей.
+
+В настоящее время к числу лиц, выполняющих эту функцию, относятся:
+
+Обработчики сигналов, включая функции Python, зарегистрированные с помощью
+модуля signal.
+|python-api-module-signal|
+
+Обработчики сигналов запускаются только в основной нити главного
+интерпретатора.
+
+(Именно здесь функция получила название: изначально сигналы были единственным
+способом прервать интерпретатор.)
+
+Запуск мусоросборщика, если это необходимо.
+
+Выполняем ожидающий сценарий удаленный отладчик.
+
+Установите исключение, установленное PyThreadState_SetAsyncExc().
+|python-capi-PyThreadState_SetAsyncExc|
+
+Если какой-либо обработчик поднимает исключение, немедленно возвращайте -1 с
+этим набором исключений. Любые оставшиеся прерывания оставляют для обработки
+на следующем вызове PyErr_CheckSignals(), если это необходимо.
+|python-capi-PyErr_CheckSignals|
+
+Если все обработчики успешно заканчивают работу или нет обработчиков для
+запуска, верните 0.
+
+Изменено в версии 3.12: Теперь эта функция может задействовать сборщик мусора.
+
+Изменено в версии 3.14: Эта функция теперь может выполнять сценарий удаленного
+отладчика, если включена удаленная отладка.
+
+Изменено в версии 3.15: Исключение, установленное PyThreadState_SetAsyncExc(),
+теперь повышено.
+|python-capi-PyThreadState_SetAsyncExc|
+
+*python-capi-PyErr_SetInterrupt*
+
+void PyErr_SetInterrupt()
+Часть
+Стабильный ABI
+.
+
+Имитировать эффект приходящего сигнала SIGINT. Это эквивалентно
+PyErr_SetInterruptEx(SIGINT).
+
+Примечание
+
+Эта функция безопасна для асинхронного сигнала. Ее можно назвать без состояние
+прикрепленной нити и от обработчика сигнала C.
+
+*python-capi-PyErr_SetInterruptEx*
+
+int PyErr_SetInterruptEx(int signum)
+Часть
+Стабильный ABI
+начиная с версии 3.10.
+
+Моделируйте эффект приходящего сигнала. В следующий раз, когда
+PyErr_CheckSignals() будет называться, будет называться обработчик сигналов
+Python для заданного номера сигнала.
+|python-capi-PyErr_CheckSignals|
+
+Эта функция может быть вызвана кодом C, который устанавливает собственную
+обработку сигналов и хочет, чтобы обработчики сигналов Python были вызваны,
+как ожидалось, когда запрашивается прерывание (например, когда пользователь
+нажимает Ctrl-C, чтобы прервать операцию).
+
+Если данный сигнал не обрабатывается Python (он был установлен на
+signal.SIG_DFL или signal.SIG_IGN), он будет проигнорирован.
+|python-api-signal.SIG_DFL| |python-api-signal.SIG_IGN|
+
+Если signum находится вне разрешенного диапазона номеров сигналов, -1
+возвращается. В противном случае возвращается 0. Индикатор ошибок этой
+функцией никогда не изменяется.
+
+Примечание
+
+Эта функция безопасна для асинхронного сигнала. Ее можно назвать без состояние
+прикрепленной нити и от обработчика сигнала C.
+
+Добавлено в версии 3.10.
+
+*python-capi-PySignal_SetWakeupFd*
+
+int PySignal_SetWakeupFd(int fd)
+
+Эта утилита определяет дескриптор файла, на который записывается номер сигнала
+в виде одного байта при получении сигнала. fd должен быть неблокирующим. Он
+возвращает предыдущий такой дескриптор файла.
+
+Значение -1 отключает функцию; это начальное состояние. Это эквивалентно
+signal.set_wakeup_fd() в Python, но без какой-либо проверки ошибок. fd должен
+быть действительным дескриптором файла. Функция должна вызываться только из
+основного потока.
+|python-api-signal.set_wakeup_fd|
+
+Изменено в версии 3.5: В Windows функция теперь также поддерживает ручки
+сокетов.
+
+*python-doc-c-api-exceptions--exception-classes*
+
+Классы исключений
+
+*python-capi-PyErr_NewException*
+
+PyObject *PyErr_NewException(const char *name, PyObject *base, PyObject *dict)
+Возвращаемое значение: Новая ссылка.
+Часть
+Стабильный ABI
+.
+
+Эта функция полезности создает и возвращает новый класс исключений. Аргумент
+name должен быть названием нового исключения, строкой C формы
+module.classname. Аргументы base и dict обычно являются NULL. Это создает
+объект класса, полученный из Exception (доступный в C как PyExc_Exception).
+|python-api-Exception| |python-capi-PyExc_Exception|
+
+Атрибут __module__ нового класса устанавливается на первую часть (до последней
+точки) аргумента name, а название класса устанавливается на последнюю часть
+(после последней точки). Аргумент base может использоваться для указания
+альтернативных базовых классов; он может быть либо только одним классом, либо
+набором классов. Аргумент dict может использоваться для указания словаря
+переменных классов и методов.
+|python-api-type.__module__|
+
+*python-capi-PyErr_NewExceptionWithDoc*
+
+PyObject *PyErr_NewExceptionWithDoc(const char *name, const char *doc,
+PyObject *base, PyObject *dict)
+Возвращаемое значение: Новая ссылка.
+Часть
+Стабильный ABI
+.
+
+Как и PyErr_NewException(), за исключением того, что новый класс исключений
+может быть легко дан докструн: если doc не является NULL, он будет
+использоваться в качестве докструн для класса исключений.
+|python-capi-PyErr_NewException|
+
+Добавлено в версии 3.2.
+
+*python-capi-PyExceptionClass_Check*
+
+int PyExceptionClass_Check(PyObject *ob)
+
+Возврат ненулевого, если ob является классом исключений, ноль в противном
+случае.
+
+*python-capi-PyExceptionClass_Name*
+
+const char *PyExceptionClass_Name(PyObject *ob)
+Часть
+Стабильный ABI
+начиная с версии 3.8.
+
+Возвращение tp_name из класса исключений ob.
+|python-capi-PyTypeObject.tp_name|
+
+*python-capi-PyException_HEAD*
+
+PyException_HEAD
+
+Это макрос, включающий базовые поля для объекта исключения.
+
+Это было включено в C API Python по ошибке и не предназначено для
+использования в расширениях.Для создания пользовательских объектов исключения,
+используйте PyErr_NewException() или иным образом создайте класс, наследуемый
+от PyExc_BaseException.
+|python-capi-PyErr_NewException| |python-capi-PyExc_BaseException|
+
+Слегка устарело с версии 3.15.
+
+*python-doc-c-api-exceptions--exception-objects*
+
+Исключение объектов
+
+*python-capi-PyExceptionInstance_Check*
+
+int PyExceptionInstance_Check(PyObject *op)
+
+Вернуть истинно, если op является экземпляром BaseException, ложно в противном
+случае.
+|python-api-BaseException|
+
+*python-capi-PyExceptionInstance_Class*
+
+PyExceptionInstance_Class(op)
+
+эквивалентен Py_TYPE(op).
+|python-capi-Py_TYPE|
+
+*python-capi-PyException_GetTraceback*
+
+PyObject *PyException_GetTraceback(PyObject *ex)
+Возвращаемое значение: Новая ссылка.
+Часть
+Стабильный ABI
+.
+
+Возврат трассировки, связанной с исключением, в качестве новой ссылки,
+доступной с Python через атрибут __traceback__. Если нет трассировки,
+связанной, это возвращает NULL.
+|python-api-BaseException.__traceback__|
+
+*python-capi-PyException_SetTraceback*
+
+int PyException_SetTraceback(PyObject *ex, PyObject *tb)
+Часть
+Стабильный ABI
+.
+
+Установите обратную связь, связанную с исключением tb. Используйте Py_None,
+чтобы очистить его.
+
+*python-capi-PyException_GetContext*
+
+PyObject *PyException_GetContext(PyObject *ex)
+Возвращаемое значение: Новая ссылка.
+Часть
+Стабильный ABI
+.
+
+Возврат контекста (другой исключительный случай, во время обработки которого)
+ex был поднят) связан с исключением в качестве новой ссылки, доступной с
+Python через __context__ Если нет контекста, связанного с этим, это возвращает
+NULL.
+|python-api-BaseException.__context__|
+
+*python-capi-PyException_SetContext*
+
+void PyException_SetContext(PyObject *ex, PyObject *ctx)
+Часть
+Стабильный ABI
+.
+
+Установите контекст, связанный с исключением из ctx. Используйте NULL, чтобы
+очистить его. Нет проверки типа, чтобы убедиться, что ctx является
+исключением. Это «steals» ссылка на ctx.
+
+*python-capi-PyException_GetCause*
+
+PyObject *PyException_GetCause(PyObject *ex)
+Возвращаемое значение: Новая ссылка.
+Часть
+Стабильный ABI
+.
+
+Возврат причины (или пример исключения, или None, установленный raise...
+from...), связанной с исключением в качестве новой ссылки, доступной из Python
+через атрибут __cause__.
+|python-api-BaseException.__cause__|
+
+*python-capi-PyException_SetCause*
+
+void PyException_SetCause(PyObject *ex, PyObject *cause)
+Часть
+Стабильный ABI
+.
+
+Установите причину, связанную с исключением из cause. Используйте NULL, чтобы
+очистить его. Нет проверки типа, чтобы убедиться, что cause является либо
+исключением, либо None. Это «steals» ссылка на cause.
+
+Атрибут __suppress_context__ неявно задается этой функцией True.
+|python-api-BaseException.__suppress_context__|
+
+*python-capi-PyException_GetArgs*
+
+PyObject *PyException_GetArgs(PyObject *ex)
+Возвращаемое значение: Новая ссылка.
+Часть
+Стабильный ABI
+начиная с версии 3.12.
+
+Возврат args исключения ex.
+|python-api-BaseException.args|
+
+*python-capi-PyException_SetArgs*
+
+void PyException_SetArgs(PyObject *ex, PyObject *args)
+Часть
+Стабильный ABI
+начиная с версии 3.12.
+
+Установите args исключения ex в args.
+|python-api-BaseException.args|
+
+*python-capi-PyUnstable_Exc_PrepReraiseStar*
+
+PyObject *PyUnstable_Exc_PrepReraiseStar(PyObject *orig, PyObject *excs)
+Это
+Нестабильный API
+. Это может измениться без предупреждения в минорных выпусках.
+
+Реализуйте часть реализации интерпретатора except*. orig - это первоначальное
+исключение, которое было поймано, а excs - список исключений, которые
+необходимо поднять. Этот список содержит необработанную часть orig, если
+таковые имеются, а также исключения, которые были подняты из положений except*
+(так что они имеют обратную связь от orig) и те, которые были пересмотрены (и
+имеют ту же обратную связь, что и orig). Верните ExceptionGroup, который
+должен быть пересмотрен в конце, или None, если нет ничего, чтобы поднять.
+|python-api-ExceptionGroup|
+
+Добавлено в версии 3.12.
+
+*python-doc-c-api-exceptions--unicode-exception-objects*
+
+Unicode исключительные объекты
+
+Следующие функции используются для создания и изменения исключений Unicode из
+C.
+
+*python-capi-PyUnicodeDecodeError_Create*
+
+PyObject *PyUnicodeDecodeError_Create(const char *encoding, const char
+*object, Py_ssize_t length, Py_ssize_t start, Py_ssize_t end, const char
+*reason)
+Возвращаемое значение: Новая ссылка.
+Часть
+Стабильный ABI
+.
+
+Создайте объект UnicodeDecodeError с атрибутами encoding, object, length,
+start, end и reason. encoding и reason являются кодируемыми строками UTF-8.
+|python-api-UnicodeDecodeError|
+
+*python-capi-PyUnicodeDecodeError_GetEncoding*
+
+PyObject *PyUnicodeDecodeError_GetEncoding(PyObject *exc)
+
+*python-capi-PyUnicodeEncodeError_GetEncoding*
+
+PyObject *PyUnicodeEncodeError_GetEncoding(PyObject *exc)
+Возвращаемое значение: Новая ссылка.
+Часть
+Стабильный ABI
+.
+
+Возврат атрибута encoding данного объекта исключения.
+
+*python-capi-PyUnicodeDecodeError_GetObject*
+
+PyObject *PyUnicodeDecodeError_GetObject(PyObject *exc)
+
+*python-capi-PyUnicodeEncodeError_GetObject*
+
+PyObject *PyUnicodeEncodeError_GetObject(PyObject *exc)
+
+*python-capi-PyUnicodeTranslateError_GetObject*
+
+PyObject *PyUnicodeTranslateError_GetObject(PyObject *exc)
+Возвращаемое значение: Новая ссылка.
+Часть
+Стабильный ABI
+.
+
+Возврат атрибута object данного объекта исключения.
+
+*python-capi-PyUnicodeDecodeError_GetStart*
+
+int PyUnicodeDecodeError_GetStart(PyObject *exc, Py_ssize_t *start)
+
+*python-capi-PyUnicodeEncodeError_GetStart*
+
+int PyUnicodeEncodeError_GetStart(PyObject *exc, Py_ssize_t *start)
+
+*python-capi-PyUnicodeTranslateError_GetStart*
+
+int PyUnicodeTranslateError_GetStart(PyObject *exc, Py_ssize_t *start)
+Часть
+Стабильный ABI
+.
+
+Получите атрибут start данного объекта исключения и поместите его в *старт.
+start не должен быть NULL. Возврат 0 на успех, -1 на неудачу.
+
+Если UnicodeError.object является пустой последовательностью, то полученный
+start является 0. В противном случае он срезается до [0, len(object) - 1].
+|python-api-UnicodeError.object|
+
+См. также
+
+UnicodeError.start
+|python-api-UnicodeError.start|
+
+*python-capi-PyUnicodeDecodeError_SetStart*
+
+int PyUnicodeDecodeError_SetStart(PyObject *exc, Py_ssize_t start)
+
+*python-capi-PyUnicodeEncodeError_SetStart*
+
+int PyUnicodeEncodeError_SetStart(PyObject *exc, Py_ssize_t start)
+
+*python-capi-PyUnicodeTranslateError_SetStart*
+
+int PyUnicodeTranslateError_SetStart(PyObject *exc, Py_ssize_t start)
+Часть
+Стабильный ABI
+.
+
+Установите атрибут start данного объекта исключения на start. Возврат 0 на
+успех, -1 на неудачу.
+
+Примечание
+
+При прохождении отрицательного start не возникает исключения, соответствующие
+геттеры не будут рассматривать его как относительное смещение.
+
+*python-capi-PyUnicodeDecodeError_GetEnd*
+
+int PyUnicodeDecodeError_GetEnd(PyObject *exc, Py_ssize_t *end)
+
+*python-capi-PyUnicodeEncodeError_GetEnd*
+
+int PyUnicodeEncodeError_GetEnd(PyObject *exc, Py_ssize_t *end)
+
+*python-capi-PyUnicodeTranslateError_GetEnd*
+
+int PyUnicodeTranslateError_GetEnd(PyObject *exc, Py_ssize_t *end)
+Часть
+Стабильный ABI
+.
+
+Получите атрибут end данного объекта исключения и поместите его в *end. end не
+должен быть NULL. Возврат 0 на успех, -1 на неудачу.
+
+Если UnicodeError.object является пустой последовательностью, то полученный
+end является 0. В противном случае он срезается до [1, len(object)].
+|python-api-UnicodeError.object|
+
+*python-capi-PyUnicodeDecodeError_SetEnd*
+
+int PyUnicodeDecodeError_SetEnd(PyObject *exc, Py_ssize_t end)
+
+*python-capi-PyUnicodeEncodeError_SetEnd*
+
+int PyUnicodeEncodeError_SetEnd(PyObject *exc, Py_ssize_t end)
+
+*python-capi-PyUnicodeTranslateError_SetEnd*
+
+int PyUnicodeTranslateError_SetEnd(PyObject *exc, Py_ssize_t end)
+Часть
+Стабильный ABI
+.
+
+Установите атрибут end данного объекта исключения на end. Возврат 0 на успех,
+-1 на неудачу.
+
+См. также
+
+UnicodeError.end
+|python-api-UnicodeError.end|
+
+*python-capi-PyUnicodeDecodeError_GetReason*
+
+PyObject *PyUnicodeDecodeError_GetReason(PyObject *exc)
+
+*python-capi-PyUnicodeEncodeError_GetReason*
+
+PyObject *PyUnicodeEncodeError_GetReason(PyObject *exc)
+
+*python-capi-PyUnicodeTranslateError_GetReason*
+
+PyObject *PyUnicodeTranslateError_GetReason(PyObject *exc)
+Возвращаемое значение: Новая ссылка.
+Часть
+Стабильный ABI
+.
+
+Возврат атрибута reason данного объекта исключения.
+
+*python-capi-PyUnicodeDecodeError_SetReason*
+
+int PyUnicodeDecodeError_SetReason(PyObject *exc, const char *reason)
+
+*python-capi-PyUnicodeEncodeError_SetReason*
+
+int PyUnicodeEncodeError_SetReason(PyObject *exc, const char *reason)
+
+*python-capi-PyUnicodeTranslateError_SetReason*
+
+int PyUnicodeTranslateError_SetReason(PyObject *exc, const char *reason)
+Часть
+Стабильный ABI
+.
+
+Установите атрибут reason данного объекта исключения на reason. Возврат 0 на
+успех, -1 на неудачу.
+
+*python-doc-c-api-exceptions--recursion-control*
+
+Рекурсионный контроль
+
+Эти две функции обеспечивают способ выполнения безопасных рекурсивных вызовов
+на уровне C, как в ядре, так и в модулях расширения. Они необходимы, если
+рекурсивный код не обязательно вызывает код Python (который автоматически
+отслеживает глубину рекурсии). Они также не нужны для реализаций tp_call,
+потому что протокол вызова заботится об обработке рекурсии.
+|python-doc-c-api-call|
+
+*python-capi-Py_EnterRecursiveCall*
+
+int Py_EnterRecursiveCall(const char *where)
+Часть
+Стабильный ABI
+начиная с версии 3.9.
+
+Отмечает точку, в которой должен быть выполнен рекурсивный вызов уровня С.
+
+Затем функция проверяет, достигнут ли предел стека. Если это так,
+устанавливается RecursionError и возвращается ненулевое значение. В противном
+случае возвращается ноль.
+|python-api-RecursionError|
+
+Проверка основана на оставшемся пространстве стека C текущей нити, а не на
+количестве вызовов, поэтому на нее не влияют Py_SetRecursionLimit() и
+sys.setrecursionlimit().
+|python-capi-Py_SetRecursionLimit| |python-api-sys.setrecursionlimit|
+
+where должен быть кодируемой строкой UTF-8, такой как " in instance check",
+которая должна быть сцеплена с сообщением RecursionError, вызванным пределом
+глубины рекурсии.
+|python-api-RecursionError|
+
+См. также
+
+Функция PyUnstable_ThreadState_SetStackProtection().
+|python-capi-PyUnstable_ThreadState_SetStackProtection|
+
+Изменено в версии 3.9: Эта функция теперь доступна и в ограниченный API.
+|python-doc-c-api-stable|
+
+Изменено в версии 3.14: Проверка основана на оставшемся пространстве стека С.
+Ранее использовался отдельный счетчик вызовов уровня С.
+
+*python-capi-Py_LeaveRecursiveCall*
+
+void Py_LeaveRecursiveCall(void)
+Часть
+Стабильный ABI
+начиная с версии 3.9.
+
+Заканчивается Py_EnterRecursiveCall(). Должен быть вызван один раз для каждого
+вызова successful Py_EnterRecursiveCall().
+|python-capi-Py_EnterRecursiveCall|
+
+Изменено в версии 3.9: Эта функция теперь доступна и в ограниченный API.
+|python-doc-c-api-stable|
+
+Правильное внедрение tp_repr для типов контейнеров требует специальной
+рекурсионной обработки. Помимо защиты стека, tp_repr также должен отслеживать
+объекты для предотвращения циклов. Следующие две функции облегчают эту
+функциональность. Фактически, это эквивалент C @reprlib.recursive_repr.
+|python-capi-PyTypeObject.tp_repr| |python-api-reprlib.recursive_repr|
+
+*python-capi-Py_ReprEnter*
+
+int Py_ReprEnter(PyObject *object)
+Часть
+Стабильный ABI
+.
+
+Называется в начале реализации tp_repr для обнаружения циклов.
+|python-capi-PyTypeObject.tp_repr|
+
+Если объект уже обработан, функция возвращает положительное целое число. В
+этом случае реализация tp_repr должна возвращать объект строки, указывающий
+цикл. В качестве примеров объекты dict возвращают {...}, а объекты list
+возвращают [...].
+|python-capi-PyTypeObject.tp_repr| |python-api-dict| |python-api-list|
+
+Функция вернет отрицательное целое число, если будет достигнут предел
+рекурсии.В этом случае реализация tp_repr должна обычно возвращать NULL.
+|python-capi-PyTypeObject.tp_repr|
+
+В противном случае функция возвращается на нулевую отметку, и реализация
+tp_repr может продолжаться нормально.
+|python-capi-PyTypeObject.tp_repr|
+
+*python-capi-Py_ReprLeave*
+
+void Py_ReprLeave(PyObject *object)
+Часть
+Стабильный ABI
+.
+
+Заканчивается Py_ReprEnter().Должен быть вызван один раз для каждого вызова
+Py_ReprEnter(), который возвращается нулевым.
+|python-capi-Py_ReprEnter|
+
+*python-capi-Py_GetRecursionLimit*
+
+int Py_GetRecursionLimit(void)
+Часть
+Стабильный ABI
+.
+
+Получить предел рекурсии для текущего интерпретатора. Его можно установить с
+Py_SetRecursionLimit(). Предел рекурсии не позволяет стеку интерпретатора
+Python бесконечно расти.
+|python-capi-Py_SetRecursionLimit|
+
+Эта функция не может выйти из строя, и абонент должен держать состояние
+прикрепленной нити.
+
+См. также
+
+sys.getrecursionlimit()
+|python-api-sys.getrecursionlimit|
+
+*python-capi-Py_SetRecursionLimit*
+
+void Py_SetRecursionLimit(int new_limit)
+Часть
+Стабильный ABI
+.
+
+Установите лимит рекурсии для текущего переводчика.
+
+Эта функция не может выйти из строя, и абонент должен держать состояние
+прикрепленной нити.
+
+См. также
+
+sys.setrecursionlimit()
+|python-api-sys.setrecursionlimit|
+
+*python-doc-c-api-exceptions--exception-and-warning-types*
+
+Исключения и виды предупреждений
+
+Все стандартные исключения и предупреждающие категории Python доступны в виде
+глобальных переменных, имена которых PyExc_, за которыми следует имя
+исключения Python. Они имеют тип PyObject *; все они являются объектами
+класса.
+|python-capi-PyObject|
+
+Для полноты, вот все переменные:
+
+*python-doc-c-api-exceptions--exception-types*
+
+Типы исключений
+
+Эти указатели являются частью Стабильный ABI с момента версии в столбце S.ABI
+(или с 3.2, когда S.ABI пуст). Исключения, отмеченные N/A, являются not частью
+стабильного ABI.
+|python-doc-c-api-stable|
+
+Имя С
+
+САБИ
+
+Python имя
+
+*python-capi-PyExc_BaseException*
+
+PyObject *PyExc_BaseException
+
+BaseException
+|python-api-BaseException|
+
+*python-capi-PyExc_BaseExceptionGroup*
+
+PyObject *PyExc_BaseExceptionGroup
+
+3.11
+
+BaseExceptionGroup
+|python-api-BaseExceptionGroup|
+
+*python-capi-PyExc_Exception*
+
+PyObject *PyExc_Exception
+
+Exception
+|python-api-Exception|
+
+*python-capi-PyExc_ArithmeticError*
+
+PyObject *PyExc_ArithmeticError
+
+ArithmeticError
+|python-api-ArithmeticError|
+
+*python-capi-PyExc_AssertionError*
+
+PyObject *PyExc_AssertionError
+
+AssertionError
+|python-api-AssertionError|
+
+*python-capi-PyExc_AttributeError*
+
+PyObject *PyExc_AttributeError
+
+AttributeError
+|python-api-AttributeError|
+
+*python-capi-PyExc_BlockingIOError*
+
+PyObject *PyExc_BlockingIOError
+
+3.7
+
+BlockingIOError
+|python-api-BlockingIOError|
+
+*python-capi-PyExc_BrokenPipeError*
+
+PyObject *PyExc_BrokenPipeError
+
+3.7
+
+BrokenPipeError
+|python-api-BrokenPipeError|
+
+*python-capi-PyExc_BufferError*
+
+PyObject *PyExc_BufferError
+
+BufferError
+|python-api-BufferError|
+
+*python-capi-PyExc_ChildProcessError*
+
+PyObject *PyExc_ChildProcessError
+
+3.7
+
+ChildProcessError
+|python-api-ChildProcessError|
+
+*python-capi-PyExc_ConnectionAbortedError*
+
+PyObject *PyExc_ConnectionAbortedError
+
+3.7
+
+ConnectionAbortedError
+|python-api-ConnectionAbortedError|
+
+*python-capi-PyExc_ConnectionError*
+
+PyObject *PyExc_ConnectionError
+
+3.7
+
+ConnectionError
+|python-api-ConnectionError|
+
+*python-capi-PyExc_ConnectionRefusedError*
+
+PyObject *PyExc_ConnectionRefusedError
+
+3.7
+
+ConnectionRefusedError
+|python-api-ConnectionRefusedError|
+
+*python-capi-PyExc_ConnectionResetError*
+
+PyObject *PyExc_ConnectionResetError
+
+3.7
+
+ConnectionResetError
+|python-api-ConnectionResetError|
+
+*python-capi-PyExc_EOFError*
+
+PyObject *PyExc_EOFError
+
+EOFError
+|python-api-EOFError|
+
+*python-capi-PyExc_FileExistsError*
+
+PyObject *PyExc_FileExistsError
+
+3.7
+
+FileExistsError
+|python-api-FileExistsError|
+
+*python-capi-PyExc_FileNotFoundError*
+
+PyObject *PyExc_FileNotFoundError
+
+3.7
+
+FileNotFoundError
+|python-api-FileNotFoundError|
+
+*python-capi-PyExc_FloatingPointError*
+
+PyObject *PyExc_FloatingPointError
+
+FloatingPointError
+|python-api-FloatingPointError|
+
+*python-capi-PyExc_GeneratorExit*
+
+PyObject *PyExc_GeneratorExit
+
+GeneratorExit
+|python-api-GeneratorExit|
+
+*python-capi-PyExc_ImportCycleError*
+
+PyObject *PyExc_ImportCycleError
+
+N/A
+
+ImportCycleError
+|python-api-ImportCycleError|
+
+*python-capi-PyExc_ImportError*
+
+PyObject *PyExc_ImportError
+
+ImportError
+|python-api-ImportError|
+
+*python-capi-PyExc_IndentationError*
+
+PyObject *PyExc_IndentationError
+
+IndentationError
+|python-api-IndentationError|
+
+*python-capi-PyExc_IndexError*
+
+PyObject *PyExc_IndexError
+
+IndexError
+|python-api-IndexError|
+
+*python-capi-PyExc_InterruptedError*
+
+PyObject *PyExc_InterruptedError
+
+3.7
+
+InterruptedError
+|python-api-InterruptedError|
+
+*python-capi-PyExc_IsADirectoryError*
+
+PyObject *PyExc_IsADirectoryError
+
+3.7
+
+IsADirectoryError
+|python-api-IsADirectoryError|
+
+*python-capi-PyExc_KeyError*
+
+PyObject *PyExc_KeyError
+
+KeyError
+|python-api-KeyError|
+
+*python-capi-PyExc_KeyboardInterrupt*
+
+PyObject *PyExc_KeyboardInterrupt
+
+KeyboardInterrupt
+|python-api-KeyboardInterrupt|
+
+*python-capi-PyExc_LookupError*
+
+PyObject *PyExc_LookupError
+
+LookupError
+|python-api-LookupError|
+
+*python-capi-PyExc_MemoryError*
+
+PyObject *PyExc_MemoryError
+
+MemoryError
+|python-api-MemoryError|
+
+*python-capi-PyExc_ModuleNotFoundError*
+
+PyObject *PyExc_ModuleNotFoundError
+
+3.6
+
+ModuleNotFoundError
+|python-api-ModuleNotFoundError|
+
+*python-capi-PyExc_NameError*
+
+PyObject *PyExc_NameError
+
+NameError
+|python-api-NameError|
+
+*python-capi-PyExc_NotADirectoryError*
+
+PyObject *PyExc_NotADirectoryError
+
+3.7
+
+NotADirectoryError
+|python-api-NotADirectoryError|
+
+*python-capi-PyExc_NotImplementedError*
+
+PyObject *PyExc_NotImplementedError
+
+NotImplementedError
+|python-api-NotImplementedError|
+
+*python-capi-PyExc_OSError*
+
+PyObject *PyExc_OSError
+
+OSError
+|python-api-OSError|
+
+*python-capi-PyExc_OverflowError*
+
+PyObject *PyExc_OverflowError
+
+OverflowError
+|python-api-OverflowError|
+
+*python-capi-PyExc_PermissionError*
+
+PyObject *PyExc_PermissionError
+
+3.7
+
+PermissionError
+|python-api-PermissionError|
+
+*python-capi-PyExc_ProcessLookupError*
+
+PyObject *PyExc_ProcessLookupError
+
+3.7
+
+ProcessLookupError
+|python-api-ProcessLookupError|
+
+*python-capi-PyExc_PythonFinalizationError*
+
+PyObject *PyExc_PythonFinalizationError
+
+PythonFinalizationError
+|python-api-PythonFinalizationError|
+
+*python-capi-PyExc_RecursionError*
+
+PyObject *PyExc_RecursionError
+
+3.7
+
+RecursionError
+|python-api-RecursionError|
+
+*python-capi-PyExc_ReferenceError*
+
+PyObject *PyExc_ReferenceError
+
+ReferenceError
+|python-api-ReferenceError|
+
+*python-capi-PyExc_RuntimeError*
+
+PyObject *PyExc_RuntimeError
+
+RuntimeError
+|python-api-RuntimeError|
+
+*python-capi-PyExc_StopAsyncIteration*
+
+PyObject *PyExc_StopAsyncIteration
+
+3.7
+
+StopAsyncIteration
+|python-api-StopAsyncIteration|
+
+*python-capi-PyExc_StopIteration*
+
+PyObject *PyExc_StopIteration
+
+StopIteration
+|python-api-StopIteration|
+
+*python-capi-PyExc_SyntaxError*
+
+PyObject *PyExc_SyntaxError
+
+SyntaxError
+|python-api-SyntaxError|
+
+*python-capi-PyExc_SystemError*
+
+PyObject *PyExc_SystemError
+
+SystemError
+|python-api-SystemError|
+
+*python-capi-PyExc_SystemExit*
+
+PyObject *PyExc_SystemExit
+
+SystemExit
+|python-api-SystemExit|
+
+*python-capi-PyExc_TabError*
+
+PyObject *PyExc_TabError
+
+TabError
+|python-api-TabError|
+
+*python-capi-PyExc_TimeoutError*
+
+PyObject *PyExc_TimeoutError
+
+3.7
+
+TimeoutError
+|python-api-TimeoutError|
+
+*python-capi-PyExc_TypeError*
+
+PyObject *PyExc_TypeError
+
+TypeError
+|python-api-TypeError|
+
+*python-capi-PyExc_UnboundLocalError*
+
+PyObject *PyExc_UnboundLocalError
+
+UnboundLocalError
+|python-api-UnboundLocalError|
+
+*python-capi-PyExc_UnicodeDecodeError*
+
+PyObject *PyExc_UnicodeDecodeError
+
+UnicodeDecodeError
+|python-api-UnicodeDecodeError|
+
+*python-capi-PyExc_UnicodeEncodeError*
+
+PyObject *PyExc_UnicodeEncodeError
+
+UnicodeEncodeError
+|python-api-UnicodeEncodeError|
+
+*python-capi-PyExc_UnicodeError*
+
+PyObject *PyExc_UnicodeError
+
+UnicodeError
+|python-api-UnicodeError|
+
+*python-capi-PyExc_UnicodeTranslateError*
+
+PyObject *PyExc_UnicodeTranslateError
+
+UnicodeTranslateError
+|python-api-UnicodeTranslateError|
+
+*python-capi-PyExc_ValueError*
+
+PyObject *PyExc_ValueError
+
+ValueError
+|python-api-ValueError|
+
+*python-capi-PyExc_ZeroDivisionError*
+
+PyObject *PyExc_ZeroDivisionError
+
+ZeroDivisionError
+|python-api-ZeroDivisionError|
+
+Добавлено в версии 3.3: PyExc_BlockingIOError, PyExc_BrokenPipeError,
+PyExc_ChildProcessError, PyExc_ConnectionError, PyExc_ConnectionAbortedError,
+PyExc_ConnectionRefusedError, PyExc_ConnectionResetError,
+PyExc_FileExistsError, PyExc_FileNotFoundError, PyExc_InterruptedError,
+PyExc_IsADirectoryError, PyExc_NotADirectoryError, PyExc_PermissionError,
+PyExc_ProcessLookupError и PyExc_TimeoutError были представлены после PEP
+3151.
+|python-capi-PyExc_BlockingIOError| |python-capi-PyExc_BrokenPipeError|
+|python-capi-PyExc_ChildProcessError| |python-capi-PyExc_ConnectionError|
+|python-capi-PyExc_ConnectionAbortedError|
+|python-capi-PyExc_ConnectionRefusedError|
+|python-capi-PyExc_ConnectionResetError| |python-capi-PyExc_FileExistsError|
+|python-capi-PyExc_FileNotFoundError| |python-capi-PyExc_InterruptedError|
+|python-capi-PyExc_IsADirectoryError| |python-capi-PyExc_NotADirectoryError|
+|python-capi-PyExc_PermissionError| |python-capi-PyExc_ProcessLookupError|
+|python-capi-PyExc_TimeoutError|
+
+Добавлено в версии 3.5: PyExc_StopAsyncIteration и PyExc_RecursionError.
+|python-capi-PyExc_StopAsyncIteration| |python-capi-PyExc_RecursionError|
+
+Добавлено в версии 3.6: PyExc_ModuleNotFoundError.
+|python-capi-PyExc_ModuleNotFoundError|
+
+Добавлено в версии 3.11: PyExc_BaseExceptionGroup.
+|python-capi-PyExc_BaseExceptionGroup|
+
+*python-doc-c-api-exceptions--oserror-aliases*
+
+Озерные псевдонимы
+
+Ниже приведены псевдонимы совместимости с PyExc_OSError.
+|python-capi-PyExc_OSError|
+
+Изменено в версии 3.3: Эти псевдонимы раньше были отдельными типами
+исключений.
+
+Имя С
+
+Python имя
+
+Заметки
+
+*python-capi-PyExc_EnvironmentError*
+
+PyObject *PyExc_EnvironmentError
+Часть
+Стабильный ABI
+.
+
+OSError
+|python-api-OSError|
+
+*python-capi-PyExc_IOError*
+
+PyObject *PyExc_IOError
+Часть
+Стабильный ABI
+.
+
+OSError
+|python-api-OSError|
+
+*python-capi-PyExc_WindowsError*
+
+PyObject *PyExc_WindowsError
+Часть
+Стабильный ABI
+on Windows начиная с версии 3.7.
+
+OSError
+|python-api-OSError|
+
+[win]
+|python-doc-c-api-exceptions|
+
+Примечания:
+
+[
+win
+]
+
+PyExc_WindowsError определяется только в Windows; защитить код, который
+использует это, проверяя, что макропроцессор MS_WINDOWS определен.
+
+*python-doc-c-api-exceptions--warning-types*
+
+Типы предупреждений
+
+Эти указатели являются частью Стабильный ABI с момента версии в столбце S.ABI
+(или с 3.2, когда S.ABI пуст).
+|python-doc-c-api-stable|
+
+Имя С
+
+САБИ
+
+Python имя
+
+*python-capi-PyExc_Warning*
+
+PyObject *PyExc_Warning
+
+Warning
+|python-api-Warning|
+
+*python-capi-PyExc_BytesWarning*
+
+PyObject *PyExc_BytesWarning
+
+BytesWarning
+|python-api-BytesWarning|
+
+*python-capi-PyExc_DeprecationWarning*
+
+PyObject *PyExc_DeprecationWarning
+
+DeprecationWarning
+|python-api-DeprecationWarning|
+
+*python-capi-PyExc_EncodingWarning*
+
+PyObject *PyExc_EncodingWarning
+
+3.10
+
+EncodingWarning
+|python-api-EncodingWarning|
+
+*python-capi-PyExc_FutureWarning*
+
+PyObject *PyExc_FutureWarning
+
+FutureWarning
+|python-api-FutureWarning|
+
+*python-capi-PyExc_ImportWarning*
+
+PyObject *PyExc_ImportWarning
+
+ImportWarning
+|python-api-ImportWarning|
+
+*python-capi-PyExc_PendingDeprecationWarning*
+
+PyObject *PyExc_PendingDeprecationWarning
+
+PendingDeprecationWarning
+|python-api-PendingDeprecationWarning|
+
+*python-capi-PyExc_ResourceWarning*
+
+PyObject *PyExc_ResourceWarning
+
+3.7
+
+ResourceWarning
+|python-api-ResourceWarning|
+
+*python-capi-PyExc_RuntimeWarning*
+
+PyObject *PyExc_RuntimeWarning
+
+RuntimeWarning
+|python-api-RuntimeWarning|
+
+*python-capi-PyExc_SyntaxWarning*
+
+PyObject *PyExc_SyntaxWarning
+
+SyntaxWarning
+|python-api-SyntaxWarning|
+
+*python-capi-PyExc_UnicodeWarning*
+
+PyObject *PyExc_UnicodeWarning
+
+UnicodeWarning
+|python-api-UnicodeWarning|
+
+*python-capi-PyExc_UserWarning*
+
+PyObject *PyExc_UserWarning
+
+UserWarning
+|python-api-UserWarning|
+
+Добавлено в версии 3.2: PyExc_ResourceWarning.
+|python-capi-PyExc_ResourceWarning|
+
+Добавлено в версии 3.10: PyExc_EncodingWarning.
+|python-capi-PyExc_EncodingWarning|
+
+*python-doc-c-api-exceptions--tracebacks*
+
+Трейсбэкс
+
+*python-capi-PyTraceBack_Type*
+
+PyTypeObject PyTraceBack_Type
+Часть
+Стабильный ABI
+.
+
+Тип объекта для объектов трассировки. Это доступно как types.TracebackType в
+слое Python.
+|python-api-types.TracebackType|
+
+*python-capi-PyTraceBack_Check*
+
+int PyTraceBack_Check(PyObject *op)
+
+Вернуть истинно, если op является объектом трассировки, ложно иначе. Эта
+функция не учитывает подтипы.
+
+*python-capi-PyTraceBack_Here*
+
+int PyTraceBack_Here(PyFrameObject *f)
+Часть
+Стабильный ABI
+.
+
+Замените атрибут __traceback__ на текущем исключении новым индикатором,
+предваряющим f к существующей цепи.
+|python-api-BaseException.__traceback__|
+
+Называть эту функцию без исключения набором — неопределенное поведение.
+
+Эта функция возвращает 0 на успех, и возвращает -1 с исключением,
+установленным на неудачу.
+
+*python-capi-PyTraceBack_Print*
+
+int PyTraceBack_Print(PyObject *tb, PyObject *f)
+Часть
+Стабильный ABI
+.
+
+Запишите в файл f трассбэк tb.
+
+Эта функция возвращает 0 на успех, и возвращает -1 с исключением,
+установленным на неудачу.
+
+*python-capi-PyUnstable_DumpTraceback*
+
+const char *PyUnstable_DumpTraceback(int fd, PyThreadState *tstate)
+Это
+Нестабильный API
+. Это может измениться без предупреждения в минорных выпусках.
+
+Напишите в файл fd след стека Python в tstate. Формат выглядит так:
+
+>
+    Traceback (most recent call first):
+      File "xxx", line xxx in <xxx>
+      File "xxx", line xxx in <xxx>
+      ...
+      File "xxx", line xxx in <xxx>
+<
+
+Эта функция предназначена для отладки ситуаций, таких как сегфолты, фатальные
+ошибки и тому подобное. Файл и имена функций, которые он выводит, кодируются в
+ASCII с помощью backslashreplace и усечены до 500 символов. Он записывает
+только первые 100 кадров; дальнейшие кадры усечены линией....
+
+Эта функция возвращает NULL на успех или сообщение об ошибке на ошибку.
+
+Эта функция предназначена для использования в сценариях аварий, таких как
+обработчики сигналов для SIGSEGV, где интерпретатор может находиться в
+непоследовательном состоянии. Учитывая, что он считывает структуры данных
+интерпретатора, которые могут быть частично изменены, функция может
+производить неполный вывод или даже сама может сбой.
+
+Звонящий не должен держать состояние прикрепленной нити, и tstate не должен
+быть прикреплен.
+
+Добавлено в версии 3.15.
+
+*python-capi-PyUnstable_DumpTracebackThreads*
+
+const char *PyUnstable_DumpTracebackThreads(int fd, PyInterpreterState
+*interp, PyThreadState *current_tstate, Py_ssize_t max_threads)
+Это
+Нестабильный API
+. Это может измениться без предупреждения в минорных выпусках.
+
+Запишите следы всех потоков Python в interp в файл fd.
+
+Если interp является NULL, то эта функция попытается идентифицировать текущий
+интерпретатор с помощью хранилища, специфичного для потока. Если это
+невозможно, она вернет ошибку.
+
+Если current_tstate не является NULL, то он будет использоваться для
+идентификации текущего потока в письменном выходе. Если это NULL, то эта
+функция будет идентифицировать текущий поток с помощью хранилища, специфичного
+для потока. Это не ошибка, если функция не может получить текущее состояние
+потока Python.
+
+Эта функция возвращает NULL на успех или сообщение об ошибке на ошибку.
+
+Эта функция предназначена для отладки ситуаций, таких как сегфолты, фатальные
+ошибки и тому подобное. Она вызывает PyUnstable_DumpTraceback() для каждого
+потока. Она записывает только следы первых потоков max_threads, дальнейший
+вывод усечен линией.... Если max_threads равен 0, функция будет использовать
+значение по умолчанию 100 для аргумента.
+|python-capi-PyUnstable_DumpTraceback|
+
+Эта функция предназначена для использования в сценариях аварий, таких как
+обработчики сигналов для SIGSEGV, где интерпретатор может находиться в
+непоследовательном состоянии. Учитывая, что он считывает структуры данных
+интерпретатора, которые могут быть частично изменены, функция может
+производить неполный вывод или даже сама может сбой.
+
+Звонящий не должен держать состояние прикрепленной нити, и current_tstate не
+должен быть прикреплен.
+
+Предупреждение
+
+На свободная постройка эта функция не является безвредной. Если другой поток
+удаляет свой состояние потока, пока эта функция называется, процесс, скорее
+всего, сорвется.
+
+Добавлено в версии 3.15.
+
+
+vim:tw=78:ts=8:ft=help:norl:

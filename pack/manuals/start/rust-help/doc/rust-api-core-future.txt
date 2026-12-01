@@ -1,0 +1,913 @@
+Rust 1.100.0  |rust-help|  |rust-coverage|
+
+============================================================================
+*rust-api-core::future::async_drop_in_place*
+core::future::async_drop_in_place
+
+>
+    pub async unsafe fn async_drop_in_place<T: ?Sized>(_to_drop: &mut T)
+<
+
+ ⁇  Это ночной эксперимент API. (async_drop # 126482)
+
+🔬This is a nightly-only experimental API. (async_drop #126482)
+
+Async drop.
+
+Условия безопасности ~
+
+The pointer _to_drop must be valid for both reads and writes, not only for
+the duration of this function call, but also until the returned future has
+completed. See ptr::drop_in_place for additional safety concerns.
+
+|rust-api-core::ptr::drop_in_place|
+
+============================================================================
+*rust-api-core::future::pending*
+core::future::pending
+
+Создает будущее, которое никогда не решается, представляя вычисления,
+которые никогда не заканчиваются.
+
+>
+    pub fn pending<T>() -> Pending<T> ⓘ
+<
+
+Creates a future which never resolves, representing a computation that never
+finishes.
+
+Примеры ~
+
+>
+    use std::future;
+    
+    let future = future::pending();
+    let () = future.await;
+    unreachable!();
+<
+
+============================================================================
+*rust-api-core::future::poll_fn*
+core::future::poll_fn
+
+Создает будущее, которое обернет функцию, возвращающую `Poll`.
+
+>
+    pub fn poll_fn<T, F>(f: F) -> PollFn<F> ⓘwhere
+        F: FnMut(&mut Context<'_>) -> Poll<T>,
+<
+
+Creates a future that wraps a function returning Poll.
+
+|rust-api-core::task::Poll|
+
+Polling the future delegates to the wrapped function. If the returned future
+is pinned, then the captured environment of the wrapped function is also
+pinned in-place, so as long as the closure does not move out of its captures
+it can soundly create pinned references to them.
+
+Примеры ~
+
+>
+    use core::future::poll_fn;
+    use std::task::{Context, Poll};
+    
+    fn read_line(_cx: &mut Context<'_>) -> Poll<String> {
+        Poll::Ready("Hello, World!".into())
+    }
+    
+    let read_future = poll_fn(read_line);
+    assert_eq!(read_future.await, "Hello, World!".to_owned());
+<
+
+Capturing a pinned state ~
+
+Example of a closure wrapping inner futures:
+
+>
+    use core::future::{self, Future};
+    use core::task::Poll;
+    
+    /// Resolves to the first future that completes. In the event of a tie, `a` wins.
+    fn naive_select<T>(
+        a: impl Future<Output = T>,
+        b: impl Future<Output = T>,
+    ) -> impl Future<Output = T>
+    {
+        let (mut a, mut b) = (Box::pin(a), Box::pin(b));
+        future::poll_fn(move |cx| {
+            if let Poll::Ready(r) = a.as_mut().poll(cx) {
+                Poll::Ready(r)
+            } else if let Poll::Ready(r) = b.as_mut().poll(cx) {
+                Poll::Ready(r)
+            } else {
+                Poll::Pending
+            }
+        })
+    }
+    
+    let a = async { 42 };
+    let b = future::pending();
+    let v = naive_select(a, b).await;
+    assert_eq!(v, 42);
+    
+    let a = future::pending();
+    let b = async { 27 };
+    let v = naive_select(a, b).await;
+    assert_eq!(v, 27);
+    
+    let a = async { 42 };
+    let b = async { 27 };
+    let v = naive_select(a, b).await;
+    assert_eq!(v, 42); // biased towards `a` in case of tie!
+<
+
+This time without Box::pinning:
+
+|rust-api-std::boxed::Box::pin|
+
+>
+    use core::future::{self, Future};
+    use core::pin::pin;
+    use core::task::Poll;
+    
+    /// Resolves to the first future that completes. In the event of a tie, `a` wins.
+    fn naive_select<T>(
+        a: impl Future<Output = T>,
+        b: impl Future<Output = T>,
+    ) -> impl Future<Output = T>
+    {
+        async {
+            let (mut a, mut b) = (pin!(a), pin!(b));
+            future::poll_fn(move |cx| {
+                if let Poll::Ready(r) = a.as_mut().poll(cx) {
+                    Poll::Ready(r)
+                } else if let Poll::Ready(r) = b.as_mut().poll(cx) {
+                    Poll::Ready(r)
+                } else {
+                    Poll::Pending
+                }
+            }).await
+        }
+    }
+    
+    let a = async { 42 };
+    let b = future::pending();
+    let v = naive_select(a, b).await;
+    assert_eq!(v, 42);
+<
+
+• Notice how, by virtue of being in an async context, we have been able to
+make the pin! macro work, thereby avoiding any need for the unsafe
+Pin::new_unchecked(&mut fut) constructor.
+
+|rust-api-core::pin::pin|  |rust-api-core::pin::Pin::new_unchecked|
+
+============================================================================
+*rust-api-core::future::ready*
+core::future::ready
+
+Создает будущее, которое сразу же готово к ценности.
+
+>
+    pub fn ready<T>(t: T) -> Ready<T> ⓘ
+<
+
+Creates a future that is immediately ready with a value.
+
+Futures created through this function are functionally similar to those
+created through async {}. The main difference is that futures created
+through this function are named and implement Unpin.
+
+Примеры ~
+
+>
+    use std::future;
+    
+    let a = future::ready(1);
+    assert_eq!(a.await, 1);
+<
+
+============================================================================
+*rust-api-module-core::future*
+core::future
+
+Асинхронная базовая функциональность.
+
+Содержимое модуля ~
+
+Asynchronous basic functionality.
+
+Please see the fundamental async and await keywords and the async book for
+more information on asynchronous programming in Rust.
+
+|rust-api-std::async|  |rust-api-std::await|
+
+Макросы ~
+
+|rust-api-core::future::join|
+
+Опросы нескольких фьючерсов одновременно, возвращая набор всех результатов
+после завершения.
+
+Polls multiple futures simultaneously, returning a tuple of all results once
+complete.
+
+Структуры ~
+
+|rust-api-core::future::Pending|
+
+Создает будущее, которое никогда не решается, представляя вычисления,
+которые никогда не заканчиваются.
+
+Creates a future which never resolves, representing a computation that never
+finishes.
+
+|rust-api-core::future::PollFn|
+
+A Future that wraps a function returning Poll.
+
+|rust-api-core::task::Poll|
+
+|rust-api-core::future::Ready|
+
+Будущее, которое сразу же становится ценным.
+
+A future that is immediately ready with a value.
+
+Трейты ~
+
+|rust-api-core::future::Future|
+
+A future represents an asynchronous computation, commonly obtained by use of
+async.
+
+|rust-api-std::async|
+
+|rust-api-core::future::IntoFuture|
+
+Conversion into a Future.
+
+|rust-api-core::future::AsyncDrop|
+
+Async версия Drop trait.
+
+Async version of Drop trait.
+
+Функции ~
+
+|rust-api-core::future::pending|
+
+Создает будущее, которое никогда не решается, представляя вычисления,
+которые никогда не заканчиваются.
+
+Creates a future which never resolves, representing a computation that never
+finishes.
+
+|rust-api-core::future::poll_fn|
+
+Creates a future that wraps a function returning Poll.
+
+|rust-api-core::task::Poll|
+
+|rust-api-core::future::ready|
+
+Создает будущее, которое сразу же готово к ценности.
+
+Creates a future that is immediately ready with a value.
+
+|rust-api-core::future::async_drop_in_place|
+
+Async drop.
+
+============================================================================
+*rust-api-core::future::join!*
+core::future::join!
+
+Реэкспорт или прежний путь. Объявление и примеры доступны по основному
+имени.
+
+|rust-api-core::future::join|
+
+============================================================================
+*rust-api-core::future::join*
+core::future::join
+
+Опросы нескольких фьючерсов одновременно, возвращая набор всех результатов
+после завершения.
+
+>
+    pub macro join( $($fut:expr),+ $(,)? ) {
+        ...
+    }
+<
+
+🔬This is a nightly-only experimental API. (future_join #91642)
+
+Polls multiple futures simultaneously, returning a tuple of all results once
+complete.
+
+While join!(a, b).await is similar to (a.await, b.await), join! polls both
+futures concurrently and is therefore more efficient.
+
+Примеры ~
+
+>
+    #![feature(future_join)]
+    
+    use std::future::join;
+    
+    async fn one() -> usize { 1 }
+    async fn two() -> usize { 2 }
+    
+    let x = join!(one(), two()).await;
+    assert_eq!(x, (1, 2));
+<
+
+join! is variadic, so you can pass any number of futures:
+
+>
+    #![feature(future_join)]
+    
+    use std::future::join;
+    
+    async fn one() -> usize { 1 }
+    async fn two() -> usize { 2 }
+    async fn three() -> usize { 3 }
+    
+    let x = join!(one(), two(), three()).await;
+    assert_eq!(x, (1, 2, 3));
+<
+
+============================================================================
+*rust-api-core::future::Pending*
+core::future::Pending
+
+Создает будущее, которое никогда не решается, представляя вычисления,
+которые никогда не заканчиваются.
+
+>
+    pub struct Pending<T> { /* private fields */ }
+<
+
+Creates a future which never resolves, representing a computation that never
+finishes.
+
+This struct is created by pending(). See its documentation for more.
+
+|rust-api-core::future::pending|
+
+Реализации трейтов ~
+
+1.48.0
+
+impl<T> Clone for Pending<T> ~
+
+*rust-api-core::future::Pending::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-core::future::Pending::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self)where Self:, ~
+
+source
+
+Read more
+
+1.48.0
+
+impl<T> Debug for Pending<T> ~
+
+*rust-api-core::future::Pending::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.48.0
+
+impl<T> Future for Pending<T> ~
+
+*rust-api-core::future::Pending::Output*
+type Output = T ~
+
+*rust-api-core::future::Pending::poll*
+fn poll(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<T> ~
+
+Read more
+
+============================================================================
+*rust-api-core::future::PollFn*
+core::future::PollFn
+
+Будущее, которое заворачивает функцию, возвращающую `Poll`.
+
+>
+    pub struct PollFn<F> { /* private fields */ }
+<
+
+A Future that wraps a function returning Poll.
+
+|rust-api-core::task::Poll|
+
+This struct is created by poll_fn(). See its documentation for more.
+
+|rust-api-core::future::poll_fn|
+
+Реализации трейтов ~
+
+1.64.0
+
+impl<F> Debug for PollFn<F> ~
+
+*rust-api-core::future::PollFn::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.64.0
+
+impl<T, F> Future for PollFn<F>where F: FnMut(&mut Context<'_>) -> Poll<T>, ~
+
+*rust-api-core::future::PollFn::Output*
+type Output = T ~
+
+*rust-api-core::future::PollFn::poll*
+fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<T> ~
+
+Read more
+
+1.64.0
+
+impl<F: Unpin> Unpin for PollFn<F> ~
+
+============================================================================
+*rust-api-core::future::Ready*
+core::future::Ready
+
+Будущее, которое сразу же становится ценным.
+
+Связанные элементы ~
+
+|rust-api-core::future::Ready::into_inner|
+
+>
+    pub struct Ready<T>(/* private fields */);
+<
+
+A future that is immediately ready with a value.
+
+This struct is created by ready(). See its documentation for more.
+
+|rust-api-core::future::ready|
+
+Реализации ~
+
+impl<T> Ready<T> ~
+
+*rust-api-core::future::Ready::into_inner*
+1.82.0
+
+pub fn into_inner(self) -> T ~
+
+Потребляет готовое, возвращая завернутое значение.
+
+Consumes the Ready, returning the wrapped value.
+
+Паники ~
+
+Will panic if this Ready was already polled to completion.
+
+Примеры ~
+
+>
+    use std::future;
+    
+    let a = future::ready(1);
+    assert_eq!(a.into_inner(), 1);
+<
+
+Реализации трейтов ~
+
+1.48.0
+
+impl<T: Clone> Clone for Ready<T> ~
+
+*rust-api-core::future::Ready::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-core::future::Ready::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self)where Self:, ~
+
+source
+
+Read more
+
+1.48.0
+
+impl<T: Debug> Debug for Ready<T> ~
+
+*rust-api-core::future::Ready::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.48.0
+
+impl<T> Future for Ready<T> ~
+
+*rust-api-core::future::Ready::Output*
+type Output = T ~
+
+*rust-api-core::future::Ready::poll*
+fn poll(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<T> ~
+
+Read more
+
+1.48.0
+
+impl<T> Unpin for Ready<T> ~
+
+============================================================================
+*rust-api-core::future::AsyncDrop*
+core::future::AsyncDrop
+
+Async версия Drop trait.
+
+Связанные элементы ~
+
+|rust-api-core::future::AsyncDrop::drop|
+
+>
+    pub trait AsyncDrop {
+        // Required method
+        async fn drop(self: Pin<&mut Self>);
+    }
+<
+
+ ⁇  Это ночной эксперимент API. (async_drop # 126482)
+
+🔬This is a nightly-only experimental API. (async_drop #126482)
+
+Async version of Drop trait.
+
+When a value is no longer needed, Rust will run a “destructor” on that
+value. The most common way that a value is no longer needed is when it goes
+out of scope. Destructors may still run in other circumstances, but we’re
+going to focus on scope for the examples here. To learn about some of those
+other cases, please see the reference section on destructors.
+
+|rust-doc-reference-destructors|
+
+Copy and (Drop|AsyncDrop) are exclusive ~
+
+You cannot implement both Copy and (Drop|AsyncDrop) on the same type. Types
+that are Copy get implicitly duplicated by the compiler, making it very hard
+to predict when, and how often destructors will be executed. As such, these
+types cannot have destructors.
+
+|rust-api-core::marker::Copy.trait|  |rust-api-core::ops::Drop|
+
+Обязательные методы ~
+
+*rust-api-core::future::AsyncDrop::drop*
+async fn drop(self: Pin<&mut Self>) ~
+
+ ⁇  Это ночной эксперимент API. (async_drop # 126482)
+
+🔬This is a nightly-only experimental API. (async_drop #126482)
+
+Executes the async destructor for this type.
+
+This method is called implicitly when the value goes out of scope, and
+cannot be called explicitly.
+
+When this method has been called, self has not yet been deallocated. That
+only happens after the method is over.
+
+Паники ~
+
+Dyn Compatibility ~
+
+This trait is not dyn compatible.In older versions of Rust, dyn
+compatibility was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-core::future::Future*
+core::future::Future
+
+Будущее представляет собой асинхронное вычисление, обычно получаемое с
+помощью `async`.
+
+Связанные элементы ~
+
+|rust-api-core::future::Future::Output|
+|rust-api-core::future::Future::poll|
+
+>
+    pub trait Future {
+        type Output;
+    
+        // Required method
+        fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output>;
+    }
+<
+
+A future represents an asynchronous computation, commonly obtained by use of
+async.
+
+|rust-api-std::async|
+
+A future is a value that might not have finished computing yet. This kind of
+“asynchronous value” makes it possible for a thread to continue doing useful
+work while it waits for the value to become available.
+
+The poll method ~
+
+The core method of future, poll, attempts to resolve the future into a final
+value. This method does not block if the value is not ready. Instead, the
+current task is scheduled to be woken up when it’s possible to make further
+progress by polling again. The context passed to the poll method can provide
+a Waker, which is a handle for waking up the current task.
+
+|rust-api-core::task::Waker|
+
+When using a future, you generally won’t call poll directly, but instead
+.await the value.
+
+Обязательные связанные типы ~
+
+*rust-api-core::future::Future::Output*
+1.36.0
+
+type Output ~
+
+Тип стоимости, произведенной по завершении.
+
+The type of value produced on completion.
+
+Обязательные методы ~
+
+*rust-api-core::future::Future::poll*
+1.36.0
+
+fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> ~
+
+Попытки решить будущее до конечной величины, регистрируя текущую задачу на
+пробуждение, если величина еще не доступна.
+
+Attempts to resolve the future to a final value, registering the current
+task for wakeup if the value is not yet available.
+
+Return value ~
+
+This function returns:
+
+• Poll::Pending if the future is not ready yet
+
+|rust-api-core::task::Poll::Pending|
+
+• Poll::Ready(val) with the result val of this future if it finished
+successfully.
+
+|rust-api-core::task::Poll::Ready|
+
+Once a future has finished, clients should not poll it again.
+
+When a future is not ready yet, poll returns Poll::Pending and stores a
+clone of the Waker copied from the current Context. This Waker is then woken
+once the future can make progress. For example, a future waiting for a
+socket to become readable would call .clone() on the Waker and store it.
+When a signal arrives elsewhere indicating that the socket is readable,
+Waker::wake is called and the socket future’s task is awoken. Once a task
+has been woken up, it should attempt to poll the future again, which may or
+may not produce a final value.
+
+|rust-api-core::task::Waker|  |rust-api-core::task::Context|
+|rust-api-core::task::Waker::wake|
+
+Note that on multiple calls to poll, only the Waker from the Context passed
+to the most recent call should be scheduled to receive a wakeup.
+
+|rust-api-core::task::Waker|  |rust-api-core::task::Context|
+
+Runtime characteristics ~
+
+Futures alone are inert; they must be actively polled for the underlying
+computation to make progress, meaning that each time the current task is
+woken up, it should actively re-poll pending futures that it still has an
+interest in.
+
+Having said that, some Futures may represent a value that is being computed
+in a different task. In this case, the future’s underlying computation is
+simply acting as a conduit for a value being computed by that other task,
+which will proceed independently of the Future. Futures of this kind are
+typically obtained when spawning a new task into an async runtime.
+
+The poll function should not be called repeatedly in a tight loop – instead,
+it should only be called when the future indicates that it is ready to make
+progress (by calling wake()). If you’re familiar with the poll(2) or
+select(2) syscalls on Unix it’s worth noting that futures typically do not
+suffer the same problems of “all wakeups must poll all events”; they are
+more like epoll(4).
+
+An implementation of poll should strive to return quickly, and should not
+block. Returning quickly prevents unnecessarily clogging up threads or event
+loops. If it is known ahead of time that a call to poll may end up taking a
+while, the work should be offloaded to a thread pool (or something similar)
+to ensure that poll can return quickly.
+
+Паники ~
+
+Once a future has completed (returned Ready from poll), calling its poll
+method again may panic, block forever, or cause other kinds of problems; the
+Future trait places no requirements on the effects of such a call. However,
+as the poll method is not marked unsafe, Rust’s usual rules apply: calls
+must never cause undefined behavior (memory corruption, incorrect use of
+unsafe functions, or the like), regardless of the future’s state.
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-core::future::IntoFuture*
+core::future::IntoFuture
+
+Преобразование в `Future`.
+
+Связанные элементы ~
+
+|rust-api-core::future::IntoFuture::IntoFuture|
+|rust-api-core::future::IntoFuture::Output|
+|rust-api-core::future::IntoFuture::into_future|
+
+>
+    pub trait IntoFuture {
+        type Output;
+        type IntoFuture: Future<Output = Self::Output>;
+    
+        // Required method
+        fn into_future(self) -> Self::IntoFuture;
+    }
+<
+
+Conversion into a Future.
+
+By implementing IntoFuture for a type, you define how it will be converted
+to a future.
+
+.await desugaring ~
+
+The .await keyword desugars into a call to IntoFuture::into_future first
+before polling the future to completion. IntoFuture is implemented for all
+T: Future which means the into_future method will be available on all
+futures.
+
+>
+    use std::future::IntoFuture;
+    
+    let v = async { "meow" };
+    let mut fut = v.into_future();
+    assert_eq!("meow", fut.await);
+<
+
+Async builders ~
+
+When implementing futures manually there will often be a choice between
+implementing Future or IntoFuture for a type. Implementing Future is a good
+choice in most cases. But implementing IntoFuture is most useful when
+implementing “async builder” types, which allow their values to be modified
+multiple times before being .awaited.
+
+>
+    use std::future::{ready, Ready, IntoFuture};
+    
+    /// Eventually multiply two numbers
+    pub struct Multiply {
+        num: u16,
+        factor: u16,
+    }
+    
+    impl Multiply {
+        /// Constructs a new instance of `Multiply`.
+        pub fn new(num: u16, factor: u16) -> Self {
+            Self { num, factor }
+        }
+    
+        /// Set the number to multiply by the factor.
+        pub fn number(mut self, num: u16) -> Self {
+            self.num = num;
+            self
+        }
+    
+        /// Set the factor to multiply the number with.
+        pub fn factor(mut self, factor: u16) -> Self {
+            self.factor = factor;
+            self
+        }
+    }
+    
+    impl IntoFuture for Multiply {
+        type Output = u16;
+        type IntoFuture = Ready<Self::Output>;
+    
+        fn into_future(self) -> Self::IntoFuture {
+            ready(self.num * self.factor)
+        }
+    }
+    
+    // NOTE: Rust does not yet have an `async fn main` function, that functionality
+    // currently only exists in the ecosystem.
+    async fn run() {
+        let num = Multiply::new(0, 0)  // initialize the builder to number: 0, factor: 0
+            .number(2)                 // change the number to 2
+            .factor(2)                 // change the factor to 2
+            .await;                    // convert to future and .await
+    
+        assert_eq!(num, 4);
+    }
+<
+
+Usage in trait bounds ~
+
+Using IntoFuture in trait bounds allows a function to be generic over both
+Future and IntoFuture. This is convenient for users of the function, so when
+they are using it they don’t have to make an extra call to
+IntoFuture::into_future to obtain an instance of Future:
+
+>
+    use std::future::IntoFuture;
+    
+    /// Converts the output of a future to a string.
+    async fn fut_to_string<Fut>(fut: Fut) -> String
+    where
+        Fut: IntoFuture,
+        Fut::Output: std::fmt::Debug,
+    {
+        format!("{:?}", fut.await)
+    }
+<
+
+Обязательные связанные типы ~
+
+*rust-api-core::future::IntoFuture::Output*
+1.64.0
+
+type Output ~
+
+Результат, который будет производить будущее по завершении.
+
+The output that the future will produce on completion.
+
+*rust-api-core::future::IntoFuture::IntoFuture*
+1.64.0
+
+type IntoFuture: Future<Output = Self::Output> ~
+
+В какое будущее мы это превращаем?
+
+Which kind of future are we turning this into?
+
+Обязательные методы ~
+
+*rust-api-core::future::IntoFuture::into_future*
+1.64.0
+
+fn into_future(self) -> Self::IntoFuture ~
+
+Создает будущее из ценности.
+
+Creates a future from a value.
+
+Примеры ~
+
+Basic usage:
+
+>
+    use std::future::IntoFuture;
+    
+    let v = async { "meow" };
+    let mut fut = v.into_future();
+    assert_eq!("meow", fut.await);
+<
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+vim:tw=78:ft=help:norl:

@@ -1,0 +1,2935 @@
+*python-doc-library-sqlite3*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-sqlite3*
+Перечень элементов: |python-members-api-module-sqlite3|
+
+sqlite3 — интерфейс DB-API 2.0 для баз данных SQLite
+
+Источник: Lib/sqlite3/
+
+SQLite — это библиотека C, которая предоставляет облегченную дисковую базу
+данных, не требующую отдельного серверного процесса и позволяющую получить
+доступ к базе данных с использованием нестандартного варианта языка запросов
+SQL. Некоторые приложения могут использовать SQLite для внутреннего хранения
+данных. Также возможно прототипировать приложение с использованием SQLite, а
+затем портировать код в большую базу данных, такую как PostgreSQL или Oracle.
+
+Модуль sqlite3 был написан Герхардом Херингом. Он обеспечивает интерфейс SQL,
+соответствующий спецификации DB-API 2.0, описанной PEP 249, и требует
+сторонней библиотеки SQLite.
+
+Это - дополнительный модуль Если в вашей копии CPython отсутствует, ищите
+документацию у вашего дистрибьютора (то есть, у того, кто предоставил вам
+Python). Требования к дополнительным модулям.
+|python-doc-using-configure|
+
+Этот документ включает четыре основных раздела:
+
+Руководство учит, как использовать модуль sqlite3.
+|python-doc-library-sqlite3|
+
+Ссылка описывает классы и функции, которые определяет этот модуль.
+|python-doc-library-sqlite3|
+
+Как вести описывает, как выполнять определенные задачи.
+|python-doc-library-sqlite3|
+
+Пояснение предоставляет подробную информацию о контроле транзакций.
+|python-doc-library-sqlite3|
+
+См. также
+
+https://localhost
+
+Веб-страница SQLite; документация описывает синтаксис и доступные типы данных
+для поддерживаемого диалекта SQL.
+
+https://localhost/sql/
+
+Учебник, справочник и примеры для изучения синтаксиса SQL.
+
+PEP 249 - Database API Specification 2.0
+
+Пеп написан Марком-Андре Лембургом.
+
+*python-doc-library-sqlite3--tutorial*
+
+Руководство
+
+В этом уроке вы создадите базу данных фильмов Монти Пайтона с использованием
+базовой функциональности sqlite3. Она предполагает фундаментальное понимание
+концепций баз данных, включая cursors и transactions.
+
+Во-первых, нам нужно создать новую базу данных и открыть подключение к базе
+данных, чтобы позволить sqlite3 работать с ней. Позвоните sqlite3.connect(),
+чтобы создать подключение к базе данных tutorial.db в текущем рабочем
+каталоге, неявно создав его, если его не существует:
+|python-api-sqlite3.connect|
+
+>
+    import sqlite3
+    con = sqlite3.connect("tutorial.db")
+<
+
+Возвращенный объект Connection con представляет собой соединение с базой
+данных на диске.
+|python-api-sqlite3.Connection|
+
+Для выполнения SQL-заявлений и получения результатов из SQL-запросов нам
+потребуется использовать курсор базы данных. Позвоните con.cursor(), чтобы
+создать Cursor:
+|python-api-sqlite3.Connection.cursor| |python-api-sqlite3.Cursor|
+
+>
+    cur = con.cursor()
+<
+
+Теперь, когда у нас есть подключение к базе данных и курсор, мы можем создать
+таблицу базы данных movie с столбцами для заголовка, года выпуска и оценки
+обзора. Для простоты мы можем просто использовать имена столбцов в объявлении
+таблицы - благодаря функции Гибкий тип SQLite, указание типов данных является
+необязательным. Выполнить утверждение CREATE TABLE, позвонив cur.execute(...):
+|python-api-sqlite3.Cursor.execute|
+
+>
+    cur.execute("CREATE TABLE movie(title, year, score)")
+<
+
+Мы можем проверить, что новая таблица была создана путем запроса таблицы
+sqlite_master, встроенной в SQLite, которая теперь должна содержать запись для
+определения таблицы movie (см. Таблица схем для деталей). Выполните этот
+запрос, позвонив cur.execute(...), назначьте результат res и позвоните
+res.fetchone(), чтобы получить результирующая строка:
+|python-api-sqlite3.Cursor.execute| |python-api-sqlite3.Cursor.fetchone|
+
+>
+    >>> res = cur.execute("SELECT name FROM sqlite_master")
+    >>> res.fetchone()
+    ('movie',)
+<
+
+Мы видим, что таблица была создана, так как запрос возвращает tuple,
+содержащий название таблицы. Если мы запрашиваем sqlite_master для
+несуществующей таблицы spam, res.fetchone() вернет None:
+|python-api-tuple|
+
+>
+    >>> res = cur.execute("SELECT name FROM sqlite_master WHERE name='spam'")
+    >>> res.fetchone() is None
+    True
+<
+
+Теперь добавьте два ряда данных, поставляемых в виде букв SQL, выполнив
+утверждение INSERT, снова позвонив cur.execute(...):
+|python-api-sqlite3.Cursor.execute|
+
+>
+    cur.execute("""
+        INSERT INTO movie VALUES
+            ('Monty Python and the Holy Grail', 1975, 8.2),
+            ('And Now for Something Completely Different', 1971, 7.5)
+    """)
+<
+
+Заявление INSERT неявно открывает транзакцию, которую необходимо совершить до
+того, как изменения будут сохранены в базе данных (см. Контроль за операциями
+для подробностей). Позвоните con.commit() по объекту соединения для совершения
+транзакции:
+|python-doc-library-sqlite3| |python-api-sqlite3.Connection.commit|
+
+>
+    con.commit()
+<
+
+Мы можем проверить, что данные были вставлены правильно, выполнив запрос
+SELECT. Используйте теперь уже знакомый cur.execute(...), чтобы назначить
+результат res, и позвоните res.fetchall(), чтобы вернуть все полученные
+строки:
+|python-api-sqlite3.Cursor.execute| |python-api-sqlite3.Cursor.fetchall|
+
+>
+    >>> res = cur.execute("SELECT score FROM movie")
+    >>> res.fetchall()
+    [(8.2,), (7.5,)]
+<
+
+Результатом является list из двух tuple s, по одному на строку, каждая из
+которых содержит эту строку score ценность.
+|python-api-list|
+
+Теперь вставьте еще три строки, позвонив cur.executemany(...):
+|python-api-sqlite3.Cursor.executemany|
+
+>
+    data = [
+        ("Monty Python Live at the Hollywood Bowl", 1982, 7.9),
+        ("Monty Python's The Meaning of Life", 1983, 7.5),
+        ("Monty Python's Life of Brian", 1979, 8.0),
+    ]
+    cur.executemany("INSERT INTO movie VALUES(?, ?, ?)", data)
+    con.commit()  # Remember to commit the transaction after executing INSERT.
+<
+
+Обратите внимание, что заполнители? используются для связывания data с
+запросом. Всегда используйте заполнители вместо форматирование строк для
+связывания значений Python с SQL-заявлениями, чтобы избежать SQL-инъекционные
+атаки (см. Как использовать заполнители для связывания значений в SQL-запросах
+для более подробной информации).
+|python-doc-tutorial-inputoutput| |python-doc-library-sqlite3|
+
+Мы можем проверить, что новые строки были вставлены путем выполнения запроса
+SELECT, на этот раз повторяя результаты запроса:
+
+>
+    >>> for row in cur.execute("SELECT year, title FROM movie ORDER BY year"):
+    ...     print(row)
+    (1971, 'And Now for Something Completely Different')
+    (1975, 'Monty Python and the Holy Grail')
+    (1979, "Monty Python's Life of Brian")
+    (1982, 'Monty Python Live at the Hollywood Bowl')
+    (1983, "Monty Python's The Meaning of Life")
+<
+
+Каждая строка представляет собой двухэлементный tuple из (year, title),
+соответствующий колонкам, выбранным в запросе.
+|python-api-tuple|
+
+Наконец, убедитесь, что база данных была записана на диск, позвонив
+con.close(), чтобы закрыть существующее соединение, открыв новое, создав новый
+курсор, а затем запросив базу данных:
+|python-api-sqlite3.Connection.close|
+
+>
+    >>> con.close()
+    >>> new_con = sqlite3.connect("tutorial.db")
+    >>> new_cur = new_con.cursor()
+    >>> res = new_cur.execute("SELECT title, year FROM movie ORDER BY score DESC")
+    >>> title, year = res.fetchone()
+    >>> print(f'The highest scoring Monty Python movie is {title!r}, released in {year}')
+    The highest scoring Monty Python movie is 'Monty Python and the Holy Grail', released in 1975
+    >>> new_con.close()
+<
+
+Теперь вы создали базу данных SQLite с помощью модуля sqlite3, вставили данные
+и извлекли из нее значения несколькими способами.
+
+См. также
+
+Как вести для дальнейшего чтения:
+|python-doc-library-sqlite3|
+
+Как использовать заполнители для связывания значений в SQL-запросах
+|python-doc-library-sqlite3|
+
+Как адаптировать пользовательские типы Python к значениям SQLite
+|python-doc-library-sqlite3|
+
+Как конвертировать значения SQLite в пользовательские типы Python
+|python-doc-library-sqlite3|
+
+Как использовать менеджер контекста соединения
+|python-doc-library-sqlite3|
+
+Как создавать и использовать рядные фабрики
+|python-doc-library-sqlite3|
+
+Пояснение для углубленного изучения управления транзакциями.
+|python-doc-library-sqlite3|
+
+*python-doc-library-sqlite3--reference*
+
+Ссылка
+
+*python-doc-library-sqlite3--module-functions*
+
+Функции модуля
+
+*python-api-sqlite3.connect*
+
+sqlite3.connect(database, *, timeout=5.0, detect_types=0,
+isolation_level='DEFERRED', check_same_thread=True,
+factory=sqlite3.Connection, cached_statements=128, uri=False,
+autocommit=sqlite3.LEGACY_TRANSACTION_CONTROL)
+База в памяти существует до закрытия соединения.
+
+>
+    import sqlite3
+    from contextlib import closing
+    with closing(sqlite3.connect(":memory:")) as db:
+        print(db.execute("SELECT 2 + 3").fetchone()[0])  # 5
+<
+
+Откройте соединение с базой данных SQLite.
+
+Параметры:
+
+database (тропоподобный объект) – путь к файлу базы данных, который нужно
+открыть. Вы можете пройти ":memory:", чтобы создать База данных SQLite
+существует только в памяти, и открыть к нему соединение.
+
+timeout (плавать) - Сколько секунд должно ждать соединение, прежде чем
+поднимать OperationalError, когда таблица заблокирована. Если другое
+соединение открывает транзакцию для изменения таблицы, эта таблица будет
+заблокирована до тех пор, пока транзакция не будет совершена. По умолчанию
+пять секунд.
+|python-api-float| |python-api-sqlite3.OperationalError|
+
+detect_types (инти) - Контролируйте, будут ли и как типы данных, а не
+Поддерживается SQLite, преобразованы в типы Python, используя конвертеры,
+зарегистрированные в register_converter(). Установите его в любую комбинацию
+(с использованием |, по биту или) PARSE_DECLTYPES и PARSE_COLNAMES, чтобы
+включить это. Имена колонок имеют приоритет над объявленными типами, если
+установлены оба флага. По умолчанию (0), обнаружение типа отключено.
+|python-api-int| |python-doc-library-sqlite3|
+|python-api-sqlite3.register_converter| |python-api-sqlite3.PARSE_DECLTYPES|
+|python-api-sqlite3.PARSE_COLNAMES|
+
+isolation_level (струйка | Ни одного) - Управление поведением обработки
+транзакций. См. Connection.isolation_level и Контроль транзакций через атрибут
+isolation_level для получения дополнительной информации. Может быть "DEFERRED"
+(по умолчанию), "EXCLUSIVE" или "IMMEDIATE"; или Ни одного для неявного
+отключения транзакций открытия. Не имеет эффекта, если Connection.autocommit
+не установлен на LEGACY_TRANSACTION_CONTROL (по умолчанию).
+|python-api-str| |python-api-None|
+|python-api-sqlite3.Connection.isolation_level| |python-doc-library-sqlite3|
+|python-api-sqlite3.Connection.autocommit|
+|python-api-sqlite3.LEGACY_TRANSACTION_CONTROL|
+
+check_same_thread (кипяток) - Если True (по умолчанию), ProgrammingError будет
+поднят, если соединение с базой данных используется потоком, отличным от того,
+который его создал. Если False, соединение может быть доступно в нескольких
+потоках; операции записи могут быть сериализованы пользователем, чтобы
+избежать повреждения данных. См. threadsafety для получения дополнительной
+информации.
+|python-api-bool| |python-api-sqlite3.ProgrammingError|
+|python-api-sqlite3.threadsafety|
+
+factory (Connection) - пользовательский подкласс Connection для создания
+соединения с, если не по умолчанию, классом Connection.
+|python-api-sqlite3.Connection|
+
+cached_statements (инти) – количество утверждений, которые sqlite3 должен
+внутренне кэшировать для этого соединения, чтобы избежать разбора накладных
+расходов. По умолчанию 128 утверждений.
+|python-api-int|
+
+uri (кипяток) – Если задать True, database интерпретируется как URI с файловым
+путем и необязательной строкой запроса. Часть схемы must является "file:", а
+путь может быть относительным или абсолютным. Струна запроса позволяет
+передавать параметры SQLite, позволяя различные Как работать с SQLite URI.
+|python-api-bool| |python-doc-library-sqlite3|
+
+autocommit (кипяток) - Управление поведением обработки транзакций PEP 249. См.
+Connection.autocommit и Контроль транзакций через атрибут Autocommit для
+получения дополнительной информации. autocommit в настоящее время по умолчанию
+до LEGACY_TRANSACTION_CONTROL. По умолчанию изменится на False в будущем
+выпуске Python.
+|python-api-bool| |python-api-sqlite3.Connection.autocommit|
+|python-doc-library-sqlite3| |python-api-sqlite3.LEGACY_TRANSACTION_CONTROL|
+
+Тип результата:
+
+Connection
+|python-api-sqlite3.Connection|
+
+Поднимает событие аудита sqlite3.connect с аргументом database.
+|python-doc-library-sys|
+
+Поднимает событие аудита sqlite3.connect/handle с аргументом
+connection_handle.
+|python-doc-library-sys|
+
+Изменено в версии 3.4: Добавлен параметр uri.
+
+Изменено в версии 3.7: database теперь может быть тропоподобный объект, а не
+только строкой.
+
+Изменено в версии 3.10: Добавлено событие аудита sqlite3.connect/handle.
+
+Изменено в версии 3.12: Добавлен параметр autocommit.
+
+Изменено в версии 3.15: Все параметры, кроме database, теперь являются
+ключевыми словами.
+
+*python-api-sqlite3.complete_statement*
+
+sqlite3.complete_statement(statement)
+
+Возврат True, если строка statement, по-видимому, содержит одно или несколько
+полных утверждений SQL. Никакой синтаксической проверки или разбора любого
+рода не выполняется, кроме проверки того, что нет незакрытых строковых букв и
+утверждение завершается полуколоном.
+
+Например:
+
+>
+    >>> sqlite3.complete_statement("SELECT foo FROM bar;")
+    True
+    >>> sqlite3.complete_statement("SELECT foo")
+    False
+<
+
+Эта функция может быть полезна во время ввода командной строки для определения
+того, формирует ли введенный текст полное заявление SQL или требуется
+дополнительный вход перед вызовом execute().
+|python-api-sqlite3.Cursor.execute|
+
+runsource() в Lib/sqlite3/__main__.py для реального использования.
+
+*python-api-sqlite3.enable_callback_tracebacks*
+
+sqlite3.enable_callback_tracebacks(flag, /)
+
+Включите или отключите обратные вызовы. По умолчанию вы не получите никаких
+обратных ссылок в пользовательских функциях, агрегатах, конвертерах, обратных
+вызовах авторизатора и т. Д. Если вы хотите отладить их, вы можете вызвать эту
+функцию с flag, установленным на True. После этого вы получите обратные ссылки
+из обратных вызовов на sys.stderr. Используйте False, чтобы снова отключить
+функцию.
+|python-api-sys.stderr|
+
+Примечание
+
+Ошибки в функциях обратного вызова, определяемых пользователем, регистрируются
+как неизмеримые исключения. Используйте unraisable hook handler для
+интроспекции неудачного обратного вызова.
+|python-api-sys.unraisablehook|
+
+*python-api-sqlite3.register_adapter*
+
+sqlite3.register_adapter(type, adapter, /)
+
+Зарегистрируйте adapter вызывающий для адаптации Python типа type к типу
+SQLite.Адаптер называется с объектом Python типа type в качестве единственного
+аргумента и должен возвращать значение Тип, который изначально понимает
+SQLite.
+|python-doc-library-sqlite3|
+
+*python-api-sqlite3.register_converter*
+
+sqlite3.register_converter(typename, converter, /)
+
+Зарегистрируйте converter вызывающий для преобразования объектов SQLite типа
+typename в объект Python определенного типа. Преобразователь вызывается для
+всех значений SQLite типа typename; он пропускается объект bytes и должен
+возвращать объект желаемого типа Python. Проконсультируйтесь с параметром
+detect_types connect() для получения информации о том, как работает
+обнаружение типа.
+|python-api-bytes| |python-api-sqlite3.connect|
+
+Примечание: typename и имя типа в вашем запросе совпадают без учета регистра.
+
+*python-doc-library-sqlite3--module-constants*
+
+Модульные константы
+
+*python-api-sqlite3.LEGACY_TRANSACTION_CONTROL*
+
+sqlite3.LEGACY_TRANSACTION_CONTROL
+
+Настройка autocommit к этой константе выбирать старую стилистику
+(предварительно Python 3.12) поведения управления транзакциями. Контроль
+транзакций через атрибут isolation_level Для получения дополнительной
+информации.
+|python-api-sqlite3.Connection.autocommit| |python-doc-library-sqlite3|
+
+*python-api-sqlite3.PARSE_DECLTYPES*
+
+sqlite3.PARSE_DECLTYPES
+
+Передайте это значение флага параметру detect_types connect(), чтобы
+посмотреть функцию конвертера с использованием объявленных типов для каждой
+колонки. Типы объявляются при создании таблицы базы данных. sqlite3 будет
+искать функцию конвертера с использованием первого слова объявленного типа в
+качестве ключа словаря конвертера. Например:
+|python-api-sqlite3.connect|
+
+>
+    CREATE TABLE test(
+       i integer primary key,  ! will look up a converter named "integer"
+       p point,                ! will look up a converter named "point"
+       n number(10)            ! will look up a converter named "number"
+     )
+<
+
+Этот флаг может быть объединен с PARSE_COLNAMES с использованием оператора |
+(битва или).
+|python-api-sqlite3.PARSE_COLNAMES|
+
+Примечание
+
+Генерированные поля (например, MAX(p)) возвращаются в виде str. Используйте
+PARSE_COLNAMES для обеспечения выполнения типов таких запросов.
+|python-api-str|
+
+*python-api-sqlite3.PARSE_COLNAMES*
+
+sqlite3.PARSE_COLNAMES
+
+Передайте это значение флага параметру detect_types connect(), чтобы найти
+функцию конвертера, используя имя типа, пропаренное из названия столбца
+запроса, в качестве ключа словаря конвертера. Имя столбца запроса должно быть
+обернуто двойными цитатами ("), а имя типа должно быть завернуто в квадратные
+скобки ([]).
+|python-api-sqlite3.connect|
+
+>
+    SELECT MAX(p) as "p [point]" FROM test;  ! will look up converter "point"
+<
+
+Этот флаг может быть объединен с PARSE_DECLTYPES с использованием оператора |
+(битва или).
+|python-api-sqlite3.PARSE_DECLTYPES|
+
+*python-api-sqlite3.SQLITE_OK*
+
+sqlite3.SQLITE_OK
+
+*python-api-sqlite3.SQLITE_DENY*
+
+sqlite3.SQLITE_DENY
+
+*python-api-sqlite3.SQLITE_IGNORE*
+
+sqlite3.SQLITE_IGNORE
+
+Флаги, которые должны быть возвращены authorizer_callback вызывающий, перешли
+к Connection.set_authorizer(), чтобы указать,
+|python-api-sqlite3.Connection.set_authorizer|
+
+Доступ разрешен (SQLITE_OK),
+
+SQL-заявление должно быть отменено с ошибкой (SQLITE_DENY)
+
+Колонка должна рассматриваться как значение NULL (SQLITE_IGNORE).
+
+*python-api-sqlite3.apilevel*
+
+sqlite3.apilevel
+
+Постоянная струн с указанием поддерживаемого уровня DB-API. Требуется DB-API.
+Жестко закодированный до "2.0".
+
+*python-api-sqlite3.paramstyle*
+
+sqlite3.paramstyle
+
+Постоянная струн, указывающая тип форматирования маркера параметра, ожидаемого
+модулем sqlite3. Требуется DB-API. Жестко закодированный до "qmark".
+
+Примечание
+
+Поддерживается также параметр named DB-API.
+
+*python-api-sqlite3.sqlite_version*
+
+sqlite3.sqlite_version
+
+Версия библиотеки SQLite как string.
+|python-api-str|
+
+*python-api-sqlite3.sqlite_version_info*
+
+sqlite3.sqlite_version_info
+
+Версия библиотеки SQLite как tuple из integers.
+|python-api-tuple| |python-api-int|
+
+*python-api-sqlite3.SQLITE_KEYWORDS*
+
+sqlite3.SQLITE_KEYWORDS
+
+tuple, содержащий все ключевые слова SQLite.
+|python-api-tuple|
+
+Эта константа доступна только в том случае, если Python был скомпилирован с
+SQLite 3.24.0 или выше.
+
+Добавлено в версии 3.15.
+
+*python-api-sqlite3.threadsafety*
+
+sqlite3.threadsafety
+
+Целая константа, требуемая DB-API 2.0, с указанием уровня безопасности потока,
+поддерживаемого модулем sqlite3. Этот атрибут устанавливается на основе по
+умолчанию режим резьбы, с которым компилируется базовая библиотека SQLite.
+Режимы резьбы SQLite:
+
+Single-thread: В этом режиме все мутексы отключены, а SQLite небезопасен для
+использования в более чем одном потоке одновременно.
+
+Multi-thread: В этом режиме SQLite может безопасно использоваться несколькими
+потоками при условии, что одно соединение с базой данных не используется
+одновременно в двух или более потоках.
+
+Serialized: В серийном режиме SQLite можно безопасно использовать несколькими
+потоками без каких-либо ограничений.
+
+Картографирование из режимов резьбовых потоков SQLite в уровни защиты потоков
+DB-API 2.0 выглядит следующим образом:
+
+SQLite threading mode
+
+threadsafety
+
+SQLITE_THREADSAFE
+
+DB-API 2.0 означает
+
+однопоточный
+
+0
+
+0
+
+Нити могут не делиться модулем
+
+многопоточный
+
+1
+
+2
+
+Нити могут совместно использовать модуль, но не соединения
+
+серийный
+
+3
+
+1
+
+Потоки могут совместно использовать модуль, соединения и курсоры
+
+Изменено в версии 3.11: Настройка threadsafety динамически, а не жесткое
+кодирование его до 1.
+
+*python-api-sqlite3.SQLITE_DBCONFIG_DEFENSIVE*
+
+sqlite3.SQLITE_DBCONFIG_DEFENSIVE
+
+*python-api-sqlite3.SQLITE_DBCONFIG_DQS_DDL*
+
+sqlite3.SQLITE_DBCONFIG_DQS_DDL
+
+*python-api-sqlite3.SQLITE_DBCONFIG_DQS_DML*
+
+sqlite3.SQLITE_DBCONFIG_DQS_DML
+
+*python-api-sqlite3.SQLITE_DBCONFIG_ENABLE_FKEY*
+
+sqlite3.SQLITE_DBCONFIG_ENABLE_FKEY
+
+*python-api-sqlite3.SQLITE_DBCONFIG_ENABLE_FTS3_TOKENIZER*
+
+sqlite3.SQLITE_DBCONFIG_ENABLE_FTS3_TOKENIZER
+
+*python-api-sqlite3.SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION*
+
+sqlite3.SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION
+
+*python-api-sqlite3.SQLITE_DBCONFIG_ENABLE_QPSG*
+
+sqlite3.SQLITE_DBCONFIG_ENABLE_QPSG
+
+*python-api-sqlite3.SQLITE_DBCONFIG_ENABLE_TRIGGER*
+
+sqlite3.SQLITE_DBCONFIG_ENABLE_TRIGGER
+
+*python-api-sqlite3.SQLITE_DBCONFIG_ENABLE_VIEW*
+
+sqlite3.SQLITE_DBCONFIG_ENABLE_VIEW
+
+*python-api-sqlite3.SQLITE_DBCONFIG_LEGACY_ALTER_TABLE*
+
+sqlite3.SQLITE_DBCONFIG_LEGACY_ALTER_TABLE
+
+*python-api-sqlite3.SQLITE_DBCONFIG_LEGACY_FILE_FORMAT*
+
+sqlite3.SQLITE_DBCONFIG_LEGACY_FILE_FORMAT
+
+*python-api-sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE*
+
+sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE
+
+*python-api-sqlite3.SQLITE_DBCONFIG_RESET_DATABASE*
+
+sqlite3.SQLITE_DBCONFIG_RESET_DATABASE
+
+*python-api-sqlite3.SQLITE_DBCONFIG_TRIGGER_EQP*
+
+sqlite3.SQLITE_DBCONFIG_TRIGGER_EQP
+
+*python-api-sqlite3.SQLITE_DBCONFIG_TRUSTED_SCHEMA*
+
+sqlite3.SQLITE_DBCONFIG_TRUSTED_SCHEMA
+
+*python-api-sqlite3.SQLITE_DBCONFIG_WRITABLE_SCHEMA*
+
+sqlite3.SQLITE_DBCONFIG_WRITABLE_SCHEMA
+
+Эти константы используются для методов Connection.setconfig() и getconfig().
+|python-api-sqlite3.Connection.setconfig|
+|python-api-sqlite3.Connection.getconfig|
+
+Доступность этих констант варьируется в зависимости от версии SQLite Python, с
+которой был составлен.
+
+Добавлено в версии 3.12.
+
+См. также
+
+https://localhost/c3ref/c_dbconfig_defensive.html
+
+SQLite docs: параметры конфигурации соединения с базой данных
+
+Устарело с версии 3.12, удалено в версии 3.14: Константы version и
+version_info.
+
+*python-doc-library-sqlite3--connection-objects*
+
+Объекты соединения
+
+*python-api-sqlite3.Connection*
+Перечень элементов: |python-members-api-sqlite3.Connection|
+
+class sqlite3.Connection
+
+Каждая открытая база данных SQLite представлена объектом Connection, который
+создается с помощью sqlite3.connect(). Их основная цель — создание объектов
+Cursor и Контроль за операциями.
+|python-api-sqlite3.connect| |python-api-sqlite3.Cursor|
+|python-doc-library-sqlite3|
+
+См. также
+
+Как использовать методы ярлыка соединения
+|python-doc-library-sqlite3|
+
+Как использовать менеджер контекста соединения
+|python-doc-library-sqlite3|
+
+Изменено в версии 3.13: ResourceWarning испускается, если close() не
+вызывается до удаления объекта Connection.
+|python-api-ResourceWarning| |python-api-sqlite3.Connection.close|
+
+Подключение к базе данных SQLite имеет следующие атрибуты и методы:
+
+*python-api-sqlite3.Connection.cursor*
+
+cursor(factory=Cursor)
+
+Создать и вернуть объект Cursor. Метод курсора принимает один необязательный
+параметр factory. При поставке это должен быть вызывающий, возвращающий
+экземпляр Cursor или его подклассы.
+|python-api-sqlite3.Cursor|
+
+*python-api-sqlite3.Connection.blobopen*
+
+blobopen(table, column, rowid, /, *, readonly=False, name='main')
+
+Откройте ручку Blob для существующего BLOB.
+|python-api-sqlite3.Blob|
+
+Параметры:
+
+table (струйка) – название таблицы, где находится капля.
+|python-api-str|
+
+column (струйка) – название колонки, где находится капля.
+|python-api-str|
+
+rowid (инти) — идентификатор строки, где находится капля.
+|python-api-int|
+
+readonly ( кипяток) - Настроить True если болван должен быть открыт без
+разрешения на запись. False.
+|python-api-bool|
+
+name (струйка) — название базы данных, где находится блоб. По умолчанию
+"main".
+|python-api-str|
+
+Исключение:
+
+OperationalError — при попытке открыть каплю в столе WITHOUT ROWID.
+|python-api-sqlite3.OperationalError|
+
+Тип результата:
+
+Blob
+|python-api-sqlite3.Blob|
+
+Примечание
+
+Размер блоба нельзя изменить с помощью класса Blob. Используйте функцию SQL
+zeroblob для создания блоба с фиксированным размером.
+|python-api-sqlite3.Blob|
+
+Добавлено в версии 3.11.
+
+*python-api-sqlite3.Connection.commit*
+
+commit()
+
+Если autocommit является True или нет открытой транзакции, этот метод ничего
+не делает. Если autocommit является False, новая транзакция открывается
+неявно, если отложенная транзакция была совершена этим методом.
+|python-api-sqlite3.Connection.autocommit|
+
+*python-api-sqlite3.Connection.rollback*
+
+rollback()
+
+Если autocommit - True, или открытой транзакции нет, этот метод ничего не
+делает. Если autocommit - False, новая транзакция открывается неявно, если
+отложенная транзакция была откатана этим методом.
+|python-api-sqlite3.Connection.autocommit|
+
+*python-api-sqlite3.Connection.close*
+
+close()
+
+Если autocommit - False, любая ожидающая транзакция неявно откатывается назад.
+Если autocommit - True или LEGACY_TRANSACTION_CONTROL, не выполняется неявный
+контроль над транзакцией. Убедитесь, что commit() перед закрытием, чтобы
+избежать потери ожидающих изменений.
+|python-api-sqlite3.Connection.autocommit|
+|python-api-sqlite3.LEGACY_TRANSACTION_CONTROL|
+|python-api-sqlite3.Connection.commit|
+
+*python-api-sqlite3.Connection.execute*
+
+execute(sql, parameters=(), /)
+
+Создайте новый объект Cursor и вызовите на него execute() с заданными sql и
+parameters.Возвратите новый объект курсора.
+|python-api-sqlite3.Cursor| |python-api-sqlite3.Cursor.execute|
+
+*python-api-sqlite3.Connection.executemany*
+
+executemany(sql, parameters, /)
+
+Создайте новый объект Cursor и вызовите на него executemany() с заданными sql
+и parameters.Возвратите новый объект курсора.
+|python-api-sqlite3.Cursor| |python-api-sqlite3.Cursor.executemany|
+
+*python-api-sqlite3.Connection.executescript*
+
+executescript(sql_script, /)
+
+Создайте новый объект Cursor и вызовите на него executescript() с заданным
+sql_script.Возвратите новый объект курсора.
+|python-api-sqlite3.Cursor| |python-api-sqlite3.Cursor.executescript|
+
+*python-api-sqlite3.Connection.create_function*
+
+create_function(name, narg, func, /, *, deterministic=False)
+
+Создать или удалить функцию SQL, определяемую пользователем.
+
+Параметры:
+
+name (струйка) — название функции SQL.
+|python-api-str|
+
+narg (инти) – количество аргументов, которые может принять функция SQL.Если
+-1, то может потребоваться любое количество аргументов.
+|python-api-int|
+
+func (callback | None) — вызывающий, который вызывается при вызове функции
+SQL. Вызываемый должен вернуть Тип, изначально поддерживаемый SQLite.
+Настройте на None, чтобы удалить существующую функцию SQL.
+|python-doc-library-sqlite3|
+
+deterministic (кипяток) — если True, то созданная функция SQL помечена как
+deterministic, что позволяет SQLite выполнять дополнительные оптимизации.
+|python-api-bool|
+
+Изменено в версии 3.8: Добавлен параметр deterministic.
+
+Изменено в версии 3.15: Первые три параметра теперь позиционные.
+
+Пример:
+
+>
+    >>> import hashlib
+    >>> def md5sum(t):
+    ...     return hashlib.md5(t).hexdigest()
+    >>> con = sqlite3.connect(":memory:")
+    >>> con.create_function("md5", 1, md5sum)
+    >>> for row in con.execute("SELECT md5(?)", (b"foo",)):
+    ...     print(row)
+    ('acbd18db4cc2f85cedef654fccc4a4d8',)
+    >>> con.close()
+<
+
+*python-api-sqlite3.Connection.create_aggregate*
+
+create_aggregate(name, n_arg, aggregate_class, /)
+
+Создать или удалить пользовательскую функцию SQL агрегата.
+
+Параметры:
+
+name (струйка) — название агрегатной функции SQL.
+|python-api-str|
+
+n_arg (инти) – количество аргументов, которые может принять функция агрегата
+SQL.Если -1, то может потребоваться любое количество аргументов.
+|python-api-int|
+
+aggregate_class (класс | None)
+
+Класс должен применять следующие методы:
+
+step(): Добавить строку в агрегацию.
+
+finalize(): возвращает конечный результат агрегата в виде Тип, изначально
+поддерживаемый SQLite.
+|python-doc-library-sqlite3|
+
+Количество аргументов, которые должен принять метод step(), контролируется
+n_arg.
+
+Настройка на None для удаления существующей функции SQL-агрегации.
+
+Изменено в версии 3.15: Все три параметра теперь позиционные.
+
+Пример:
+
+>
+    class MySum:
+        def __init__(self):
+            self.count = 0
+
+        def step(self, value):
+            self.count += value
+
+        def finalize(self):
+            return self.count
+
+    con = sqlite3.connect(":memory:")
+    con.create_aggregate("mysum", 1, MySum)
+    cur = con.execute("CREATE TABLE test(i)")
+    cur.execute("INSERT INTO test(i) VALUES(1)")
+    cur.execute("INSERT INTO test(i) VALUES(2)")
+    cur.execute("SELECT mysum(i) FROM test")
+    print(cur.fetchone()[0])
+
+    con.close()
+<
+
+*python-api-sqlite3.Connection.create_window_function*
+
+create_window_function(name, num_params, aggregate_class, /)
+
+Создать или удалить пользовательскую функцию совокупного окна.
+
+Параметры:
+
+name (струйка) — название функции агрегированного окна SQL для создания или
+удаления.
+|python-api-str|
+
+num_params (инти) – количество аргументов, которые может принять функция
+агрегированного окна SQL.Если -1, то может потребоваться любое количество
+аргументов.
+|python-api-int|
+
+aggregate_class (класс | None)
+
+Класс, который должен применять следующие методы:
+
+step(): Добавить строку в текущее окно.
+
+value(): возвращает текущее значение агрегата.
+
+inverse(): Удалите строку из текущего окна.
+
+finalize(): возвращает конечный результат агрегата в виде Тип, изначально
+поддерживаемый SQLite.
+|python-doc-library-sqlite3|
+
+Количество аргументов, которые должны принимать методы step() и value(),
+контролируется num_params.
+
+Настройка на None для удаления существующей функции агрегированного окна SQL.
+
+Исключение:
+
+NotSupportedError — используется с версией SQLite старше 3.25.0, которая не
+поддерживает функции агрегированного окна.
+|python-api-sqlite3.NotSupportedError|
+
+Добавлено в версии 3.11.
+
+Пример:
+
+>
+    # Example taken from https://localhost/windowfunctions.html
+    class WindowSumInt:
+        def __init__(self):
+            self.count = 0
+
+        def step(self, value):
+            """Add a row to the current window."""
+            self.count += value
+
+        def value(self):
+            """Return the current value of the aggregate."""
+            return self.count
+
+        def inverse(self, value):
+            """Remove a row from the current window."""
+            self.count -= value
+
+        def finalize(self):
+            """Return the final value of the aggregate.
+
+            Any clean-up actions should be placed here.
+            """
+            return self.count
+
+
+    con = sqlite3.connect(":memory:")
+    cur = con.execute("CREATE TABLE test(x, y)")
+    values = [
+        ("a", 4),
+        ("b", 5),
+        ("c", 3),
+        ("d", 8),
+        ("e", 1),
+    ]
+    cur.executemany("INSERT INTO test VALUES(?, ?)", values)
+    con.create_window_function("sumint", 1, WindowSumInt)
+    cur.execute("""
+        SELECT x, sumint(y) OVER (
+            ORDER BY x ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING
+        ) AS sum_y
+        FROM test ORDER BY x
+    """)
+    print(cur.fetchall())
+    con.close()
+<
+
+*python-api-sqlite3.Connection.create_collation*
+
+create_collation(name, callable, /)
+
+Создайте коллацию под названием name с помощью функции коллатирования
+callable. callable передается два аргумента string, и он должен вернуть
+integer:
+|python-api-str| |python-api-int|
+
+1, если первый заказывается выше второго
+
+-1, если первый заказывается ниже второго
+
+0, если они упорядочены равными
+
+Следующий пример показывает обратную сортировку:
+
+>
+    def collate_reverse(string1, string2):
+        if string1 == string2:
+            return 0
+        elif string1 < string2:
+            return 1
+        else:
+            return -1
+
+    con = sqlite3.connect(":memory:")
+    con.create_collation("reverse", collate_reverse)
+
+    cur = con.execute("CREATE TABLE test(x)")
+    cur.executemany("INSERT INTO test(x) VALUES(?)", [("a",), ("b",)])
+    cur.execute("SELECT x FROM test ORDER BY x COLLATE reverse")
+    for row in cur:
+        print(row)
+    con.close()
+<
+
+Удалите функцию коллации, установив callable на None.
+
+Изменено в версии 3.11: Название коллации может содержать любой символ
+Unicode. Ранее допускались только символы ASCII.
+
+*python-api-sqlite3.Connection.interrupt*
+
+interrupt()
+
+Назовите этот метод из другого потока, чтобы отменить любые запросы, которые
+могут выполняться на соединении. Отмененные запросы вызовут OperationalError.
+|python-api-sqlite3.OperationalError|
+
+*python-api-sqlite3.Connection.set_authorizer*
+
+set_authorizer(authorizer_callback, /)
+
+Регистр вызывающий authorizer_callback, который будет вызываться для каждой
+попытки доступа к столбцу таблицы в базе данных. Обратный вызов должен вернуть
+один из SQLITE_OK, SQLITE_DENY или SQLITE_IGNORE, чтобы сигнализировать, как
+доступ к столбцу должен обрабатываться базовой библиотекой SQLite.
+|python-api-sqlite3.SQLITE_OK| |python-api-sqlite3.SQLITE_DENY|
+|python-api-sqlite3.SQLITE_IGNORE|
+
+Первый аргумент в обратном вызове означает, какая операция должна быть
+разрешена. Второй и третий аргумент будут аргументами или None в зависимости
+от первого аргумента. 4-й аргумент - это название базы данных ("основной",
+"шаблон" и т.д.), если применимо. 5-й аргумент - это имя внутреннего триггера
+или представления, которое отвечает за попытку доступа или None, если эта
+попытка доступа напрямую исходит из входного кода SQL.
+
+Пожалуйста, ознакомьтесь с документацией SQLite о возможных значениях первого
+аргумента и значении второго и третьего аргумента в зависимости от первого.Все
+необходимые константы доступны в модуле sqlite3.
+
+Пропуск None как authorizer_callback отключит авторизацию.
+
+Изменено в версии 3.11: Добавлена поддержка отключения авторизатора с помощью
+None.
+
+Изменено в версии 3.15: Единственный параметр теперь только позиционный.
+
+*python-api-sqlite3.Connection.set_progress_handler*
+
+set_progress_handler(progress_handler, /, n)
+
+Регистрация вызывающий progress_handler для вызова каждой инструкции n
+виртуальной машины SQLite.Это полезно, если вы хотите получить вызов от SQLite
+во время длительных операций, например, для обновления графического
+интерфейса.
+
+Если вы хотите очистить любой ранее установленный обработчик прогресса,
+позвоните по методу с None для progress_handler.
+
+Возврат ненулевого значения функции обработчика завершит текущий исполняемый
+запрос и вызовет его увеличение исключения DatabaseError.
+|python-api-sqlite3.DatabaseError|
+
+Изменено в версии 3.15: Первый параметр теперь только позиционный.
+
+*python-api-sqlite3.Connection.set_trace_callback*
+
+set_trace_callback(trace_callback, /)
+
+Регистр вызывающий trace_callback должен быть вызван для каждого
+SQL-заявления, которое фактически выполняется бэкэндом SQLite.
+
+Единственный аргумент, переданный обратному вызову, — это исполняемое
+утверждение (как str). Обратное значение обратного вызова игнорируется.
+Обратите внимание, что бэкэнд не только запускает заявления, переданные
+методам Cursor.execute(). Другие источники включают Управление операциями
+модуля sqlite3 и выполнение триггеров, определенных в текущей базе данных.
+|python-api-str| |python-api-sqlite3.Cursor.execute|
+|python-doc-library-sqlite3|
+
+Пропуск None как trace_callback отключит обратный звонок.
+
+Примечание
+
+Исключения, возникающие при обратном вызове следа, не распространяются. В
+качестве средства разработки и отладки используйте
+enable_callback_tracebacks() для возможности печати следов из исключений,
+возникающих при обратном вызове следа.
+|python-api-sqlite3.enable_callback_tracebacks|
+
+Добавлено в версии 3.3.
+
+Изменено в версии 3.15: Первый параметр теперь только позиционный.
+
+*python-api-sqlite3.Connection.enable_load_extension*
+
+enable_load_extension(enabled, /)
+
+Включите движок SQLite для загрузки расширений SQLite из общих библиотек, если
+enabled является True; в противном случае, запретите загрузку расширений
+SQLite. Расширения SQLite могут определять новые функции, агрегаты или целые
+новые реализации виртуальных таблиц. Одним из известных расширений является
+расширение полнотекстового поиска, распределенное с SQLite.
+
+Примечание
+
+The sqlite3 Модуль не построен с поддержкой загружаемых расширений по
+умолчанию, потому что некоторые платформы (особенно macOS) имеют библиотеки
+SQLite, которые компилируются без этой функции.
+--enable-loadable-sqlite-extensions вариант configure.
+|python-doc-using-configure|
+
+Поднимает событие аудита sqlite3.enable_load_extension с аргументами
+connection, enabled.
+|python-doc-library-sys|
+
+Добавлено в версии 3.2.
+
+Изменено в версии 3.10: Добавлено событие аудита
+sqlite3.enable_load_extension.
+
+>
+    con.enable_load_extension(True)
+
+    # Load the fulltext search extension
+    con.execute("select load_extension('./fts3.so')")
+
+    # alternatively you can load the extension using an API call:
+    # con.load_extension("./fts3.so")
+
+    # disable extension loading again
+    con.enable_load_extension(False)
+
+    # example from SQLite wiki
+    con.execute("CREATE VIRTUAL TABLE recipe USING fts3(name, ingredients)")
+    con.executescript("""
+        INSERT INTO recipe (name, ingredients) VALUES('broccoli stew', 'broccoli peppers cheese tomatoes');
+        INSERT INTO recipe (name, ingredients) VALUES('pumpkin stew', 'pumpkin onions garlic celery');
+        INSERT INTO recipe (name, ingredients) VALUES('broccoli pie', 'broccoli cheese onions flour');
+        INSERT INTO recipe (name, ingredients) VALUES('pumpkin pie', 'pumpkin sugar flour butter');
+        """)
+    for row in con.execute("SELECT rowid, name, ingredients FROM recipe WHERE name MATCH 'pie'"):
+        print(row)
+<
+
+*python-api-sqlite3.Connection.load_extension*
+
+load_extension(path, /, *, entrypoint=None)
+
+Загрузите расширение SQLite из общей библиотеки. Включите загрузку расширения
+с помощью enable_load_extension(), прежде чем вызывать этот метод.
+|python-api-sqlite3.Connection.enable_load_extension|
+
+Параметры:
+
+path (струйка) — путь к расширению SQLite.
+|python-api-str|
+
+entrypoint (струйка | Ни одного) - имя точки входа. Если Ни одного (по
+умолчанию), SQLite придумает собственное имя точки входа; см. Документы SQLite
+Загрузка продления для деталей.
+|python-api-str| |python-api-None|
+
+Поднимает событие аудита sqlite3.load_extension с аргументами connection,
+path.
+|python-doc-library-sys|
+
+Добавлено в версии 3.2.
+
+Изменено в версии 3.10: Добавлено событие аудита sqlite3.load_extension.
+
+Изменено в версии 3.12: Добавлен параметр entrypoint.
+
+*python-api-sqlite3.Connection.iterdump*
+
+iterdump(*, filter=None)
+
+Вернуть iterator, чтобы выбросить базу данных в качестве исходного кода SQL.
+Полезно при сохранении базы данных в памяти для последующего восстановления.
+Похож на команду.dump в оболочке sqlite3.
+
+Параметры:
+
+filter (струйка | Ни одного) - Факультативный шаблон LIKE для объектов базы
+данных для сброса, например prefix_%. Если Ни одного (по умолчанию), все
+объекты базы данных будут включены.
+|python-api-str| |python-api-None|
+
+Пример:
+
+>
+    # Convert file example.db to SQL dump file dump.sql
+    con = sqlite3.connect('example.db')
+    with open('dump.sql', 'w') as f:
+        for line in con.iterdump():
+            f.write('%s\n' % line)
+    con.close()
+<
+
+См. также
+
+Как обрабатывать кодировки без UTF-8
+|python-doc-library-sqlite3|
+
+Изменено в версии 3.13: Добавлен параметр filter.
+
+*python-api-sqlite3.Connection.backup*
+
+backup(target, *, pages=-1, progress=None, name='main', sleep=0.250)
+
+Создайте резервную копию базы данных SQLite.
+
+Работает даже в том случае, если к базе данных обращаются другие клиенты или
+одновременно с ней подключаются те же самые клиенты.
+
+Параметры:
+
+target (Connection) - Подключение к базе данных для сохранения резервной
+копии.
+|python-api-sqlite3.Connection|
+
+pages (инти) – количество страниц, которые нужно скопировать за один раз. При
+равенстве или меньшем, чем 0, вся база данных копируется в один шаг. По
+умолчанию -1.
+|python-api-int|
+
+progress ( callback Если не будет (если не будет) вызывающий, он вызывается с
+тремя целыми аргументами для каждой резервной итерации: status Последней
+итерации, remaining количество страниц, которые еще предстоит скопировать, и
+total Количество страниц. По умолчанию None.
+
+name (струйка) - имя базы данных для резервного копирования. либо "main" (по
+умолчанию) для основной базы данных, "temp" для временной базы данных, либо
+имя пользовательской базы данных, как прилагается с помощью заявления ATTACH
+DATABASE SQL.
+|python-api-str|
+
+sleep (плавать) – количество секунд, чтобы спать между последовательными
+попытками резервного копирования оставшихся страниц.
+|python-api-float|
+
+Пример 1, копировать существующую базу данных в другую:
+
+>
+    def progress(status, remaining, total):
+        print(f'Copied {total-remaining} of {total} pages...')
+
+    src = sqlite3.connect('example.db')
+    dst = sqlite3.connect('backup.db')
+    with dst:
+        src.backup(dst, pages=1, progress=progress)
+    dst.close()
+    src.close()
+<
+
+Пример 2, скопируйте существующую базу данных в временную копию:
+
+>
+    src = sqlite3.connect('example.db')
+    dst = sqlite3.connect(':memory:')
+    src.backup(dst)
+    dst.close()
+    src.close()
+<
+
+Добавлено в версии 3.7.
+
+См. также
+
+Как обрабатывать кодировки без UTF-8
+|python-doc-library-sqlite3|
+
+*python-api-sqlite3.Connection.getlimit*
+
+getlimit(category, /)
+
+Получите ограничение времени выполнения соединения.
+
+Параметры:
+
+category (инти) - Предельный уровень SQLite, который будет запрашиваться.
+|python-api-int|
+
+Тип результата:
+
+инти
+|python-api-int|
+
+Исключение:
+
+ProgrammingError - если category не распознается базисной библиотекой SQLite.
+|python-api-sqlite3.ProgrammingError|
+
+Например, запросить максимальную длину SQL-заявления для Connection con (по
+умолчанию 1000000000):
+
+>
+    >>> con.getlimit(sqlite3.SQLITE_LIMIT_SQL_LENGTH)
+    1000000000
+<
+
+Добавлено в версии 3.11.
+
+*python-api-sqlite3.Connection.setlimit*
+
+setlimit(category, limit, /)
+
+Установите предел времени выполнения соединения. Попытки увеличить предел над
+его жесткой верхней границей молча усечены до жесткой верхней границы.
+Независимо от того, был ли изменен предел, возвращается предыдущее значение
+предела.
+
+Параметры:
+
+category (инти) — Предельный уровень SQLite, который будет установлен.
+|python-api-int|
+
+limit (инти) – значение нового предела.Если отрицательное, то текущий предел
+не изменяется.
+|python-api-int|
+
+Тип результата:
+
+инти
+|python-api-int|
+
+Исключение:
+
+ProgrammingError - если category не распознается базисной библиотекой SQLite.
+|python-api-sqlite3.ProgrammingError|
+
+Например, ограничить количество прилагаемых баз данных до 1 для Connection con
+(предел по умолчанию 10):
+
+>
+    >>> con.setlimit(sqlite3.SQLITE_LIMIT_ATTACHED, 1)
+    10
+    >>> con.getlimit(sqlite3.SQLITE_LIMIT_ATTACHED)
+    1
+<
+
+Добавлено в версии 3.11.
+
+*python-api-sqlite3.Connection.getconfig*
+
+getconfig(op, /)
+
+Запросите опцию конфигурации булевого соединения.
+
+Параметры:
+
+op ( инти) – A SQLITE_DBCONFIGHT код.
+|python-api-int| |python-doc-library-sqlite3|
+
+Тип результата:
+
+кипяток
+|python-api-bool|
+
+Добавлено в версии 3.12.
+
+*python-api-sqlite3.Connection.setconfig*
+
+setconfig(op, enable=True, /)
+
+Установите опцию конфигурации булевого соединения.
+
+Параметры:
+
+op ( инти) – A SQLITE_DBCONFIGHT код.
+|python-api-int| |python-doc-library-sqlite3|
+
+enable (кипяток) - True, если опция конфигурации должна быть включена (по
+умолчанию); False, если она должна быть отключена.
+|python-api-bool|
+
+Добавлено в версии 3.12.
+
+*python-api-sqlite3.Connection.serialize*
+
+serialize(*, name='main')
+
+Сериализация базы данных в объект bytes. Для обычного файла базы данных на
+диске сериализация — это просто копия файла диска. Для базы данных в памяти
+или базы данных «темп» сериализация — это та же последовательность байтов,
+которая была бы записана на диск, если бы эта база данных была резервирована
+на диск.
+|python-api-bytes|
+
+Параметры:
+
+name ( струйка) - Название базы данных, которое должно быть сериализовано.
+"main".
+|python-api-str|
+
+Тип результата:
+
+байты
+|python-api-bytes|
+
+Примечание
+
+Этот метод доступен только в том случае, если базовая библиотека SQLite имеет
+последовательный API.
+
+Добавлено в версии 3.11.
+
+*python-api-sqlite3.Connection.deserialize*
+
+deserialize(data, /, *, name='main')
+
+Десериализация а serialized База данных в виде Connection Этот метод приводит
+к отключению подключения к базе данных от базы данных. name и вновь открыть
+name как базу данных в памяти, основанную на сериализации, содержащейся в
+data.
+|python-api-sqlite3.Connection.serialize|
+
+Параметры:
+
+data (байты) - Серийная база данных.
+|python-api-bytes|
+
+name (струйка) - название базы данных для десериализации в. По умолчанию
+"main".
+|python-api-str|
+
+Исключение:
+
+OperationalError - если соединение с базой данных в настоящее время участвует
+в операции чтения или резервного копирования.
+|python-api-sqlite3.OperationalError|
+
+DatabaseError - если data не содержит действующую базу данных SQLite.
+|python-api-sqlite3.DatabaseError|
+
+OverflowError — если len(data) больше, чем 2**63 - 1.
+|python-api-OverflowError| |python-api-len|
+
+Примечание
+
+Этот метод доступен только в том случае, если базовая библиотека SQLite имеет
+десериализированный API.
+
+Добавлено в версии 3.11.
+
+*python-api-sqlite3.Connection.autocommit*
+
+autocommit
+
+Этот атрибут контролирует поведение транзакции PEP 249. autocommit имеет три
+допустимых значения:
+
+False: Выберите поведение транзакции, соответствующее PEP 249, подразумевая,
+что sqlite3 гарантирует, что транзакция всегда открыта. Используйте commit() и
+rollback() для закрытия транзакций.
+|python-api-sqlite3.Connection.commit|
+|python-api-sqlite3.Connection.rollback|
+
+Это рекомендуемое значение autocommit.
+
+True: Используйте SQLite режим автозапуска. commit() и rollback() не имеют
+никакого эффекта в этом режиме.
+|python-api-sqlite3.Connection.commit|
+|python-api-sqlite3.Connection.rollback|
+
+LEGACY_TRANSACTION_CONTROL: Предварительный контроль транзакций по Python 3.12
+(не соответствует PEP 249). Более подробную информацию см. в разделе
+isolation_level.
+|python-api-sqlite3.LEGACY_TRANSACTION_CONTROL|
+|python-api-sqlite3.Connection.isolation_level|
+
+В настоящее время это значение по умолчанию autocommit.
+
+Изменение autocommit на False откроет новую транзакцию, а изменение на True
+приведет к любой ожидающей транзакции.
+
+Контроль транзакций через атрибут Autocommit для более подробной информации.
+|python-doc-library-sqlite3|
+
+Примечание
+
+Атрибут isolation_level не имеет эффекта, если autocommit не является
+LEGACY_TRANSACTION_CONTROL.
+|python-api-sqlite3.Connection.isolation_level|
+|python-api-sqlite3.Connection.autocommit|
+|python-api-sqlite3.LEGACY_TRANSACTION_CONTROL|
+
+Добавлено в версии 3.12.
+
+*python-api-sqlite3.Connection.in_transaction*
+
+in_transaction
+
+Этот атрибут только для чтения соответствует низкоуровневому SQLite режим
+автозапуска.
+
+True, если транзакция активна (необязательные изменения), False, в противном
+случае.
+
+Добавлено в версии 3.2.
+
+*python-api-sqlite3.Connection.isolation_level*
+
+isolation_level
+
+Управляет устаревший режим обработки транзакций sqlite3. Если установлен None,
+транзакции никогда не открывают неявно. Если установлен один из "DEFERRED",
+"IMMEDIATE" или "EXCLUSIVE", соответствующий базовому SQLite-транзакционное
+поведение, выполняется Неявное управление транзакциями.
+|python-doc-library-sqlite3|
+
+Если не переопределяется параметром isolation_level connect(), по умолчанию
+"", который является псевдонимом для "DEFERRED".
+|python-api-sqlite3.connect|
+
+Примечание
+
+Использование autocommit для управления обработкой транзакций рекомендуется по
+сравнению с использованием isolation_level. isolation_level не имеет эффекта,
+если autocommit не установлен на LEGACY_TRANSACTION_CONTROL (по умолчанию).
+|python-api-sqlite3.Connection.autocommit|
+|python-api-sqlite3.LEGACY_TRANSACTION_CONTROL|
+
+*python-api-sqlite3.Connection.row_factory*
+
+row_factory
+
+Начальный row_factory для объектов Cursor, созданных из этого соединения.
+Назначение на этот атрибут не влияет на row_factory существующих курсоров,
+принадлежащих этому соединению, только новых. Является None по умолчанию, то
+есть каждая строка возвращается как tuple.
+|python-api-sqlite3.Cursor.row_factory| |python-api-sqlite3.Cursor|
+|python-api-tuple|
+
+Как создавать и использовать рядные фабрики для более подробной информации.
+|python-doc-library-sqlite3|
+
+Изменено в версии 3.15: Удаление атрибута row_factory больше не допускается.
+
+*python-api-sqlite3.Connection.text_factory*
+
+text_factory
+
+вызывающий, который принимает параметр bytes и возвращает его текстовое
+представление. Вызываемый вызов для значений SQLite с типом данных TEXT. По
+умолчанию этот атрибут устанавливается на str.
+|python-api-bytes| |python-api-str|
+
+Как обрабатывать кодировки без UTF-8 для более подробной информации.
+|python-doc-library-sqlite3|
+
+Изменено в версии 3.15: Удаление атрибута text_factory больше не допускается.
+
+*python-api-sqlite3.Connection.total_changes*
+
+total_changes
+
+Возврат общего количества строк базы данных, которые были изменены, вставлены
+или удалены с момента открытия соединения с базой данных.
+
+*python-doc-library-sqlite3--cursor-objects*
+
+Объекты курсора
+
+Объект Cursor представляет собой Курсор базы данных, который используется для
+выполнения SQL-заявлений и управления контекстом операции извлечения. Курсоры
+создаются с использованием Connection.cursor() или с использованием любого из
+Методы соединения Shortcut.
+|python-api-sqlite3.Connection.cursor| |python-doc-library-sqlite3|
+
+Объекты курсора iterators, что означает, что если вы запрашиваете execute() a
+SELECT, вы можете просто повторить курсор, чтобы получить результирующие
+строки:
+|python-api-sqlite3.Cursor.execute|
+
+>
+    for row in cur.execute("SELECT t FROM data"):
+        print(row)
+<
+
+*python-api-sqlite3.Cursor*
+Перечень элементов: |python-members-api-sqlite3.Cursor|
+
+class sqlite3.Cursor
+
+Пример Cursor имеет следующие атрибуты и методы.
+
+*python-api-sqlite3.Cursor.execute*
+
+execute(sql, parameters=(), /)
+
+Выполните одно SQL-заявление, необязательно связывающее значения Python с
+помощью placeholders.
+|python-doc-library-sqlite3|
+
+Параметры:
+
+sql (струйка) — одно SQL-заявление.
+|python-api-str|
+
+parameters (dict | sequence) — значения Python для связывания с заполнителями
+в sql. Используется dict, если используются названные заполнители. sequence,
+если используются неназванные заполнители. См. Как использовать заполнители
+для связывания значений в SQL-запросах.
+|python-api-dict| |python-doc-library-sqlite3|
+
+Исключение:
+
+ProgrammingError - когда sql содержит более одного SQL-заявления. когда
+Названы обладатели используется и parameters является последовательностью
+вместо dict.
+|python-api-sqlite3.ProgrammingError| |python-doc-library-sqlite3|
+|python-api-dict|
+
+Если autocommit — это LEGACY_TRANSACTION_CONTROL, isolation_level — не None,
+sql — это утверждение INSERT, UPDATE, DELETE или REPLACE, и нет открытой
+транзакции, транзакция неявно открывается перед выполнением sql.
+|python-api-sqlite3.Connection.autocommit|
+|python-api-sqlite3.LEGACY_TRANSACTION_CONTROL|
+|python-api-sqlite3.Connection.isolation_level|
+
+Изменено в версии 3.14: ProgrammingError испускается, если используется
+Названы обладатели, а parameters представляет собой последовательность вместо
+dict.
+|python-api-sqlite3.ProgrammingError| |python-doc-library-sqlite3|
+|python-api-dict|
+
+Используйте executescript() для выполнения нескольких SQL-заявлений.
+|python-api-sqlite3.Cursor.executescript|
+
+*python-api-sqlite3.Cursor.executemany*
+
+executemany(sql, parameters, /)
+
+Для каждого элемента в parameters, неоднократно выполняйте parameterized DML
+SQL утверждение sql.
+|python-doc-library-sqlite3|
+
+Использует ту же неявную обработку транзакций, что и execute().
+|python-api-sqlite3.Cursor.execute|
+
+Параметры:
+
+sql (струйка) — одно SQL DML-заявление.
+|python-api-str|
+
+parameters (многоразовый) - многоразовый параметров для связывания с
+заполнителями в sql. См. Как использовать заполнители для связывания значений
+в SQL-запросах.
+|python-doc-library-sqlite3|
+
+Исключение:
+
+ProgrammingError - когда sql содержит более одного SQL-заявления или не
+является DML-заявкой, когда Названы обладатели используются и элементы в
+parameters являются последовательностями вместо dict-х.
+|python-api-sqlite3.ProgrammingError| |python-doc-library-sqlite3|
+|python-api-dict|
+
+Пример:
+
+>
+    rows = [
+        ("row1",),
+        ("row2",),
+    ]
+    # cur is an sqlite3.Cursor object
+    cur.executemany("INSERT INTO data VALUES(?)", rows)
+<
+
+Примечание
+
+Все результирующие строки отбрасываются, включая DML-высказывания с
+Возвращающиеся положения.
+
+Изменено в версии 3.14: ProgrammingError is emitted if Названы обладатели are
+used and the items in parameters are sequences instead of dict s.
+|python-api-sqlite3.ProgrammingError| |python-doc-library-sqlite3|
+|python-api-dict|
+
+*python-api-sqlite3.Cursor.executescript*
+
+executescript(sql_script, /)
+
+Выполнить SQL-заявления в sql_script. Если autocommit является
+LEGACY_TRANSACTION_CONTROL и есть ожидающая транзакция, сначала выполняется
+неявное заявление COMMIT. Никакого другого неявного контроля транзакции не
+выполняется; любой контроль транзакции должен быть добавлен в sql_script.
+|python-api-sqlite3.Connection.autocommit|
+|python-api-sqlite3.LEGACY_TRANSACTION_CONTROL|
+
+sql_script должен быть string.
+|python-api-str|
+
+Пример:
+
+>
+    # cur is an sqlite3.Cursor object
+    cur.executescript("""
+        BEGIN;
+        CREATE TABLE person(firstname, lastname, age);
+        CREATE TABLE book(title, author, published);
+        CREATE TABLE publisher(name, address);
+        COMMIT;
+    """)
+<
+
+*python-api-sqlite3.Cursor.fetchone*
+
+fetchone()
+
+Если row_factory - None, верните результат следующего запроса строки,
+установленный как tuple.Еще, передайте его заводу строк и верните его
+результат.Возврат None, если больше нет данных.
+|python-api-sqlite3.Cursor.row_factory| |python-api-tuple|
+
+*python-api-sqlite3.Cursor.fetchmany*
+
+fetchmany(size=cursor.arraysize)
+
+Возврат следующего набора строк результата запроса в виде list. Возврат
+пустого списка, если больше строк не доступно.
+|python-api-list|
+
+Число строк для вызова определяется параметром size. Если size не дается,
+arraysize определяет количество строк, которые должны быть извлечены. Если
+доступно меньшее, чем size строк, возвращается столько строк, сколько
+доступно.
+|python-api-sqlite3.Cursor.arraysize|
+
+Обратите внимание, что существуют соображения производительности, связанные с
+параметром size. Для оптимальной производительности обычно лучше всего
+использовать атрибут массивности. Если используется параметр size, то лучше
+всего для него сохранить то же значение от одного вызова fetchmany() к
+следующему.
+
+Изменено в версии 3.15: Отрицательные значения size отвергаются путем
+повышения ValueError.
+|python-api-ValueError|
+
+*python-api-sqlite3.Cursor.fetchall*
+
+fetchall()
+
+Возврат всех (остающихся) строк результата запроса в виде list. Возврат
+пустого списка, если строки отсутствуют. Обратите внимание, что атрибут
+arraysize может повлиять на производительность этой операции.
+|python-api-list| |python-api-sqlite3.Cursor.arraysize|
+
+*python-api-sqlite3.Cursor.close*
+
+close()
+
+Закройте курсор сейчас (а не тогда, когда __del__ называется).
+
+Курсор будет непригодным для использования с этой точки вперед; исключение
+ProgrammingError будет увеличено, если с курсором будет предпринята какая-либо
+операция.
+|python-api-sqlite3.ProgrammingError|
+
+*python-api-sqlite3.Cursor.setinputsizes*
+
+setinputsizes(sizes, /)
+
+Требуется DB-API. Ничего не делает в sqlite3.
+
+*python-api-sqlite3.Cursor.setoutputsize*
+
+setoutputsize(size, column=None, /)
+
+Требуется DB-API. Ничего не делает в sqlite3.
+
+*python-api-sqlite3.Cursor.arraysize*
+
+arraysize
+
+Атрибут чтения/записи, который управляет количеством строк, возвращенных
+fetchmany(). Значение по умолчанию составляет 1, что означает, что одна строка
+будет выдаваться за вызов.
+|python-api-sqlite3.Cursor.fetchmany|
+
+Изменено в версии 3.15: Отрицательные значения отвергаются повышением
+ValueError.
+|python-api-ValueError|
+
+*python-api-sqlite3.Cursor.connection*
+
+connection
+
+Атрибут только для чтения, который предоставляет базу данных SQLite
+Connection, принадлежащую курсору. Объект Cursor, созданный по вызову
+con.cursor(), будет иметь атрибут connection, который относится к con:
+|python-api-sqlite3.Connection| |python-api-sqlite3.Connection.cursor|
+|python-api-sqlite3.Cursor.connection|
+
+>
+    >>> con = sqlite3.connect(":memory:")
+    >>> cur = con.cursor()
+    >>> cur.connection == con
+    True
+    >>> con.close()
+<
+
+*python-api-sqlite3.Cursor.description*
+
+description
+
+Атрибут только для чтения, который предоставляет имена колонок последнего
+запроса. Чтобы оставаться совместимым с API Python DB, он возвращает 7-трубный
+для каждого столбца, где последние шесть элементов каждого кортежа являются
+None.
+
+Он установлен для заявлений SELECT без каких-либо совпадающих строк.
+
+*python-api-sqlite3.Cursor.lastrowid*
+
+lastrowid
+
+Атрибут только для чтения, который обеспечивает идентификатор строки последней
+вставленной строки. Он обновляется только после успешных утверждений INSERT
+или REPLACE с использованием метода execute(). Для других утверждений после
+executemany() или executescript() или если вставка не удалась, значение
+lastrowid остается неизменным. Первоначальное значение lastrowid - None.
+|python-api-sqlite3.Cursor.execute| |python-api-sqlite3.Cursor.executemany|
+|python-api-sqlite3.Cursor.executescript|
+
+Примечание
+
+Вставки в таблицы WITHOUT ROWID не регистрируются.
+
+Изменено в версии 3.6: Добавлена поддержка заявления REPLACE.
+
+*python-api-sqlite3.Cursor.rowcount*
+
+rowcount
+
+Атрибут только для чтения, который предоставляет количество модифицированных
+строк для утверждений INSERT, UPDATE, DELETE и REPLACE; -1 для других
+утверждений, включая запросы CTE. Он обновляется только методами execute() и
+executemany() после того, как заявление завершено. Это означает, что любые
+результирующие строки должны быть извлечены, чтобы обновить rowcount.
+|python-api-sqlite3.Cursor.execute| |python-api-sqlite3.Cursor.executemany|
+
+*python-api-sqlite3.Cursor.row_factory*
+
+row_factory
+
+Управляйте тем, как строка, извлеченная из этого Cursor, представлена. Если
+None, строка представлена как tuple. Может быть установлена на включенный
+sqlite3.Row; или вызывающий, который принимает два аргумента, объект Cursor и
+значения строки tuple, и возвращает пользовательский объект, представляющий
+строку SQLite.
+|python-api-tuple| |python-api-sqlite3.Row|
+
+По умолчанию то, на что был установлен Connection.row_factory при создании
+Cursor. Назначение этого атрибута не влияет на Connection.row_factory
+родительского соединения.
+|python-api-sqlite3.Connection.row_factory|
+
+Как создавать и использовать рядные фабрики для более подробной информации.
+|python-doc-library-sqlite3|
+
+Изменено в версии 3.15: Удаление атрибута row_factory больше не допускается.
+
+*python-doc-library-sqlite3--row-objects*
+
+Рядовые объекты
+
+*python-api-sqlite3.Row*
+Перечень элементов: |python-members-api-sqlite3.Row|
+
+class sqlite3.Row
+
+Row-инстанция служит высоко оптимизированным row_factory для объектов
+Connection. Она поддерживает итерацию, тестирование на равенство, len() и
+mapping доступ по имени и индексу столбца.
+|python-api-sqlite3.Connection.row_factory| |python-api-sqlite3.Connection|
+|python-api-len|
+
+Два объекта Row сравниваются равными, если они имеют одинаковые имена и
+значения столбцов.
+
+Как создавать и использовать рядные фабрики для более подробной информации.
+|python-doc-library-sqlite3|
+
+*python-api-sqlite3.Row.keys*
+
+keys()
+
+Верните list названий столбцов как strings. Сразу после запроса он является
+первым членом каждого кортежа в Cursor.description.
+|python-api-list| |python-api-str| |python-api-sqlite3.Cursor.description|
+
+Изменено в версии 3.5: Добавлена поддержка срезов.
+
+*python-doc-library-sqlite3--blob-objects*
+
+Объекты для блобов
+
+*python-api-sqlite3.Blob*
+Перечень элементов: |python-members-api-sqlite3.Blob|
+
+class sqlite3.Blob
+
+Добавлено в версии 3.11.
+
+Пример Blob — это файлоподобный объект, который может читать и записывать
+данные в SQLite BLOB. Позвоните len(blob), чтобы получить размер (количество
+байтов) блоба. Используйте индексы и slices для прямого доступа к данным
+блоба.
+|python-api-len|
+
+Используйте Blob в качестве менеджер контекста, чтобы убедиться, что ручка
+капли закрыта после использования.
+
+>
+    con = sqlite3.connect(":memory:")
+    con.execute("CREATE TABLE test(blob_col blob)")
+    con.execute("INSERT INTO test(blob_col) VALUES(zeroblob(13))")
+
+    # Write to our blob, using two write operations:
+    with con.blobopen("test", "blob_col", 1) as blob:
+        blob.write(b"hello, ")
+        blob.write(b"world.")
+        # Modify the first and last bytes of our blob
+        blob[0] = ord("H")
+        blob[-1] = ord("!")
+
+    # Read the contents of our blob
+    with con.blobopen("test", "blob_col", 1) as blob:
+        greeting = blob.read()
+
+    print(greeting)  # outputs "b'Hello, world!'"
+    con.close()
+<
+
+*python-api-sqlite3.Blob.close*
+
+close()
+
+Закрой каплю.
+
+С этого момента капля будет непригодна для использования. Исключение Error
+(или подкласса) будет увеличено, если будет предпринята попытка дальнейшей
+операции с каплей.
+|python-api-sqlite3.Error|
+
+*python-api-sqlite3.Blob.read*
+
+read(length=-1, /)
+
+Прочтите length байт данных из блоба в текущем положении смещения. Если конец
+блоба достигнут, данные до EOF будут возвращены. Когда length не указан или
+отрицателен, read() будет считывать до конца блоба.
+
+*python-api-sqlite3.Blob.write*
+
+write(data, /)
+
+Запишите data в каплю при текущем смещении. Эта функция не может изменить
+длину капли. Запись за конец капли поднимет ValueError.
+|python-api-ValueError|
+
+*python-api-sqlite3.Blob.tell*
+
+tell()
+
+Верните текущее положение доступа к блобу.
+
+*python-api-sqlite3.Blob.seek*
+
+seek(offset, origin=os.SEEK_SET, /)
+
+Установите текущее положение доступа к пятну до offset. Аргумент origin по
+умолчанию относится к os.SEEK_SET (абсолютное позиционирование пятнышка).
+Другие значения для origin - os.SEEK_CUR (искать относительно текущего
+положения) и os.SEEK_END (искать относительно конца пятнышка).
+|python-api-os.SEEK_SET| |python-api-os.SEEK_CUR| |python-api-os.SEEK_END|
+
+*python-doc-library-sqlite3--prepareprotocol-objects*
+
+Подготовить объекты протокола
+
+*python-api-sqlite3.PrepareProtocol*
+
+class sqlite3.PrepareProtocol
+
+Единственная цель PrepareProtocol — это адаптация в стиле PEP 246 для
+объектов, которые могут быть от адаптироваться до Нативные SQLite типы.
+|python-doc-library-sqlite3|
+
+*python-doc-library-sqlite3--exceptions*
+
+Исключения
+
+Иерархия исключений определяется DB-API 2.0 (PEP 249).
+
+*python-api-sqlite3.Warning*
+
+exception sqlite3.Warning
+
+Это исключение в настоящее время не поднимается модулем sqlite3, но может быть
+поднято приложениями, использующими sqlite3, например, если пользовательская
+функция усечения данных при вставке. Warning является подклассом Exception.
+|python-api-Exception|
+
+*python-api-sqlite3.Error*
+Перечень элементов: |python-members-api-sqlite3.Error|
+
+exception sqlite3.Error
+
+Базовый класс других исключений в этом модуле. Используйте это, чтобы уловить
+все ошибки с одним единственным утверждением except. Error является подклассом
+Exception.
+|python-doc-reference-compound_stmts| |python-api-Exception|
+
+Если исключение происходит из библиотеки SQLite, к исключению добавляются
+следующие два атрибута:
+
+*python-api-sqlite3.Error.sqlite_errorcode*
+
+sqlite_errorcode
+
+Код ошибки от SQLite API
+
+Добавлено в версии 3.11.
+
+*python-api-sqlite3.Error.sqlite_errorname*
+
+sqlite_errorname
+
+Символическое название кода числовой ошибки от SQLite API
+
+Добавлено в версии 3.11.
+
+*python-api-sqlite3.InterfaceError*
+
+exception sqlite3.InterfaceError
+
+Исключение, вызванное неправильным использованием низкоуровневого SQLite C
+API. Другими словами, если это исключение повышено, это, вероятно, указывает
+на ошибку в модуле sqlite3. InterfaceError является подклассом Error.
+|python-api-sqlite3.Error|
+
+*python-api-sqlite3.DatabaseError*
+
+exception sqlite3.DatabaseError
+
+Исключение, вызванное ошибками, связанными с базой данных. Это служит базовым
+исключением для нескольких типов ошибок базы данных. Оно поднято только неявно
+через специализированные подклассы. DatabaseError является подклассом Error.
+|python-api-sqlite3.Error|
+
+*python-api-sqlite3.DataError*
+
+exception sqlite3.DataError
+
+Исключение составляют ошибки, вызванные проблемами с обрабатываемыми данными,
+такими как числовые значения вне диапазона и строки, которые слишком длинные.
+DataError является подклассом DatabaseError.
+|python-api-sqlite3.DatabaseError|
+
+*python-api-sqlite3.OperationalError*
+
+exception sqlite3.OperationalError
+
+Исключение составляют ошибки, связанные с работой базы данных, и не
+обязательно находящиеся под контролем программиста. Например, путь базы данных
+не найден, или транзакция не может быть обработана. OperationalError является
+подклассом DatabaseError.
+|python-api-sqlite3.DatabaseError|
+
+*python-api-sqlite3.IntegrityError*
+
+exception sqlite3.IntegrityError
+
+Исключение, возникающее при нарушении реляционной целостности базы данных,
+например, проверка ключа иностранного ключа не удаётся. DatabaseError.
+|python-api-sqlite3.DatabaseError|
+
+*python-api-sqlite3.InternalError*
+
+exception sqlite3.InternalError
+
+Исключение, возникающее при обнаружении внутренней ошибки SQLite. Если это
+поднято, это может указывать на то, что существует проблема с библиотекой
+SQLite во время выполнения. InternalError является подклассом DatabaseError.
+|python-api-sqlite3.DatabaseError|
+
+*python-api-sqlite3.ProgrammingError*
+
+exception sqlite3.ProgrammingError
+
+Исключение, вызванное ошибками программирования sqlite3 API, например,
+предоставление неправильного количества привязки к запросу или попытка
+работать на закрытом Connection. ProgrammingError является подклассом
+DatabaseError.
+|python-api-sqlite3.Connection| |python-api-sqlite3.DatabaseError|
+
+*python-api-sqlite3.NotSupportedError*
+
+exception sqlite3.NotSupportedError
+
+Исключение, поднятое в случае, если метод или API базы данных не
+поддерживаются базовой библиотекой SQLite. Например, установка deterministic
+на True в create_function(), если базовая библиотека SQLite не поддерживает
+детерминированные функции. NotSupportedError является подклассом
+DatabaseError.
+|python-api-sqlite3.Connection.create_function|
+|python-api-sqlite3.DatabaseError|
+
+*python-doc-library-sqlite3--sqlite-and-python-types*
+
+SQLite и типы Python
+
+SQLite изначально поддерживает следующие типы: NULL, INTEGER, REAL, TEXT,
+BLOB.
+
+Таким образом, следующие типы Python могут быть отправлены на SQLite без
+каких-либо проблем:
+
+Тип Python
+
+Тип SQLite
+
+None
+
+NULL
+
+int
+|python-api-int|
+
+INTEGER
+
+float
+|python-api-float|
+
+REAL
+
+str
+|python-api-str|
+
+TEXT
+
+bytes
+|python-api-bytes|
+
+BLOB
+
+Вот как типы SQLite по умолчанию преобразуются в типы Python:
+
+Тип SQLite
+
+Тип Python
+
+NULL
+
+None
+
+INTEGER
+
+int
+|python-api-int|
+
+REAL
+
+float
+|python-api-float|
+
+TEXT
+
+зависит от text_factory, str по умолчанию
+|python-api-sqlite3.Connection.text_factory| |python-api-str|
+
+BLOB
+
+bytes
+|python-api-bytes|
+
+Система типов модуля sqlite3 может быть расширена двумя способами: вы можете
+хранить дополнительные типы Python в базе данных SQLite через Адаптер
+объектов, и вы можете позволить модулю sqlite3 преобразовывать типы SQLite в
+типы Python через converters.
+|python-doc-library-sqlite3|
+
+*python-doc-library-sqlite3--default-adapters-and-converters-deprecated*
+
+Адаптеры и конвертеры по умолчанию (обесцененные)
+
+Примечание
+
+Адаптеры и конвертеры по умолчанию не соответствуют Python 3.12. Вместо этого
+используйте Рецепты адаптера и конвертера и адаптируйте их к вашим
+потребностям.
+|python-doc-library-sqlite3|
+
+Адаптеры и преобразователи по умолчанию состоят из:
+
+Адаптер для объектов datetime.date в формате strings в формате ISO 8601.
+|python-api-datetime.date| |python-api-str|
+
+Адаптер для объектов datetime.datetime к строкам в формате ISO 8601.
+|python-api-datetime.datetime|
+
+Преобразователь для типов «дата» declared в объекты datetime.date.
+|python-doc-library-sqlite3| |python-api-datetime.date|
+
+Преобразователь объявленных типов «таймштампов» в объекты datetime.datetime.
+Дробовые части будут усечены до 6 цифр (микросекундная точность).
+|python-api-datetime.datetime|
+
+Примечание
+
+Преобразователь по умолчанию «timestamp» игнорирует смещения UTC в базе данных
+и всегда возвращает наивный объект datetime.datetime. Для сохранения смещений
+UTC в метках времени либо оставляют преобразователи отключенными, либо
+регистрируют конвертер с офсетным сознанием с register_converter().
+|python-api-datetime.datetime| |python-api-sqlite3.register_converter|
+
+Устарело, начиная с версии 3.12.
+
+*python-doc-library-sqlite3--command-line-interface*
+
+Интерфейс командной строки
+
+Модуль sqlite3 можно вызвать в качестве скрипта, используя переключатель -m
+интерпретатора, чтобы обеспечить простую оболочку SQLite.
+
+>
+    python -m sqlite3 [-h] [-v] [filename] [sql]
+<
+
+Тип.quit или CTRL-D для выхода из оболочки.
+
+-h, --help
+
+Печать CLI помощь.
+
+-v, --version
+
+Печать базовой версии библиотеки SQLite.
+
+Добавлено в версии 3.12.
+
+*python-doc-library-sqlite3--how-to-guides*
+
+Как вести
+
+*python-doc-library-sqlite3--how-to-use-placeholders-to-bind-values-in-sql-queries*
+
+Как использовать заполнители для связывания значений в SQL-запросах
+
+Операции SQL обычно должны использовать значения из переменных
+Python.Остерегайтесь использования строковых операций Python для сбора
+запросов, поскольку они уязвимы для SQL-инъекционные атаки. Например,
+злоумышленник может просто закрыть одну цитату и вставить OR TRUE, чтобы
+выбрать все строки:
+
+>
+    >>> # Never do this -- insecure!
+    >>> symbol = input()
+    ' OR TRUE; --
+    >>> sql = "SELECT * FROM stocks WHERE symbol = '%s'" % symbol
+    >>> print(sql)
+    SELECT * FROM stocks WHERE symbol = '' OR TRUE; --'
+    >>> cur.execute(sql)
+<
+
+Вместо этого используйте замену параметров DB-API. Чтобы вставить переменную в
+строку запроса, используйте заполнитель в строке и замените фактические
+значения в запросе, предоставив их в качестве значений tuple для второго
+аргумента метода курсора execute().
+|python-api-tuple| |python-api-sqlite3.Cursor.execute|
+
+SQL-заявление может использовать один из двух видов заполнителей:
+вопросительные знаки (стиль qmark) или названные заполнители (названный
+стиль). Для стиля qmark parameters должен быть sequence, длина которого должна
+соответствовать количеству заполнителей, или ProgrammingError поднят. Для
+названного стиля parameters должен быть экземпляром dict (или подкласса),
+который должен содержать ключи для всех названных параметров; любые
+дополнительные элементы игнорируются. Вот пример обоих стилей:
+|python-api-sqlite3.ProgrammingError| |python-api-dict|
+
+>
+    con = sqlite3.connect(":memory:")
+    cur = con.execute("CREATE TABLE lang(name, first_appeared)")
+
+    # This is the named style used with executemany():
+    data = (
+        {"name": "C", "year": 1972},
+        {"name": "Fortran", "year": 1957},
+        {"name": "Python", "year": 1991},
+        {"name": "Go", "year": 2009},
+    )
+    cur.executemany("INSERT INTO lang VALUES(:name, :year)", data)
+
+    # This is the qmark style used in a SELECT query:
+    params = (1972,)
+    cur.execute("SELECT * FROM lang WHERE first_appeared = ?", params)
+    print(cur.fetchall())
+    con.close()
+<
+
+Примечание
+
+Числовые заполнители PEP 249 поддерживаются not. При использовании они будут
+интерпретироваться как названные заполнители.
+
+*python-doc-library-sqlite3--how-to-adapt-custom-python-types-to-sqlite-values*
+
+Как адаптировать пользовательские типы Python к значениям SQLite
+
+SQLite поддерживает только ограниченный набор типов данных. Для хранения
+пользовательских типов Python в базах данных SQLite adapt их до одного из
+Python Types SQLite понимается изначально.
+|python-doc-library-sqlite3|
+
+Есть два способа адаптации объектов Python к типам SQLite: позволить вашему
+объекту адаптироваться самому или использовать адаптер, который можно вызвать.
+Последний будет иметь приоритет над первым. Для библиотеки, которая
+экспортирует пользовательский тип, может иметь смысл позволить этому типу
+адаптироваться. Как разработчику приложений, может быть более целесообразно
+взять под прямой контроль регистрацию пользовательских функций адаптера.
+
+*python-doc-library-sqlite3--how-to-write-adaptable-objects*
+
+Как писать адаптивные объекты
+
+Предположим, что у нас есть класс Point, который представляет пару координат,
+x и y, в картезианской системе координат. Пара координат будет храниться в
+виде текстовой строки в базе данных, используя полуколону для разделения
+координат. Это может быть реализовано путем добавления метода
+__conform__(self, protocol), который возвращает адаптированное значение.
+Объект, переданный protocol, будет типа PrepareProtocol.
+|python-api-sqlite3.PrepareProtocol|
+
+>
+    class Point:
+        def __init__(self, x, y):
+            self.x, self.y = x, y
+
+        def __conform__(self, protocol):
+            if protocol is sqlite3.PrepareProtocol:
+                return f"{self.x};{self.y}"
+
+    con = sqlite3.connect(":memory:")
+    cur = con.cursor()
+
+    cur.execute("SELECT ?", (Point(4.0, -3.2),))
+    print(cur.fetchone()[0])
+    con.close()
+<
+
+*python-doc-library-sqlite3--how-to-register-adapter-callables*
+
+Как зарегистрировать адаптер Callables
+
+Другая возможность — создать функцию, которая преобразует объект Python в
+SQLite-совместимый тип. Эта функция затем может быть зарегистрирована с
+помощью register_adapter().
+|python-api-sqlite3.register_adapter|
+
+>
+    class Point:
+        def __init__(self, x, y):
+            self.x, self.y = x, y
+
+    def adapt_point(point):
+        return f"{point.x};{point.y}"
+
+    sqlite3.register_adapter(Point, adapt_point)
+
+    con = sqlite3.connect(":memory:")
+    cur = con.cursor()
+
+    cur.execute("SELECT ?", (Point(1.0, 2.5),))
+    print(cur.fetchone()[0])
+    con.close()
+<
+
+*python-doc-library-sqlite3--how-to-convert-sqlite-values-to-custom-python-types*
+
+Как конвертировать значения SQLite в пользовательские типы Python
+
+Написание адаптера позволяет конвертировать пользовательские значения from
+Python to SQLite. Для преобразования значений from SQLite to пользовательских
+типов Python мы используем converters.
+
+Вернемся к классу Point. Мы сохранили координаты x и y, разделенные через
+полуколоны в виде строк в SQLite.
+
+Во-первых, мы определим функцию преобразователя, которая принимает строку в
+качестве параметра и конструирует из нее объект Point.
+
+Примечание
+
+Функции преобразователя always передаются объекту bytes, независимо от
+базового типа данных SQLite.
+|python-api-bytes|
+
+>
+    def convert_point(s):
+        x, y = map(float, s.split(b";"))
+        return Point(x, y)
+<
+
+Теперь нам нужно сообщить sqlite3, когда он должен преобразовать заданное
+значение SQLite. Это делается при подключении к базе данных, используя
+параметр detect_types connect(). Есть три варианта:
+|python-api-sqlite3.connect|
+
+Implicit: установить detect_types на PARSE_DECLTYPES
+|python-api-sqlite3.PARSE_DECLTYPES|
+
+Оригинальное название: Set detect_types to PARSE_COLNAMES
+|python-api-sqlite3.PARSE_COLNAMES|
+
+Оба: установить detect_types на sqlite3.PARSE_DECLTYPES |
+sqlite3.PARSE_COLNAMES.Колонки имеют приоритет над объявленными типами.
+
+Следующий пример иллюстрирует неявные и явные подходы:
+
+>
+    class Point:
+        def __init__(self, x, y):
+            self.x, self.y = x, y
+
+        def __repr__(self):
+            return f"Point({self.x}, {self.y})"
+
+    def adapt_point(point):
+        return f"{point.x};{point.y}"
+
+    def convert_point(s):
+        x, y = list(map(float, s.split(b";")))
+        return Point(x, y)
+
+    # Register the adapter and converter
+    sqlite3.register_adapter(Point, adapt_point)
+    sqlite3.register_converter("point", convert_point)
+
+    # 1) Parse using declared types
+    p = Point(4.0, -3.2)
+    con = sqlite3.connect(":memory:", detect_types=sqlite3.PARSE_DECLTYPES)
+    cur = con.execute("CREATE TABLE test(p point)")
+
+    cur.execute("INSERT INTO test(p) VALUES(?)", (p,))
+    cur.execute("SELECT p FROM test")
+    print("with declared types:", cur.fetchone()[0])
+    cur.close()
+    con.close()
+
+    # 2) Parse using column names
+    con = sqlite3.connect(":memory:", detect_types=sqlite3.PARSE_COLNAMES)
+    cur = con.execute("CREATE TABLE test(p)")
+
+    cur.execute("INSERT INTO test(p) VALUES(?)", (p,))
+    cur.execute('SELECT p AS "p [point]" FROM test')
+    print("with column names:", cur.fetchone()[0])
+    cur.close()
+    con.close()
+<
+
+*python-doc-library-sqlite3--adapter-and-converter-recipes*
+
+Рецепты адаптера и конвертера
+
+В этом разделе представлены рецепты для обычных адаптеров и конвертеров.
+
+>
+    import datetime as dt
+    import sqlite3
+
+    def adapt_date_iso(val):
+        """Adapt datetime.date to ISO 8601 date."""
+        return val.isoformat()
+
+    def adapt_datetime_iso(val):
+        """Adapt datetime.datetime to timezone-naive ISO 8601 date."""
+        return val.replace(tzinfo=None).isoformat()
+
+    def adapt_datetime_epoch(val):
+        """Adapt datetime.datetime to Unix timestamp."""
+        return int(val.timestamp())
+
+    sqlite3.register_adapter(dt.date, adapt_date_iso)
+    sqlite3.register_adapter(dt.datetime, adapt_datetime_iso)
+    sqlite3.register_adapter(dt.datetime, adapt_datetime_epoch)
+
+    def convert_date(val):
+        """Convert ISO 8601 date to datetime.date object."""
+        return dt.date.fromisoformat(val.decode())
+
+    def convert_datetime(val):
+        """Convert ISO 8601 datetime to datetime.datetime object."""
+        return dt.datetime.fromisoformat(val.decode())
+
+    def convert_timestamp(val):
+        """Convert Unix epoch timestamp to datetime.datetime object."""
+        return dt.datetime.fromtimestamp(int(val))
+
+    sqlite3.register_converter("date", convert_date)
+    sqlite3.register_converter("datetime", convert_datetime)
+    sqlite3.register_converter("timestamp", convert_timestamp)
+<
+
+*python-doc-library-sqlite3--how-to-use-connection-shortcut-methods*
+
+Как использовать методы ярлыка соединения
+
+Используя методы execute(), executemany() и executescript() класса Connection,
+ваш код может быть написан более кратко, потому что вам не нужно создавать
+(часто лишние) объекты Cursor явно. Вместо этого объекты Cursor создаются
+неявно, и эти методы ярлыка возвращают объекты курсора. Таким образом, вы
+можете выполнить утверждение SELECT и повторить его напрямую, используя только
+один вызов на объекте Connection.
+|python-api-sqlite3.Connection.execute|
+|python-api-sqlite3.Connection.executemany|
+|python-api-sqlite3.Connection.executescript| |python-api-sqlite3.Connection|
+|python-api-sqlite3.Cursor|
+
+>
+    # Create and fill the table.
+    con = sqlite3.connect(":memory:")
+    con.execute("CREATE TABLE lang(name, first_appeared)")
+    data = [
+        ("C++", 1985),
+        ("Objective-C", 1984),
+    ]
+    con.executemany("INSERT INTO lang(name, first_appeared) VALUES(?, ?)", data)
+
+    # Print the table contents
+    for row in con.execute("SELECT name, first_appeared FROM lang"):
+        print(row)
+
+    print("I just deleted", con.execute("DELETE FROM lang").rowcount, "rows")
+
+    # close() is not a shortcut method and it's not called automatically;
+    # the connection object should be closed manually
+    con.close()
+<
+
+*python-doc-library-sqlite3--how-to-use-the-connection-context-manager*
+
+Как использовать менеджер контекста соединения
+
+Объект Connection может использоваться в качестве контекстного менеджера,
+который автоматически совершает или откатывает открытые транзакции при выходе
+из тела контекстного менеджера. Если корпус заявления with завершается без
+исключений, транзакция совершается. Если это обязательство не удается, или
+если тело заявления with поднимает непойманное исключение, транзакция
+откатывается. Если autocommit является False, новая транзакция неявно
+открывается после совершения или отката.
+|python-api-sqlite3.Connection| |python-doc-reference-compound_stmts|
+|python-api-sqlite3.Connection.autocommit|
+
+Если при выходе из тела заявления with не происходит открытой транзакции, или
+если autocommit является True, менеджер контекста ничего не делает.
+|python-api-sqlite3.Connection.autocommit|
+
+Примечание
+
+Контекстный менеджер не открывает неявно новую транзакцию и не закрывает
+соединение.Если вам нужен менеджер закрывающего контекста, рассмотрите
+возможность использования contextlib.closing().
+|python-api-contextlib.closing|
+
+>
+    con = sqlite3.connect(":memory:")
+    con.execute("CREATE TABLE lang(id INTEGER PRIMARY KEY, name VARCHAR UNIQUE)")
+
+    # Successful, con.commit() is called automatically afterwards
+    with con:
+        con.execute("INSERT INTO lang(name) VALUES(?)", ("Python",))
+
+    # con.rollback() is called after the with block finishes with an exception,
+    # the exception is still raised and must be caught
+    try:
+        with con:
+            con.execute("INSERT INTO lang(name) VALUES(?)", ("Python",))
+    except sqlite3.IntegrityError:
+        print("couldn't add Python twice")
+
+    # Connection object used as context manager only commits or rollbacks transactions,
+    # so the connection object should be closed manually
+    con.close()
+<
+
+*python-doc-library-sqlite3--how-to-work-with-sqlite-uris*
+
+Как работать с SQLite URI
+
+Некоторые полезные трюки URI включают в себя:
+
+Откройте базу данных в режиме только для чтения:
+
+>
+    >>> con = sqlite3.connect("file:tutorial.db?mode=ro", uri=True)
+    >>> con.execute("CREATE TABLE readonly(data)")
+    Traceback (most recent call last):
+    OperationalError: attempt to write a readonly database
+    >>> con.close()
+<
+
+Не создавайте неявно новый файл базы данных, если он еще не существует;
+поднимите OperationalError, если не сможете создать новый файл:
+|python-api-sqlite3.OperationalError|
+
+>
+    >>> con = sqlite3.connect("file:nosuchdb.db?mode=rw", uri=True)
+    Traceback (most recent call last):
+    OperationalError: unable to open database file
+<
+
+Создайте общую базу данных с именем в памяти:
+
+>
+    db = "file:mem1?mode=memory&cache=shared"
+    con1 = sqlite3.connect(db, uri=True)
+    con2 = sqlite3.connect(db, uri=True)
+    with con1:
+        con1.execute("CREATE TABLE shared(data)")
+        con1.execute("INSERT INTO shared VALUES(28)")
+    res = con2.execute("SELECT data FROM shared")
+    assert res.fetchone() == (28,)
+
+    con1.close()
+    con2.close()
+<
+
+Более подробную информацию об этой функции, включая список параметров, можно
+найти в SQLite URI документация.
+
+*python-doc-library-sqlite3--how-to-create-and-use-row-factories*
+
+Как создавать и использовать рядные фабрики
+
+По умолчанию sqlite3 представляет каждую строку как tuple.Если tuple не
+соответствует вашим потребностям, вы можете использовать класс sqlite3.Row или
+пользовательский row_factory.
+|python-api-tuple| |python-api-sqlite3.Row|
+|python-api-sqlite3.Cursor.row_factory|
+
+Хотя row_factory существует как атрибут как на Cursor, так и на Connection,
+рекомендуется установить Connection.row_factory, поэтому все курсоры,
+созданные из соединения, будут использовать одну и ту же фабрику строк.
+|python-api-sqlite3.Cursor| |python-api-sqlite3.Connection|
+|python-api-sqlite3.Connection.row_factory|
+
+Row обеспечивает индексированный и чувствительный к регистру именованный
+доступ к колонкам с минимальными накладными расходами памяти и влиянием на
+производительность по сравнению с tuple. Для использования Row в качестве
+завода строк назначить его атрибуту row_factory:
+
+>
+    >>> con = sqlite3.connect(":memory:")
+    >>> con.row_factory = sqlite3.Row
+<
+
+Запросы теперь возвращают объекты Row:
+
+>
+    >>> res = con.execute("SELECT 'Earth' AS name, 6378 AS radius")
+    >>> row = res.fetchone()
+    >>> row.keys()
+    ['name', 'radius']
+    >>> row[0]         # Access by index.
+    'Earth'
+    >>> row["name"]    # Access by name.
+    'Earth'
+    >>> row["RADIUS"]  # Column names are case-insensitive.
+    6378
+    >>> con.close()
+<
+
+Примечание
+
+Пункт FROM может быть опущен в заявлении SELECT, как в приведенном выше
+примере.В таких случаях SQLite возвращает одну строку с столбцами,
+определенными выражениями, например, буквами, с заданными псевдонимами expr AS
+alias.
+
+Вы можете создать пользовательский row_factory, который возвращает каждую
+строку в виде dict, с именами столбцов, отображаемыми на значения:
+|python-api-sqlite3.Cursor.row_factory| |python-api-dict|
+
+>
+    def dict_factory(cursor, row):
+        fields = [column[0] for column in cursor.description]
+        return {key: value for key, value in zip(fields, row)}
+<
+
+Используя его, запросы теперь возвращают dict вместо tuple:
+
+>
+    >>> con = sqlite3.connect(":memory:")
+    >>> con.row_factory = dict_factory
+    >>> for row in con.execute("SELECT 1 AS a, 2 AS b"):
+    ...     print(row)
+    {'a': 1, 'b': 2}
+    >>> con.close()
+<
+
+Следующая фабрика возвращает названный тротуар:
+
+>
+    from collections import namedtuple
+
+    def namedtuple_factory(cursor, row):
+        fields = [column[0] for column in cursor.description]
+        cls = namedtuple("Row", fields)
+        return cls._make(row)
+<
+
+namedtuple_factory() можно использовать следующим образом:
+
+>
+    >>> con = sqlite3.connect(":memory:")
+    >>> con.row_factory = namedtuple_factory
+    >>> cur = con.execute("SELECT 1 AS a, 2 AS b")
+    >>> row = cur.fetchone()
+    >>> row
+    Row(a=1, b=2)
+    >>> row[0]  # Indexed access.
+    1
+    >>> row.b   # Attribute access.
+    2
+    >>> con.close()
+<
+
+При некоторых корректировках вышеупомянутый рецепт может быть адаптирован для
+использования dataclass или любого другого пользовательского класса вместо
+namedtuple.
+|python-api-dataclasses.dataclass| |python-api-collections.namedtuple|
+
+*python-doc-library-sqlite3--how-to-handle-non-utf-8-text-encodings*
+
+Как обрабатывать кодировки без UTF-8
+
+По умолчанию sqlite3 использует str для адаптации значений SQLite с типом
+данных TEXT. Это хорошо работает для кодированного UTF-8 текста, но может не
+сработать для других кодировок и недействительного UTF-8. Вы можете
+использовать пользовательский text_factory для обработки таких случаев.
+|python-api-str| |python-api-sqlite3.Connection.text_factory|
+
+Из-за Гибкий тип SQLite нередко встречаются столбцы таблиц с типом данных
+TEXT, содержащим коды, не содержащие кодов UTF-8, или даже произвольные
+данные. Для демонстрации предположим, что у нас есть база данных с
+кодированным текстом ISO-8859-2 (латинский-2), например таблица записей в
+чешско-английском словаре. Предполагая, что теперь у нас есть экземпляр
+Connection con, подключенный к этой базе данных, мы можем декодировать
+кодированный текст латинского-2, используя этот text_factory:
+|python-api-sqlite3.Connection| |python-api-sqlite3.Connection.text_factory|
+
+>
+    con.text_factory = lambda data: str(data, encoding="latin2")
+<
+
+Для недействительных UTF-8 или произвольных данных, хранящихся в столбцах
+таблицы TEXT, можно использовать следующую технику, заимствованную из Уникод
+HOWTO:
+
+>
+    con.text_factory = lambda data: str(data, errors="surrogateescape")
+<
+
+Примечание
+
+Модуль sqlite3 API не поддерживает строки, содержащие суррогаты.
+
+См. также
+
+Уникод HOWTO
+
+*python-doc-library-sqlite3--explanation*
+
+Пояснение
+
+*python-doc-library-sqlite3--transaction-control*
+
+Контроль за операциями
+
+sqlite3 предлагает несколько методов контроля того, когда и как транзакции
+базы данных открываются и закрываются. Контроль транзакций через атрибут
+Autocommit рекомендуется, в то время как Контроль транзакций через атрибут
+isolation_level сохраняет поведение до Python 3.12.
+|python-doc-library-sqlite3|
+
+*python-doc-library-sqlite3--transaction-control-via-the-autocommit-attribute*
+
+Контроль транзакций через атрибут autocommit
+
+Рекомендуемый способ контроля поведения транзакции - через атрибут
+Connection.autocommit, который предпочтительно должен быть установлен с
+использованием параметра autocommit connect().
+|python-api-sqlite3.Connection.autocommit| |python-api-sqlite3.connect|
+
+Предлагается установить autocommit на False, что подразумевает PEP
+249-совместимый контроль транзакций. Это означает:
+
+sqlite3 гарантирует, что транзакция всегда открыта, поэтому connect(),
+Connection.commit() и Connection.rollback() будут неявно открывать новую
+транзакцию (немедленно после закрытия ожидающей, для последних двух). sqlite3
+использует заявления BEGIN DEFERRED при открытии транзакций.
+|python-api-sqlite3.connect| |python-api-sqlite3.Connection.commit|
+|python-api-sqlite3.Connection.rollback|
+
+Операции должны быть совершены явно с использованием commit().
+
+Транзакции должны быть откатаны явно с использованием rollback().
+
+Неявный откат выполняется, если база данных close() -ed с ожидающими
+изменений.
+|python-api-sqlite3.Connection.close|
+
+Настройка autocommit на True для включения режим автозапуска SQLite. В этом
+режиме Connection.commit() и Connection.rollback() не имеют эффекта. Обратите
+внимание, что режим автокоммит SQLite отличается от атрибута PEP
+249-совместимого Connection.autocommit; используйте Connection.in_transaction
+для запроса низкоуровневого режима автокоммит SQLite.
+|python-api-sqlite3.Connection.commit|
+|python-api-sqlite3.Connection.rollback|
+|python-api-sqlite3.Connection.autocommit|
+|python-api-sqlite3.Connection.in_transaction|
+
+Установите autocommit на LEGACY_TRANSACTION_CONTROL, чтобы оставить поведение
+управления транзакциями атрибуту Connection.isolation_level. См. Контроль
+транзакций через атрибут isolation_level для получения дополнительной
+информации.
+|python-api-sqlite3.LEGACY_TRANSACTION_CONTROL|
+|python-api-sqlite3.Connection.isolation_level| |python-doc-library-sqlite3|
+
+*python-doc-library-sqlite3--transaction-control-via-the-isolation-level-attribute*
+
+Контроль транзакций через атрибут isolation_level
+
+Примечание
+
+Рекомендуемый способ контроля транзакций — через атрибут autocommit. См.
+Контроль транзакций через атрибут Autocommit.
+|python-api-sqlite3.Connection.autocommit| |python-doc-library-sqlite3|
+
+Если Connection.autocommit устанавливается LEGACY_TRANSACTION_CONTROL (по
+умолчанию), поведение транзакции контролируется с помощью
+Connection.isolation_level В противном случае, isolation_level не имеет
+эффекта.
+|python-api-sqlite3.Connection.autocommit|
+|python-api-sqlite3.LEGACY_TRANSACTION_CONTROL|
+|python-api-sqlite3.Connection.isolation_level|
+
+Если атрибут соединения isolation_level не является None, новые транзакции
+неявно открываются до того, как execute() и executemany() исполняют INSERT,
+UPDATE, DELETE или REPLACE; для других заявлений не выполняется неявная
+обработка транзакций. Используйте методы commit() и rollback() для
+соответственно совершения и отката отложенных транзакций. Вы можете выбрать
+базовый SQLite-транзакционное поведение — то есть, независимо от того,
+выполняется ли и какой тип BEGIN заявлений sqlite3 неявно — через атрибут
+isolation_level.
+|python-api-sqlite3.Connection.isolation_level|
+|python-api-sqlite3.Cursor.execute| |python-api-sqlite3.Cursor.executemany|
+|python-api-sqlite3.Connection.commit|
+|python-api-sqlite3.Connection.rollback|
+
+Если isolation_level установлен на None, то никакие транзакции не открываются
+вообще. Это оставляет базовую библиотеку SQLite в режим автозапуска, но также
+позволяет пользователю выполнять собственную обработку транзакций с
+использованием явных SQL-заявлений. Базовый режим автокоммитирования
+библиотеки SQLite может быть запрошен с использованием атрибута
+in_transaction.
+|python-api-sqlite3.Connection.isolation_level|
+|python-api-sqlite3.Connection.in_transaction|
+
+Метод executescript() подразумевает совершение любой ожидающей транзакции
+перед выполнением данного SQL-скрипта, независимо от значения isolation_level.
+|python-api-sqlite3.Cursor.executescript|
+|python-api-sqlite3.Connection.isolation_level|
+
+Изменено в версии 3.6: sqlite3 неявно совершал открытую сделку до заявлений
+DDL. Это уже не так.
+
+Изменено в версии 3.12: Рекомендуемый способ контроля транзакций теперь через
+атрибут autocommit.
+|python-api-sqlite3.Connection.autocommit|
+
+
+vim:tw=78:ts=8:ft=help:norl:

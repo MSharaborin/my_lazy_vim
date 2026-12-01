@@ -1,0 +1,168 @@
+ПЕРВАЯ ПРОГРАММА И СБОРКА                         *c-build* *c-компиляция*
+                                                 *c-запуск* *c-сборка*
+
+Сохраните код как hello.c. main возвращает статус процесса, puts печатает
+строку и добавляет перевод строки.
+>
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    int main(void)
+    {
+        puts("Привет, C!");
+        return EXIT_SUCCESS;
+    }
+<
+Соберите и запустите. Ожидаемый вывод — «Привет, C!».
+>
+    clang -std=c23 -Wall -Wextra -Wpedantic hello.c -o hello
+    ./hello
+<
+  -std=c23 — синтаксис и правила C23. Для проверки старого проекта
+      укажите его редакцию, например -std=c17.
+  -Wall -Wextra -Wpedantic — полезные группы диагностик.
+  -g — информация для отладчика. -O0 облегчает пошаговый просмотр.
+  -O2 — оптимизация для обычной сборки. В отладчике при оптимизации
+      часть локальных значений может отсутствовать.
+  -o hello — имя результата. ./hello запускает файл в текущем каталоге.
+
+В macOS команда gcc из /usr/bin тоже запускает Apple Clang. Проверяйте
+реализацию через clang --version или gcc --version. Для заголовков C23
+важны одновременно версия компилятора и версия libc/SDK.
+См. |c-stages|, |c-lldb| и |c-api-puts|.
+
+ЭТАПЫ КОМПИЛЯЦИИ                                      *c-stages* *c-этапы*
+
+Драйвер clang выполняет несколько этапов. Любой из них можно проверить
+на hello.c из |c-build|.
+>
+    clang -std=c23 -E hello.c -o hello.i
+    clang -std=c23 -S hello.c -o hello.s
+    clang -std=c23 -c hello.c -o hello.o
+    clang hello.o -o hello
+    ./hello
+<
+  -E — обработать #include, макросы и условия, получить текст .i.
+  -S — подготовить ассемблерный текст .s.
+  -c — сделать объектный файл .o без финальной компоновки.
+  clang file.o -o app — связать символы и подключить стандартные
+      библиотеки через драйвер компилятора.
+
+-fsyntax-only проверяет исходный код без результата сборки. clang -### …
+показывает подкоманды драйвера без выполнения. nm hello.o показывает
+символы. В Apple nm имена C часто имеют ведущий символ подчёркивания.
+-S -O2 помогает сравнить генерируемый код с -S -O0.
+
+См. |c-preprocessor|, |c-link| и |c-lldb|.
+
+НЕСКОЛЬКО ФАЙЛОВ И ЛИНКОВКА                         *c-link* *c-линковка*
+
+Положите три файла рядом. Заголовок объявляет внешний интерфейс,
+а объектный файл mathops.o предоставляет реализацию.
+
+mathops.h ~
+>
+    #ifndef MATHOPS_H
+    #define MATHOPS_H
+    int twice(int value);
+    #endif
+<
+
+mathops.c ~
+>
+    #include "mathops.h"
+
+    int twice(int value)
+    {
+        return value * 2;
+    }
+<
+
+main.c ~
+>
+    #include "mathops.h"
+    #include <stdio.h>
+
+    int main(void)
+    {
+        printf("%d\n", twice(21));
+        return 0;
+    }
+<
+>
+    clang -std=c23 -g -O0 -Wall -Wextra -c main.c -o main.o
+    clang -std=c23 -g -O0 -Wall -Wextra -c mathops.c -o mathops.o
+    clang main.o mathops.o -o app
+    ./app
+<
+Вывод — 42. Ошибка undefined symbol при компоновке обычно означает,
+что объявление видимо, а реализация отсутствует среди входных файлов
+либо не экспортирована. Duplicate symbol указывает на несколько
+внешних определений одного имени.
+
+Статическая и динамическая библиотека ~
+>
+    ar rcs libmathops.a mathops.o
+    clang main.o -L. -lmathops -o app-static
+    ./app-static
+<
+-lmathops означает имя библиотеки без lib и расширения. Объект или
+библиотеку с потребителем обычно помещают в командной строке перед
+поставщиком символов, особенно при статической линковке на Linux.
+
+Для динамической библиотеки на macOS есть clang -dynamiclib, на Linux —
+clang -shared и компиляция объектных файлов с -fPIC. Форматы .dylib и .so
+различаются. otool -L app показывает динамические зависимости на macOS.
+Для математической библиотеки на некоторых системах требуется -lm,
+для POSIX-потоков используйте -pthread там, где его ожидает toolchain.
+
+MAKEFILE И ТЕСТЫ                                          *c-make* *c-тесты*
+
+Используйте main.c, mathops.c и mathops.h из |c-link|. Сохраните Makefile
+ниже. Строки рецептов должны начинаться настоящим Tab, включая строки
+компиляции и запуска. В окне help отступ может выглядеть как пробелы.
+>
+    CC = clang
+    CFLAGS = -std=c23 -g -O0 -Wall -Wextra -Wpedantic
+    .PHONY: all test
+    all: app
+
+    app: main.o mathops.o
+    	$(CC) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+    main.o: main.c mathops.h
+    	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+    mathops.o: mathops.c mathops.h
+    	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+    test: app
+    	test "$$(./app)" = 42
+<
+make собирает цель app. make test проверяет строку вывода. При изменении
+mathops.h пересобираются оба объектных файла. Для более крупных проектов
+Clang и GCC могут автоматически писать зависимости через -MMD -MP.
+
+assert(condition) прерывает тест при ложном условии. При NDEBUG проверки
+assert отключены. Не помещайте в assert обязательные побочные эффекты.
+См. |c-api-assert| и |c-sanitizers|.
+
+СБОРКА В ВАШЕМ NEOVIM                                      *c-neovim*
+
+В обычном режиме в файле .c уже доступны комбинации с заглавной C:
+
+  Space → C → b   Сохранить и собрать текущий файл.
+  Space → C → R   Сохранить, собрать и запустить.
+  Space → C → q   Собрать и показать ошибки в quickfix.
+  Space → C → d   Открыть LLDB для уже собранного файла.
+  Space → C → l   Закрыть терминалы сборки, запуска и отладки.
+
+Бинарь получается рядом с исходником без расширения .c. Для этих
+сочетаний настройки вызывают gcc с -g -Wall -Wextra. Для явного
+-std=c23 и нескольких файлов используйте Makefile, :make или команду
+в :terminal. Из quickfix переходите на исходную строку через Enter
+или :cnext. После изменения исходника пересоберите программу.
+
+См. |c-build|, |c-make| и |c-lldb|.
+
+vim:tw=78:ft=help:norl:

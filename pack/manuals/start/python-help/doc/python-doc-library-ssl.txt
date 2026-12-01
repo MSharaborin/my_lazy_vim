@@ -1,0 +1,3809 @@
+*python-doc-library-ssl*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-ssl*
+Перечень элементов: |python-members-api-module-ssl|
+
+ssl — TLS/SSL обертка для объектов гнезда
+
+Источник: Lib/ssl.py
+
+Этот модуль обеспечивает доступ к средствам шифрования и одноранговой
+аутентификации для сетевых сокетов, как на стороне клиента, так и на стороне
+сервера. Этот модуль использует библиотеку OpenSSL.
+
+Это - дополнительный модуль Если в вашей копии CPython отсутствует, ищите
+документацию у вашего дистрибьютора (то есть, у того, кто предоставил вам
+Python). Требования к дополнительным модулям.
+|python-doc-using-configure|
+
+Примечание
+
+Некоторое поведение может зависеть от платформы, поскольку вызовы делаются в
+API-интерфейсы сокетов операционной системы. Установленная версия OpenSSL
+также может вызывать изменения в поведении. Например, TLSv1.3 поставляется с
+версией OpenSSL 1.1.1.
+
+Предупреждение
+
+Не используйте этот модуль без чтения Соображения безопасности. Это может
+привести к ложному чувству безопасности, поскольку настройки по умолчанию
+модуля ssl не обязательно подходят для вашего приложения.
+|python-doc-library-ssl|
+
+Доступность: не вазиат.
+|python-doc-library-intro|
+
+Этот модуль не работает или не доступен на WebAssembly. См. Платформы
+WebAssembly для получения дополнительной информации.
+|python-doc-library-intro|
+
+В этом разделе документируются объекты и функции модуля ssl; для получения
+более общей информации о TLS, SSL и сертификатах считыватель ссылается на
+документы в разделе «См. также» внизу.
+
+Этот модуль обеспечивает класс ssl.SSLSocket, который получен из типа
+socket.socket, и обеспечивает обертку, похожую на сокет, которая также шифрует
+и расшифровывает данные, проходящие через сокет, с помощью SSL. Он
+поддерживает дополнительные методы, такие как getpeercert(), который извлекает
+сертификат другой стороны соединения, cipher(), который извлекает шифр,
+используемый для безопасного соединения, или get_verified_chain(),
+get_unverified_chain(), который извлекает цепочку сертификатов.
+|python-api-ssl.SSLSocket| |python-api-socket.socket|
+
+Для более сложных приложений класс ssl.SSLContext помогает управлять
+настройками и сертификатами, которые затем могут быть унаследованы
+SSL-сокетами, созданными с помощью метода SSLContext.wrap_socket().
+|python-api-ssl.SSLContext| |python-api-ssl.SSLContext.wrap_socket|
+
+Изменено в версии 3.5.3: Обновлено для поддержки ссылок с OpenSSL 1.1.0
+
+Изменено в версии 3.6: OpenSSL 0.9.8, 1.0.0 и 1.0.1 амортизируются и больше не
+поддерживаются. В будущем для модуля ssl потребуется по меньшей мере OpenSSL
+1.0.2 или 1.1.0.
+
+Изменено в версии 3.10: PEP 644 has been implemented. The ssl module requires
+OpenSSL 1.1.1 or newer.
+
+Использование устаревших констант и функций приводит к предупреждениям об
+износе.
+
+*python-doc-library-ssl--functions-constants-and-exceptions*
+
+Функции, константы и исключения
+
+*python-doc-library-ssl--socket-creation*
+
+Создание розеток
+
+Случаи SSLSocket должны быть созданы с помощью метода
+SSLContext.wrap_socket(). Функция помощника create_default_context()
+возвращает новый контекст с безопасными настройками по умолчанию.
+|python-api-ssl.SSLSocket| |python-api-ssl.SSLContext.wrap_socket|
+|python-api-ssl.create_default_context|
+
+Пример клиентского гнезда с контекстом по умолчанию и двойным стеком
+IPv4/IPv6:
+
+>
+    import socket
+    import ssl
+
+    hostname = 'www.python.org'
+    context = ssl.create_default_context()
+
+    with socket.create_connection((hostname, 443)) as sock:
+        with context.wrap_socket(sock, server_hostname=hostname) as ssock:
+            print(ssock.version())
+<
+
+Пример клиентского гнезда с пользовательским контекстом и IPv4:
+
+>
+    hostname = 'www.python.org'
+    # PROTOCOL_TLS_CLIENT requires valid cert chain and hostname
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.load_verify_locations('path/to/cabundle.pem')
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM, 0) as sock:
+        with context.wrap_socket(sock, server_hostname=hostname) as ssock:
+            ssock.connect((hostname, 443))
+            print(ssock.version())
+<
+
+Пример сокета сервера, прослушивающего локальный хост IPv4:
+
+>
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain('/path/to/certchain.pem', '/path/to/private.key')
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM, 0) as sock:
+        sock.bind(('127.0.0.1', 8443))
+        sock.listen(5)
+        with context.wrap_socket(sock, server_side=True) as ssock:
+            conn, addr = ssock.accept()
+            ...
+<
+
+*python-doc-library-ssl--context-creation*
+
+Создание контекста
+
+Функция удобства помогает создавать объекты SSLContext для общих целей.
+|python-api-ssl.SSLContext|
+
+*python-api-ssl.create_default_context*
+
+ssl.create_default_context(purpose=Purpose.SERVER_AUTH, *, cafile=None,
+capath=None, cadata=None)
+
+Возврат нового объекта SSLContext с настройками по умолчанию для данного
+purpose.Настройки выбираются модулем ssl и обычно представляют более высокий
+уровень безопасности, чем при вызове конструктора SSLContext напрямую.
+|python-api-ssl.SSLContext|
+
+cafile, capath, cadata представляют собой дополнительные сертификаты CA для
+проверки сертификатов, как в SSLContext.load_verify_locations(). Если все три
+являются None, эта функция может вместо этого доверять сертификатам CA по
+умолчанию системы.
+|python-api-ssl.SSLContext.load_verify_locations| |python-api-None|
+
+Настройки: PROTOCOL_TLS_CLIENT или PROTOCOL_TLS_SERVER, OP_NO_SSLv2 и
+OP_NO_SSLv3 с высокими наборами шифрования без RC4 и без неаутентифицированных
+наборов шифров.Переход SERVER_AUTH в качестве purpose устанавливает
+verify_mode на CERT_REQUIRED и либо загружает сертификаты CA (когда дается по
+меньшей мере один из сертификатов cafile, capath или cadata), либо использует
+SSLContext.load_default_certs() для загрузки сертификатов CA по умолчанию.
+|python-api-ssl.PROTOCOL_TLS_CLIENT| |python-api-ssl.PROTOCOL_TLS_SERVER|
+|python-api-ssl.OP_NO_SSLv2| |python-api-ssl.OP_NO_SSLv3|
+|python-api-ssl.Purpose.SERVER_AUTH| |python-api-ssl.SSLContext.verify_mode|
+|python-api-ssl.CERT_REQUIRED| |python-api-ssl.SSLContext.load_default_certs|
+
+Когда поддерживается keylog_filename и устанавливается переменная среды
+SSLKEYLOGFILE, create_default_context() обеспечивает регистрацию ключей.
+|python-api-ssl.SSLContext.keylog_filename|
+
+Настройки по умолчанию для этого контекста включают VERIFY_X509_PARTIAL_CHAIN
+и VERIFY_X509_STRICT. Они делают базовую реализацию OpenSSL более похожей на
+соответствующую реализацию RFC 5280 в обмен на небольшое количество
+несовместимости с более старыми сертификатами X.509.
+|python-api-ssl.VERIFY_X509_PARTIAL_CHAIN| |python-api-ssl.VERIFY_X509_STRICT|
+
+Примечание
+
+Протокол, опции, шифр и другие параметры могут изменяться до более
+ограничительных значений в любое время без предварительного обесценивания.
+Значения представляют собой справедливый баланс между совместимостью и
+безопасностью.
+
+Если вашему приложению нужны конкретные настройки, вы должны создать
+SSLContext и применить настройки самостоятельно.
+|python-api-ssl.SSLContext|
+
+Примечание
+
+Если вы обнаружите, что при попытке подключения к SSLContext, созданному этой
+функцией, некоторые старые клиенты или серверы получают ошибку с указанием
+«Несоответствие протокола или набора шифров», возможно, они поддерживают
+только SSL3.0, который эта функция исключает при использовании OP_NO_SSLv3.
+SSL3.0 широко считается полностью разрушенный. Если вы все еще хотите
+продолжать использовать эту функцию, но все еще разрешаете соединения SSL 3.0,
+вы можете повторно включить их при помощи:
+|python-api-ssl.SSLContext| |python-api-ssl.OP_NO_SSLv3|
+
+>
+    ctx = ssl.create_default_context(Purpose.CLIENT_AUTH)
+    ctx.options &= ~ssl.OP_NO_SSLv3
+<
+
+Примечание
+
+Этот контекст позволяет использовать VERIFY_X509_STRICT по умолчанию, который
+может отклонить сертификаты, предшествующие RFC 5280, или искаженные
+сертификаты, которые в противном случае приняла бы реализация OpenSSL.
+|python-api-ssl.VERIFY_X509_STRICT|
+
+>
+    ctx = ssl.create_default_context()
+    ctx.verify_flags &= ~ssl.VERIFY_X509_STRICT
+<
+
+Добавлено в версии 3.4.
+
+Изменено в версии 3.4.4: RC4 был выброшен из строки шифра по умолчанию.
+
+Изменено в версии 3.6: ChaCha20/Poly1305 был добавлен в строку шифра по
+умолчанию.
+
+3DES был выброшен из строки шифра по умолчанию.
+
+Изменено в версии 3.8: Добавлена поддержка регистрации ключей в SSLKEYLOGFILE.
+
+Изменено в версии 3.10: В контексте теперь используется протокол
+PROTOCOL_TLS_CLIENT или PROTOCOL_TLS_SERVER вместо общего протокола
+PROTOCOL_TLS.
+|python-api-ssl.PROTOCOL_TLS_CLIENT| |python-api-ssl.PROTOCOL_TLS_SERVER|
+|python-api-ssl.PROTOCOL_TLS|
+
+Изменено в версии 3.13: В контексте теперь используются
+VERIFY_X509_PARTIAL_CHAIN и VERIFY_X509_STRICT в флагах проверки по умолчанию.
+|python-api-ssl.VERIFY_X509_PARTIAL_CHAIN| |python-api-ssl.VERIFY_X509_STRICT|
+
+*python-doc-library-ssl--signature-algorithms*
+
+Алгоритмы подписи
+
+*python-api-ssl.get_sigalgs*
+
+ssl.get_sigalgs()
+
+Возвращайте список доступных имен алгоритмов подписи TLS, используемых
+серверами для завершения рукопожатия TLS или клиентов, запрашивающих
+аутентификацию на основе сертификата.
+
+>
+    >>> ssl.get_sigalgs()
+    ['ecdsa_secp256r1_sha256', 'ecdsa_secp384r1_sha384', ...]
+<
+
+Эти имена могут быть использованы при построении значений струн для перехода к
+методам SSLContext.set_client_sigalgs() и SSLContext.set_server_sigalgs().
+|python-api-ssl.SSLContext.set_client_sigalgs|
+|python-api-ssl.SSLContext.set_server_sigalgs|
+
+Добавлено в версии 3.15.
+
+*python-doc-library-ssl--exceptions*
+
+Исключения
+
+*python-api-ssl.SSLError*
+Перечень элементов: |python-members-api-ssl.SSLError|
+
+exception ssl.SSLError
+
+Поднятый для сигнализации ошибки из базовой реализации SSL (в настоящее время
+обеспечивается библиотекой OpenSSL). Это означает некоторую проблему в уровне
+шифрования и аутентификации более высокого уровня, который накладывается на
+базовое сетевое соединение. Эта ошибка является подтипом OSError. Код ошибки и
+сообщение экземпляров SSLError предоставляются библиотекой OpenSSL.
+|python-api-OSError|
+
+Изменено в версии 3.3: SSLError раньше был подтипом socket.error.
+|python-api-socket.error|
+
+*python-api-ssl.SSLError.library*
+
+library
+
+Строка мнемонического обозначения подмодуля OpenSSL, в котором произошла
+ошибка, например SSL, PEM или X509.Диапазон возможных значений зависит от
+версии OpenSSL.
+
+Добавлено в версии 3.3.
+
+*python-api-ssl.SSLError.reason*
+
+reason
+
+Струнная мнемоника, обозначающая причину возникновения этой ошибки, например
+CERTIFICATE_VERIFY_FAILED.Диапазон возможных значений зависит от версии
+OpenSSL.
+
+Добавлено в версии 3.3.
+
+*python-api-ssl.SSLZeroReturnError*
+
+exception ssl.SSLZeroReturnError
+
+Подкласс SSLError, поднятый при попытке читать или писать, и соединение SSL
+было закрыто чисто. Обратите внимание, что это не означает, что основной
+транспорт (читай TCP) был закрыт.
+|python-api-ssl.SSLError|
+
+Добавлено в версии 3.3.
+
+*python-api-ssl.SSLWantReadError*
+
+exception ssl.SSLWantReadError
+
+Подкласс SSLError, поднятый Неблокирующий SSL сокет при попытке прочитать или
+записать данные, но необходимо получить больше данных на базовой
+транспортировке TCP, прежде чем запрос будет выполнен.
+|python-api-ssl.SSLError| |python-doc-library-ssl|
+
+Добавлено в версии 3.3.
+
+*python-api-ssl.SSLWantWriteError*
+
+exception ssl.SSLWantWriteError
+
+Подкласс SSLError, поднятый Неблокирующий SSL сокет при попытке прочитать или
+записать данные, но необходимо отправить больше данных на базовую
+транспортировку TCP, прежде чем запрос будет выполнен.
+|python-api-ssl.SSLError| |python-doc-library-ssl|
+
+Добавлено в версии 3.3.
+
+*python-api-ssl.SSLSyscallError*
+
+exception ssl.SSLSyscallError
+
+Подкласс SSLError, поднятый при обнаружении системной ошибки при попытке
+выполнить операцию на розетке SSL. К сожалению, нет простого способа проверить
+исходный номер ошибки.
+|python-api-ssl.SSLError|
+
+Добавлено в версии 3.3.
+
+*python-api-ssl.SSLEOFError*
+
+exception ssl.SSLEOFError
+
+Подкласс SSLError, поднятый при внезапном прекращении SSL-соединения.Как
+правило, не следует пытаться повторно использовать базовый транспорт при
+обнаружении этой ошибки.
+|python-api-ssl.SSLError|
+
+Добавлено в версии 3.3.
+
+*python-api-ssl.SSLCertVerificationError*
+Перечень элементов: |python-members-api-ssl.SSLCertVerificationError|
+
+exception ssl.SSLCertVerificationError
+
+Подкласс SSLError, поднятый, когда проверка сертификата не удалась.
+|python-api-ssl.SSLError|
+
+Добавлено в версии 3.7.
+
+*python-api-ssl.SSLCertVerificationError.verify_code*
+
+verify_code
+
+Числовая ошибка, обозначающая ошибку проверки.
+
+*python-api-ssl.SSLCertVerificationError.verify_message*
+
+verify_message
+
+Человеческая читабельная строка ошибки проверки.
+
+*python-api-ssl.CertificateError*
+
+exception ssl.CertificateError
+
+Фамилия для SSLCertVerificationError.
+|python-api-ssl.SSLCertVerificationError|
+
+Изменено в версии 3.7: Исключением является псевдоним
+SSLCertVerificationError.
+|python-api-ssl.SSLCertVerificationError|
+
+*python-doc-library-ssl--random-generation*
+
+Случайное поколение
+
+*python-api-ssl.RAND_bytes*
+
+ssl.RAND_bytes(num, /)
+
+Возврат num криптографически сильных псевдослучайных байтов. Повышает
+SSLError, если PRNG не был засеян достаточным количеством данных или если
+операция не поддерживается текущим методом RAND. RAND_status() может
+использоваться для проверки состояния PRNG, а RAND_add() может использоваться
+для засеивания PRNG.
+|python-api-ssl.SSLError| |python-api-ssl.RAND_status|
+|python-api-ssl.RAND_add|
+
+Практически для всех приложений os.urandom() является предпочтительным.
+|python-api-os.urandom|
+
+Прочитайте статью в Википедии Криптографически безопасный генератор
+псевдослучайных чисел (CSPRNG), чтобы получить требования к криптографически
+сильному генератору.
+
+Добавлено в версии 3.3.
+
+*python-api-ssl.RAND_status*
+
+ssl.RAND_status()
+
+Возврат True, если генератор псевдослучайных чисел SSL был засеян с
+«достаточной» случайностью, а False в противном случае. Используйте
+ssl.RAND_add() для увеличения случайности генератора псевдослучайных чисел.
+|python-api-ssl.RAND_add|
+
+*python-api-ssl.RAND_add*
+
+ssl.RAND_add(bytes, entropy, /)
+
+Смешайте данный bytes в генератор псевдослучайных чисел SSL. Параметр entropy
+(плавающий) является нижней границей энтропии, содержащейся в строке (так что
+вы всегда можете использовать 0.0). См. RFC 1750 для получения дополнительной
+информации об источниках энтропии.
+
+Изменено в версии 3.5: Теперь Writable байтообразный объект будет доступен.
+
+*python-doc-library-ssl--certificate-handling*
+
+Обработка сертификатов
+
+*python-api-ssl.cert_time_to_seconds*
+
+ssl.cert_time_to_seconds(cert_time)
+
+Верните время в секунды с момента эпохи, учитывая строку cert_time,
+представляющую дату «не до» или «не после» из сертификата в формате стрептайма
+"%b %d %H:%M:%S %Y %Z" (C locale).
+
+Вот пример:
+
+>
+    >>> import ssl
+    >>> import datetime as dt
+    >>> timestamp = ssl.cert_time_to_seconds("Jan  5 09:34:43 2018 GMT")
+    >>> timestamp
+    1515144883
+    >>> print(dt.datetime.fromtimestamp(timestamp, dt.UTC))
+    2018-01-05 09:34:43+00:00
+<
+
+«Не раньше» или «не после» даты должны использовать GMT (RFC 5280).
+
+Изменено в версии 3.5: Интерпретировать время ввода как время в UTC, как
+указано в временной зоне «GMT» в строке ввода. Ранее использовалась локальная
+часовая зона. Возврат целого числа (без фракций секунды в формате ввода)
+
+*python-api-ssl.get_server_certificate*
+
+ssl.get_server_certificate(addr, ssl_version=PROTOCOL_TLS_CLIENT,
+ca_certs=None[, timeout])
+
+Учитывая адрес addr защищенного SSL сервера, как пара (hostname, port-number),
+извлекает сертификат сервера и возвращает его в виде строки, закодированной
+PEM. Если ssl_version указан, использует эту версию протокола SSL для попытки
+подключения к серверу. Если указан ca_certs, то это должен быть файл,
+содержащий список корневых сертификатов, тот же формат, что и для параметра
+cafile в SSLContext.load_verify_locations(). Звонок попытается проверить
+сертификат сервера на соответствие этому набору корневых сертификатов, и
+потерпит неудачу, если попытка валидации не удалась. Тайм-аут может быть
+указан с параметром timeout.
+|python-api-ssl.SSLContext.load_verify_locations|
+
+Изменено в версии 3.3: Теперь эта функция совместима с IPv6.
+
+Изменено в версии 3.5: По умолчанию ssl_version изменяется с PROTOCOL_SSLv3 на
+PROTOCOL_TLS для максимальной совместимости с современными серверами.
+|python-api-ssl.PROTOCOL_SSLv3| |python-api-ssl.PROTOCOL_TLS|
+
+Изменено в версии 3.10: Добавлен параметр timeout.
+
+*python-api-ssl.DER_cert_to_PEM_cert*
+
+ssl.DER_cert_to_PEM_cert(der_cert_bytes)
+
+Получив сертификат в виде DER-кодировочного байта, возвращает PEM-кодированную
+строковую версию того же сертификата.
+
+*python-api-ssl.PEM_cert_to_DER_cert*
+
+ssl.PEM_cert_to_DER_cert(pem_cert_string)
+
+Получив сертификат в виде строки ASCII PEM, возвращает кодированную DER
+последовательность байтов для этого же сертификата.
+
+*python-api-ssl.get_default_verify_paths*
+
+ssl.get_default_verify_paths()
+
+Возвращает именованный кортеж с путями к кафилу OpenSSL по умолчанию и капату.
+Пути те же, что используются SSLContext.set_default_verify_paths(). Значение
+возврата - названный тротуар DefaultVerifyPaths:
+|python-api-ssl.SSLContext.set_default_verify_paths|
+
+cafile - разрешенный путь к кафилу или None, если файл не существует;
+
+capath - разрешенный путь к капату или None, если каталог не существует,
+
+openssl_cafile_env - ключ среды OpenSSL, указывающий на кафил,
+
+openssl_cafile - жесткий кодированный путь к кафилу,
+
+openssl_capath_env - ключ среды OpenSSL, который указывает на капот,
+
+openssl_capath - жесткий кодированный путь к каталогу capath
+
+Добавлено в версии 3.4.
+
+*python-api-ssl.enum_certificates*
+
+ssl.enum_certificates(store_name)
+
+Сертификаты восстановления из Windows System Cert Store. store_name может быть
+одним из CA, ROOT или MY. Windows может также предоставлять дополнительные
+магазины сертификатов.
+
+Функция возвращает список (cert_bytes, encoding_type, trust) tuples.
+Encoding_type указывает кодирование cert_bytes. Это либо 'x509_asn' для данных
+X.509 ASN.1, либо 'pkcs_7_asn' для данных PKCS#7 ASN.1. Trust определяет цель
+сертификата как набор OIDS или точно True, если сертификат заслуживает доверия
+для всех целей.
+
+Пример:
+
+>
+    >>> ssl.enum_certificates("CA")
+    [(b'data...', 'x509_asn', {'1.3.6.1.5.5.7.3.1', '1.3.6.1.5.5.7.3.2'}),
+     (b'data...', 'x509_asn', True)]
+<
+
+Доступность: Windows.
+|python-doc-library-intro|
+
+Добавлено в версии 3.4.
+
+*python-api-ssl.enum_crls*
+
+ssl.enum_crls(store_name)
+
+Восстановление CRL из системного магазина сертификатов Windows. store_name
+может быть одним из CA, ROOT или MY. Windows может также предоставлять
+дополнительные магазины сертификатов.
+
+Функция возвращает список (cert_bytes, encoding_type) tuples. Encoding_type
+указывает кодирование cert_bytes. Это либо 'x509_asn' для данных X.509 ASN.1,
+либо 'pkcs_7_asn' для данных PKCS#7 ASN.1.
+
+Доступность: Windows.
+|python-doc-library-intro|
+
+Добавлено в версии 3.4.
+
+*python-doc-library-ssl--constants*
+
+постоянные
+
+Все константы теперь являются коллекциями enum.IntEnum или enum.IntFlag.
+|python-api-enum.IntEnum| |python-api-enum.IntFlag|
+
+Добавлено в версии 3.6.
+
+*python-api-ssl.CERT_NONE*
+
+ssl.CERT_NONE
+
+Возможное значение для SSLContext.verify_mode. За исключением
+PROTOCOL_TLS_CLIENT, это режим по умолчанию. С клиентскими розетками
+принимается практически любая сертификация. Ошибки проверки, такие как
+ненадежная или просроченная сертификация, игнорируются и не прерывают
+рукопожатие TLS/SSL.
+|python-api-ssl.SSLContext.verify_mode| |python-api-ssl.PROTOCOL_TLS_CLIENT|
+
+В режиме сервера клиент не запрашивает сертификат, поэтому клиент не
+отправляет его для аутентификации сертификата клиента.
+
+См. обсуждение Соображения безопасности ниже.
+|python-doc-library-ssl|
+
+*python-api-ssl.CERT_OPTIONAL*
+
+ssl.CERT_OPTIONAL
+
+Возможное значение для SSLContext.verify_mode. В клиентском режиме
+CERT_OPTIONAL имеет то же значение, что и CERT_REQUIRED. Рекомендуется
+использовать CERT_REQUIRED для клиентских сокетов.
+|python-api-ssl.SSLContext.verify_mode| |python-api-ssl.CERT_OPTIONAL|
+|python-api-ssl.CERT_REQUIRED|
+
+В режиме сервера клиенту отправляется запрос сертификата клиента. Клиент может
+либо проигнорировать запрос, либо отправить сертификат для выполнения
+аутентификации сертификата клиента TLS. Если клиент решает отправить
+сертификат, он проверяется. Любая ошибка проверки немедленно прерывает
+рукопожатие TLS.
+
+Использование этого параметра требует, чтобы действительный набор сертификатов
+CA был передан SSLContext.load_verify_locations().
+|python-api-ssl.SSLContext.load_verify_locations|
+
+*python-api-ssl.CERT_REQUIRED*
+
+ssl.CERT_REQUIRED
+
+Возможное значение для SSLContext.verify_mode. В этом режиме требуются
+сертификаты с другой стороны соединения сокетов; SSLError будет повышен, если
+сертификат не предоставляется, или если его валидация не обеспечивается. Этот
+режим not достаточен для проверки сертификата в клиентском режиме, поскольку
+он не соответствует именам хостов. check_hostname должен быть включен также
+для проверки подлинности сертификата. PROTOCOL_TLS_CLIENT использует
+CERT_REQUIRED и позволяет check_hostname по умолчанию.
+|python-api-ssl.SSLContext.verify_mode| |python-api-ssl.SSLError|
+|python-api-ssl.SSLContext.check_hostname|
+|python-api-ssl.PROTOCOL_TLS_CLIENT| |python-api-ssl.CERT_REQUIRED|
+
+При работе с серверным сокетом этот режим обеспечивает обязательную
+аутентификацию сертификата клиента TLS. Клиенту отправляется запрос на
+сертификат клиента, и клиент должен предоставить действительный и доверенный
+сертификат.
+
+Использование этого параметра требует, чтобы действительный набор сертификатов
+CA был передан SSLContext.load_verify_locations().
+|python-api-ssl.SSLContext.load_verify_locations|
+
+*python-api-ssl.VerifyMode*
+
+class ssl.VerifyMode
+
+enum.IntEnum - Сборник констант CERT_*.
+|python-api-enum.IntEnum|
+
+Добавлено в версии 3.6.
+
+*python-api-ssl.VERIFY_DEFAULT*
+
+ssl.VERIFY_DEFAULT
+
+Возможное значение для SSLContext.verify_flags. В этом режиме списки отзыва
+сертификатов (CRL) не проверяются. По умолчанию OpenSSL не требует и не
+проверяет CRL.
+|python-api-ssl.SSLContext.verify_flags|
+
+Добавлено в версии 3.4.
+
+*python-api-ssl.VERIFY_CRL_CHECK_LEAF*
+
+ssl.VERIFY_CRL_CHECK_LEAF
+
+Возможное значение для SSLContext.verify_flags. В этом режиме проверяется
+только одноранговая сертификация, но ни один из промежуточных сертификатов CA.
+Режим требует действительного CRL, который подписывается эмитентом
+одноранговой сертификации (его прямым предком CA). Если не было загружено
+надлежащее CRL с SSLContext.load_verify_locations, валидация не будет
+выполнена.
+|python-api-ssl.SSLContext.verify_flags|
+|python-api-ssl.SSLContext.load_verify_locations|
+
+Добавлено в версии 3.4.
+
+*python-api-ssl.VERIFY_CRL_CHECK_CHAIN*
+
+ssl.VERIFY_CRL_CHECK_CHAIN
+
+Возможное значение для SSLContext.verify_flags. В этом режиме проверяются CRL
+всех сертификатов в цепочке одноранговых сертификатов.
+|python-api-ssl.SSLContext.verify_flags|
+
+Добавлено в версии 3.4.
+
+*python-api-ssl.VERIFY_X509_STRICT*
+
+ssl.VERIFY_X509_STRICT
+
+Возможное значение для SSLContext.verify_flags для отключения обходных путей
+для сломанных сертификатов X.509.
+|python-api-ssl.SSLContext.verify_flags|
+
+Добавлено в версии 3.4.
+
+*python-api-ssl.VERIFY_ALLOW_PROXY_CERTS*
+
+ssl.VERIFY_ALLOW_PROXY_CERTS
+
+Возможное значение для SSLContext.verify_flags для обеспечения проверки
+сертификата прокси.
+|python-api-ssl.SSLContext.verify_flags|
+
+Добавлено в версии 3.10.
+
+*python-api-ssl.VERIFY_X509_TRUSTED_FIRST*
+
+ssl.VERIFY_X509_TRUSTED_FIRST
+
+Возможное значение для SSLContext.verify_flags. Он предписывает OpenSSL
+отдавать предпочтение доверенным сертификатам при построении цепочки доверия
+для проверки сертификата. Этот флаг включен по умолчанию.
+|python-api-ssl.SSLContext.verify_flags|
+
+Добавлено в версии 3.4.4.
+
+*python-api-ssl.VERIFY_X509_PARTIAL_CHAIN*
+
+ssl.VERIFY_X509_PARTIAL_CHAIN
+
+Возможное значение для SSLContext.verify_flags. Он предписывает OpenSSL
+принимать промежуточные CA в магазине доверия, которые будут рассматриваться
+как якоря доверия, так же, как самоподписанные сертификаты корневой CA. Это
+позволяет доверять сертификатам, выданным промежуточным CA, без необходимости
+доверять его корню-предку CA.
+|python-api-ssl.SSLContext.verify_flags|
+
+Добавлено в версии 3.10.
+
+*python-api-ssl.VerifyFlags*
+
+class ssl.VerifyFlags
+
+enum.IntFlag - набор констант VERIFY_*.
+|python-api-enum.IntFlag|
+
+Добавлено в версии 3.6.
+
+*python-api-ssl.PROTOCOL_TLS*
+
+ssl.PROTOCOL_TLS
+
+Выбирает наиболее высокую версию протокола, которую поддерживают как клиент,
+так и сервер.Несмотря на название, эта опция может выбирать как протоколы
+«SSL», так и «TLS».
+
+Добавлено в версии 3.6.
+
+Устарело, начиная с версии 3.10: Клиенты и серверы TLS требуют различных
+настроек по умолчанию для безопасной связи.Общая константа протокола TLS
+обесценивается в пользу PROTOCOL_TLS_CLIENT и PROTOCOL_TLS_SERVER.
+|python-api-ssl.PROTOCOL_TLS_CLIENT| |python-api-ssl.PROTOCOL_TLS_SERVER|
+
+*python-api-ssl.PROTOCOL_TLS_CLIENT*
+
+ssl.PROTOCOL_TLS_CLIENT
+
+Автоматическое согласование самой высокой версии протокола, которую
+поддерживают клиент и сервер, и настройка контекстных соединений на стороне
+клиента. Протокол позволяет по умолчанию использовать CERT_REQUIRED и
+check_hostname.
+|python-api-ssl.CERT_REQUIRED| |python-api-ssl.SSLContext.check_hostname|
+
+Добавлено в версии 3.6.
+
+*python-api-ssl.PROTOCOL_TLS_SERVER*
+
+ssl.PROTOCOL_TLS_SERVER
+
+Автоматическое согласование самой высокой версии протокола, которую
+поддерживают клиент и сервер, и настройка контекстных соединений на стороне
+сервера.
+
+Добавлено в версии 3.6.
+
+*python-api-ssl.PROTOCOL_SSLv23*
+
+ssl.PROTOCOL_SSLv23
+
+Alias для PROTOCOL_TLS.
+|python-api-ssl.PROTOCOL_TLS|
+
+Устарело, начиная с версии 3.6: Вместо этого используйте PROTOCOL_TLS.
+|python-api-ssl.PROTOCOL_TLS|
+
+*python-api-ssl.PROTOCOL_SSLv3*
+
+ssl.PROTOCOL_SSLv3
+
+Выберите SSL-версию 3 в качестве протокола шифрования канала.
+
+Этот протокол недоступен, если OpenSSL компилируется с опцией no-ssl3.
+
+Предупреждение
+
+SSL версия 3 небезопасна. Его использование крайне не рекомендуется.
+
+Устарело, начиная с версии 3.6: OpenSSL обесценил все протоколы, специфичные
+для версий. Используйте протокол по умолчанию PROTOCOL_TLS_SERVER или
+PROTOCOL_TLS_CLIENT с SSLContext.minimum_version и SSLContext.maximum_version
+вместо этого.
+|python-api-ssl.PROTOCOL_TLS_SERVER| |python-api-ssl.PROTOCOL_TLS_CLIENT|
+|python-api-ssl.SSLContext.minimum_version|
+|python-api-ssl.SSLContext.maximum_version|
+
+*python-api-ssl.PROTOCOL_TLSv1*
+
+ssl.PROTOCOL_TLSv1
+
+Выберите TLS версии 1.0 в качестве протокола шифрования канала.
+
+Устарело, начиная с версии 3.6: OpenSSL обесценил все протоколы, относящиеся к
+конкретным версиям.
+
+*python-api-ssl.PROTOCOL_TLSv1_1*
+
+ssl.PROTOCOL_TLSv1_1
+
+Выбирает TLS версии 1.1 в качестве протокола шифрования канала. Доступен
+только с openssl версии 1.0.1+.
+
+Добавлено в версии 3.4.
+
+Устарело, начиная с версии 3.6: OpenSSL обесценил все протоколы, относящиеся к
+конкретным версиям.
+
+*python-api-ssl.PROTOCOL_TLSv1_2*
+
+ssl.PROTOCOL_TLSv1_2
+
+Выбирает TLS версии 1.2 в качестве протокола шифрования канала. Доступен
+только с openssl версии 1.0.1+.
+
+Добавлено в версии 3.4.
+
+Устарело, начиная с версии 3.6: OpenSSL обесценил все протоколы, относящиеся к
+конкретным версиям.
+
+*python-api-ssl.OP_ALL*
+
+ssl.OP_ALL
+
+Включает обходные пути для различных ошибок, присутствующих в других
+реализациях SSL. Эта опция устанавливается по умолчанию. Она не обязательно
+устанавливает те же флаги, что и постоянная SSL_OP_ALL OpenSSL.
+
+Добавлено в версии 3.2.
+
+*python-api-ssl.OP_NO_SSLv2*
+
+ssl.OP_NO_SSLv2
+
+Предотвращает соединение SSLv2. Эта опция применима только в сочетании с
+PROTOCOL_TLS. Она не позволяет одноранговым устройствам выбирать SSLv2 в
+качестве версии протокола.
+|python-api-ssl.PROTOCOL_TLS|
+
+Добавлено в версии 3.2.
+
+Устарело, начиная с версии 3.6: SSLv2 будет обесценен
+
+*python-api-ssl.OP_NO_SSLv3*
+
+ssl.OP_NO_SSLv3
+
+Предотвращает соединение SSLv3. Эта опция применима только в сочетании с
+PROTOCOL_TLS. Она не позволяет одноранговым устройствам выбирать SSLv3 в
+качестве версии протокола.
+|python-api-ssl.PROTOCOL_TLS|
+
+Добавлено в версии 3.2.
+
+Устарело, начиная с версии 3.6: SSLv3 будет обесценен
+
+*python-api-ssl.OP_NO_TLSv1*
+
+ssl.OP_NO_TLSv1
+
+Предотвращает соединение TLSv1. Эта опция применима только в сочетании с
+PROTOCOL_TLS. Она не позволяет одноранговым устройствам выбирать TLSv1 в
+качестве версии протокола.
+|python-api-ssl.PROTOCOL_TLS|
+
+Добавлено в версии 3.2.
+
+Устарело, начиная с версии 3.7: Опция амортизируется с OpenSSL 1.1.0, вместо
+этого используйте новые SSLContext.minimum_version и
+SSLContext.maximum_version.
+|python-api-ssl.SSLContext.minimum_version|
+|python-api-ssl.SSLContext.maximum_version|
+
+*python-api-ssl.OP_NO_TLSv1_1*
+
+ssl.OP_NO_TLSv1_1
+
+Предотвращает соединение TLSv1.1. Данная опция применима только в сочетании с
+PROTOCOL_TLS. Она не позволяет одноранговым устройствам выбирать TLSv1.1 в
+качестве версии протокола. Доступна только с openssl версии 1.0.1+.
+|python-api-ssl.PROTOCOL_TLS|
+
+Добавлено в версии 3.4.
+
+Устарело, начиная с версии 3.7: Опция амортизируется с OpenSSL 1.1.0.
+
+*python-api-ssl.OP_NO_TLSv1_2*
+
+ssl.OP_NO_TLSv1_2
+
+Предотвращает соединение TLSv1.2. Данная опция применима только в сочетании с
+PROTOCOL_TLS. Она не позволяет одноранговым устройствам выбирать TLSv1.2 в
+качестве версии протокола. Доступна только с openssl версии 1.0.1+.
+|python-api-ssl.PROTOCOL_TLS|
+
+Добавлено в версии 3.4.
+
+Устарело, начиная с версии 3.7: Опция амортизируется с OpenSSL 1.1.0.
+
+*python-api-ssl.OP_NO_TLSv1_3*
+
+ssl.OP_NO_TLSv1_3
+
+Предотвращает соединение TLSv1.3. Эта опция применима только в сочетании с
+PROTOCOL_TLS. Она не позволяет одноранговым устройствам выбирать TLSv1.3 в
+качестве версии протокола. TLS 1.3 доступен с OpenSSL 1.1.1 или более поздней
+версией. Когда Python был скомпилирован против более старой версии OpenSSL,
+флаг по умолчанию 0.
+|python-api-ssl.PROTOCOL_TLS|
+
+Добавлено в версии 3.6.3.
+
+Устарело, начиная с версии 3.7: Опция была уменьшена с OpenSSL 1.1.0. Она была
+добавлена к 2.7.15 и 3.6.3 для обратной совместимости с OpenSSL 1.0.2.
+
+*python-api-ssl.OP_NO_RENEGOTIATION*
+
+ssl.OP_NO_RENEGOTIATION
+
+Отключите все повторные переговоры в TLSv1.2 и ранее. Не отправляйте сообщения
+HelloRequest и игнорируйте запросы на повторные переговоры через ClientHello.
+
+Эта опция доступна только с OpenSSL 1.1.0h и более поздней версией.
+
+Добавлено в версии 3.7.
+
+*python-api-ssl.OP_CIPHER_SERVER_PREFERENCE*
+
+ssl.OP_CIPHER_SERVER_PREFERENCE
+
+Используйте предпочтение сервера по шифрованию, а не клиенту. Эта опция не
+влияет на клиентские розетки и розетки сервера SSLv2.
+
+Добавлено в версии 3.3.
+
+*python-api-ssl.OP_SINGLE_DH_USE*
+
+ssl.OP_SINGLE_DH_USE
+
+Предотвращает повторное использование одного и того же ключа DH для различных
+сеансов SSL. Это улучшает секретность переднего хода, но требует больше
+вычислительных ресурсов. Эта опция применяется только к серверным розеткам.
+
+Добавлено в версии 3.3.
+
+*python-api-ssl.OP_SINGLE_ECDH_USE*
+
+ssl.OP_SINGLE_ECDH_USE
+
+Предотвращает повторное использование одного и того же ключа ECDH для
+различных сеансов SSL. Это улучшает секретность переднего хода, но требует
+больше вычислительных ресурсов. Эта опция применяется только к серверным
+розеткам.
+
+Добавлено в версии 3.3.
+
+*python-api-ssl.OP_ENABLE_MIDDLEBOX_COMPAT*
+
+ssl.OP_ENABLE_MIDDLEBOX_COMPAT
+
+Отправьте фиктивные сообщения с изменением шифра (CCS) в рукопожатии TLS 1.3,
+чтобы соединение TLS 1.3 выглядело как соединение TLS 1.2.
+
+Эта опция доступна только с OpenSSL 1.1.1 и более поздней версией.
+
+Добавлено в версии 3.8.
+
+*python-api-ssl.OP_NO_COMPRESSION*
+
+ssl.OP_NO_COMPRESSION
+
+Отключите сжатие на канале SSL. Это полезно, если протокол приложения
+поддерживает собственную схему сжатия.
+
+Добавлено в версии 3.3.
+
+*python-api-ssl.Options*
+
+class ssl.Options
+
+enum.IntFlag - Коллекция констант OP_*.
+|python-api-enum.IntFlag|
+
+*python-api-ssl.OP_NO_TICKET*
+
+ssl.OP_NO_TICKET
+
+Предотвратить клиенту запрос билета на сеанс.
+
+Добавлено в версии 3.6.
+
+*python-api-ssl.OP_IGNORE_UNEXPECTED_EOF*
+
+ssl.OP_IGNORE_UNEXPECTED_EOF
+
+Игнорируйте неожиданное отключение соединений TLS.
+
+Эта опция доступна только с OpenSSL 3.0.0 и более поздней версией.
+
+Добавлено в версии 3.10.
+
+*python-api-ssl.OP_ENABLE_KTLS*
+
+ssl.OP_ENABLE_KTLS
+
+Чтобы воспользоваться этой функцией, OpenSSL должен быть составлен с
+поддержкой, а согласованные наборы шифров и расширения должны быть поддержаны
+ею (список поддерживаемых может варьироваться в зависимости от платформы и
+версии ядра).
+
+Обратите внимание, что с включенным ядром TLS некоторые криптографические
+операции выполняются ядром напрямую, а не через каких-либо доступных
+поставщиков OpenSSL. Это может быть нежелательно, если, например, приложение
+требует, чтобы все криптографические операции выполнялись поставщиком FIPS.
+
+Эта опция доступна только с OpenSSL 3.0.0 и более поздней версией.
+
+Добавлено в версии 3.12.
+
+*python-api-ssl.OP_LEGACY_SERVER_CONNECT*
+
+ssl.OP_LEGACY_SERVER_CONNECT
+
+Позволяет проводить устаревшие небезопасные переговоры только между OpenSSL и
+непатентованными серверами.
+
+Добавлено в версии 3.12.
+
+*python-api-ssl.HAS_ALPN*
+
+ssl.HAS_ALPN
+
+Имеет ли библиотека OpenSSL встроенную поддержку расширения TLS протокола
+прикладного уровня, как описано в RFC 7301.
+
+Добавлено в версии 3.5.
+
+*python-api-ssl.HAS_NEVER_CHECK_COMMON_NAME*
+
+ssl.HAS_NEVER_CHECK_COMMON_NAME
+
+Имеет ли библиотека OpenSSL встроенную поддержку, не проверяющую предметное
+общее имя и SSLContext.hostname_checks_common_name, можно писать.
+|python-api-ssl.SSLContext.hostname_checks_common_name|
+
+Добавлено в версии 3.7.
+
+*python-api-ssl.HAS_ECDH*
+
+ssl.HAS_ECDH
+
+Имеет ли библиотека OpenSSL встроенную поддержку обмена ключами Diffie-Hellman
+на основе эллиптической кривой. Это должно быть правдой, если функция явно не
+была отключена дистрибьютором.
+
+Добавлено в версии 3.3.
+
+*python-api-ssl.HAS_SNI*
+
+ssl.HAS_SNI
+
+Имеет ли библиотека OpenSSL встроенную поддержку расширения Server Name
+Indication (как определено в RFC 6066).
+
+Добавлено в версии 3.2.
+
+*python-api-ssl.HAS_NPN*
+
+ssl.HAS_NPN
+
+Имеет ли библиотека OpenSSL встроенную поддержку для переговоров по следующему
+протоколу, как описано в Переговоры по протоколу уровня применения. Если это
+правда, вы можете использовать метод SSLContext.set_npn_protocols() для
+рекламы протоколов, которые вы хотите поддерживать.
+|python-api-ssl.SSLContext.set_npn_protocols|
+
+Добавлено в версии 3.3.
+
+*python-api-ssl.HAS_SSLv2*
+
+ssl.HAS_SSLv2
+
+Имеет ли библиотека OpenSSL встроенную поддержку протокола SSL 2.0?
+
+Добавлено в версии 3.7.
+
+*python-api-ssl.HAS_SSLv3*
+
+ssl.HAS_SSLv3
+
+Имеет ли библиотека OpenSSL встроенную поддержку протокола SSL 3.0?
+
+Добавлено в версии 3.7.
+
+*python-api-ssl.HAS_TLSv1*
+
+ssl.HAS_TLSv1
+
+Имеет ли библиотека OpenSSL встроенную поддержку протокола TLS 1.0?
+
+Добавлено в версии 3.7.
+
+*python-api-ssl.HAS_TLSv1_1*
+
+ssl.HAS_TLSv1_1
+
+Имеет ли библиотека OpenSSL встроенную поддержку протокола TLS 1.1?
+
+Добавлено в версии 3.7.
+
+*python-api-ssl.HAS_TLSv1_2*
+
+ssl.HAS_TLSv1_2
+
+Имеет ли библиотека OpenSSL встроенную поддержку протокола TLS 1.2?
+
+Добавлено в версии 3.7.
+
+*python-api-ssl.HAS_TLSv1_3*
+
+ssl.HAS_TLSv1_3
+
+Имеет ли библиотека OpenSSL встроенную поддержку протокола TLS 1.3?
+
+Добавлено в версии 3.7.
+
+*python-api-ssl.HAS_PSK*
+
+ssl.HAS_PSK
+
+Имеет ли библиотека OpenSSL встроенную поддержку TLS-PSK?
+
+Добавлено в версии 3.13.
+
+*python-api-ssl.HAS_PSK_TLS13*
+
+ssl.HAS_PSK_TLS13
+
+Имеет ли библиотека OpenSSL встроенную поддержку внешних PSK в TLS 1.3, как
+описано в RFC 9258?
+
+Добавлено в версии 3.15.
+
+*python-api-ssl.HAS_PHA*
+
+ssl.HAS_PHA
+
+Имеет ли библиотека OpenSSL встроенную поддержку TLS-PHA?
+
+Добавлено в версии 3.14.
+
+*python-api-ssl.CHANNEL_BINDING_TYPES*
+
+ssl.CHANNEL_BINDING_TYPES
+
+Список поддерживаемых типов связывания каналов TLS.Стринги в этом списке могут
+использоваться в качестве аргументов для SSLSocket.get_channel_binding().
+|python-api-ssl.SSLSocket.get_channel_binding|
+
+Добавлено в версии 3.3.
+
+*python-api-ssl.OPENSSL_VERSION*
+
+ssl.OPENSSL_VERSION
+
+Версия строки библиотеки OpenSSL, загруженная переводчиком:
+
+>
+    >>> ssl.OPENSSL_VERSION
+    'OpenSSL 1.0.2k  26 Jan 2017'
+<
+
+Добавлено в версии 3.2.
+
+*python-api-ssl.OPENSSL_VERSION_INFO*
+
+ssl.OPENSSL_VERSION_INFO
+
+Кортеж из пяти целых чисел, представляющих информацию о версии библиотеки
+OpenSSL:
+
+>
+    >>> ssl.OPENSSL_VERSION_INFO
+    (1, 0, 2, 11, 15)
+<
+
+Добавлено в версии 3.2.
+
+*python-api-ssl.OPENSSL_VERSION_NUMBER*
+
+ssl.OPENSSL_VERSION_NUMBER
+
+Исходный номер версии библиотеки OpenSSL, как одно целое число:
+
+>
+    >>> ssl.OPENSSL_VERSION_NUMBER
+    268443839
+    >>> hex(ssl.OPENSSL_VERSION_NUMBER)
+    '0x100020bf'
+<
+
+Добавлено в версии 3.2.
+
+*python-api-ssl.ALERT_DESCRIPTION_HANDSHAKE_FAILURE*
+
+ssl.ALERT_DESCRIPTION_HANDSHAKE_FAILURE
+
+*python-api-ssl.ALERT_DESCRIPTION_INTERNAL_ERROR*
+
+ssl.ALERT_DESCRIPTION_INTERNAL_ERROR
+
+ALERT_DESCRIPTION_*
+
+Оповещения из RFC 5246 и других. IANA TLS - Реестр оповещений содержит этот
+список и ссылки на RFC, где определяется их значение.
+
+Используется в качестве возвращаемого значения функции обратного вызова в
+SSLContext.set_servername_callback().
+|python-api-ssl.SSLContext.set_servername_callback|
+
+Добавлено в версии 3.4.
+
+*python-api-ssl.AlertDescription*
+
+class ssl.AlertDescription
+
+enum.IntEnum - коллекция констант ALERT_DESCRIPTION_*.
+|python-api-enum.IntEnum|
+
+Добавлено в версии 3.6.
+
+*python-api-ssl.Purpose.SERVER_AUTH*
+
+Purpose.SERVER_AUTH
+
+Вариант для create_default_context() и SSLContext.load_default_certs() Это
+значение указывает на то, что контекст может использоваться для аутентификации
+веб-серверов (поэтому он будет использоваться для создания клиентских
+сокетов).
+|python-api-ssl.create_default_context|
+|python-api-ssl.SSLContext.load_default_certs|
+
+Добавлено в версии 3.4.
+
+*python-api-ssl.Purpose.CLIENT_AUTH*
+
+Purpose.CLIENT_AUTH
+
+Вариант для create_default_context() и SSLContext.load_default_certs() Это
+значение указывает на то, что контекст может использоваться для аутентификации
+веб-клиентов (поэтому он будет использоваться для создания серверных сокетов).
+|python-api-ssl.create_default_context|
+|python-api-ssl.SSLContext.load_default_certs|
+
+Добавлено в версии 3.4.
+
+*python-api-ssl.SSLErrorNumber*
+
+class ssl.SSLErrorNumber
+
+enum.IntEnum - набор констант SSL_ERROR_*.
+|python-api-enum.IntEnum|
+
+Добавлено в версии 3.6.
+
+*python-api-ssl.TLSVersion*
+Перечень элементов: |python-members-api-ssl.TLSVersion|
+
+class ssl.TLSVersion
+
+enum.IntEnum коллекция SSL и TLS версий для SSLContext.maximum_version и
+SSLContext.minimum_version.
+|python-api-enum.IntEnum| |python-api-ssl.SSLContext.maximum_version|
+|python-api-ssl.SSLContext.minimum_version|
+
+Добавлено в версии 3.7.
+
+*python-api-ssl.TLSVersion.MINIMUM_SUPPORTED*
+
+TLSVersion.MINIMUM_SUPPORTED
+
+*python-api-ssl.TLSVersion.MAXIMUM_SUPPORTED*
+
+TLSVersion.MAXIMUM_SUPPORTED
+
+Минимальная или максимальная поддерживаемая версия SSL или TLS. Это магические
+константы. Их значения не отражают самые низкие и самые высокие доступные
+версии TLS/SSL.
+
+*python-api-ssl.TLSVersion.SSLv3*
+
+TLSVersion.SSLv3
+
+*python-api-ssl.TLSVersion.TLSv1*
+
+TLSVersion.TLSv1
+
+*python-api-ssl.TLSVersion.TLSv1_1*
+
+TLSVersion.TLSv1_1
+
+*python-api-ssl.TLSVersion.TLSv1_2*
+
+TLSVersion.TLSv1_2
+
+*python-api-ssl.TLSVersion.TLSv1_3*
+
+TLSVersion.TLSv1_3
+
+SSL 3.0 - TLS 1.3.
+
+Устарело, начиная с версии 3.10: Все члены TLSVersion, кроме
+TLSVersion.TLSv1_2 и TLSVersion.TLSv1_3, являются обесцененными.
+|python-api-ssl.TLSVersion| |python-api-ssl.TLSVersion.TLSv1_2|
+
+*python-doc-library-ssl--ssl-sockets*
+
+SSL сокеты
+
+*python-api-ssl.SSLSocket*
+Перечень элементов: |python-members-api-ssl.SSLSocket|
+
+class ssl.SSLSocket(socket.socket)
+
+SSL-сокеты предоставляют следующие методы Сокет-объекты:
+|python-doc-library-socket--socket-objects|
+
+accept()
+|python-api-socket.socket.accept|
+
+bind()
+|python-api-socket.socket.bind|
+
+close()
+|python-api-socket.socket.close|
+
+connect()
+|python-api-socket.socket.connect|
+
+detach()
+|python-api-socket.socket.detach|
+
+fileno()
+|python-api-socket.socket.fileno|
+
+getpeername(), getsockname()
+|python-api-socket.socket.getpeername| |python-api-socket.socket.getsockname|
+
+getsockopt(), setsockopt()
+|python-api-socket.socket.getsockopt| |python-api-socket.socket.setsockopt|
+
+gettimeout(), settimeout(), setblocking()
+|python-api-socket.socket.gettimeout| |python-api-socket.socket.settimeout|
+|python-api-socket.socket.setblocking|
+
+listen()
+|python-api-socket.socket.listen|
+
+makefile()
+|python-api-socket.socket.makefile|
+
+recv(), recv_into() (но ненулевой аргумент flags не допускается)
+|python-api-socket.socket.recv| |python-api-socket.socket.recv_into|
+
+send(), sendall() (с таким же ограничением)
+|python-api-socket.socket.send| |python-api-socket.socket.sendall|
+
+sendfile() (может быть высокопроизводительным только тогда, когда ядро TLS
+включено путем установки OP_ENABLE_KTLS или когда гнездо является простым
+текстом, иначе будет использоваться send())
+|python-api-socket.socket.sendfile| |python-api-ssl.OP_ENABLE_KTLS|
+|python-api-socket.socket.send|
+
+shutdown()
+|python-api-socket.socket.shutdown|
+
+Однако, поскольку протокол SSL (и TLS) имеет свое собственное обрамление на
+вершине TCP, абстракция SSL-сокетов может в определенных отношениях отличаться
+от спецификации обычных сокетов уровня ОС. Заметки о неблокирующих розетках.
+|python-doc-library-ssl|
+
+Случаи SSLSocket должны быть созданы с использованием метода
+SSLContext.wrap_socket().
+|python-api-ssl.SSLContext.wrap_socket|
+
+Изменено в версии 3.5: Добавлен метод sendfile().
+
+Изменено в версии 3.5: shutdown() не сбрасывает тайм-аут сокетов каждый раз,
+когда байты принимаются или отправляются.Время-аут сокетов теперь является
+максимальной общей продолжительностью отключения.
+
+Устарело, начиная с версии 3.6: Не рекомендуется создавать экземпляр SSLSocket
+напрямую, использовать SSLContext.wrap_socket() для обертывания розетки.
+|python-api-ssl.SSLContext.wrap_socket|
+
+Изменено в версии 3.7: SSLSocket экземпляры должны быть созданы с
+wrap_socket(). В более ранних версиях можно было создавать экземпляры
+напрямую. Это никогда не было документально подтверждено или официально
+поддержано.
+|python-api-ssl.SSLContext.wrap_socket|
+
+Изменено в версии 3.10: Python теперь использует SSL_read_ex и SSL_write_ex
+внутренне. Функции поддерживают чтение и запись данных размером более 2 ГБ.
+Написание данных нулевой длины больше не срабатывает при ошибке нарушения
+протокола.
+
+Изменено в версии 3.15: Python теперь использует SSL_sendfile внутри, когда
+это возможно. Функция отправляет файл более эффективно, потому что он
+выполняет шифрование TLS в ядре, чтобы избежать дополнительных переключателей
+контекста.
+
+SSL-сокеты также имеют следующие дополнительные методы и атрибуты:
+
+*python-api-ssl.SSLSocket.read*
+
+SSLSocket.read(len=1024, buffer=None)
+
+Прочитайте до len байтов данных из SSL-розетки и верните результат в виде
+экземпляра bytes. Если buffer указан, то вместо этого прочитайте в буфере и
+верните количество прочитанных байтов.
+
+Поднимите SSLWantReadError или SSLWantWriteError, если розетка неблокирующий и
+считывание будет блокироваться.
+|python-api-ssl.SSLWantReadError| |python-api-ssl.SSLWantWriteError|
+|python-doc-library-ssl|
+
+Поскольку в любое время возможны повторные переговоры, вызов read() также
+может вызвать операции записи.
+
+Изменено в версии 3.5: Время выхода сокета больше не сбрасывается каждый раз,
+когда байты принимаются или отправляются.Время выхода сокета теперь является
+максимальной общей продолжительностью для чтения до len байтов.
+
+Устарело, начиная с версии 3.6: Используйте recv() вместо read().
+
+*python-api-ssl.SSLSocket.write*
+
+SSLSocket.write(data)
+
+Запишите data в SSL-сокет и верните количество написанных байтов.Аргумент data
+должен быть объектом, поддерживающим буферный интерфейс.
+
+Поднимите SSLWantReadError или SSLWantWriteError, если розетка неблокирующий и
+запись будет блокироваться.
+|python-api-ssl.SSLWantReadError| |python-api-ssl.SSLWantWriteError|
+|python-doc-library-ssl|
+
+Поскольку в любое время возможны повторные переговоры, вызов write() также
+может вызвать операции чтения.
+
+Изменено в версии 3.5: Время выхода сокета больше не сбрасывается каждый раз,
+когда байты принимаются или отправляются.Время выхода сокета теперь является
+максимальной общей продолжительностью для записи data.
+
+Устарело, начиная с версии 3.6: Используйте send() вместо write().
+
+Примечание
+
+Методы read() и write() представляют собой низкоуровневые методы, которые
+считывают и записывают незашифрованные данные прикладного уровня и
+расшифровывают/шифровают их до зашифрованных данных проводного уровня. Эти
+методы требуют активного SSL-соединения, т.е. рукопожатие было завершено и
+SSLSocket.unwrap() не вызывался.
+|python-api-ssl.SSLSocket.read| |python-api-ssl.SSLSocket.write|
+|python-api-ssl.SSLSocket.unwrap|
+
+Обычно вместо этих методов следует использовать методы API сокетов, такие как
+recv() и send().
+|python-api-socket.socket.recv| |python-api-socket.socket.send|
+
+*python-api-ssl.SSLSocket.do_handshake*
+
+SSLSocket.do_handshake(block=False)
+
+Выполните рукопожатие SSL-настройки.
+
+Если block соответствует действительности, а тайм-аут, полученный
+gettimeout(), равен нулю, то разъем устанавливается в блокировочном режиме до
+тех пор, пока не будет выполнено рукопожатие.
+|python-api-socket.socket.gettimeout|
+
+Изменено в версии 3.4: Метод рукопожатия также выполняет match_hostname(),
+когда атрибут check_hostname гнезда context является истинным.
+|python-api-ssl.SSLContext.check_hostname| |python-api-ssl.SSLSocket.context|
+
+Изменено в версии 3.5: Время ожидания сокетов больше не сбрасывается каждый
+раз, когда байты принимаются или отправляются.Время ожидания сокетов теперь
+является максимальной общей продолжительностью рукопожатия.
+
+Изменено в версии 3.7: Имя хоста или IP-адрес совпадают с OpenSSL во время
+рукопожатия. Функция match_hostname() больше не используется. В случае отказа
+OpenSSL от имени хоста или IP-адреса рукопожатие прерывается рано и
+одноранговому устройству отправляется сообщение TLS.
+
+*python-api-ssl.SSLSocket.getpeercert*
+
+SSLSocket.getpeercert(binary_form=False)
+
+Если на другом конце соединения нет сертификата для однорангового устройства,
+верните None. Если рукопожатие SSL еще не было сделано, поднимите ValueError.
+|python-api-ValueError|
+
+Если параметр binary_form равен False, а сертификат получен от однорангового
+узла, то этот способ возвращает экземпляр dict. Если сертификат не был
+подтвержден, то дикт пуст. Если сертификат был подтвержден, то он возвращает
+дикт с несколькими ключами, среди них subject (принцип, для которого выдан
+сертификат) и issuer (принцип, выдающий сертификат). Если сертификат содержит
+экземпляр расширения Subject Alternative Name (см. RFC 3280), то в словаре
+также будет ключ subjectAltName.
+|python-api-False| |python-api-dict|
+
+Поля subject и issuer представляют собой наборы, содержащие последовательность
+относительных выдающихся имен (RDN), приведенных в структуре данных
+сертификата для соответствующих полей, и каждый RDN представляет собой
+последовательность пар имён-значений.
+
+>
+    {'issuer': ((('countryName', 'IL'),),
+                (('organizationName', 'StartCom Ltd.'),),
+                (('organizationalUnitName',
+                  'Secure Digital Certificate Signing'),),
+                (('commonName',
+                  'StartCom Class 2 Primary Intermediate Server CA'),)),
+     'notAfter': 'Nov 22 08:15:19 2013 GMT',
+     'notBefore': 'Nov 21 03:09:52 2011 GMT',
+     'serialNumber': '95F0',
+     'subject': ((('description', '571208-SLe257oHY9fVQ07Z'),),
+                 (('countryName', 'US'),),
+                 (('stateOrProvinceName', 'California'),),
+                 (('localityName', 'San Francisco'),),
+                 (('organizationName', 'Electronic Frontier Foundation, Inc.'),),
+                 (('commonName', '*.eff.org'),),
+                 (('emailAddress', 'hostmaster@eff.org'),)),
+     'subjectAltName': (('DNS', '*.eff.org'), ('DNS', 'eff.org')),
+     'version': 3}
+<
+
+Если параметр binary_form равен True, и сертификат был предоставлен, этот
+метод возвращает DER-закодированную форму всего сертификата в виде
+последовательности байтов или None, если одноранговый компьютер не предоставил
+сертификат.
+|python-api-True| |python-api-None|
+
+для клиентского SSL-сокета сервер всегда будет предоставлять сертификат,
+независимо от того, требовалась ли проверка;
+
+Для сервера SSL-сокет клиент будет предоставлять сертификат только по запросу
+сервера; поэтому getpeercert() вернет None, если вы использовали CERT_NONE (а
+не CERT_OPTIONAL или CERT_REQUIRED).
+|python-api-None| |python-api-ssl.CERT_NONE| |python-api-ssl.CERT_OPTIONAL|
+|python-api-ssl.CERT_REQUIRED|
+
+См. также SSLContext.check_hostname.
+|python-api-ssl.SSLContext.check_hostname|
+
+Изменено в версии 3.2: Возвращенный словарь содержит дополнительные элементы,
+такие как issuer и notBefore.
+
+Изменено в версии 3.4: ValueError is raised when the handshake isn’t done. The
+returned dictionary includes additional X509v3 extension items such as
+crlDistributionPoints, caIssuers and OCSP URIs.
+|python-api-ValueError|
+
+Изменено в версии 3.9: У адресных строк IPv6 больше нет новой строки.
+
+*python-api-ssl.SSLSocket.get_verified_chain*
+
+SSLSocket.get_verified_chain()
+
+Возвращает проверенную цепочку сертификатов, предоставленную другим концом
+SSL-канала, в виде списка DER-закодированных байтов.Если проверка сертификата
+была отключена, метод действует так же, как get_unverified_chain().
+|python-api-ssl.SSLSocket.get_unverified_chain|
+
+Проверенная цепочка не сохраняется с сеансом, поэтому список пуст при
+возобновлении сеанса (см. session_reused).
+|python-api-ssl.SSLSocket.session_reused|
+
+Добавлено в версии 3.13.
+
+*python-api-ssl.SSLSocket.get_unverified_chain*
+
+SSLSocket.get_unverified_chain()
+
+Возвращает цепочку необработанных сертификатов, предоставленную другим концом
+SSL-канала, в виде списка байтов, закодированных DER.
+
+При возобновлении сеанса не происходит обмена сертификатами (см.
+session_reused); в списке хранится то, что было сохранено с сеансом, который
+для сеанса, возобновленного с билета на стороне сервера, является только
+собственным сертификатом сверстника.
+|python-api-ssl.SSLSocket.session_reused|
+
+Добавлено в версии 3.13.
+
+*python-api-ssl.SSLSocket.cipher*
+
+SSLSocket.cipher()
+
+Возвращает трехзначный кортеж, содержащий имя используемого шифра, версию
+протокола SSL, определяющую его использование, и количество используемых
+секретных битов.Если соединение не установлено, возвращает None.
+
+*python-api-ssl.SSLSocket.shared_ciphers*
+
+SSLSocket.shared_ciphers()
+
+Возвращать список шифров, доступных как в клиенте, так и на сервере. Каждая
+запись возвращенного списка представляет собой трехзначный набор, содержащий
+имя шифров, версию протокола SSL, определяющую его использование, и количество
+секретных битов, которые использует шифровальщик. shared_ciphers() возвращает
+None, если соединение не установлено или сокет является клиентским сокетом.
+
+Добавлено в версии 3.5.
+
+*python-api-ssl.SSLSocket.group*
+
+SSLSocket.group()
+
+Возврат группы, используемой для выполнения ключевого соглашения по этому
+соединению.Если соединение не установлено, возвращает None.
+
+Добавлено в версии 3.15.
+
+*python-api-ssl.SSLSocket.client_sigalg*
+
+SSLSocket.client_sigalg()
+
+Возврат алгоритма подписи, используемого для выполнения аутентификации клиента
+на основе сертификата, или None, если соединение не было установлено или
+аутентификация клиента не произошла.
+
+Добавлено в версии 3.15.
+
+*python-api-ssl.SSLSocket.server_sigalg*
+
+SSLSocket.server_sigalg()
+
+Возврат алгоритма подписи, используемого сервером для завершения рукопожатия
+TLS по этому соединению, или None, если соединение не установлено или набор
+шифров не имеет подписи.
+
+Добавлено в версии 3.15.
+
+*python-api-ssl.SSLSocket.compression*
+
+SSLSocket.compression()
+
+Возврат алгоритма сжатия, используемого в качестве строки, или None, если
+соединение не сжато.
+
+Если протокол более высокого уровня поддерживает собственный механизм сжатия,
+вы можете использовать OP_NO_COMPRESSION для отключения сжатия на уровне SSL.
+|python-api-ssl.OP_NO_COMPRESSION|
+
+Добавлено в версии 3.3.
+
+*python-api-ssl.SSLSocket.get_channel_binding*
+
+SSLSocket.get_channel_binding(cb_type='tls-unique')
+
+Получить данные связывания канала для текущего соединения, как байтовый
+объект. Возвращает None, если не подключен или рукопожатие не завершено.
+
+Параметр cb_type позволяет выбрать желаемый тип связывания канала.
+Действительные типы связывания канала перечислены в списке
+CHANNEL_BINDING_TYPES. В настоящее время поддерживается только
+«tls-уникальное» связывание канала, определяемое RFC 5929. ValueError будет
+повышен, если запрашивается неподдерживаемый тип связывания канала.
+|python-api-ssl.CHANNEL_BINDING_TYPES| |python-api-ValueError|
+
+Добавлено в версии 3.3.
+
+*python-api-ssl.SSLSocket.selected_alpn_protocol*
+
+SSLSocket.selected_alpn_protocol()
+
+Возврат протокола, который был выбран во время рукопожатия TLS.Если
+SSLContext.set_alpn_protocols() не был вызван, если другая сторона не
+поддерживает ALPN, если этот разъем не поддерживает ни один из предложенных
+клиентом протоколов, или если рукопожатие еще не произошло, None возвращается.
+|python-api-ssl.SSLContext.set_alpn_protocols|
+
+Добавлено в версии 3.5.
+
+*python-api-ssl.SSLSocket.selected_npn_protocol*
+
+SSLSocket.selected_npn_protocol()
+
+Возврат протокола более высокого уровня, который был выбран во время
+рукопожатия TLS/SSL. Если SSLContext.set_npn_protocols() не был вызван, или
+если другая сторона не поддерживает NPN, или если рукопожатие еще не
+произошло, это вернет None.
+|python-api-ssl.SSLContext.set_npn_protocols|
+
+Добавлено в версии 3.3.
+
+Устарело, начиная с версии 3.10: NPN был заменен ALPN
+
+*python-api-ssl.SSLSocket.unwrap*
+
+SSLSocket.unwrap()
+
+Выполняет SSL-отключение рукопожатия, которое удаляет слой TLS из лежащего в
+основе сокета, и возвращает лежащий в основе объект сокета. Это может быть
+использовано для перехода от зашифрованной операции по соединению к
+незашифрованному. Возвращенное сокет всегда должен использоваться для
+дальнейшей связи с другой стороной соединения, а не с исходным сокетом.
+
+*python-api-ssl.SSLSocket.verify_client_post_handshake*
+
+SSLSocket.verify_client_post_handshake()
+
+Запросы после рукопожатия аутентификации (PHA) от клиента TLS 1.3. PHA может
+быть инициирован только для соединения TLS 1.3 с серверной стороны гнезда,
+после первоначального рукопожатия TLS и с включенным PHA с обеих сторон, см.
+SSLContext.post_handshake_auth.
+|python-api-ssl.SSLContext.post_handshake_auth|
+
+Способ не выполняет обмен сертификатами сразу.Серверная сторона отправляет
+запрос на сертификат во время следующего события записи и ожидает, что клиент
+ответит сертификатом на следующее событие чтения.
+
+Если не выполнено какое-либо предварительное условие (например, не включен TLS
+1.3, PHA), SSLError повышается.
+|python-api-ssl.SSLError|
+
+Примечание
+
+Доступен только с включенными OpenSSL 1.1.1 и TLS 1.3. Без поддержки TLS 1.3
+метод повышает NotImplementedError.
+|python-api-NotImplementedError|
+
+Добавлено в версии 3.8.
+
+*python-api-ssl.SSLSocket.version*
+
+SSLSocket.version()
+
+Вернуть фактическую версию протокола SSL, согласованную соединением в виде
+строки, или None, если безопасное соединение не установлено.По состоянию на
+это написание возможные значения возврата включают "SSLv2", "SSLv3", "TLSv1",
+"TLSv1.1" и "TLSv1.2". Последние версии OpenSSL могут определять больше
+значений возврата.
+
+Добавлено в версии 3.5.
+
+*python-api-ssl.SSLSocket.pending*
+
+SSLSocket.pending()
+
+Возвращает количество уже расшифрованных байтов, доступных для чтения, в
+ожидании соединения.
+
+*python-api-ssl.SSLSocket.context*
+
+SSLSocket.context
+
+Объект SSLContext, к которому привязано это SSL-сокет.
+|python-api-ssl.SSLContext|
+
+Добавлено в версии 3.2.
+
+*python-api-ssl.SSLSocket.server_side*
+
+SSLSocket.server_side
+
+Булевой, который является True для серверных сокетов и False для клиентских
+сокетов.
+
+Добавлено в версии 3.2.
+
+*python-api-ssl.SSLSocket.server_hostname*
+
+SSLSocket.server_hostname
+
+Имя хоста сервера: тип str или None для сокета на стороне сервера или если имя
+хоста не было указано в конструкторе.
+|python-api-str|
+
+Добавлено в версии 3.2.
+
+Изменено в версии 3.7: Когда server_hostname является интернационализированным
+доменным именем (IDN), этот атрибут теперь хранит форму A-лейбла
+("xn--pythn-mua.org"), а не форму U-лейбла ("pythön.org").
+
+*python-api-ssl.SSLSocket.session*
+
+SSLSocket.session
+
+SSLSession для этого SSL-соединения. Сеанс доступен для клиентских и серверных
+сокетов после выполнения рукопожатия TLS. Для клиентских сокетов сеанс может
+быть установлен до того, как do_handshake() будет вызван для повторного
+использования сеанса.
+|python-api-ssl.SSLSession| |python-api-ssl.SSLSocket.do_handshake|
+
+Добавлено в версии 3.6.
+
+*python-api-ssl.SSLSocket.session_reused*
+
+SSLSocket.session_reused
+
+Добавлено в версии 3.6.
+
+*python-doc-library-ssl--ssl-contexts*
+
+SSL контексты
+
+Добавлено в версии 3.2.
+
+Контекст SSL содержит различные данные, более длительные, чем отдельные
+соединения SSL, такие как параметры конфигурации SSL, сертификаты и закрытый
+ключ. Он также управляет кэшем сеансов SSL для серверных сокетов, чтобы
+ускорить повторные соединения от тех же клиентов.
+
+*python-api-ssl.SSLContext*
+Перечень элементов: |python-members-api-ssl.SSLContext|
+
+class ssl.SSLContext(protocol=None)
+
+Создайте новый контекст SSL. Вы можете пройти protocol, который должен быть
+одной из констант PROTOCOL_*, определенных в этом модуле. Параметр определяет,
+какую версию протокола SSL использовать. Как правило, сервер выбирает
+конкретную версию протокола, и клиент должен адаптироваться к выбору сервера.
+Большинство версий не совместимы с другими версиями. Если не указано, по
+умолчанию PROTOCOL_TLS; он обеспечивает наибольшую совместимость с другими
+версиями.
+|python-api-ssl.PROTOCOL_TLS|
+
+Вот таблица, показывающая, какие версии в клиенте (внизу) могут подключаться к
+каким версиям на сервере (вверху):
+
+client / server
+
+SSLv2
+
+SSLv3
+
+TLS [3]
+|python-doc-library-ssl|
+
+TLSv1
+
+TLSv1.1
+
+TLSv1.2
+
+SSLv2
+
+да
+
+нет
+
+Нет [1]
+|python-doc-library-ssl|
+
+нет
+
+нет
+
+нет
+
+SSLv3
+
+нет
+
+да
+
+Нет [2]
+|python-doc-library-ssl|
+
+нет
+
+нет
+
+нет
+
+TLS ( SSLv23) [3]
+|python-doc-library-ssl|
+
+Нет [1]
+|python-doc-library-ssl|
+
+Нет [2]
+|python-doc-library-ssl|
+
+да
+
+да
+
+да
+
+да
+
+TLSv1
+
+нет
+
+нет
+
+да
+
+да
+
+нет
+
+нет
+
+TLSv1.1
+
+нет
+
+нет
+
+да
+
+нет
+
+да
+
+нет
+
+TLSv1.2
+
+нет
+
+нет
+
+да
+
+нет
+
+нет
+
+да
+
+Примечания
+
+[
+1
+]
+(
+1
+,
+2
+)
+
+SSLContext по умолчанию отключает SSLv2 с OP_NO_SSLv2.
+|python-api-ssl.OP_NO_SSLv2|
+
+[
+2
+]
+(
+1
+,
+2
+)
+
+SSLContext по умолчанию отключает SSLv3 с OP_NO_SSLv3.
+|python-api-ssl.OP_NO_SSLv3|
+
+[
+3
+]
+(
+1
+,
+2
+)
+
+Протокол TLS 1.3 будет доступен с PROTOCOL_TLS в OpenSSL >= 1.1.1. Нет
+выделенной константы PROTOCOL только для TLS 1.3.
+|python-api-ssl.PROTOCOL_TLS|
+
+См. также
+
+create_default_context() позволяет модулю ssl выбирать параметры безопасности
+для заданной цели.
+|python-api-ssl.create_default_context|
+
+Изменено в версии 3.6: Контекст создается с защищенными значениями по
+умолчанию. Варианты OP_NO_COMPRESSION, OP_CIPHER_SERVER_PREFERENCE,
+OP_SINGLE_DH_USE, OP_SINGLE_ECDH_USE, OP_NO_SSLv2 и OP_NO_SSLv3 (кроме
+PROTOCOL_SSLv3) устанавливаются по умолчанию. Первоначальный список набора
+шифров содержит только шифры HIGH, без шифров NULL и без шифров MD5.
+|python-api-ssl.OP_NO_COMPRESSION|
+|python-api-ssl.OP_CIPHER_SERVER_PREFERENCE| |python-api-ssl.OP_SINGLE_DH_USE|
+|python-api-ssl.OP_SINGLE_ECDH_USE| |python-api-ssl.OP_NO_SSLv2|
+|python-api-ssl.OP_NO_SSLv3| |python-api-ssl.PROTOCOL_SSLv3|
+
+Устарело, начиная с версии 3.10: SSLContext без аргументации протокола
+обесценивается.Класс контекста в будущем потребует либо протокола
+PROTOCOL_TLS_CLIENT, либо протокола PROTOCOL_TLS_SERVER.
+|python-api-ssl.PROTOCOL_TLS_CLIENT| |python-api-ssl.PROTOCOL_TLS_SERVER|
+
+Изменено в версии 3.10: В наборы шифров по умолчанию теперь входят только
+безопасные шифры AES и ChaCha20 с уровнем секретности и безопасности 2. RSA и
+DH-ключи с менее чем 2048 битами и ключи ECC с менее чем 224 битами запрещены.
+PROTOCOL_TLS, PROTOCOL_TLS_CLIENT и PROTOCOL_TLS_SERVER используют TLS 1.2 в
+качестве минимальной версии TLS.
+|python-api-ssl.PROTOCOL_TLS| |python-api-ssl.PROTOCOL_TLS_CLIENT|
+|python-api-ssl.PROTOCOL_TLS_SERVER|
+
+Примечание
+
+SSLContext поддерживает только ограниченную мутацию, когда она используется
+соединением.Допускается добавление новых сертификатов во внутренний магазин
+доверия, но изменение шифров, настроек проверки или сертификатов mTLS может
+привести к удивительному поведению.
+
+Примечание
+
+SSLContext предназначен для совместного использования и использования
+несколькими соединениями. Таким образом, он безвреден для потоков, если он не
+перенастроен после использования соединением.
+
+Объекты SSLContext имеют следующие методы и атрибуты:
+|python-api-ssl.SSLContext|
+
+*python-api-ssl.SSLContext.cert_store_stats*
+
+SSLContext.cert_store_stats()
+
+Получите статистику о количестве загруженных сертификатов X.509, подсчете
+сертификатов X.509, помеченных как сертификаты CA, и списках отзывов
+сертификатов в качестве словаря.
+
+Пример для контекста с одной CA-сертификацией и другой Cert:
+
+>
+    >>> context.cert_store_stats()
+    {'crl': 0, 'x509_ca': 1, 'x509': 2}
+<
+
+Добавлено в версии 3.4.
+
+*python-api-ssl.SSLContext.load_cert_chain*
+
+SSLContext.load_cert_chain(certfile, keyfile=None, password=None)
+
+Загрузите приватный ключ и соответствующий сертификат. Струна certfile должна
+быть путем к одному файлу в формате PEM, содержащему сертификат, а также любое
+количество сертификатов CA, необходимых для установления подлинности
+сертификата. Струна keyfile, если она присутствует, должна указывать на файл,
+содержащий приватный ключ. В противном случае приватный ключ будет взят и из
+certfile. См. обсуждение Сертификаты для получения дополнительной информации о
+том, как сертификат хранится в certfile.
+|python-doc-library-ssl|
+
+Аргумент password может быть функцией вызова, чтобы получить пароль для
+расшифровки приватного ключа. Он будет называться только в том случае, если
+приватный ключ зашифрован и пароль необходим. Он будет вызываться без
+аргументов, и он должен вернуть строку, байты или предусмотрительность. Если
+значение возврата является строкой, оно будет закодировано как UTF-8 перед
+использованием его для расшифровки ключа. Альтернативно строка, байты или
+значение предугадывания могут быть предоставлены непосредственно как аргумент
+password. Он будет проигнорирован, если приватный ключ не зашифрован и пароль
+не нужен.
+
+Если аргумент password не указан и требуется пароль, то для интерактивного
+подсказывания пароля пользователю будет использоваться встроенный механизм
+подсказки пароля OpenSSL.
+
+SSLError повышается, если закрытый ключ не соответствует сертификату.
+|python-api-ssl.SSLError|
+
+Изменено в версии 3.3: Новый аргумент password.
+
+*python-api-ssl.SSLContext.load_default_certs*
+
+SSLContext.load_default_certs(purpose=Purpose.SERVER_AUTH)
+
+Загрузите набор сертификатов по умолчанию «авторитета сертификации» (CA) из
+мест по умолчанию. В Windows он загружает сертификаты CA из системных
+магазинов CA и ROOT. Во всех системах он вызывает
+SSLContext.set_default_verify_paths(). В будущем метод может загружать
+сертификаты CA из других мест.
+|python-api-ssl.SSLContext.set_default_verify_paths|
+
+Флаг purpose указывает, какие сертификаты CA загружаются. Настройки по
+умолчанию Purpose.SERVER_AUTH загружает сертификаты, которые помечены и
+доверены для аутентификации веб-сервера TLS (клиентские боковые розетки).
+Purpose.CLIENT_AUTH загружает сертификаты CA для проверки сертификатов клиента
+на стороне сервера.
+|python-api-ssl.Purpose.SERVER_AUTH| |python-api-ssl.Purpose.CLIENT_AUTH|
+
+Добавлено в версии 3.4.
+
+*python-api-ssl.SSLContext.load_verify_locations*
+
+SSLContext.load_verify_locations(cafile=None, capath=None, cadata=None)
+
+Загрузить набор сертификатов «сертификационного органа» (CA), используемых для
+проверки сертификатов других сверстников. verify_mode иной, чем CERT_NONE По
+крайней мере, один из cafile или capath должны быть указаны.
+|python-api-ssl.SSLContext.verify_mode| |python-api-ssl.CERT_NONE|
+
+Этот метод также может загружать списки отзыва сертификатов (CRL) в формате
+PEM или DER. Для того, чтобы использовать CRL, SSLContext.verify_flags должен
+быть настроен правильно.
+|python-api-ssl.SSLContext.verify_flags|
+
+Строка cafile, если она присутствует, является путем к файлу с
+конкатенированными сертификатами CA в формате PEM. См. обсуждение Сертификаты
+для получения дополнительной информации о том, как организовать сертификаты в
+этом файле.
+|python-doc-library-ssl|
+
+Строка capath, если она присутствует, является путем к каталогу, содержащему
+несколько сертификатов CA в формате PEM, следуя за OpenSSL - Спецификация.
+
+Объект cadata, если он присутствует, представляет собой либо строку ASCII
+одного или нескольких сертификатов, кодируемых PEM, либо байтообразный объект
+сертификатов, кодируемых DER. Как и в случае с capath, дополнительные строки
+вокруг сертификатов, кодируемых PEM, игнорируются, но должен присутствовать по
+крайней мере один сертификат.
+
+Изменено в версии 3.4: Новый дополнительный аргумент cadata
+
+*python-api-ssl.SSLContext.get_ca_certs*
+
+SSLContext.get_ca_certs(binary_form=False)
+
+Получить список загруженных сертификатов «сертификационного органа» (CA). Если
+параметр binary_form False, каждая запись списка является диктом, таким как
+вывод SSLSocket.getpeercert(). В противном случае способ возвращает список
+сертификатов, закодированных DER. Вернутый список не содержит сертификатов от
+capath, если сертификат не был запрошен и загружен соединением SSL.
+|python-api-False| |python-api-ssl.SSLSocket.getpeercert|
+
+Примечание
+
+Сертификаты в каталоге капатов не загружаются, если они не использовались хотя
+бы один раз.
+
+Добавлено в версии 3.4.
+
+*python-api-ssl.SSLContext.get_ciphers*
+
+SSLContext.get_ciphers()
+
+Получите список включенных шифров. Список в порядке приоритета шифров. См.
+SSLContext.set_ciphers().
+|python-api-ssl.SSLContext.set_ciphers|
+
+Пример:
+
+>
+    >>> ctx = ssl.SSLContext(ssl.PROTOCOL_SSLv23)
+    >>> ctx.set_ciphers('ECDHE+AESGCM:!ECDSA')
+    >>> ctx.get_ciphers()
+    [{'aead': True,
+      'alg_bits': 256,
+      'auth': 'auth-rsa',
+      'description': 'ECDHE-RSA-AES256-GCM-SHA384 TLSv1.2 Kx=ECDH     Au=RSA  '
+                     'Enc=AESGCM(256) Mac=AEAD',
+      'digest': None,
+      'id': 50380848,
+      'kea': 'kx-ecdhe',
+      'name': 'ECDHE-RSA-AES256-GCM-SHA384',
+      'protocol': 'TLSv1.2',
+      'strength_bits': 256,
+      'symmetric': 'aes-256-gcm'},
+     {'aead': True,
+      'alg_bits': 128,
+      'auth': 'auth-rsa',
+      'description': 'ECDHE-RSA-AES128-GCM-SHA256 TLSv1.2 Kx=ECDH     Au=RSA  '
+                     'Enc=AESGCM(128) Mac=AEAD',
+      'digest': None,
+      'id': 50380847,
+      'kea': 'kx-ecdhe',
+      'name': 'ECDHE-RSA-AES128-GCM-SHA256',
+      'protocol': 'TLSv1.2',
+      'strength_bits': 128,
+      'symmetric': 'aes-128-gcm'}]
+<
+
+Добавлено в версии 3.6.
+
+*python-api-ssl.SSLContext.get_groups*
+
+SSLContext.get_groups(*, include_aliases=False)
+
+Получить список групп, реализованных для ключевого соглашения, с учетом
+текущих значений TLS minimum_version и maximum_version. Например:
+|python-api-ssl.SSLContext.minimum_version|
+|python-api-ssl.SSLContext.maximum_version|
+
+>
+    >>> ctx = ssl.create_default_context()
+    >>> ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    >>> ctx.maximum_version = ssl.TLSVersion.TLSv1_3
+    >>> ctx.get_groups()
+    ['secp256r1', 'secp384r1', 'secp521r1', 'x25519', 'x448', ...]
+<
+
+По умолчанию этот метод возвращает только предпочтительные имена IANA для
+доступных групп.Однако, если параметр include_aliases установлен на True, этот
+метод также возвращает любые связанные псевдонимы, такие как имена кривой
+ECDH, поддерживаемые в более старых версиях OpenSSL.
+|python-api-True|
+
+Добавлено в версии 3.15.
+
+*python-api-ssl.SSLContext.set_default_verify_paths*
+
+SSLContext.set_default_verify_paths()
+
+Загрузите набор сертификатов по умолчанию «авторитета сертификации» (CA) с
+пути файловой системы, определенного при создании библиотеки OpenSSL. К
+сожалению, нет простого способа узнать, удался ли этот метод: ошибка не
+возвращается, если сертификаты не будут найдены.
+
+*python-api-ssl.SSLContext.set_ciphers*
+
+SSLContext.set_ciphers(ciphers, /)
+
+Установите разрешенные шифры для розеток, созданных с этим контекстом при
+подключении с использованием TLS 1.2 и ранее. Аргумент ciphers должен быть
+строкой в Формат списка шифров OpenSSL. Для установки разрешенных TLS 1.3
+шифров используйте SSLContext.set_ciphersuites().
+|python-api-ssl.SSLContext.set_ciphersuites|
+
+Если не удается выбрать шифр (поскольку опции времени компиляции или другая
+конфигурация запрещает использование всех указанных шифров), то будет поднят
+SSLError.
+|python-api-ssl.SSLError|
+
+Примечание
+
+При подключении SSLSocket.cipher()-метод SSL-сокетов возвращает детали о
+согласованном шифре.
+|python-api-ssl.SSLSocket.cipher|
+
+*python-api-ssl.SSLContext.set_ciphersuites*
+
+SSLContext.set_ciphersuites(ciphersuites, /)
+
+Установите разрешенные шифры для розеток, созданных с этим контекстом при
+подключении с использованием TLS 1.3. Аргумент ciphersuites должен быть
+колонно-отдельной строкой имен шифров TLS 1.3. Если не может быть выбран ни
+один шифр (поскольку опции времени компиляции или другая конфигурация
+запрещает использование всех указанных шифров), то будет поднят SSLError.
+|python-api-ssl.SSLError|
+
+Примечание
+
+При подключении SSLSocket.cipher()-метод SSL-сокетов возвращает детали о
+согласованном шифре.
+|python-api-ssl.SSLSocket.cipher|
+
+Добавлено в версии 3.15.
+
+*python-api-ssl.SSLContext.set_groups*
+
+SSLContext.set_groups(groups, /)
+
+Установить группы, допускающие ключевое соглашение для розеток, созданных с
+этим контекстом. Это должна быть строка в Формат группового списка OpenSSL.
+
+Примечание
+
+При подключении SSLSocket.group()-метод SSL-сокетов возвращает группу,
+используемую для ключевого соглашения по этому соединению.
+|python-api-ssl.SSLSocket.group|
+
+Добавлено в версии 3.15.
+
+*python-api-ssl.SSLContext.set_client_sigalgs*
+
+SSLContext.set_client_sigalgs(sigalgs, /)
+
+Установить алгоритмы подписи, разрешенные для аутентификации клиента на основе
+сертификата. Это должна быть строка в Формат списка клиентов OpenSSL sigalgs.
+
+Примечание
+
+При подключении метод SSLSocket.client_sigalg() SSL-сокетов возвращает
+алгоритм подписи, используемый для выполнения аутентификации клиента на основе
+сертификата на этом соединении.
+|python-api-ssl.SSLSocket.client_sigalg|
+
+Добавлено в версии 3.15.
+
+*python-api-ssl.SSLContext.set_server_sigalgs*
+
+SSLContext.set_server_sigalgs(sigalgs, /)
+
+Установить алгоритмы подписи, позволяющие серверу завершить рукопожатие TLS.
+Это должна быть строка в Формат списка OpenSSL sigalgs.
+
+Примечание
+
+При подключении метод SSLSocket.server_sigalg() SSL-сокетов возвращает
+алгоритм подписи, используемый сервером для завершения рукопожатия TLS по
+этому соединению.
+|python-api-ssl.SSLSocket.server_sigalg|
+
+Добавлено в версии 3.15.
+
+*python-api-ssl.SSLContext.set_alpn_protocols*
+
+SSLContext.set_alpn_protocols(alpn_protocols)
+
+Укажите, какие протоколы разъем должен рекламировать во время рукопожатия
+SSL/TLS. Это должен быть список строк ASCII, как ['http/1.1', 'spdy/2'],
+заказанных по преференции. Выбор протокола произойдет во время рукопожатия, и
+будет разыгрываться по RFC 7301. После успешного рукопожатия метод
+SSLSocket.selected_alpn_protocol() вернет согласованный протокол.
+|python-api-ssl.SSLSocket.selected_alpn_protocol|
+
+Этот метод поднимет NotImplementedError, если HAS_ALPN является False.
+|python-api-NotImplementedError| |python-api-ssl.HAS_ALPN|
+
+Добавлено в версии 3.5.
+
+*python-api-ssl.SSLContext.set_npn_protocols*
+
+SSLContext.set_npn_protocols(npn_protocols)
+
+Укажите, какие протоколы разъем должен рекламировать во время рукопожатия
+SSL/TLS. Это должен быть список строк, как ['http/1.1', 'spdy/2'], заказанных
+по преференции. Выбор протокола произойдет во время рукопожатия, и будет
+разыгрываться по Переговоры по протоколу уровня применения. После успешного
+рукопожатия метод SSLSocket.selected_npn_protocol() вернет согласованный
+протокол.
+|python-api-ssl.SSLSocket.selected_npn_protocol|
+
+Этот метод поднимет NotImplementedError, если HAS_NPN является False.
+|python-api-NotImplementedError| |python-api-ssl.HAS_NPN|
+
+Добавлено в версии 3.3.
+
+Устарело, начиная с версии 3.10: NPN был заменен ALPN
+
+*python-api-ssl.SSLContext.sni_callback*
+
+SSLContext.sni_callback
+
+Зарегистрируйте функцию обратного вызова, которая будет вызвана после того,
+как сообщение TLS Client Hello было получено сервером SSL/TLS, когда клиент
+TLS указывает указание имени сервера. Механизм указания имени сервера указан в
+разделе RFC 6066 3 - Указание имени сервера.
+
+На SSLContext может быть установлен только один обратный вызов. Если
+sni_callback установлен на None, то обратный вызов отключен. Вызов этой
+функции в последующий раз отключит ранее зарегистрированный обратный вызов.
+
+Функция обратного вызова будет называться тремя аргументами; первый из которых
+ssl.SSLSocket, второй представляет собой строку, представляющую имя сервера,
+которое клиент намерен сообщить (или None, если TLS Client Hello не содержит
+имени сервера), а третий аргумент - оригинальное SSLContext. Аргумент имени
+сервера - текст. Для интернационализированного доменного имени имя сервера -
+IDN A-label ("xn--pythn-mua.org").
+|python-api-ssl.SSLSocket| |python-api-None| |python-api-ssl.SSLContext|
+
+Типичное использование этого обратного вызова заключается в изменении атрибута
+ssl.SSLSocket SSLSocket.context на новый объект типа SSLContext,
+представляющий цепочку сертификатов, которая соответствует имени сервера.
+|python-api-ssl.SSLSocket| |python-api-ssl.SSLSocket.context|
+|python-api-ssl.SSLContext|
+
+Если обратный вызов присваивает SSLSocket.context новый контекст, любое
+дополнительное сообщение ClientHello по тому же соединению (например, после
+запроса TLS 1.3 HelloRetryRequest) отправляется в новый контекст sni_callback,
+если он имеет его; первоначальный обратный вызов не вызывается снова для этого
+соединения.
+|python-api-ssl.SSLSocket.context|
+
+Из-за ранней стадии переговоров по TLS-соединению, только ограниченные методы
+и атрибуты могут использоваться, как SSLSocket.selected_alpn_protocol() и
+SSLSocket.context. Методы SSLSocket.getpeercert(),
+SSLSocket.get_verified_chain(), SSLSocket.get_unverified_chain()
+SSLSocket.cipher() и SSLSocket.compression() требуют, чтобы соединение TLS
+вышло за пределы TLS-клиента Hello и, следовательно, не возвращало значимые
+значения и не могло быть безопасно названо.
+|python-api-ssl.SSLSocket.selected_alpn_protocol|
+|python-api-ssl.SSLSocket.context| |python-api-ssl.SSLSocket.getpeercert|
+|python-api-ssl.SSLSocket.get_verified_chain|
+|python-api-ssl.SSLSocket.get_unverified_chain|
+|python-api-ssl.SSLSocket.cipher| |python-api-ssl.SSLSocket.compression|
+
+Функция sni_callback должна вернуть None, чтобы переговоры по TLS
+продолжались. Если требуется сбой TLS, может быть возвращена постоянная
+ALERT_DESCRIPTION_*. Другие значения возврата приведут к фатальной ошибке TLS
+с ALERT_DESCRIPTION_INTERNAL_ERROR.
+|python-api-ssl.ALERT_DESCRIPTION_INTERNAL_ERROR|
+
+Если из функции sni_callback будет поднято исключение, соединение TLS
+завершится фатальным сообщением TLS ALERT_DESCRIPTION_HANDSHAKE_FAILURE.
+|python-api-ssl.ALERT_DESCRIPTION_HANDSHAKE_FAILURE|
+
+Этот метод позволит повысить NotImplementedError, если библиотека OpenSSL
+имела OPENSSL_NO_TLSEXT, определяемый при ее создании.
+|python-api-NotImplementedError|
+
+Добавлено в версии 3.7.
+
+Изменено в версии 3.15: После того, как обратный вызов назначает новый
+SSLSocket.context, более поздние сообщения ClientHello на соединении
+отправляются в новый контекст sni_callback.
+|python-api-ssl.SSLSocket.context|
+
+*python-api-ssl.SSLContext.set_servername_callback*
+
+SSLContext.set_servername_callback(server_name_callback)
+
+Это устаревший API, сохраняемый для обратной совместимости. По возможности
+следует использовать sni_callback. Данный server_name_callback похож на
+sni_callback, за исключением того, что, когда имя хоста сервера является
+интернационализированным доменным именем с кодировкой IDN,
+server_name_callback получает декодированную U-лейбл ("pythön.org").
+|python-api-ssl.SSLContext.sni_callback|
+
+Если на имени сервера есть ошибка декодирования, соединение TLS завершится
+фатальным сообщением TLS ALERT_DESCRIPTION_INTERNAL_ERROR клиенту.
+|python-api-ssl.ALERT_DESCRIPTION_INTERNAL_ERROR|
+
+Добавлено в версии 3.4.
+
+*python-api-ssl.SSLContext.load_dh_params*
+
+SSLContext.load_dh_params(dhfile, /)
+
+Загрузка параметров генерации ключей для обмена ключами Diffie-Hellman (DH).
+Использование обмена ключами DH повышает секретность пересылки за счет
+вычислительных ресурсов (как на сервере, так и на клиенте). Параметр dhfile
+должен быть путем к файлу, содержащему параметры DH в формате PEM.
+
+Эта настройка не распространяется на клиентские гнезда. Вы также можете
+использовать опцию OP_SINGLE_DH_USE для дальнейшего повышения безопасности.
+|python-api-ssl.OP_SINGLE_DH_USE|
+
+Добавлено в версии 3.3.
+
+*python-api-ssl.SSLContext.set_ecdh_curve*
+
+SSLContext.set_ecdh_curve(curve_name, /)
+
+Установите название кривой для обмена ключами на основе эллиптической кривой
+Diffie-Hellman (ECDH). ECDH значительно быстрее, чем обычный DH, хотя,
+возможно, и безопасен. Параметр curve_name должен быть строкой, описывающей
+хорошо известную эллиптическую кривую, например prime256v1 для широко
+поддерживаемой кривой.
+
+Эта настройка не распространяется на клиентские гнезда. Вы также можете
+использовать опцию OP_SINGLE_ECDH_USE для дальнейшего повышения безопасности.
+|python-api-ssl.OP_SINGLE_ECDH_USE|
+
+Этот метод недоступен, если HAS_ECDH является False.
+|python-api-ssl.HAS_ECDH|
+
+Добавлено в версии 3.3.
+
+См. также
+
+SSL/TLS & Perfect Forward Secrecy
+
+Винсент Бернат.
+
+*python-api-ssl.SSLContext.wrap_socket*
+
+SSLContext.wrap_socket(sock, server_side=False, do_handshake_on_connect=True,
+suppress_ragged_eofs=True, server_hostname=None, session=None)
+
+Заверните существующий сокет Python sock и верните экземпляр
+SSLContext.sslsocket_class (по умолчанию SSLSocket). Возвращенное сокет SSL
+привязано к контексту, его настройкам и сертификатам. sock должен быть сокетом
+SOCK_STREAM; другие типы сокетов не поддерживаются.
+|python-api-ssl.SSLContext.sslsocket_class| |python-api-ssl.SSLSocket|
+|python-api-socket.SOCK_STREAM|
+
+Параметр server_side является булевым, который определяет, является ли
+поведение на стороне сервера или на стороне клиента желательным из этого
+гнезда.
+
+Для клиентских сокетов, если sock ещё не подключен, базовый объект SSL
+создаётся при вызове connect(). Для серверных сокетов, если сокет не имеет
+удаленного однорангового узла, предполагается, что он является прослушивающим
+сокетом, а серверная SSL-обертка автоматически выполняется на клиентских
+соединениях, принятых с помощью метода accept(). Способ может поднимать
+SSLError.
+|python-api-socket.socket.connect| |python-api-socket.socket.accept|
+|python-api-ssl.SSLError|
+
+На клиентских соединениях опциональный параметр server_hostname указывает имя
+хоста службы, к которой мы подключаемся. Это позволяет одному серверу
+размещать несколько служб на основе SSL с различными сертификатами, очень
+похожими на виртуальные хосты HTTP. Указание server_hostname поднимет
+ValueError, если server_side соответствует действительности.
+|python-api-ValueError|
+
+Параметр do_handshake_on_connect определяет, следует ли выполнять рукопожатие
+SSL автоматически после выполнения socket.connect(), или прикладная программа
+будет называть его явно, ссылаясь на метод SSLSocket.do_handshake(). Звонок
+SSLSocket.do_handshake() явно дает программе контроль над блокирующим
+поведением разъема ввода/вывода, участвующего в рукопожатии.
+|python-api-ssl.SSLSocket.do_handshake|
+
+Параметр suppress_ragged_eofs указывает, как метод SSLSocket.recv() должен
+сигнализировать неожиданный EOF с другого конца соединения.Если он указан как
+True (по умолчанию), он возвращает нормальный EOF (пустый объект байтов) в
+ответ на неожиданные ошибки EOF, поднятые из лежащего в основе гнезда; если
+False, он поднимет исключения обратно к абоненту.
+|python-api-True| |python-api-False|
+
+session, см. session.
+|python-api-ssl.SSLSocket.session|
+
+Чтобы обернуть SSLSocket в другой SSLSocket, используйте
+SSLContext.wrap_bio().
+|python-api-ssl.SSLSocket| |python-api-ssl.SSLContext.wrap_bio|
+
+Изменено в версии 3.5: Всегда разрешайте передачу имени сервера, даже если
+OpenSSL не имеет SNI.
+
+Изменено в версии 3.6: Добавлен аргумент session.
+
+Изменено в версии 3.7: Способ возвращает экземпляр SSLContext.sslsocket_class
+вместо жестко закодированного SSLSocket.
+|python-api-ssl.SSLContext.sslsocket_class| |python-api-ssl.SSLSocket|
+
+*python-api-ssl.SSLContext.sslsocket_class*
+
+SSLContext.sslsocket_class
+
+Тип возврата SSLContext.wrap_socket(), по умолчанию SSLSocket. Атрибут может
+быть назначен на экземплярах SSLContext для того, чтобы вернуть
+пользовательский подкласс SSLSocket.
+|python-api-ssl.SSLContext.wrap_socket| |python-api-ssl.SSLSocket|
+|python-api-ssl.SSLContext|
+
+Добавлено в версии 3.7.
+
+*python-api-ssl.SSLContext.wrap_bio*
+
+SSLContext.wrap_bio(incoming, outgoing, server_side=False,
+server_hostname=None, session=None)
+
+Оберните объекты BIO incoming и outgoing и верните экземпляр
+SSLContext.sslobject_class (по умолчанию SSLObject). SSL-программы будут
+считывать входные данные из входящего BIO и записывать данные в исходящий BIO.
+|python-api-ssl.SSLContext.sslobject_class| |python-api-ssl.SSLObject|
+
+Параметры server_side, server_hostname и session имеют то же значение, что и в
+SSLContext.wrap_socket(), и проверяются таким же образом: в частности,
+ValueError поднимается при включении check_hostname, но server_hostname не
+дается, поскольку не будет имени, соответствующего сертификату сверстника.
+|python-api-ssl.SSLContext.wrap_socket| |python-api-ValueError|
+|python-api-ssl.SSLContext.check_hostname|
+
+Изменено в версии 3.6: Добавлен аргумент session.
+
+Изменено в версии 3.7: Способ возвращает экземпляр SSLContext.sslobject_class
+вместо жестко закодированного SSLObject.
+|python-api-ssl.SSLContext.sslobject_class| |python-api-ssl.SSLObject|
+
+Изменено в версии 3.15: Параметры server_side, server_hostname и session
+теперь проверяются, поскольку SSLContext.wrap_socket() проверяет их. Ранее был
+включен контекст с включенным check_hostname, и server_hostname не был принят,
+и проверена цепочка сертификатов, но никогда не личность сверстника.
+|python-api-ssl.SSLContext.wrap_socket|
+|python-api-ssl.SSLContext.check_hostname|
+
+*python-api-ssl.SSLContext.sslobject_class*
+
+SSLContext.sslobject_class
+
+Тип возврата SSLContext.wrap_bio(), по умолчанию SSLObject. Атрибут может быть
+переопределен на экземпляре класса, чтобы вернуть пользовательский подкласс
+SSLObject.
+|python-api-ssl.SSLContext.wrap_bio| |python-api-ssl.SSLObject|
+
+Добавлено в версии 3.7.
+
+*python-api-ssl.SSLContext.session_stats*
+
+SSLContext.session_stats()
+
+Получить статистику о SSL-сессиях, созданных или управляемых этим контекстом.
+Возвращается словарь, который отображает имена каждого часть информации на их
+числовые значения. Например, вот общее количество попаданий и промахов в кэше
+сеанса с момента создания контекста:
+
+>
+    >>> stats = context.session_stats()
+    >>> stats['hits'], stats['misses']
+    (0, 0)
+<
+
+*python-api-ssl.SSLContext.check_hostname*
+
+SSLContext.check_hostname
+
+Сопоставить имя узла одноранговой сертификат в SSLSocket.do_handshake(). В
+контексте verify_mode должен быть установлен на CERT_OPTIONAL или
+CERT_REQUIRED, и вы должны передать server_hostname на wrap_socket(), чтобы
+соответствовать имени хоста. Включение проверки имени хоста автоматически
+устанавливает verify_mode от CERT_NONE до CERT_REQUIRED. Он не может быть
+установлен обратно на CERT_NONE, пока включена проверка имени хоста. Протокол
+PROTOCOL_TLS_CLIENT позволяет проверку имени хоста по умолчанию. С другими
+протоколами проверка имени хоста должна быть включена явно.
+|python-api-ssl.SSLSocket.do_handshake|
+|python-api-ssl.SSLContext.verify_mode| |python-api-ssl.CERT_OPTIONAL|
+|python-api-ssl.CERT_REQUIRED| |python-api-ssl.SSLContext.wrap_socket|
+|python-api-ssl.CERT_NONE| |python-api-ssl.PROTOCOL_TLS_CLIENT|
+
+Пример:
+
+>
+    import socket, ssl
+
+    context = ssl.SSLContext(ssl.PROTOCOL_TLSv1_2)
+    context.verify_mode = ssl.CERT_REQUIRED
+    context.check_hostname = True
+    context.load_default_certs()
+
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    ssl_sock = context.wrap_socket(s, server_hostname='www.verisign.com')
+    ssl_sock.connect(('www.verisign.com', 443))
+<
+
+Добавлено в версии 3.4.
+
+Изменено в версии 3.7: verify_mode теперь автоматически изменяется на
+CERT_REQUIRED, когда включена проверка имени хоста, а verify_mode - CERT_NONE.
+Ранее та же операция не удалась бы с ValueError.
+|python-api-ssl.SSLContext.verify_mode| |python-api-ssl.CERT_REQUIRED|
+|python-api-ssl.CERT_NONE| |python-api-ValueError|
+
+*python-api-ssl.SSLContext.keylog_filename*
+
+SSLContext.keylog_filename
+
+Записывать TLS-ключи в файл-ключ, когда генерируется или принимается ключевой
+материал. Файл-ключ предназначен только для отладки. Формат файла задан NSS и
+используется многими анализаторами трафика, такими как Wireshark. Файл-файл
+открывается только в режиме приложения. Записи синхронизируются между
+потоками, но не между процессами.
+
+Добавлено в версии 3.8.
+
+*python-api-ssl.SSLContext.maximum_version*
+
+SSLContext.maximum_version
+
+TLSVersion enum, представляющий наиболее поддерживаемую версию TLS. Значение
+по умолчанию TLSVersion.MAXIMUM_SUPPORTED. Атрибут читается только для
+протоколов, отличных от PROTOCOL_TLS, PROTOCOL_TLS_CLIENT и
+PROTOCOL_TLS_SERVER.
+|python-api-ssl.TLSVersion| |python-api-ssl.TLSVersion.MAXIMUM_SUPPORTED|
+|python-api-ssl.PROTOCOL_TLS| |python-api-ssl.PROTOCOL_TLS_CLIENT|
+|python-api-ssl.PROTOCOL_TLS_SERVER|
+
+Все атрибуты maximum_version, minimum_version и SSLContext.options влияют на
+поддерживаемые SSL и TLS версии контекста. Реализация не предотвращает
+недействительные комбинации. Например, контекст с OP_NO_TLSv1_2 в options и
+maximum_version, установленный на TLSVersion.TLSv1_2, не сможет установить
+соединение TLS 1.2.
+|python-api-ssl.SSLContext.minimum_version|
+|python-api-ssl.SSLContext.options| |python-api-ssl.OP_NO_TLSv1_2|
+|python-api-ssl.TLSVersion.TLSv1_2|
+
+Добавлено в версии 3.7.
+
+*python-api-ssl.SSLContext.minimum_version*
+
+SSLContext.minimum_version
+
+Как и SSLContext.maximum_version, за исключением самой низкой версии или
+TLSVersion.MINIMUM_SUPPORTED.
+|python-api-ssl.SSLContext.maximum_version|
+|python-api-ssl.TLSVersion.MINIMUM_SUPPORTED|
+
+Добавлено в версии 3.7.
+
+*python-api-ssl.SSLContext.num_tickets*
+
+SSLContext.num_tickets
+
+Контролируйте количество билетов на сеанс TLS 1.3 в контексте
+PROTOCOL_TLS_SERVER. Настройка не влияет на соединения TLS 1.0-1.2.
+|python-api-ssl.PROTOCOL_TLS_SERVER|
+
+Добавлено в версии 3.8.
+
+*python-api-ssl.SSLContext.options*
+
+SSLContext.options
+
+Целое число, представляющее набор опций SSL, включенных в этом контексте.
+Значение по умолчанию OP_ALL, но вы можете указать другие опции, такие как
+OP_NO_SSLv2, ORing их вместе.
+|python-api-ssl.OP_ALL| |python-api-ssl.OP_NO_SSLv2|
+
+Изменено в версии 3.6: SSLContext.options возвращает флаги Options:
+|python-api-ssl.Options|
+
+>
+    >>> ssl.create_default_context().options
+    <Options.OP_ALL|OP_NO_SSLv3|OP_NO_SSLv2|OP_NO_COMPRESSION: 2197947391>
+<
+
+Устарело, начиная с версии 3.7: Все варианты OP_NO_SSL* и OP_NO_TLS* были
+исключены из Python 3.7. Используйте вместо этого SSLContext.minimum_version и
+SSLContext.maximum_version.
+|python-api-ssl.SSLContext.minimum_version|
+|python-api-ssl.SSLContext.maximum_version|
+
+*python-api-ssl.SSLContext.post_handshake_auth*
+
+SSLContext.post_handshake_auth
+
+Включить TLS 1.3 после рукопожатия клиент аутентификации. Пост рукопожатие
+аута отключен по умолчанию и сервер может запросить сертификат клиента TLS
+только во время первоначального рукопожатия. При включении сервер может
+запросить сертификат клиента TLS в любое время после рукопожатия.
+
+При включении на клиентских розетках клиент сигнализирует серверу, что он
+поддерживает аутентификацию после рукопожатия.
+
+При включении на серверных розетках SSLContext.verify_mode должен быть
+установлен на CERT_OPTIONAL или CERT_REQUIRED. Фактический обмен сертификатами
+клиента задерживается до тех пор, пока не будет вызван
+SSLSocket.verify_client_post_handshake() и не будет выполнен некоторый I/O.
+|python-api-ssl.SSLContext.verify_mode| |python-api-ssl.CERT_OPTIONAL|
+|python-api-ssl.CERT_REQUIRED|
+|python-api-ssl.SSLSocket.verify_client_post_handshake|
+
+Добавлено в версии 3.8.
+
+*python-api-ssl.SSLContext.protocol*
+
+SSLContext.protocol
+
+Версия протокола, выбранная при построении контекста. Этот атрибут читается
+только.
+
+*python-api-ssl.SSLContext.hostname_checks_common_name*
+
+SSLContext.hostname_checks_common_name
+
+check_hostname возвращается, чтобы проверить общее имя объекта сертификации в
+отсутствие альтернативного расширения имени объекта (по умолчанию: истинно).
+|python-api-ssl.SSLContext.check_hostname|
+
+Добавлено в версии 3.7.
+
+Изменено в версии 3.10: Флаг не имел эффекта с OpenSSL до версии 1.1.1l.
+Python 3.8.9, 3.9.3 и 3.10 включают обходные пути для предыдущих версий.
+
+*python-api-ssl.SSLContext.security_level*
+
+SSLContext.security_level
+
+Целое число, представляющее Уровень безопасности для контекста. Этот атрибут
+читается только для чтения.
+
+Добавлено в версии 3.10.
+
+*python-api-ssl.SSLContext.verify_flags*
+
+SSLContext.verify_flags
+
+Флаги для операций проверки сертификатов. Можно установить флаги, как
+VERIFY_CRL_CHECK_LEAF, ORing их вместе. По умолчанию OpenSSL не требует и не
+проверяет списки отзыва сертификатов (CRL).
+|python-api-ssl.VERIFY_CRL_CHECK_LEAF|
+
+Добавлено в версии 3.4.
+
+Изменено в версии 3.6: SSLContext.verify_flags возвращает флаги VerifyFlags:
+|python-api-ssl.VerifyFlags|
+
+>
+    >>> ssl.create_default_context().verify_flags
+    <VerifyFlags.VERIFY_X509_TRUSTED_FIRST: 32768>
+<
+
+*python-api-ssl.SSLContext.verify_mode*
+
+SSLContext.verify_mode
+
+Следует ли пытаться проверить сертификаты других "равных" и как вести себя,
+если проверка не удалась. Этот атрибут должен быть одним из CERT_NONE,
+CERT_OPTIONAL или CERT_REQUIRED.
+|python-api-ssl.CERT_NONE| |python-api-ssl.CERT_OPTIONAL|
+|python-api-ssl.CERT_REQUIRED|
+
+Изменено в версии 3.6: SSLContext.verify_mode возвращает VerifyMode enum:
+|python-api-ssl.VerifyMode|
+
+>
+    >>> ssl.create_default_context().verify_mode
+    <VerifyMode.CERT_REQUIRED: 2>
+<
+
+*python-api-ssl.SSLContext.set_psk_client_callback*
+
+SSLContext.set_psk_client_callback(callback)
+
+Включает аутентификацию TLS-PSK (pre-shared key) на клиентской стороне
+соединения.
+
+В целом, аутентификация на основе сертификатов должна быть предпочтительнее
+этого метода.
+
+Параметр callback является вызывающим объектом с подписью: def callback(hint:
+str | None) -> tuple[str | None, bytes]. Параметр hint является необязательным
+подсказкой идентичности, посылаемым сервером. Возвратное значение представляет
+собой кортеж в форме (клиент-идентификация, psk). Клиент-идентификация —
+необязательная строка, которая может использоваться сервером для выбора
+соответствующей PSK для клиента. Струна должна быть меньше или равна 256
+октетам при кодировании UTF-8. PSK — это байтообразный объект, представляющий
+предварительно разделяемый ключ. С TLS 1.2 и ранее возвращайте PSK нулевой
+длины, чтобы отклонить соединение.
+
+Настройка callback на None устраняет любой существующий обратный вызов.
+|python-api-None|
+
+Примечание
+
+При использовании TLS 1.3:
+
+Параметр hint всегда равен None.
+|python-api-None|
+
+Клиентская идентичность должна быть непустой строкой.
+
+PSK предлагается только серверу, который может отказаться от него и вместо
+этого аутентифицироваться с сертификатом. Этот сертификат проверяется в
+соответствии с verify_mode, поэтому клиент, полагающийся на PSK для
+аутентификации сервера, не должен устанавливать его на CERT_NONE или должен
+проверять SSLSocket.session_reused, что верно, если использовался PSK. Для
+рукопожатия PSK не требуется никаких сертификатов CA для загрузки при
+использовании CERT_REQUIRED.
+|python-api-ssl.SSLContext.verify_mode| |python-api-ssl.CERT_NONE|
+|python-api-ssl.SSLSocket.session_reused| |python-api-ssl.CERT_REQUIRED|
+
+PSK нулевой длины не отклоняет соединение, это означает только, что PSK не
+предлагается.Исключение, поднятое обратной связью, имеет тот же эффект.
+
+PSK используется с дайджестом рукопожатия SHA-256, поэтому сервер может
+принимать его только с набором шифров, который использует SHA-256.
+
+Пример использования:
+
+>
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.maximum_version = ssl.TLSVersion.TLSv1_2
+    context.set_ciphers('PSK')
+
+    # A simple lambda:
+    psk = bytes.fromhex('c0ffee')
+    context.set_psk_client_callback(lambda hint: (None, psk))
+
+    # A table using the hint from the server:
+    psk_table = { 'ServerId_1': bytes.fromhex('c0ffee'),
+                  'ServerId_2': bytes.fromhex('facade')
+    }
+    def callback(hint):
+        return 'ClientId_1', psk_table.get(hint, b'')
+    context.set_psk_client_callback(callback)
+<
+
+Этот метод поднимет NotImplementedError, если HAS_PSK является False.
+|python-api-NotImplementedError| |python-api-ssl.HAS_PSK|
+
+Добавлено в версии 3.13.
+
+*python-api-ssl.SSLContext.set_psk_server_callback*
+
+SSLContext.set_psk_server_callback(callback, identity_hint=None)
+
+Включает аутентификацию TLS-PSK (pre-shared key) на стороне сервера.
+
+В целом, аутентификация на основе сертификатов должна быть предпочтительнее
+этого метода.
+
+Параметр callback является вызывающим объектом с подписью: def
+callback(identity: str | None) -> bytes. Параметр identity является
+необязательным идентификатором, отправленным клиентом, который может быть
+использован для выбора соответствующей PSK. Значение возврата представляет
+собой байтообразный объект, представляющий предварительно разделенный ключ. С
+TLS 1.2 и ранее возвращайте PSK нулевой длины, чтобы отклонить соединение.
+
+Настройка callback на None устраняет любой существующий обратный вызов.
+|python-api-None|
+
+Параметр identity_hint — это необязательная строка подсказки идентичности,
+отправленная клиенту.Стандарт должен быть меньше или равен 256 октетам при
+кодировании UTF-8.
+
+Примечание
+
+При использовании TLS 1.3:
+
+Параметр identity_hint не передается клиенту.
+
+PSK нулевой длины или исключение, поднятое обратной связью, только уменьшает
+PSK клиента. Если сертификат был загружен load_cert_chain(), рукопожатие
+продолжается с аутентификацией сертификата вместо отказа, поэтому сервер,
+полагающийся на PSK для аутентификации клиентов, не должен загружать его или
+должен проверять SSLSocket.session_reused, что верно, если PSK использовался.
+|python-api-ssl.SSLContext.load_cert_chain|
+|python-api-ssl.SSLSocket.session_reused|
+
+PSK может быть принят только с набором шифров, который использует SHA-256.
+Когда сертификат загружается, порядок шифрования TLS 1.3 по умолчанию OpenSSL
+вместо этого выбирает набор SHA-384, поэтому PSK отклоняется, даже если он
+соответствует.
+
+Пример использования:
+
+>
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.maximum_version = ssl.TLSVersion.TLSv1_2
+    context.set_ciphers('PSK')
+
+    # A simple lambda:
+    psk = bytes.fromhex('c0ffee')
+    context.set_psk_server_callback(lambda identity: psk)
+
+    # A table using the identity of the client:
+    psk_table = { 'ClientId_1': bytes.fromhex('c0ffee'),
+                  'ClientId_2': bytes.fromhex('facade')
+    }
+    def callback(identity):
+        return psk_table.get(identity, b'')
+    context.set_psk_server_callback(callback, 'ServerId_1')
+<
+
+Этот метод поднимет NotImplementedError, если HAS_PSK является False.
+|python-api-NotImplementedError| |python-api-ssl.HAS_PSK|
+
+Добавлено в версии 3.13.
+
+*python-doc-library-ssl--certificates*
+
+Сертификаты
+
+Сертификаты вообще являются частью системы public-key/private-key. В этой
+системе каждому principal, (которым может быть машина, или человек, или
+организация) присваивается уникальный ключ шифрования из двух частей. Одна
+часть ключа является общедоступной, и называется публичным ключом; другая
+часть хранится в секрете, и называется закрытым ключом. Две части связаны, в
+том, что если шифровать сообщение одной из частей, то можно расшифровать его с
+другой частью, а only с другой частью.
+
+Сертификат содержит информацию о двух принципалах. В нем содержится имя
+subject и открытый ключ субъекта. В нем также содержится заявление второго
+принципала, issuer, о том, что субъект является тем, кем он себя называет, и
+что это действительно открытый ключ субъекта. Заявление эмитента подписано
+закрытым ключом эмитента, о котором знает только эмитент. Однако любой может
+проверить заявление эмитента, найдя публичный ключ эмитента, расшифровав
+заявление с ним и сравнив его с другой информацией в сертификате. Сертификат
+также содержит информацию о периоде времени, в течение которого он
+действителен. Это выражается в двух полях, называемых «не раньше» и « Не
+после.
+
+При использовании сертификатов Python клиент или сервер могут использовать
+сертификат, чтобы доказать, кто они. Другая сторона сетевого соединения также
+может потребоваться для получения сертификата, и этот сертификат может быть
+подтвержден к удовлетворению клиента или сервера, который требует такой
+проверки. Попытка соединения может быть установлена, чтобы поднять исключение,
+если валидация не удалась. Валидация осуществляется автоматически, с помощью
+базовой структуры OpenSSL; приложение не должно беспокоиться о своей механике.
+Но приложение обычно должно предоставлять наборы сертификатов, чтобы позволить
+этому процессу иметь место.
+
+Python использует файлы для хранения сертификатов. Они должны быть
+отформатированы как «PEM» (см. RFC 1422), который представляет собой
+закодированную форму с основанием-64, завернутую линией заголовка и линией
+нижних колонтитулов:
+
+>
+    -----BEGIN CERTIFICATE-----
+    ... (certificate in base64 PEM encoding) ...
+    -----END CERTIFICATE-----
+<
+
+*python-doc-library-ssl--certificate-chains*
+
+Сертификационные цепочки
+
+Файлы Python, содержащие сертификаты, могут содержать последовательность
+сертификатов, иногда называемую цепочкой сертификатов. Эта цепочка должна
+начинаться с конкретного сертификата для принципала, который «является»
+клиентом или сервером, а затем сертификатом для эмитента этого сертификата, а
+затем сертификатом для эмитента сертификата that и так далее по цепочке, пока
+вы не доберетесь до сертификата, который является self-signed, то есть
+сертификатом, который имеет того же субъекта и эмитента, иногда называемым
+корневым сертификатом. Сертификаты должны просто быть объединены вместе в
+файле сертификата. Например, предположим, что у нас была цепочка из трех
+сертификатов, от нашего сертификата сервера до сертификата сертификационного
+органа, который подписал наш сертификат сервера, до корневого сертификата
+агентства, которое выдало сертификат сертификационного органа. Сертификат:
+
+>
+    -----BEGIN CERTIFICATE-----
+    ... (certificate for your server)...
+    -----END CERTIFICATE-----
+    -----BEGIN CERTIFICATE-----
+    ... (the certificate for the CA)...
+    -----END CERTIFICATE-----
+    -----BEGIN CERTIFICATE-----
+    ... (the root certificate for the CA's issuer)...
+    -----END CERTIFICATE-----
+<
+
+*python-doc-library-ssl--ca-certificates*
+
+Сертификаты CA
+
+Если вы собираетесь требовать валидации другой стороны сертификата соединения,
+вам нужно предоставить файл «CA certs», заполненный цепочками сертификатов для
+каждого эмитента, которому вы готовы доверять. Опять же, этот файл просто
+содержит эти цепочки, сцепленные вместе. Для валидации Python будет
+использовать первую цепочку, которую он найдет в файле, который соответствует.
+Файл сертификатов платформы можно использовать, позвонив
+SSLContext.load_default_certs(), это делается автоматически с
+create_default_context().
+|python-api-ssl.SSLContext.load_default_certs|
+|python-api-ssl.create_default_context|
+
+*python-doc-library-ssl--combined-key-and-certificate*
+
+Комбинированный ключ и сертификат
+
+Часто приватный ключ хранится в том же файле, что и сертификат; в этом случае
+необходимо передать только параметр certfile на SSLContext.load_cert_chain().
+Если приватный ключ хранится с сертификатом, он должен прийти до первого
+сертификата в цепочке сертификатов:
+|python-api-ssl.SSLContext.load_cert_chain|
+
+>
+    -----BEGIN RSA PRIVATE KEY-----
+    ... (private key in base64 encoding) ...
+    -----END RSA PRIVATE KEY-----
+    -----BEGIN CERTIFICATE-----
+    ... (certificate in base64 PEM encoding) ...
+    -----END CERTIFICATE-----
+<
+
+*python-doc-library-ssl--self-signed-certificates*
+
+Самоподписанные сертификаты
+
+Если вы собираетесь создать сервер, который предоставляет услуги
+SSL-шифрования соединения, вам нужно будет приобрести сертификат для этой
+услуги. Существует множество способов получения соответствующих сертификатов,
+например, покупка одного из сертификационных органов. Еще одна
+распространенная практика - генерация самоподписанного сертификата. Самый
+простой способ сделать это - с пакетом OpenSSL, используя что-то вроде
+следующего:
+
+>
+    % openssl req -new -x509 -days 365 -nodes -out cert.pem -keyout cert.pem
+    Generating a 1024 bit RSA private key
+    .......++++++
+    .............................++++++
+    writing new private key to 'cert.pem'
+    -----
+    You are about to be asked to enter information that will be incorporated
+    into your certificate request.
+    What you are about to enter is what is called a Distinguished Name or a DN.
+    There are quite a few fields but you can leave some blank
+    For some fields there will be a default value,
+    If you enter '.', the field will be left blank.
+    -----
+    Country Name (2 letter code) [AU]:US
+    State or Province Name (full name) [Some-State]:MyState
+    Locality Name (eg, city) []:Some City
+    Organization Name (eg, company) [Internet Widgits Pty Ltd]:My Organization, Inc.
+    Organizational Unit Name (eg, section) []:My Group
+    Common Name (eg, YOUR name) []:myserver.mygroup.myorganization.com
+    Email Address []:ops@myserver.mygroup.myorganization.com
+    %
+<
+
+Недостатком самоподписанного сертификата является то, что он является
+собственным корневым сертификатом, и никто другой не будет иметь его в своем
+кэше известных (и надежных) корневых сертификатов.
+
+*python-doc-library-ssl--examples*
+
+Примеры
+
+*python-doc-library-ssl--testing-for-ssl-support*
+
+Тестирование для поддержки SSL
+
+Для проверки наличия поддержки SSL в установке Python, пользовательский код
+должен использовать следующую идиому:
+
+>
+    try:
+        import ssl
+    except ImportError:
+        pass
+    else:
+        ...  # do something that requires SSL support
+<
+
+*python-doc-library-ssl--client-side-operation*
+
+Операция на стороне клиента
+
+В этом примере создается контекст SSL с рекомендуемыми настройками
+безопасности для клиентских гнезд, включая автоматическую проверку
+сертификата:
+
+>
+    >>> context = ssl.create_default_context()
+<
+
+Если вы предпочитаете настраивать настройки безопасности самостоятельно, вы
+можете создать контекст с нуля (но будьте осторожны, что вы можете не получить
+правильные настройки):
+
+>
+    >>> context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    >>> context.load_verify_locations("/etc/ssl/certs/ca-bundle.crt")
+<
+
+(Этот фрагмент предполагает, что ваша операционная система размещает пакет
+всех сертификатов CA в /etc/ssl/certs/ca-bundle.crt; если нет, вы получите
+ошибку и должны настроить местоположение)
+
+Протокол PROTOCOL_TLS_CLIENT настраивает контекст для проверки сертификатов и
+проверки имени хоста. verify_mode настроен на CERT_REQUIRED, а check_hostname
+на True. Все остальные протоколы создают контексты SSL с небезопасными по
+умолчанию.
+|python-api-ssl.PROTOCOL_TLS_CLIENT| |python-api-ssl.SSLContext.verify_mode|
+|python-api-ssl.CERT_REQUIRED| |python-api-ssl.SSLContext.check_hostname|
+
+При использовании контекста для подключения к серверу CERT_REQUIRED и
+check_hostname проверяют сертификат сервера: он гарантирует, что сертификат
+сервера был подписан одним из сертификатов CA, проверяет подпись на
+правильность и проверяет другие свойства, такие как валидность и идентичность
+имени хоста:
+|python-api-ssl.CERT_REQUIRED| |python-api-ssl.SSLContext.check_hostname|
+
+>
+    >>> conn = context.wrap_socket(socket.socket(socket.AF_INET),
+    ...                            server_hostname="www.python.org")
+    >>> conn.connect(("www.python.org", 443))
+<
+
+Затем вы можете получить сертификат:
+
+>
+    >>> cert = conn.getpeercert()
+<
+
+Визуальный осмотр показывает, что сертификат действительно идентифицирует
+желаемый сервис (то есть хост HTTPS www.python.org):
+
+>
+    >>> pprint.pprint(cert)
+    {'OCSP': ('http://localhost',),
+     'caIssuers': ('http://localhost/DigiCertSHA2ExtendedValidationServerCA.crt',),
+     'crlDistributionPoints': ('http://localhost/sha2-ev-server-g1.crl',
+                               'http://localhost/sha2-ev-server-g1.crl'),
+     'issuer': ((('countryName', 'US'),),
+                (('organizationName', 'DigiCert Inc'),),
+                (('organizationalUnitName', 'www.digicert.com'),),
+                (('commonName', 'DigiCert SHA2 Extended Validation Server CA'),)),
+     'notAfter': 'Sep  9 12:00:00 2016 GMT',
+     'notBefore': 'Sep  5 00:00:00 2014 GMT',
+     'serialNumber': '01BB6F00122B177F36CAB49CEA8B6B26',
+     'subject': ((('businessCategory', 'Private Organization'),),
+                 (('1.3.6.1.4.1.311.60.2.1.3', 'US'),),
+                 (('1.3.6.1.4.1.311.60.2.1.2', 'Delaware'),),
+                 (('serialNumber', '3359300'),),
+                 (('streetAddress', '16 Allen Rd'),),
+                 (('postalCode', '03894-4801'),),
+                 (('countryName', 'US'),),
+                 (('stateOrProvinceName', 'NH'),),
+                 (('localityName', 'Wolfeboro'),),
+                 (('organizationName', 'Python Software Foundation'),),
+                 (('commonName', 'www.python.org'),)),
+     'subjectAltName': (('DNS', 'www.python.org'),
+                        ('DNS', 'python.org'),
+                        ('DNS', 'pypi.org'),
+                        ('DNS', 'docs.python.org'),
+                        ('DNS', 'testpypi.org'),
+                        ('DNS', 'bugs.python.org'),
+                        ('DNS', 'wiki.python.org'),
+                        ('DNS', 'hg.python.org'),
+                        ('DNS', 'mail.python.org'),
+                        ('DNS', 'packaging.python.org'),
+                        ('DNS', 'pythonhosted.org'),
+                        ('DNS', 'www.pythonhosted.org'),
+                        ('DNS', 'test.pythonhosted.org'),
+                        ('DNS', 'us.pycon.org'),
+                        ('DNS', 'id.python.org')),
+     'version': 3}
+<
+
+Теперь SSL-канал установлен и сертификат проверен, можно приступать к
+разговору с сервером:
+
+>
+    >>> conn.sendall(b"HEAD / HTTP/1.0\r\nHost: www.python.org\r\n\r\n")
+    >>> pprint.pprint(conn.recv(1024).split(b"\r\n"))
+    [b'HTTP/1.1 200 OK',
+     b'Date: Sat, 18 Oct 2014 18:27:20 GMT',
+     b'Server: nginx',
+     b'Content-Type: text/html; charset=utf-8',
+     b'X-Frame-Options: SAMEORIGIN',
+     b'Content-Length: 45679',
+     b'Accept-Ranges: bytes',
+     b'Via: 1.1 varnish',
+     b'Age: 2188',
+     b'X-Served-By: cache-lcy1134-LCY',
+     b'X-Cache: HIT',
+     b'X-Cache-Hits: 11',
+     b'Vary: Cookie',
+     b'Strict-Transport-Security: max-age=63072000; includeSubDomains',
+     b'Connection: close',
+     b'',
+     b'']
+<
+
+См. обсуждение Соображения безопасности ниже.
+|python-doc-library-ssl|
+
+*python-doc-library-ssl--server-side-operation*
+
+Операция на стороне сервера
+
+Для работы сервера, как правило, вам нужно иметь сертификат сервера и закрытый
+ключ, каждый в файле. Сначала вы создадите контекст, содержащий ключ и
+сертификат, чтобы клиенты могли проверить вашу подлинность. Затем вы откроете
+розетку, свяжете ее с портом, позвоните listen() на него и начните ждать, пока
+клиенты подключатся:
+
+>
+    import socket, ssl
+
+    context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    context.load_cert_chain(certfile="mycertfile", keyfile="mykeyfile")
+
+    bindsocket = socket.socket()
+    bindsocket.bind(('myaddr.example.com', 10023))
+    bindsocket.listen(5)
+<
+
+Когда клиент подключается, вы звоните accept() на сокет, чтобы получить новый
+сокет с другого конца, и используете метод контекста SSLContext.wrap_socket()
+для создания сокета SSL на стороне сервера для соединения:
+|python-api-ssl.SSLContext.wrap_socket|
+
+>
+    while True:
+        newsocket, fromaddr = bindsocket.accept()
+        connstream = context.wrap_socket(newsocket, server_side=True)
+        try:
+            deal_with_client(connstream)
+        finally:
+            connstream.shutdown(socket.SHUT_RDWR)
+            connstream.close()
+<
+
+Затем вы прочитаете данные connstream и будете что-то делать с ними, пока не
+закончите с клиентом (или клиент не закончит с вами):
+
+>
+    def deal_with_client(connstream):
+        data = connstream.recv(1024)
+        # empty data means the client is finished with us
+        while data:
+            if not do_something(connstream, data):
+                # we'll assume do_something returns False
+                # when we're finished with client
+                break
+            data = connstream.recv(1024)
+        # finished with client
+<
+
+И вернитесь к прослушиванию новых клиентских соединений (конечно, реальный
+сервер, вероятно, обрабатывает каждое клиентское соединение в отдельном потоке
+или помещает розетки в неблокирующий режим и использует цикл событий).
+|python-doc-library-ssl|
+
+*python-doc-library-ssl--notes-on-non-blocking-sockets*
+
+Заметки о неблокирующих розетках
+
+SSL-сокеты ведут себя немного иначе, чем обычные сокеты в неблокирующем
+режиме.При работе с неблокирующими сокетами, есть несколько вещей, о которых
+вы должны знать:
+
+Большинство методов SSLSocket будут поднимать либо SSLWantWriteError, либо
+SSLWantReadError вместо BlockingIOError, если операция ввода/вывода будет
+блокировать. SSLWantReadError будет подниматься, если операция чтения на
+базовом гнезде необходима, и SSLWantWriteError для операции записи на базовом
+гнезде. Обратите внимание, что попытки write к SSL-разъему могут сначала
+потребовать reading от базового гнезда, а попытки read от SSL-разъема могут
+потребовать предшествующего write к базовому разъему.
+|python-api-ssl.SSLSocket| |python-api-ssl.SSLWantWriteError|
+|python-api-ssl.SSLWantReadError| |python-api-BlockingIOError|
+
+Изменено в версии 3.5: В более ранних версиях Python метод SSLSocket.send()
+возвращался нулевым вместо повышения SSLWantWriteError или SSLWantReadError.
+|python-api-ssl.SSLWantWriteError| |python-api-ssl.SSLWantReadError|
+
+Звонок select() говорит вам, что разъем уровня ОС можно читать (или записывать
+на), но это не означает, что на верхнем уровне SSL достаточно данных.
+Например, может появиться только часть кадра SSL. Поэтому вы должны быть
+готовы к сбоям SSLSocket.recv() и SSLSocket.send() и повторному вызову
+select().
+|python-api-select.select|
+
+И наоборот, поскольку уровень SSL имеет свой собственный фрейминг, разъем SSL
+может по-прежнему иметь данные, доступные для чтения, без уведомления о нем
+select(). Поэтому сначала вы должны позвонить SSLSocket.recv(), чтобы выкачать
+любые потенциально доступные данные, а затем блокировать вызов select(), если
+это все еще необходимо.
+|python-api-select.select|
+
+(Конечно, аналогичные положения применяются при использовании других
+примитивов, таких как poll() или в модуле selectors).
+|python-api-select.poll| |python-api-module-selectors|
+
+Само рукопожатие SSL будет неблокирующим: метод SSLSocket.do_handshake()
+должен быть проверен до тех пор, пока он не вернется успешно. Вот синопсис с
+использованием select(), чтобы дождаться готовности гнезда:
+|python-api-ssl.SSLSocket.do_handshake| |python-api-select.select|
+
+>
+    while True:
+        try:
+            sock.do_handshake()
+            break
+        except ssl.SSLWantReadError:
+            select.select([sock], [], [])
+        except ssl.SSLWantWriteError:
+            select.select([], [sock], [])
+<
+
+См. также
+
+Модуль asyncio поддерживает Неблокирующие SSL-сокеты и обеспечивает более
+высокий уровень Поток API. Он проводит опросы для мероприятий с использованием
+модуля selectors и обрабатывает исключения SSLWantWriteError, SSLWantReadError
+и BlockingIOError. Он также выполняет рукопожатие SSL асинхронно.
+|python-api-module-asyncio| |python-doc-library-ssl|
+|python-doc-library-asyncio-stream| |python-api-module-selectors|
+|python-api-ssl.SSLWantWriteError| |python-api-ssl.SSLWantReadError|
+|python-api-BlockingIOError|
+
+*python-doc-library-ssl--memory-bio-support*
+
+Поддержка Memory BIO
+
+Добавлено в версии 3.5.
+
+С тех пор, как в Python 2.6 был представлен модуль SSL, класс SSLSocket
+предоставил две связанные, но разные области функциональности:
+|python-api-ssl.SSLSocket|
+
+Обработка протокола SSL
+
+Сеть IO
+
+Сетевой API IO идентичен тому, что обеспечивает socket.socket, от которого
+SSLSocket также наследует. Это позволяет использовать SSL-сокет в качестве
+замены обычного сокета, что позволяет очень легко добавить поддержку SSL к
+существующему приложению.
+|python-api-socket.socket| |python-api-ssl.SSLSocket|
+
+Комбинирование обработки протокола SSL и сетевого ввода-вывода обычно работает
+хорошо, но есть некоторые случаи, когда это не так. Примером являются
+фреймворки ввода-вывода, которые хотят использовать другую модель
+мультиплексирования ввода-вывода, чем модель «выбрать / опросить по
+дескриптору файла» (на основе готовности), которая принимается socket.socket и
+внутренними процедурами ввода сокета OpenSSL. Это в основном актуально для
+платформ, таких как Windows, где эта модель неэффективна. Для этой цели
+предоставляется уменьшенный вариант области действия SSLSocket под названием
+SSLObject.
+|python-api-socket.socket| |python-api-ssl.SSLSocket|
+|python-api-ssl.SSLObject|
+
+*python-api-ssl.SSLObject*
+
+class ssl.SSLObject
+
+Уменьшенный вариант SSLSocket, представляющий собой экземпляр протокола SSL,
+который не содержит никаких методов сетевого ввода-вывода. Этот класс обычно
+используется авторами фреймворков, которые хотят реализовать асинхронный вывод
+данных для SSL через буферы памяти.
+|python-api-ssl.SSLSocket|
+
+Этот класс реализует интерфейс поверх низкоуровневого объекта SSL,
+реализованного OpenSSL. Этот объект захватывает состояние соединения SSL, но
+не обеспечивает саму сеть IO. IO должен выполняться через отдельные объекты
+«BIO», которые являются слоем абстракции IO OpenSSL.
+
+Этот класс не имеет публичного конструктора. SSLObject экземпляр должен быть
+создан с использованием метода wrap_bio(). Этот метод создаст экземпляр
+SSLObject и свяжет его с парой BIO. incoming BIO используется для передачи
+данных от Python к экземпляру протокола SSL, в то время как outgoing BIO
+используется для передачи данных наоборот.
+|python-api-ssl.SSLContext.wrap_bio|
+
+Доступны следующие методы:
+
+context
+|python-api-ssl.SSLSocket.context|
+
+server_side
+|python-api-ssl.SSLSocket.server_side|
+
+server_hostname
+|python-api-ssl.SSLSocket.server_hostname|
+
+session
+|python-api-ssl.SSLSocket.session|
+
+session_reused
+|python-api-ssl.SSLSocket.session_reused|
+
+read()
+|python-api-ssl.SSLSocket.read|
+
+write()
+|python-api-ssl.SSLSocket.write|
+
+getpeercert()
+|python-api-ssl.SSLSocket.getpeercert|
+
+get_verified_chain()
+|python-api-ssl.SSLSocket.get_verified_chain|
+
+get_unverified_chain()
+|python-api-ssl.SSLSocket.get_unverified_chain|
+
+selected_alpn_protocol()
+|python-api-ssl.SSLSocket.selected_alpn_protocol|
+
+selected_npn_protocol()
+|python-api-ssl.SSLSocket.selected_npn_protocol|
+
+cipher()
+|python-api-ssl.SSLSocket.cipher|
+
+shared_ciphers()
+|python-api-ssl.SSLSocket.shared_ciphers|
+
+compression()
+|python-api-ssl.SSLSocket.compression|
+
+pending()
+|python-api-ssl.SSLSocket.pending|
+
+do_handshake()
+|python-api-ssl.SSLSocket.do_handshake|
+
+verify_client_post_handshake()
+|python-api-ssl.SSLSocket.verify_client_post_handshake|
+
+unwrap()
+|python-api-ssl.SSLSocket.unwrap|
+
+get_channel_binding()
+|python-api-ssl.SSLSocket.get_channel_binding|
+
+version()
+|python-api-ssl.SSLSocket.version|
+
+По сравнению с SSLSocket, у этого объекта отсутствуют следующие
+характеристики:
+|python-api-ssl.SSLSocket|
+
+Любая форма сетевого ввода-вывода; read() и write() читают и пишут только в
+базовые буферы MemoryBIO.
+|python-api-ssl.MemoryBIO|
+
+Нет машины do_handshake_on_connect. Всегда нужно вручную позвонить в
+do_handshake(), чтобы начать рукопожатие.
+|python-api-ssl.SSLSocket.do_handshake|
+
+Обработка suppress_ragged_eofs не производится.Все условия окончания файла,
+нарушающие протокол, сообщаются через исключение SSLEOFError.
+|python-api-ssl.SSLEOFError|
+
+Способ вызова unwrap() ничего не возвращает, в отличие от SSL-сокета, где он
+возвращает базовое сокет.
+|python-api-ssl.SSLSocket.unwrap|
+
+Обратный вызов server_name_callback, переданный
+SSLContext.set_servername_callback(), получит экземпляр SSLObject вместо
+экземпляра SSLSocket в качестве первого параметра.
+|python-api-ssl.SSLContext.set_servername_callback| |python-api-ssl.SSLSocket|
+
+Некоторые заметки, связанные с использованием SSLObject:
+
+Все IO на SSLObject - это неблокирующий. Это означает, что, например, read()
+поднимет SSLWantReadError, если ему нужно больше данных, чем доступно
+входящему BIO.
+|python-doc-library-ssl| |python-api-ssl.SSLSocket.read|
+|python-api-ssl.SSLWantReadError|
+
+Изменено в версии 3.7: SSLObject экземпляры должны быть созданы с wrap_bio().
+В более ранних версиях можно было создавать экземпляры напрямую. Это никогда
+не было документально подтверждено или официально поддержано.
+|python-api-ssl.SSLContext.wrap_bio|
+
+SSLObject взаимодействует с внешним миром с помощью буферов памяти. Класс
+MemoryBIO обеспечивает буфер памяти, который может быть использован для этой
+цели. Он обертывает объект памяти BIO (Basic IO) OpenSSL:
+|python-api-ssl.MemoryBIO|
+
+*python-api-ssl.MemoryBIO*
+Перечень элементов: |python-members-api-ssl.MemoryBIO|
+
+class ssl.MemoryBIO
+
+Буфер памяти, который может использоваться для передачи данных между Python и
+экземпляром протокола SSL.
+
+*python-api-ssl.MemoryBIO.pending*
+
+pending
+
+Возвратить количество байтов, находящихся в буфере памяти.
+
+*python-api-ssl.MemoryBIO.eof*
+
+eof
+
+Булевой сигнал, указывающий, является ли память BIO текущей в положении
+окончания файла.
+
+*python-api-ssl.MemoryBIO.read*
+
+read(n=-1, /)
+
+Прочитайте до n байтов из буфера памяти.Если n не указан или отрицателен, все
+байты возвращаются.
+
+*python-api-ssl.MemoryBIO.write*
+
+write(buf, /)
+
+Запишите байты от buf в память BIO. Аргумент buf должен быть объектом,
+поддерживающим буферный протокол.
+
+Возвратное значение — это количество байтов, которое всегда равно длине buf.
+
+*python-api-ssl.MemoryBIO.write_eof*
+
+write_eof()
+
+После того, как этот метод был назван, незаконно называть write(). Атрибут eof
+станет истинным после того, как все данные, находящиеся в буфере, будут
+прочитаны.
+|python-api-ssl.MemoryBIO.write| |python-api-ssl.MemoryBIO.eof|
+
+*python-doc-library-ssl--ssl-session*
+
+SSL сеанс
+
+Добавлено в версии 3.6.
+
+*python-api-ssl.SSLSession*
+Перечень элементов: |python-members-api-ssl.SSLSession|
+
+class ssl.SSLSession
+
+Объект сеанса, используемый session.
+|python-api-ssl.SSLSocket.session|
+
+*python-api-ssl.SSLSession.id*
+
+id
+
+*python-api-ssl.SSLSession.time*
+
+time
+
+*python-api-ssl.SSLSession.timeout*
+
+timeout
+
+*python-api-ssl.SSLSession.ticket_lifetime_hint*
+
+ticket_lifetime_hint
+
+*python-api-ssl.SSLSession.has_ticket*
+
+has_ticket
+
+*python-doc-library-ssl--security-considerations*
+
+Соображения безопасности
+
+*python-doc-library-ssl--best-defaults*
+
+Лучшие дефолты
+
+Для использования клиентом, если у вас нет каких-либо специальных требований к
+вашей политике безопасности, настоятельно рекомендуется использовать функцию
+create_default_context() для создания контекста SSL. Он будет загружать
+доверенные сертификаты CA системы, включать проверку сертификатов и проверку
+имени хоста и пытаться выбрать разумно безопасные настройки протокола и шифра.
+|python-api-ssl.create_default_context|
+
+Например, вот как вы будете использовать класс smtplib.SMTP для создания
+надежного безопасного соединения с сервером SMTP:
+|python-api-smtplib.SMTP|
+
+>
+    >>> import ssl, smtplib
+    >>> smtp = smtplib.SMTP("mail.python.org", port=587)
+    >>> context = ssl.create_default_context()
+    >>> smtp.starttls(context=context)
+    (220, b'2.0.0 Ready to start TLS')
+<
+
+Если для подключения требуется сертификат клиента, его можно добавить с
+помощью SSLContext.load_cert_chain().
+|python-api-ssl.SSLContext.load_cert_chain|
+
+Напротив, если вы создадите контекст SSL, позвонив самому конструктору
+SSLContext, он не будет иметь валидацию сертификата или проверку имени хоста,
+включенную по умолчанию.
+|python-api-ssl.SSLContext|
+
+*python-doc-library-ssl--manual-settings*
+
+Ручные настройки
+
+*python-doc-library-ssl--verifying-certificates*
+
+Проверка сертификатов
+
+При вызове конструктора SSLContext напрямую CERT_NONE является по умолчанию.
+Поскольку он не аутентифицирует другого однорангового устройства, он может
+быть небезопасным, особенно в клиентском режиме, где большую часть времени вы
+хотели бы обеспечить аутентичность сервера, с которым вы разговариваете.
+Поэтому, когда в клиентском режиме настоятельно рекомендуется использовать
+CERT_REQUIRED. Однако этого само по себе недостаточно; вам также необходимо
+проверить, что сертификат сервера, который можно получить, позвонив
+SSLSocket.getpeercert(), соответствует желаемой службе. Для многих протоколов
+и приложений услуга может быть идентифицирована по имени хоста. Эта общая
+проверка автоматически выполняется при включении SSLContext.check_hostname.
+|python-api-ssl.SSLContext| |python-api-ssl.CERT_NONE|
+|python-api-ssl.CERT_REQUIRED| |python-api-ssl.SSLSocket.getpeercert|
+|python-api-ssl.SSLContext.check_hostname|
+
+Изменено в версии 3.7: Теперь подбор хост-имен выполняется OpenSSL. Python
+больше не использует match_hostname().
+
+В режиме сервера, если вы хотите аутентифицировать своих клиентов с помощью
+уровня SSL (а не с помощью механизма аутентификации более высокого уровня),
+вам также нужно указать CERT_REQUIRED и аналогично проверить сертификат
+клиента.
+|python-api-ssl.CERT_REQUIRED|
+
+*python-doc-library-ssl--protocol-versions*
+
+Протокольные версии
+
+SSL версии 2 и 3 считаются небезопасными и поэтому опасными для
+использования.Если вы хотите максимальную совместимость между клиентами и
+серверами, рекомендуется использовать PROTOCOL_TLS_CLIENT или
+PROTOCOL_TLS_SERVER в качестве версии протокола. SSLv2 и SSLv3 отключены по
+умолчанию.
+|python-api-ssl.PROTOCOL_TLS_CLIENT| |python-api-ssl.PROTOCOL_TLS_SERVER|
+
+>
+    >>> client_context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    >>> client_context.minimum_version = ssl.TLSVersion.TLSv1_2
+    >>> client_context.maximum_version = ssl.TLSVersion.TLSv1_3
+<
+
+Созданный выше контекст SSL-клиента позволит подключаться к серверу только
+TLSv1.2 и TLSv1.3 (если поддерживается вашей системой). PROTOCOL_TLS_CLIENT
+подразумевает проверку сертификатов и проверку имени хоста по умолчанию.
+|python-api-ssl.PROTOCOL_TLS_CLIENT|
+
+*python-doc-library-ssl--cipher-selection*
+
+Выбор шифра
+
+Если у вас есть расширенные требования безопасности, то тонкая настройка
+шифров, включенных при ведении переговоров SSL-сессии, возможна с помощью
+метода SSLContext.set_ciphers(). Начиная с Python 3.2.3, модуль ssl по
+умолчанию отключает определенные слабые шифры, но вы можете дополнительно
+ограничить выбор шифра. Обязательно прочитайте документацию OpenSSL о Формат
+списка шифров. Если вы хотите проверить, какие шифры включены данным списком
+шифров, используйте команду SSLContext.get_ciphers() или openssl ciphers в
+своей системе.
+|python-api-ssl.SSLContext.set_ciphers|
+|python-api-ssl.SSLContext.get_ciphers|
+
+*python-doc-library-ssl--multi-processing*
+
+Многопроцессорная обработка
+
+Если этот модуль используется как часть многопроцессорного приложения
+(например, multiprocessing или concurrent.futures Модули), имейте в виду, что
+внутренний генератор случайных чисел OpenSSL не правильно обрабатывает
+разветвленные процессы.Приложения должны изменить состояние PRNG родительского
+процесса, если они используют какую-либо функцию SSL с помощью функции
+шифрования. os.fork() Любой успешный призыв RAND_add() или RAND_bytes() Этого
+достаточно.
+|python-api-module-multiprocessing| |python-api-module-concurrent.futures|
+|python-api-os.fork| |python-api-ssl.RAND_add| |python-api-ssl.RAND_bytes|
+
+*python-doc-library-ssl--tls-1-3*
+
+TLS 1.3
+
+Добавлено в версии 3.7.
+
+Протокол TLS 1.3 ведет себя немного иначе, чем предыдущая версия TLS/SSL.
+Некоторые новые функции TLS 1.3 пока недоступны.
+
+TLS 1.3 использует дизъюнкт-набор шифров. Все наборы шифров AES-GCM и ChaCha20
+включены по умолчанию. Для ограничения того, какие шифры TLS 1.3 разрешены,
+метод SSLContext.set_ciphersuites() должен называться вместо
+SSLContext.set_ciphers(), что влияет только на шифры в более старых версиях
+TLS. Метод SSLContext.get_ciphers() возвращает информацию о шифрах как для TLS
+1.3, так и для более ранних версий, а метод SSLSocket.cipher() возвращает
+информацию о согласованном шифре как для TLS 1.3, так и для более ранних
+версий после установления соединения.
+|python-api-ssl.SSLContext.set_ciphersuites|
+|python-api-ssl.SSLContext.set_ciphers|
+|python-api-ssl.SSLContext.get_ciphers| |python-api-ssl.SSLSocket.cipher|
+
+Билеты на сеанс больше не отправляются в рамках первоначального рукопожатия и
+обрабатываются по-разному. SSLSocket.session и SSLSession не совместимы с TLS
+1.3.
+|python-api-ssl.SSLSocket.session| |python-api-ssl.SSLSession|
+
+Сертификаты на стороне клиента также больше не проверяются во время
+первоначального рукопожатия. Сервер может запросить сертификат в любое время.
+Клиенты обрабатывают запросы сертификатов, отправляя или получая данные
+приложения с сервера.
+
+Функции TLS 1.3, такие как ранние данные, отложенный запрос сертификата
+клиента TLS и перезагрузка, пока не поддерживаются.
+
+См. также
+
+Class socket.socket
+|python-api-socket.socket|
+
+Документация базового класса socket
+|python-api-module-socket|
+
+SSL/TLS Strong Encryption: An Introduction
+
+Ввод из документации Apache HTTP Server
+
+RFC 1422: Privacy Enhancement for Internet Electronic Mail: Part II:
+Certificate-Based Key Management
+
+Стив Кент
+
+RFC 4086: Randomness Requirements for Security
+
+Дональд Истлейк, Джеффри Шиллер, Стив Крокер
+
+RFC 5280: Internet X.509 Public Key Infrastructure Certificate and Certificate
+Revocation List (CRL) Profile
+
+Дэвид Купер и др.
+
+RFC 5246: The Transport Layer Security (TLS) Protocol Version 1.2
+
+Тим Диркс и Эрик Рескорла.
+
+RFC 6066: Transport Layer Security (TLS) Extensions
+
+Дональд Истлейк
+
+IANA TLS: Transport Layer Security (TLS) Parameters
+
+Иана
+
+RFC 7525: Recommendations for Secure Use of Transport Layer Security (TLS) and
+Datagram Transport Layer Security (DTLS)
+
+ИФТ
+
+Mozilla’s Server Side TLS recommendations
+
+Моцилла
+
+
+vim:tw=78:ts=8:ft=help:norl:

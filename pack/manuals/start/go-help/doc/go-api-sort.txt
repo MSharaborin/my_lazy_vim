@@ -1,0 +1,1388 @@
+*go-api-module-sort*
+Пакет sort · Go 1.27.4
+
+|go-help|  |go-api-index|
+
+Сортировка пакетов предоставляет примитивы для сортировки срезов и
+пользовательских коллекций.
+
+Package sort provides primitives for sorting slices and user-defined
+collections.
+
+СОСТАВ ПАКЕТА ~
+
+  |go-api-sort.Find|  функция
+  |go-api-sort.Float64Slice|  тип
+  |go-api-sort.Float64s|  функция
+  |go-api-sort.Float64sAreSorted|  функция
+  |go-api-sort.IntSlice|  тип
+  |go-api-sort.Interface|  тип
+  |go-api-sort.Ints|  функция
+  |go-api-sort.IntsAreSorted|  функция
+  |go-api-sort.IsSorted|  функция
+  |go-api-sort.Reverse|  функция
+  |go-api-sort.Search|  функция
+  |go-api-sort.SearchFloat64s|  функция
+  |go-api-sort.SearchInts|  функция
+  |go-api-sort.SearchStrings|  функция
+  |go-api-sort.Slice|  функция
+  |go-api-sort.SliceIsSorted|  функция
+  |go-api-sort.SliceStable|  функция
+  |go-api-sort.Sort|  функция
+  |go-api-sort.Stable|  функция
+  |go-api-sort.StringSlice|  тип
+  |go-api-sort.Strings|  функция
+  |go-api-sort.StringsAreSorted|  функция
+
+Пример пакета ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "sort"
+    )
+    
+    type Person struct {
+        Name string
+        Age  int
+    }
+    
+    func (p Person) String() string {
+        return fmt.Sprintf("%s: %d", p.Name, p.Age)
+    }
+    
+    // ByAge implements sort.Interface for []Person based on
+    // the Age field.
+    type ByAge []Person
+    
+    func (a ByAge) Len() int           { return len(a) }
+    func (a ByAge) Swap(i, j int)      { a[i], a[j] = a[j], a[i] }
+    func (a ByAge) Less(i, j int) bool { return a[i].Age < a[j].Age }
+    
+    func main() {
+        people := []Person{
+            {"Bob", 31},
+            {"John", 42},
+            {"Michael", 17},
+            {"Jenny", 26},
+        }
+    
+        fmt.Println(people)
+        // There are two ways to sort a slice. First, one can define
+        // a set of methods for the slice type, as with ByAge, and
+        // call sort.Sort. In this first example we use that technique.
+        sort.Sort(ByAge(people))
+        fmt.Println(people)
+    
+        // The other way is to use sort.Slice with a custom Less
+        // function, which can be provided as a closure. In this
+        // case no methods are needed. (And if they exist, they
+        // are ignored.) Here we re-sort in reverse order: compare
+        // the closure with ByAge.Less.
+        sort.Slice(people, func(i, j int) bool {
+            return people[i].Age > people[j].Age
+        })
+        fmt.Println(people)
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    [Bob: 31 John: 42 Michael: 17 Jenny: 26]
+    [Michael: 17 Jenny: 26 Bob: 31 John: 42]
+    [John: 42 Bob: 31 Jenny: 26 Michael: 17]
+<
+
+============================================================================
+*go-api-sort.Find*
+sort.Find
+
+В перечне API с Go 1.19.
+
+>
+    func Find(n int, cmp func(int) int) (i int, found bool)
+<
+
+Find использует двоичный поиск для поиска и возврата наименьшего индекса i в
+[0, n], при котором cmp(i) <= 0. Если такого индекса i нет, Find returns i =
+n. Найденный результат true, если i < n и cmp(i) == 0. Find вызывает cmp(i)
+только для i в диапазоне [0, n].
+
+Find uses binary search to find and return the smallest index i in [0, n) at
+which cmp(i) <= 0. If there is no such index i, Find returns i = n. The
+found result is true if i < n and cmp(i) == 0. Find calls cmp(i) only for i
+in the range [0, n).
+
+To permit binary search, Find requires that cmp(i) > 0 for a leading prefix
+of the range, cmp(i) == 0 in the middle, and cmp(i) < 0 for the final suffix
+of the range. (Each subrange could be empty.) The usual way to establish
+this condition is to interpret cmp(i) as a comparison of a desired target
+value t against entry i in an underlying indexed data structure x, returning
+<0, 0, and >0 when t < x[i], t == x[i], and t > x[i], respectively.
+
+For example, to look for a particular string in a sorted, random-access list
+of strings:
+
+>
+    i, found := sort.Find(x.Len(), func(i int) int {
+        return strings.Compare(target, x.At(i))
+    })
+    if found {
+        fmt.Printf("found %s at entry %d\n", target, i)
+    } else {
+        fmt.Printf("%s not found, would insert at %d", target, i)
+    }
+<
+
+Исходник: src/sort/search.go
+
+Пример из исходников Go ~
+
+This example demonstrates finding a string in a list sorted in ascending
+order.
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "sort"
+        "strings"
+    )
+    
+    func main() {
+        a := []string{"apple", "banana", "lemon", "mango", "pear", "strawberry"}
+    
+        for _, x := range []string{"banana", "orange"} {
+            i, found := sort.Find(len(a), func(i int) int {
+                return strings.Compare(x, a[i])
+            })
+            if found {
+                fmt.Printf("found %s at index %d\n", x, i)
+            } else {
+                fmt.Printf("%s not found, would insert at %d\n", x, i)
+            }
+        }
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    found banana at index 1
+    orange not found, would insert at 4
+<
+
+============================================================================
+*go-api-sort.Float64Slice*
+sort.Float64Slice
+
+Поля и методы ~
+
+|go-api-sort.Float64Slice.Len|  |go-api-sort.Float64Slice.Less|
+|go-api-sort.Float64Slice.Search|  |go-api-sort.Float64Slice.Sort|
+|go-api-sort.Float64Slice.Swap|
+
+>
+    type Float64Slice []float64
+<
+
+Float64Slice реализует интерфейс для float64, сортируя в порядке увеличения,
+с не-численными (NaN) значениями, упорядоченными перед другими значениями.
+
+Float64Slice implements Interface for a []float64, sorting in increasing
+order, with not-a-number (NaN) values ordered before other values.
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.Float64Slice.Len*
+sort.Float64Slice.Len
+
+>
+    func (x Float64Slice) Len() int
+<
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.Float64Slice.Less*
+sort.Float64Slice.Less
+
+>
+    func (x Float64Slice) Less(i, j int) bool
+<
+
+Меньше сообщений о том, следует ли заказать x[i] перед x[j], как того
+требует сортный интерфейс. Обратите внимание, что сравнение с плавающей
+точкой само по себе не является переходным отношением: оно не сообщает о
+последовательном порядке для значений не-числа (NaN). Эта реализация Меньше
+ставит значения NaN перед любыми другими, используя:
+
+Less reports whether x[i] should be ordered before x[j], as required by the
+sort Interface. Note that floating-point comparison by itself is not a
+transitive relation: it does not report a consistent ordering for
+not-a-number (NaN) values. This implementation of Less places NaN values
+before any others, by using:
+
+>
+    x[i] < x[j] || (math.IsNaN(x[i]) && !math.IsNaN(x[j]))
+<
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.Float64Slice.Search*
+sort.Float64Slice.Search
+
+>
+    func (p Float64Slice) Search(x float64) int
+<
+
+Поиск возвращает результат применения SearchFloat64s к приемнику и x.
+
+Search returns the result of applying SearchFloat64s to the receiver and x.
+
+|go-api-sort.SearchFloat64s|
+
+Исходник: src/sort/search.go
+
+============================================================================
+*go-api-sort.Float64Slice.Sort*
+sort.Float64Slice.Sort
+
+>
+    func (x Float64Slice) Sort()
+<
+
+Сортировка — это удобный метод: x.Sort () вызывает Сорт (x).
+
+Sort is a convenience method: x.Sort() calls Sort(x).
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.Float64Slice.Swap*
+sort.Float64Slice.Swap
+
+>
+    func (x Float64Slice) Swap(i, j int)
+<
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.Float64s*
+sort.Float64s
+
+>
+    func Float64s(x []float64)
+<
+
+Float64s сортирует кусочек float64 в порядке увеличения. Значения не-числа
+(NaN) упорядочены перед другими значениями.
+
+Float64s sorts a slice of float64s in increasing order. Not-a-number (NaN)
+values are ordered before other values.
+
+Note: as of Go 1.22, this function simply calls slices.Sort.
+
+|go-api-slices.Sort|
+
+Исходник: src/sort/sort.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "math"
+        "sort"
+    )
+    
+    func main() {
+        s := []float64{5.2, -1.3, 0.7, -3.8, 2.6} // unsorted
+        sort.Float64s(s)
+        fmt.Println(s)
+    
+        s = []float64{math.Inf(1), math.NaN(), math.Inf(-1), 0.0} // unsorted
+        sort.Float64s(s)
+        fmt.Println(s)
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    [-3.8 -1.3 0.7 2.6 5.2]
+    [NaN -Inf 0 +Inf]
+<
+
+============================================================================
+*go-api-sort.Float64sAreSorted*
+sort.Float64sAreSorted
+
+>
+    func Float64sAreSorted(x []float64) bool
+<
+
+Float64sAreSorted сообщает, отсортирован ли срез x в порядке возрастания, с
+значениями без числа (NaN) перед любыми другими значениями.
+
+Float64sAreSorted reports whether the slice x is sorted in increasing order,
+with not-a-number (NaN) values before any other values.
+
+Note: as of Go 1.22, this function simply calls slices.IsSorted.
+
+|go-api-slices.IsSorted|
+
+Исходник: src/sort/sort.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "sort"
+    )
+    
+    func main() {
+        s := []float64{0.7, 1.3, 2.6, 3.8, 5.2} // sorted ascending
+        fmt.Println(sort.Float64sAreSorted(s))
+    
+        s = []float64{5.2, 3.8, 2.6, 1.3, 0.7} // sorted descending
+        fmt.Println(sort.Float64sAreSorted(s))
+    
+        s = []float64{5.2, 1.3, 0.7, 3.8, 2.6} // unsorted
+        fmt.Println(sort.Float64sAreSorted(s))
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    true
+    false
+    false
+<
+
+============================================================================
+*go-api-sort.IntSlice*
+sort.IntSlice
+
+Поля и методы ~
+
+|go-api-sort.IntSlice.Len|  |go-api-sort.IntSlice.Less|
+|go-api-sort.IntSlice.Search|  |go-api-sort.IntSlice.Sort|
+|go-api-sort.IntSlice.Swap|
+
+>
+    type IntSlice []int
+<
+
+IntSlice прикрепляет методы интерфейса к [] int, сортируя в возрастающем
+порядке.
+
+IntSlice attaches the methods of Interface to []int, sorting in increasing
+order.
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.IntSlice.Len*
+sort.IntSlice.Len
+
+>
+    func (x IntSlice) Len() int
+<
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.IntSlice.Less*
+sort.IntSlice.Less
+
+>
+    func (x IntSlice) Less(i, j int) bool
+<
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.IntSlice.Search*
+sort.IntSlice.Search
+
+>
+    func (p IntSlice) Search(x int) int
+<
+
+Поиск возвращает результат применения SearchInts к приемнику и x.
+
+Search returns the result of applying SearchInts to the receiver and x.
+
+|go-api-sort.SearchInts|
+
+Исходник: src/sort/search.go
+
+============================================================================
+*go-api-sort.IntSlice.Sort*
+sort.IntSlice.Sort
+
+>
+    func (x IntSlice) Sort()
+<
+
+Сортировка — это удобный метод: x.Sort () вызывает Сорт (x).
+
+Sort is a convenience method: x.Sort() calls Sort(x).
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.IntSlice.Swap*
+sort.IntSlice.Swap
+
+>
+    func (x IntSlice) Swap(i, j int)
+<
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.Interface*
+sort.Interface
+
+Поля и методы ~
+
+|go-api-sort.Interface.Len|  |go-api-sort.Interface.Less|
+|go-api-sort.Interface.Swap|
+
+>
+    type Interface interface {
+        Len() int
+    
+        Less(i, j int) bool
+    
+        Swap(i, j int)
+    }
+<
+
+Реализация Интерфейса может быть отсортирована по процедурам в этом пакете.
+Методы относятся к элементам базового набора по целочисленному индексу.
+
+An implementation of Interface can be sorted by the routines in this
+package. The methods refer to elements of the underlying collection by
+integer index.
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.Interface.Len*
+sort.Interface.Len
+
+>
+    Len() int
+<
+
+Лен — это количество элементов в коллекции.
+
+Len is the number of elements in the collection.
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.Interface.Less*
+sort.Interface.Less
+
+>
+    Less(i, j int) bool
+<
+
+Меньше сообщает, должен ли элемент с индексом i сортировать перед элементом
+с индексом j.
+
+Less reports whether the element with index i must sort before the element
+with index j.
+
+If both Less(i, j) and Less(j, i) are false, then the elements at index i
+and j are considered equal. Sort may place equal elements in any order in
+the final result, while Stable preserves the original input order of equal
+elements.
+
+Less must describe a [Strict Weak Ordering]. For example:
+
+>
+    - if both Less(i, j) and Less(j, k) are true, then Less(i, k) must be true as well.
+    - if both Less(i, j) and Less(j, k) are false, then Less(i, k) must be false as well.
+<
+
+Note that floating-point comparison (the < operator on float32 or float64
+values) is not a strict weak ordering when not-a-number (NaN) values are
+involved. See Float64Slice.Less for a correct implementation for
+floating-point values.
+
+[Strict Weak Ordering]:
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.Interface.Swap*
+sort.Interface.Swap
+
+>
+    Swap(i, j int)
+<
+
+Swap свопирует элементы с индексами i и j.
+
+Swap swaps the elements with indexes i and j.
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.Ints*
+sort.Ints
+
+>
+    func Ints(x []int)
+<
+
+Инты сортируют кусочек интов в порядке возрастания.
+
+Ints sorts a slice of ints in increasing order.
+
+Note: as of Go 1.22, this function simply calls slices.Sort.
+
+|go-api-slices.Sort|
+
+Исходник: src/sort/sort.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "sort"
+    )
+    
+    func main() {
+        s := []int{5, 2, 6, 3, 1, 4} // unsorted
+        sort.Ints(s)
+        fmt.Println(s)
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    [1 2 3 4 5 6]
+<
+
+============================================================================
+*go-api-sort.IntsAreSorted*
+sort.IntsAreSorted
+
+>
+    func IntsAreSorted(x []int) bool
+<
+
+IntsAreSorted сообщает, сортируется ли срез x в порядке увеличения.
+
+IntsAreSorted reports whether the slice x is sorted in increasing order.
+
+Note: as of Go 1.22, this function simply calls slices.IsSorted.
+
+|go-api-slices.IsSorted|
+
+Исходник: src/sort/sort.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "sort"
+    )
+    
+    func main() {
+        s := []int{1, 2, 3, 4, 5, 6} // sorted ascending
+        fmt.Println(sort.IntsAreSorted(s))
+    
+        s = []int{6, 5, 4, 3, 2, 1} // sorted descending
+        fmt.Println(sort.IntsAreSorted(s))
+    
+        s = []int{3, 2, 4, 1, 5} // unsorted
+        fmt.Println(sort.IntsAreSorted(s))
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    true
+    false
+    false
+<
+
+============================================================================
+*go-api-sort.IsSorted*
+sort.IsSorted
+
+>
+    func IsSorted(data Interface) bool
+<
+
+IsSorted сообщает, сортируются ли данные.
+
+IsSorted reports whether data is sorted.
+
+Note: in many situations, the newer slices.IsSortedFunc function is more
+ergonomic and runs faster.
+
+|go-api-slices.IsSortedFunc|
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.Reverse*
+sort.Reverse
+
+В перечне API с Go 1.1.
+
+>
+    func Reverse(data Interface) Interface
+<
+
+Обратный возвращает обратный порядок для данных.
+
+Reverse returns the reverse order for data.
+
+Исходник: src/sort/sort.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "sort"
+    )
+    
+    func main() {
+        s := []int{5, 2, 6, 3, 1, 4} // unsorted
+        sort.Sort(sort.Reverse(sort.IntSlice(s)))
+        fmt.Println(s)
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    [6 5 4 3 2 1]
+<
+
+============================================================================
+*go-api-sort.Search*
+sort.Search
+
+>
+    func Search(n int, f func(int) bool) int
+<
+
+Поиск использует двоичный поиск для поиска и возврата наименьшего индекса i
+в [0, n], при котором f(i) является true, предполагая, что в диапазоне [0,
+n], f(i) == true подразумевает f(i+1) == true. То есть Поиск требует, чтобы
+f был false для некоторого (возможно пустого) префикса входного диапазона
+[0, n) и затем true для (возможно пустого) остатка; Поиск возвращает первый
+индекс true. Если такого индекса нет, Поиск возвращает n. (Обратите
+внимание, что значение возврата «не найдено» не является -1, как, например,
+strings.Index.) Поиск вызывает f(i) только для i в диапазоне [0, n).
+
+Search uses binary search to find and return the smallest index i in [0, n)
+at which f(i) is true, assuming that on the range [0, n), f(i) == true
+implies f(i+1) == true. That is, Search requires that f is false for some
+(possibly empty) prefix of the input range [0, n) and then true for the
+(possibly empty) remainder; Search returns the first true index. If there is
+no such index, Search returns n. (Note that the "not found" return value is
+not -1 as in, for instance, strings.Index.) Search calls f(i) only for i in
+the range [0, n).
+
+A common use of Search is to find the index i for a value x in a sorted,
+indexable data structure such as an array or slice. In this case, the
+argument f, typically a closure, captures the value to be searched for, and
+how the data structure is indexed and ordered.
+
+For instance, given a slice data sorted in ascending order, the call
+Search(len(data), func(i int) bool { return data[i] >= 23 }) returns the
+smallest index i such that data[i] >= 23. If the caller wants to find
+whether 23 is in the slice, it must test data[i] == 23 separately.
+
+Searching data sorted in descending order would use the <= operator instead
+of the >= operator.
+
+To complete the example above, the following code tries to find the value x
+in an integer slice data sorted in ascending order:
+
+>
+    x := 23
+    i := sort.Search(len(data), func(i int) bool { return data[i] >= x })
+    if i < len(data) && data[i] == x {
+        // x is present at data[i]
+    } else {
+        // x is not present in data,
+        // but i is the index where it would be inserted.
+    }
+<
+
+As a more whimsical example, this program guesses your number:
+
+>
+    func GuessingGame() {
+        var s string
+        fmt.Printf("Pick an integer from 0 to 100.\n")
+        answer := sort.Search(100, func(i int) bool {
+            fmt.Printf("Is your number <= %d? ", i)
+            fmt.Scanf("%s", &s)
+            return s != "" && s[0] == 'y'
+        })
+        fmt.Printf("Your number is %d.\n", answer)
+    }
+<
+
+Исходник: src/sort/search.go
+
+Пример из исходников Go ~
+
+This example demonstrates searching a list sorted in ascending order.
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "sort"
+    )
+    
+    func main() {
+        a := []int{1, 3, 6, 10, 15, 21, 28, 36, 45, 55}
+        x := 6
+    
+        i := sort.Search(len(a), func(i int) bool { return a[i] >= x })
+        if i < len(a) && a[i] == x {
+            fmt.Printf("found %d at index %d in %v\n", x, i, a)
+        } else {
+            fmt.Printf("%d not found in %v\n", x, a)
+        }
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    found 6 at index 2 in [1 3 6 10 15 21 28 36 45 55]
+<
+
+Пример из исходников Go ~
+
+This example demonstrates searching a list sorted in descending order. The
+approach is the same as searching a list in ascending order, but with the
+condition inverted.
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "sort"
+    )
+    
+    func main() {
+        a := []int{55, 45, 36, 28, 21, 15, 10, 6, 3, 1}
+        x := 6
+    
+        i := sort.Search(len(a), func(i int) bool { return a[i] <= x })
+        if i < len(a) && a[i] == x {
+            fmt.Printf("found %d at index %d in %v\n", x, i, a)
+        } else {
+            fmt.Printf("%d not found in %v\n", x, a)
+        }
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    found 6 at index 7 in [55 45 36 28 21 15 10 6 3 1]
+<
+
+============================================================================
+*go-api-sort.SearchFloat64s*
+sort.SearchFloat64s
+
+>
+    func SearchFloat64s(a []float64, x float64) int
+<
+
+SearchFloat64s ищет x в сортированном срезе float64s и возвращает индекс,
+как указано Search. Возвратное значение - это индекс для вставки x, если x
+отсутствует (это может быть len(a)). Срез должен быть сортирован в порядке
+возрастания.
+
+SearchFloat64s searches for x in a sorted slice of float64s and returns the
+index as specified by Search. The return value is the index to insert x if x
+is not present (it could be len(a)). The slice must be sorted in ascending
+order.
+
+|go-api-sort.Search|
+
+Исходник: src/sort/search.go
+
+Пример из исходников Go ~
+
+This example demonstrates searching for float64 in a list sorted in
+ascending order.
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "sort"
+    )
+    
+    func main() {
+        a := []float64{1.0, 2.0, 3.3, 4.6, 6.1, 7.2, 8.0}
+    
+        x := 2.0
+        i := sort.SearchFloat64s(a, x)
+        fmt.Printf("found %g at index %d in %v\n", x, i, a)
+    
+        x = 0.5
+        i = sort.SearchFloat64s(a, x)
+        fmt.Printf("%g not found, can be inserted at index %d in %v\n", x, i, a)
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    found 2 at index 1 in [1 2 3.3 4.6 6.1 7.2 8]
+    0.5 not found, can be inserted at index 0 in [1 2 3.3 4.6 6.1 7.2 8]
+<
+
+============================================================================
+*go-api-sort.SearchInts*
+sort.SearchInts
+
+>
+    func SearchInts(a []int, x int) int
+<
+
+SearchInts ищет x в сортированном срезе интов и возвращает индекс, как
+указано в Search. Возвратное значение - это индекс для вставки x, если x
+отсутствует (это может быть len(a)). Срез должен быть сортирован в порядке
+возрастания.
+
+SearchInts searches for x in a sorted slice of ints and returns the index as
+specified by Search. The return value is the index to insert x if x is not
+present (it could be len(a)). The slice must be sorted in ascending order.
+
+|go-api-sort.Search|
+
+Исходник: src/sort/search.go
+
+Пример из исходников Go ~
+
+This example demonstrates searching for int in a list sorted in ascending
+order.
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "sort"
+    )
+    
+    func main() {
+        a := []int{1, 2, 3, 4, 6, 7, 8}
+    
+        x := 2
+        i := sort.SearchInts(a, x)
+        fmt.Printf("found %d at index %d in %v\n", x, i, a)
+    
+        x = 5
+        i = sort.SearchInts(a, x)
+        fmt.Printf("%d not found, can be inserted at index %d in %v\n", x, i, a)
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    found 2 at index 1 in [1 2 3 4 6 7 8]
+    5 not found, can be inserted at index 4 in [1 2 3 4 6 7 8]
+<
+
+============================================================================
+*go-api-sort.SearchStrings*
+sort.SearchStrings
+
+>
+    func SearchStrings(a []string, x string) int
+<
+
+SearchStrings ищет x в отсортированном срезе строк и возвращает индекс, как
+указано в Search. Возвратное значение - это индекс для вставки x, если x
+отсутствует (это может быть len(a)). Срез должен быть отсортирован в порядке
+возрастания.
+
+SearchStrings searches for x in a sorted slice of strings and returns the
+index as specified by Search. The return value is the index to insert x if x
+is not present (it could be len(a)). The slice must be sorted in ascending
+order.
+
+Исходник: src/sort/search.go
+
+Пример из исходников Go ~
+
+This example demonstrates searching for string in a list sorted in ascending
+order.
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "sort"
+    )
+    
+    func main() {
+        a := []string{"apple", "banana", "cherry", "date", "fig", "grape"}
+    
+        x := "banana"
+        i := sort.SearchStrings(a, x)
+        fmt.Printf("found %s at index %d in %v\n", x, i, a)
+    
+        x = "coconut"
+        i = sort.SearchStrings(a, x)
+        fmt.Printf("%s not found, can be inserted at index %d in %v\n", x, i, a)
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    found banana at index 1 in [apple banana cherry date fig grape]
+    coconut not found, can be inserted at index 3 in [apple banana cherry date fig grape]
+<
+
+============================================================================
+*go-api-sort.Slice*
+sort.Slice
+
+В перечне API с Go 1.8.
+
+>
+    func Slice(x any, less func(i, j int) bool)
+<
+
+Срез сортирует срез x при условии, что функция меньше. Он паникует, если x
+не является срезом.
+
+Slice sorts the slice x given the provided less function. It panics if x is
+not a slice.
+
+The sort is not guaranteed to be stable: equal elements may be reversed from
+their original order. For a stable sort, use SliceStable.
+
+|go-api-sort.SliceStable|
+
+The less function must satisfy the same requirements as the Interface type's
+Less method.
+
+Note: in many situations, the newer slices.SortFunc function is more
+ergonomic and runs faster.
+
+|go-api-slices.SortFunc|
+
+Исходник: src/sort/slice.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "sort"
+    )
+    
+    func main() {
+        people := []struct {
+            Name string
+            Age  int
+        }{
+            {"Gopher", 7},
+            {"Alice", 55},
+            {"Vera", 24},
+            {"Bob", 75},
+        }
+        sort.Slice(people, func(i, j int) bool { return people[i].Name < people[j].Name })
+        fmt.Println("By name:", people)
+    
+        sort.Slice(people, func(i, j int) bool { return people[i].Age < people[j].Age })
+        fmt.Println("By age:", people)
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    By name: [{Alice 55} {Bob 75} {Gopher 7} {Vera 24}]
+    By age: [{Gopher 7} {Vera 24} {Alice 55} {Bob 75}]
+<
+
+============================================================================
+*go-api-sort.SliceIsSorted*
+sort.SliceIsSorted
+
+В перечне API с Go 1.8.
+
+>
+    func SliceIsSorted(x any, less func(i, j int) bool) bool
+<
+
+SliceIsSorted сообщает, сортируется ли срез x в соответствии с
+предоставленной меньшей функцией. Он паникует, если x не является срезом.
+
+SliceIsSorted reports whether the slice x is sorted according to the
+provided less function. It panics if x is not a slice.
+
+Note: in many situations, the newer slices.IsSortedFunc function is more
+ergonomic and runs faster.
+
+|go-api-slices.IsSortedFunc|
+
+Исходник: src/sort/slice.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "sort"
+    )
+    
+    func main() {
+        numbers := []int{1, 2, 3, 4, 5, 6}
+    
+        isSortedAsc := sort.SliceIsSorted(numbers, func(i, j int) bool {
+            return numbers[i] < numbers[j]
+        })
+        fmt.Printf("%v sorted ascending: %t\n", numbers, isSortedAsc)
+    
+        numbersDesc := []int{6, 5, 4, 3, 2, 1}
+    
+        isSortedDesc := sort.SliceIsSorted(numbersDesc, func(i, j int) bool {
+            return numbersDesc[i] > numbersDesc[j]
+        })
+        fmt.Printf("%v sorted descending: %t\n", numbers, isSortedDesc)
+    
+        unsortedNumbers := []int{1, 3, 2, 4, 5}
+    
+        isSortedUnsorted := sort.SliceIsSorted(unsortedNumbers, func(i, j int) bool {
+            return unsortedNumbers[i] < unsortedNumbers[j]
+        })
+        fmt.Printf("%v unsorted slice sorted: %t\n", unsortedNumbers, isSortedUnsorted)
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    [1 2 3 4 5 6] sorted ascending: true
+    [1 2 3 4 5 6] sorted descending: true
+    [1 3 2 4 5] unsorted slice sorted: false
+<
+
+============================================================================
+*go-api-sort.SliceStable*
+sort.SliceStable
+
+В перечне API с Go 1.8.
+
+>
+    func SliceStable(x any, less func(i, j int) bool)
+<
+
+SliceStable сортирует срез x, используя при этом меньшую функцию, сохраняя
+равные элементы в их первоначальном порядке.
+
+SliceStable sorts the slice x using the provided less function, keeping
+equal elements in their original order. It panics if x is not a slice.
+
+The less function must satisfy the same requirements as the Interface type's
+Less method.
+
+Note: in many situations, the newer slices.SortStableFunc function is more
+ergonomic and runs faster.
+
+|go-api-slices.SortStableFunc|
+
+Исходник: src/sort/slice.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "sort"
+    )
+    
+    func main() {
+    
+        people := []struct {
+            Name string
+            Age  int
+        }{
+            {"Alice", 25},
+            {"Elizabeth", 75},
+            {"Alice", 75},
+            {"Bob", 75},
+            {"Alice", 75},
+            {"Bob", 25},
+            {"Colin", 25},
+            {"Elizabeth", 25},
+        }
+    
+        // Sort by name, preserving original order
+        sort.SliceStable(people, func(i, j int) bool { return people[i].Name < people[j].Name })
+        fmt.Println("By name:", people)
+    
+        // Sort by age preserving name order
+        sort.SliceStable(people, func(i, j int) bool { return people[i].Age < people[j].Age })
+        fmt.Println("By age,name:", people)
+    
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    By name: [{Alice 25} {Alice 75} {Alice 75} {Bob 75} {Bob 25} {Colin 25} {Elizabeth 75} {Elizabeth 25}]
+    By age,name: [{Alice 25} {Bob 25} {Colin 25} {Elizabeth 25} {Alice 75} {Alice 75} {Bob 75} {Elizabeth 75}]
+<
+
+============================================================================
+*go-api-sort.Sort*
+sort.Sort
+
+>
+    func Sort(data Interface)
+<
+
+Сортирует данные в порядке возрастания, как определено методом Less. Он
+делает один звонок в data.Len, чтобы определить n и O(n*log(n)) вызовы в
+data.Less и data.Swap. Сорт не гарантируется, что он стабилен.
+
+Sort sorts data in ascending order as determined by the Less method. It
+makes one call to data.Len to determine n and O(n*log(n)) calls to data.Less
+and data.Swap. The sort is not guaranteed to be stable.
+
+Note: in many situations, the newer slices.SortFunc function is more
+ergonomic and runs faster.
+
+|go-api-slices.SortFunc|
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.Stable*
+sort.Stable
+
+В перечне API с Go 1.2.
+
+>
+    func Stable(data Interface)
+<
+
+Стабильные сортируют данные в порядке возрастания, как определено методом
+Меньше, сохраняя при этом исходный порядок равных элементов.
+
+Stable sorts data in ascending order as determined by the Less method, while
+keeping the original order of equal elements.
+
+It makes one call to data.Len to determine n, O(n*log(n)) calls to data.Less
+and O(n*log(n)*log(n)) calls to data.Swap.
+
+Note: in many situations, the newer slices.SortStableFunc function is more
+ergonomic and runs faster.
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.StringSlice*
+sort.StringSlice
+
+Поля и методы ~
+
+|go-api-sort.StringSlice.Len|  |go-api-sort.StringSlice.Less|
+|go-api-sort.StringSlice.Search|  |go-api-sort.StringSlice.Sort|
+|go-api-sort.StringSlice.Swap|
+
+>
+    type StringSlice []string
+<
+
+StringSlice прикрепляет методы интерфейса к []струне, сортируя в
+возрастающем порядке.
+
+StringSlice attaches the methods of Interface to []string, sorting in
+increasing order.
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.StringSlice.Len*
+sort.StringSlice.Len
+
+>
+    func (x StringSlice) Len() int
+<
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.StringSlice.Less*
+sort.StringSlice.Less
+
+>
+    func (x StringSlice) Less(i, j int) bool
+<
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.StringSlice.Search*
+sort.StringSlice.Search
+
+>
+    func (p StringSlice) Search(x string) int
+<
+
+Поиск возвращает результат применения SearchStrings к приемнику и x.
+
+Search returns the result of applying SearchStrings to the receiver and x.
+
+|go-api-sort.SearchStrings|
+
+Исходник: src/sort/search.go
+
+============================================================================
+*go-api-sort.StringSlice.Sort*
+sort.StringSlice.Sort
+
+>
+    func (x StringSlice) Sort()
+<
+
+Сортировка — это удобный метод: x.Sort () вызывает Сорт (x).
+
+Sort is a convenience method: x.Sort() calls Sort(x).
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.StringSlice.Swap*
+sort.StringSlice.Swap
+
+>
+    func (x StringSlice) Swap(i, j int)
+<
+
+Исходник: src/sort/sort.go
+
+============================================================================
+*go-api-sort.Strings*
+sort.Strings
+
+>
+    func Strings(x []string)
+<
+
+Струны сортируют кусочек струн в возрастающем порядке.
+
+Strings sorts a slice of strings in increasing order.
+
+Note: as of Go 1.22, this function simply calls slices.Sort.
+
+|go-api-slices.Sort|
+
+Исходник: src/sort/sort.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "sort"
+    )
+    
+    func main() {
+        s := []string{"Go", "Bravo", "Gopher", "Alpha", "Grin", "Delta"}
+        sort.Strings(s)
+        fmt.Println(s)
+    }
+<
+
+Ожидаемый вывод ~
+
+>
+    [Alpha Bravo Delta Go Gopher Grin]
+<
+
+============================================================================
+*go-api-sort.StringsAreSorted*
+sort.StringsAreSorted
+
+>
+    func StringsAreSorted(x []string) bool
+<
+
+StringsAreSorted сообщает, сортируется ли срез x в порядке увеличения.
+
+StringsAreSorted reports whether the slice x is sorted in increasing order.
+
+Note: as of Go 1.22, this function simply calls slices.IsSorted.
+
+|go-api-slices.IsSorted|
+
+Исходник: src/sort/sort.go
+
+vim:tw=78:ft=help:norl:

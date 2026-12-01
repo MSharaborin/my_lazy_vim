@@ -1,0 +1,5148 @@
+*python-doc-library-typing*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-library-typing--typing-support-for-type-hints*
+
+typing — поддержка подсказок типа
+
+*python-api-module-typing*
+Перечень элементов: |python-members-api-module-typing|
+
+Добавлено в версии 3.5.
+
+Источник: Lib/typing.py
+
+Примечание
+
+Среда выполнения Python не обеспечивает выполнение функций и аннотаций
+переменного типа. Они могут использоваться сторонними инструментами, такими
+как тип шашки, IDE, linters и т. Д.
+
+Этот модуль обеспечивает поддержку времени выполнения для подсказок типа.
+
+Рассмотрим функцию ниже:
+
+>
+    def surface_area_of_cube(edge_length: float) -> str:
+        return f"The surface area of the cube is {6 * edge_length ** 2}."
+<
+
+Функция surface_area_of_cube принимает аргумент, который, как ожидается, будет
+экземпляром float, как указано Тип подсказки edge_length: float. Функция, как
+ожидается, вернет экземпляр str, как указано в подсказке -> str.
+|python-api-float| |python-api-str|
+
+Хотя подсказки типа могут быть простыми классами, такими как float или str,
+они также могут быть более сложными. Модуль typing предоставляет словарь более
+продвинутых подсказок типа.
+|python-api-float| |python-api-str| |python-api-module-typing|
+
+Новые функции часто добавляются в модуль typing. Пакет typing_extensions
+обеспечивает репортажи этих новых функций в более старые версии Python.
+
+См. также
+
+Typing cheat sheet
+
+Быстрый обзор типовых подсказок (размещенный на Mypy Docs)
+
+Type System Reference section of the mypy docs
+
+Система типизации Python стандартизирована с помощью PEP, поэтому эта ссылка
+должна широко применяться к большинству контрольных устройств типа Python.
+
+Static Typing with Python
+
+Тип-чекер-агностическая документация, написанная сообществом, детализирующая
+особенности системы типов, полезные инструменты, связанные с типизацией, и
+лучшие практики набора текста.
+
+*python-doc-library-typing--specification-for-the-python-type-system*
+
+Спецификация для системы Python Type
+
+Каноническую, актуальную спецификацию системы типа Python можно найти в
+Спецификация для системы типа Python.
+
+*python-doc-library-typing--type-aliases*
+
+Типовые псевдонимы
+
+Лицо типа определяется с помощью утверждения type, которое создает экземпляр
+TypeAliasType. В этом примере Vector и list[float] будут обрабатываться
+эквивалентно с помощью статических шашек типа:
+|python-doc-reference-simple_stmts| |python-api-typing.TypeAliasType|
+
+>
+    type Vector = list[float]
+
+    def scale(scalar: float, vector: Vector) -> Vector:
+        return [scalar * num for num in vector]
+
+    # passes type checking; a list of floats qualifies as a Vector.
+    new_vector = scale(2.0, [1.0, -4.2, 5.4])
+<
+
+Типовые псевдонимы полезны для упрощения сложных типовых подписей. Например:
+
+>
+    from collections.abc import Sequence
+
+    type ConnectionOptions = dict[str, str]
+    type Address = tuple[str, int]
+    type Server = tuple[Address, ConnectionOptions]
+
+    def broadcast_message(message: str, servers: Sequence[Server]) -> None:
+        ...
+
+    # The static type checker will treat the previous type signature as
+    # being exactly equivalent to this one.
+    def broadcast_message(
+        message: str,
+        servers: Sequence[tuple[tuple[str, int], dict[str, str]]]
+    ) -> None:
+        ...
+<
+
+Заявление type является новым в Python 3.12. Для обратной совместимости
+псевдонимы типов также могут быть созданы с помощью простого назначения:
+|python-doc-reference-simple_stmts|
+
+>
+    Vector = list[float]
+<
+
+Или помечены TypeAlias, чтобы сделать его явным, что это псевдоним типа, а не
+нормальное назначение переменной:
+|python-api-typing.TypeAlias|
+
+>
+    from typing import TypeAlias
+
+    Vector: TypeAlias = list[float]
+<
+
+*python-doc-library-typing--newtype*
+
+Новый тип
+
+Используйте NewType-помощник для создания различных типов:
+|python-api-typing.NewType|
+
+>
+    from typing import NewType
+
+    UserId = NewType('UserId', int)
+    some_id = UserId(524313)
+<
+
+Статическая проверка типа будет рассматривать новый тип как подкласс
+оригинального типа. Это полезно для улавливания логических ошибок:
+
+>
+    def get_user_name(user_id: UserId) -> str:
+        ...
+
+    # passes type checking
+    user_a = get_user_name(UserId(42351))
+
+    # fails type checking; an int is not a UserId
+    user_b = get_user_name(-1)
+<
+
+Вы все еще можете выполнять все операции int на переменной типа UserId, но
+результат всегда будет типа int. Это позволяет вам пройти в UserId, где может
+ожидаться int, но не позволит вам случайно создать UserId недействительным
+способом:
+
+>
+    # 'output' is of type 'int', not 'UserId'
+    output = UserId(23413) + UserId(54341)
+<
+
+Обратите внимание, что эти проверки выполняются только статическим проверяющим
+типом. Во время выполнения, утверждение Derived = NewType('Derived', Base)
+сделает Derived вызывающим, который немедленно возвращает любой параметр,
+который вы его пропускает. Это означает, что выражение Derived(some_value) не
+создает новый класс или вводит много накладных расходов сверх того, что
+обычного вызова функции.
+
+Точнее, выражение some_value is Derived(some_value) всегда верно во время
+выполнения.
+
+Неправильно создавать подтип Derived:
+
+>
+    from typing import NewType
+
+    UserId = NewType('UserId', int)
+
+    # Fails at runtime and does not pass type checking
+    class AdminUserId(UserId): pass
+<
+
+Однако можно создать NewType на основе «производного» NewType:
+|python-api-typing.NewType|
+
+>
+    from typing import NewType
+
+    UserId = NewType('UserId', int)
+
+    ProUserId = NewType('ProUserId', UserId)
+<
+
+Проверка типа для ProUserId будет работать, как и ожидалось.
+
+PEP 484 для более подробной информации.
+
+Примечание
+
+Напомним, что использование псевдонима типа объявляет два типа equivalent друг
+к другу. Введение type Alias = Original сделает статическое рассмотрение типа
+Alias точно эквивалентным Original во всех случаях. Это полезно, когда вы
+хотите упростить сложные сигнатуры типа.
+
+В отличие от этого, NewType объявляет один тип subtype другого. В случае
+Derived = NewType('Derived', Original) статическая проверка типа будет
+рассматривать Derived как subclass Original, что означает, что значение типа
+Original не может быть использовано в местах, где ожидается значение типа
+Derived. Это полезно, когда вы хотите предотвратить логические ошибки с
+минимальной стоимостью выполнения.
+
+Добавлено в версии 3.5.2.
+
+Изменено в версии 3.10: NewType теперь является классом, а не функцией. В
+результате при вызове NewType по обычной функции возникает дополнительная
+стоимость времени выполнения.
+
+Изменено в версии 3.11: Производительность звонка NewType была восстановлена
+до уровня Python 3.9.
+
+*python-doc-library-typing--annotating-callable-objects*
+
+Аннотация вызывающих объектов
+
+Функции или другие объекты вызывающий могут быть аннотированы с использованием
+collections.abc.Callable или устаревшего typing.Callable. Callable[[int], str]
+означает функцию, которая принимает один параметр типа int и возвращает str.
+|python-api-collections.abc.Callable| |python-api-typing.Callable|
+|python-api-int| |python-api-str|
+
+Например:
+
+>
+    from collections.abc import Callable, Awaitable
+
+    def feeder(get_next_item: Callable[[], str]) -> None:
+        ...  # Body
+
+    def async_query(on_success: Callable[[int], None],
+                    on_error: Callable[[int, Exception], None]) -> None:
+        ...  # Body
+
+    async def on_update(value: str) -> None:
+        ...  # Body
+
+    callback: Callable[[str], Awaitable[None]] = on_update
+<
+
+Синтаксис подписки всегда должен использоваться с ровно двумя значениями:
+список аргументов и тип возврата. Список аргументов должен быть списком типов,
+ParamSpec, Concatenate или эллипсом (...). Тип возврата должен быть одним
+типом.
+|python-api-typing.ParamSpec| |python-api-typing.Concatenate|
+
+Если в качестве списка аргументов приводится буквальный эллипсис..., то он
+указывает, что приемлемым будет вызов с любым произвольным списком параметров:
+
+>
+    def concat(x: str, y: str) -> str:
+        return x + y
+
+    x: Callable[..., str]
+    x = str     # OK
+    x = concat  # Also OK
+<
+
+Callable не может выражать сложные подписи, такие как функции, которые
+принимают вариадически большое количество аргументов, перегруженные функции
+или функции, которые имеют параметры только для ключевых слов.Однако эти
+подписи могут быть выражены путем определения класса Protocol с помощью метода
+__call__():
+|python-doc-library-typing| |python-api-typing.Protocol|
+|python-api-object.__call__|
+
+>
+    from collections.abc import Iterable
+    from typing import Protocol
+
+    class Combiner(Protocol):
+        def __call__(self, *vals: bytes, maxlen: int | None = None) -> list[bytes]: ...
+
+    def batch_proc(data: Iterable[bytes], cb_results: Combiner) -> bytes:
+        for item in data:
+            ...
+
+    def good_cb(*vals: bytes, maxlen: int | None = None) -> list[bytes]:
+        ...
+    def bad_cb(*vals: bytes, maxitems: int | None) -> list[bytes]:
+        ...
+
+    batch_proc([], good_cb)  # OK
+    batch_proc([], bad_cb)   # Error! Argument 2 has incompatible type because of
+                             # different name and kind in the callback
+<
+
+Вызываемые, которые принимают другие вызываемые в качестве аргументов, могут
+указывать, что их типы параметров зависят друг от друга с использованием
+ParamSpec. Дополнительно, если этот вызываемый добавляет или удаляет аргументы
+из других вызываемых, может использоваться оператор Concatenate. Они принимают
+форму Callable[ParamSpecVariable, ReturnType] и Callable[Concatenate[Arg1Type,
+Arg2Type,..., ParamSpecVariable], ReturnType] соответственно.
+|python-api-typing.ParamSpec| |python-api-typing.Concatenate|
+
+Изменено в версии 3.10: Callable теперь поддерживает ParamSpec и Concatenate.
+См. PEP 612 для более подробной информации.
+|python-api-typing.ParamSpec| |python-api-typing.Concatenate|
+
+См. также
+
+В документации для ParamSpec и Concatenate приведены примеры использования в
+Callable.
+|python-api-typing.ParamSpec| |python-api-typing.Concatenate|
+
+*python-doc-library-typing--generics*
+
+дженерики
+
+Поскольку информация о типах объектов, хранящихся в контейнерах, не может быть
+выведена в общем виде, многие классы контейнеров в стандартной библиотеке
+поддерживают подписку для обозначения ожидаемых типов элементов контейнера.
+
+>
+    from collections.abc import Mapping, Sequence
+
+    class Employee: ...
+
+    # Sequence[Employee] indicates that all elements in the sequence
+    # must be instances of "Employee".
+    # Mapping[str, str] indicates that all keys and all values in the mapping
+    # must be strings.
+    def notify_by_email(employees: Sequence[Employee],
+                        overrides: Mapping[str, str]) -> None: ...
+<
+
+Общие функции и классы могут быть параметризированы с помощью параметр типа
+синтаксис:
+|python-doc-reference-compound_stmts|
+
+>
+    from collections.abc import Sequence
+
+    def first[T](l: Sequence[T]) -> T:  # Function is generic over the TypeVar "T"
+        return l[0]
+<
+
+Или, используя завод TypeVar напрямую:
+|python-api-typing.TypeVar|
+
+>
+    from collections.abc import Sequence
+    from typing import TypeVar
+
+    U = TypeVar('U')                  # Declare type variable "U"
+
+    def second(l: Sequence[U]) -> U:  # Function is generic over the TypeVar "U"
+        return l[1]
+<
+
+Изменено в версии 3.12: Синтаксическая поддержка дженериков является новой в
+Python 3.12.
+
+*python-doc-library-typing--annotating-tuples*
+
+Аннотирующие трости
+
+Для большинства контейнеров в Python система типизации предполагает, что все
+элементы в контейнере будут одного типа.
+
+>
+    from collections.abc import Mapping
+
+    # Type checker will infer that all elements in ``x`` are meant to be ints
+    x: list[int] = []
+
+    # Type checker error: ``list`` only accepts a single type argument:
+    y: list[int, str] = [1, 'foo']
+
+    # Type checker will infer that all keys in ``z`` are meant to be strings,
+    # and that all values in ``z`` are meant to be either strings or ints
+    z: Mapping[str, str | int] = {}
+<
+
+list принимает только один аргумент типа, поэтому проверка типа испускает
+ошибку при назначении y выше. Аналогично, Mapping принимает только два
+аргумента типа: первый указывает тип ключей, а второй указывает тип значений.
+|python-api-list| |python-api-collections.abc.Mapping|
+
+Однако, в отличие от большинства других контейнеров Python, в идиоматическом
+коде Python для кортежей часто встречаются элементы, которые не все одного
+типа. По этой причине кортежи специально встроены в систему типизации Python.
+tuple принимает любое количество аргументов типа:
+|python-api-tuple|
+
+>
+    # OK: ``x`` is assigned to a tuple of length 1 where the sole element is an int
+    x: tuple[int] = (5,)
+
+    # OK: ``y`` is assigned to a tuple of length 2;
+    # element 1 is an int, element 2 is a str
+    y: tuple[int, str] = (5, "foo")
+
+    # Error: the type annotation indicates a tuple of length 1,
+    # but ``z`` has been assigned to a tuple of length 3
+    z: tuple[int] = (1, 2, 3)
+<
+
+Для обозначения кортежа, который может быть длиной any и в котором все
+элементы имеют один и тот же тип T, используйте буквальный эллипс...:
+tuple[T,...]. Для обозначения пустого кортежа используйте tuple[()].
+Использование простого tuple в качестве аннотации эквивалентно использованию
+tuple[Any,...]:
+
+>
+    x: tuple[int, ...] = (1, 2)
+    # These reassignments are OK: ``tuple[int, ...]`` indicates x can be of any length
+    x = (1, 2, 3)
+    x = ()
+    # This reassignment is an error: all elements in ``x`` must be ints
+    x = ("foo", "bar")
+
+    # ``y`` can only ever be assigned to an empty tuple
+    y: tuple[()] = ()
+
+    z: tuple = ("foo", "bar")
+    # These reassignments are OK: plain ``tuple`` is equivalent to ``tuple[Any, ...]``
+    z = (1, 2, 3)
+    z = ()
+<
+
+*python-doc-library-typing--the-type-of-class-objects*
+
+Тип классовых объектов
+
+Переменная, аннотированная C, может принимать значение типа C. Напротив,
+переменная, аннотированная type[C] (или обесцененная typing.Type[C]), может
+принимать значения, которые являются самими классами, в частности, она будет
+принимать объект класса C.
+|python-api-typing.Type|
+
+>
+    a = 3         # Has type ``int``
+    b = int       # Has type ``type[int]``
+    c = type(a)   # Also has type ``type[int]``
+<
+
+Обратите внимание, что type[C] является ковариантным:
+
+>
+    class User: ...
+    class ProUser(User): ...
+    class TeamUser(User): ...
+
+    def make_new_user(user_class: type[User]) -> User:
+        # ...
+        return user_class()
+
+    make_new_user(User)      # OK
+    make_new_user(ProUser)   # Also OK: ``type[ProUser]`` is a subtype of ``type[User]``
+    make_new_user(TeamUser)  # Still fine
+    make_new_user(User())    # Error: expected ``type[User]`` but got ``User``
+    make_new_user(int)       # Error: ``type[int]`` is not a subtype of ``type[User]``
+<
+
+Единственными юридическими параметрами для type являются классы, Any,
+переменные типа и союзы любого из этих типов.
+|python-api-type| |python-api-typing.Any|
+|python-doc-library-typing--generics|
+
+>
+    def new_non_team_user(user_class: type[BasicUser | ProUser]): ...
+
+    new_non_team_user(BasicUser)  # OK
+    new_non_team_user(ProUser)    # OK
+    new_non_team_user(TeamUser)   # Error: ``type[TeamUser]`` is not a subtype
+                                  # of ``type[BasicUser | ProUser]``
+    new_non_team_user(User)       # Also an error
+<
+
+type[Any] эквивалентен type, который является корнем Метаклассовая иерархия
+Python.
+|python-api-type| |python-doc-reference-datamodel--metaclasses|
+
+*python-doc-library-typing--annotating-generators-and-coroutines*
+
+Аннотирование генераторов и корутин
+
+Генератор может быть аннотирован с использованием общего типа
+Generator[YieldType, SendType, ReturnType].
+|python-api-collections.abc.Generator|
+
+>
+    def echo_round() -> Generator[int, float, str]:
+        sent = yield 0
+        while sent >= 0:
+            sent = yield round(sent)
+        return 'Done'
+<
+
+Обратите внимание, что в отличие от многих других типовых классов в
+стандартной библиотеке, SendType Generator ведет себя противоположно, а не
+ковариантно или инвариантно.
+|python-api-collections.abc.Generator|
+
+Параметры SendType и ReturnType по умолчанию соответствуют None:
+
+>
+    def infinite_stream(start: int) -> Generator[int]:
+        while True:
+            yield start
+            start += 1
+<
+
+Также можно установить эти типы в явном виде:
+
+>
+    def infinite_stream(start: int) -> Generator[int, None, None]:
+        while True:
+            yield start
+            start += 1
+<
+
+Простые генераторы, которые только когда-либо дают значения, также могут быть
+аннотированы как имеющие тип возврата Iterable[YieldType] или
+Iterator[YieldType]:
+|python-api-collections.abc.Iterable| |python-api-collections.abc.Iterator|
+
+>
+    def infinite_stream(start: int) -> Iterator[int]:
+        while True:
+            yield start
+            start += 1
+<
+
+Генераторы Async обрабатываются аналогичным образом, но не ожидайте аргумента
+типа ReturnType (AsyncGenerator[YieldType, SendType]). Аргумент SendType по
+умолчанию соответствует None, поэтому следующие определения эквивалентны:
+|python-api-collections.abc.AsyncGenerator|
+
+>
+    async def infinite_stream(start: int) -> AsyncGenerator[int]:
+        while True:
+            yield start
+            start = await increment(start)
+
+    async def infinite_stream(start: int) -> AsyncGenerator[int, None]:
+        while True:
+            yield start
+            start = await increment(start)
+<
+
+Как и в синхронном случае, AsyncIterable[YieldType] и AsyncIterator[YieldType]
+доступны также:
+|python-api-collections.abc.AsyncIterable|
+|python-api-collections.abc.AsyncIterator|
+
+>
+    async def infinite_stream(start: int) -> AsyncIterator[int]:
+        while True:
+            yield start
+            start = await increment(start)
+<
+
+Корутины могут быть аннотированы с использованием Coroutine[YieldType,
+SendType, ReturnType]. Общие аргументы соответствуют аргументам Generator,
+например:
+|python-api-collections.abc.Coroutine| |python-api-collections.abc.Generator|
+
+>
+    from collections.abc import Coroutine
+    c: Coroutine[list[str], str, int]  # Some coroutine defined elsewhere
+    x = c.send('hi')                   # Inferred type of 'x' is list[str]
+    async def bar() -> None:
+        y = await c                    # Inferred type of 'y' is int
+<
+
+*python-doc-library-typing--user-defined-generic-types*
+
+Типы генериков, определяемые пользователем
+
+Класс, определяемый пользователем, может быть определен как общий класс.
+
+>
+    from logging import Logger
+
+    class LoggedVar[T]:
+        def __init__(self, value: T, name: str, logger: Logger) -> None:
+            self.name = name
+            self.logger = logger
+            self.value = value
+
+        def set(self, new: T) -> None:
+            self.log('Set ' + repr(self.value))
+            self.value = new
+
+        def get(self) -> T:
+            self.log('Get ' + repr(self.value))
+            return self.value
+
+        def log(self, message: str) -> None:
+            self.logger.info('%s: %s', self.name, message)
+<
+
+Этот синтаксис указывает, что класс LoggedVar параметризован вокруг одного
+переменная типа T. Это также делает T действительным в качестве типа в корпусе
+класса.
+|python-doc-library-typing|
+
+Общие классы, неявно наследуемые от Generic Для совместимости с Python 3.11 и
+ниже также можно явно унаследовать от программирования. Generic Для
+обозначения общего класса:
+|python-api-typing.Generic|
+
+>
+    from typing import TypeVar, Generic
+
+    T = TypeVar('T')
+
+    class LoggedVar(Generic[T]):
+        ...
+<
+
+Общие классы имеют методы __class_getitem__(), то есть их можно
+параметризировать во время выполнения (например, LoggedVar[int] ниже):
+|python-api-object.__class_getitem__|
+
+>
+    from collections.abc import Iterable
+
+    def zero_all_vars(vars: Iterable[LoggedVar[int]]) -> None:
+        for var in vars:
+            var.set(0)
+<
+
+Тип дженерика может иметь любое количество переменных типа. Все разновидности
+TypeVar допустимы в качестве параметров для типа дженерика:
+|python-api-typing.TypeVar|
+
+>
+    from typing import TypeVar, Generic, Sequence
+
+    class WeirdTrio[T, B: Sequence[bytes], S: (int, str)]:
+        ...
+
+    OldT = TypeVar('OldT', contravariant=True)
+    OldB = TypeVar('OldB', bound=Sequence[bytes], covariant=True)
+    OldS = TypeVar('OldS', int, str)
+
+    class OldWeirdTrio(Generic[OldT, OldB, OldS]):
+        ...
+<
+
+Каждый аргумент переменной типа Generic должен быть различным.
+|python-api-typing.Generic|
+
+>
+    from typing import TypeVar, Generic
+    ...
+
+    class Pair[M, M]:  # SyntaxError
+        ...
+
+    T = TypeVar('T')
+
+    class Pair(Generic[T, T]):   # INVALID
+        ...
+<
+
+Общие классы могут наследоваться и от других классов:
+
+>
+    from collections.abc import Sized
+
+    class LinkedList[T](Sized):
+        ...
+<
+
+При наследовании из родовых классов могут быть установлены некоторые параметры
+типа:
+
+>
+    from collections.abc import Mapping
+
+    class MyDict[T](Mapping[str, T]):
+        ...
+<
+
+В этом случае MyDict имеет один параметр, T.
+
+Использование общего класса без указания параметров типа предполагает Any для
+каждой позиции. В следующем примере MyIterable не является родовым, но
+косвенно наследуется от Iterable[Any]:
+|python-api-typing.Any|
+
+>
+    from collections.abc import Iterable
+
+    class MyIterable(Iterable): # Same as Iterable[Any]
+        ...
+<
+
+Поддерживаются также алиасы типов, определяемые пользователем.
+
+>
+    from collections.abc import Iterable
+
+    type Response[S] = Iterable[S] | int
+
+    # Return type here is same as Iterable[str] | int
+    def response(query: str) -> Response[str]:
+        ...
+
+    type Vec[T] = Iterable[tuple[T, T]]
+
+    def inproduct[T: (int, float, complex)](v: Vec[T]) -> T: # Same as Iterable[tuple[T, T]]
+        return sum(x*y for x, y in v)
+<
+
+Для обратной совместимости, общие псевдонимы типа также могут быть созданы с
+помощью простого назначения:
+
+>
+    from collections.abc import Iterable
+    from typing import TypeVar
+
+    S = TypeVar("S")
+    Response = Iterable[S] | int
+<
+
+Изменено в версии 3.7: Generic больше не имеет собственного метакласса.
+|python-api-typing.Generic|
+
+Изменено в версии 3.12: Синтаксическая поддержка дженериков и псевдонимов
+типов является новой в версии 3.12. Ранее дженерики должны были явно
+наследовать от Generic или содержать переменную типа в одной из своих баз.
+|python-api-typing.Generic|
+
+Определенные пользователем дженерики для выражений параметров также
+поддерживаются с помощью переменных спецификации параметров в форме [**P].
+Поведение согласуется с переменными типа, описанными выше, поскольку
+переменные спецификации параметров рассматриваются модулем typing как
+специализированная переменная типа. Единственным исключением является то, что
+список типов может использоваться для замены ParamSpec:
+|python-api-typing.ParamSpec|
+
+>
+    >>> class Z[T, **P]: ...  # T is a TypeVar; P is a ParamSpec
+    ...
+    >>> Z[int, [dict, float]]
+    __main__.Z[int, [dict, float]]
+<
+
+Классы, общие для ParamSpec, также могут быть созданы с использованием явного
+наследования от Generic. В этом случае ** не используется:
+|python-api-typing.ParamSpec| |python-api-typing.Generic|
+
+>
+    from typing import ParamSpec, Generic
+
+    P = ParamSpec('P')
+
+    class Z(Generic[P]):
+        ...
+<
+
+Еще одно различие между TypeVar и ParamSpec заключается в том, что дженерик с
+только одной переменной спецификации параметров будет принимать списки
+параметров в формах X[[Type1, Type2,...]], а также X[Type1, Type2,...] по
+эстетическим причинам.Внутренне последний преобразуется в первый, поэтому
+следующие эквивалентны:
+|python-api-typing.TypeVar| |python-api-typing.ParamSpec|
+
+>
+    >>> class X[**P]: ...
+    ...
+    >>> X[int, str]
+    __main__.X[[int, str]]
+    >>> X[[int, str]]
+    __main__.X[[int, str]]
+<
+
+Следует отметить, что дженерики с ParamSpec могут не иметь правильного
+__parameters__ после замены, поскольку они предназначены в первую очередь для
+статической проверки типа.
+|python-api-typing.ParamSpec|
+
+Изменено в версии 3.10: Теперь Generic можно параметризировать по параметрам.
+См. ParamSpec и PEP 612 для более подробной информации.
+|python-api-typing.Generic| |python-api-typing.ParamSpec|
+
+Пользовательский определяемый дженерик-класс может иметь АВС в качестве
+базовых классов без конфликта метаклассов. Генерические метаклассы не
+поддерживаются. Результат параметризации дженериков кэшируется, и большинство
+типов в модуле typing являются hashable и сопоставимы для равенства.
+
+*python-doc-library-typing--the-any-type*
+
+Тип Any
+|python-api-typing.Any|
+
+Специальный тип - Any. Статический тип шашки будет относиться к каждому типу
+как к присвоенному Any и Any как к назначенному каждому типу.
+|python-api-typing.Any|
+
+Это означает, что можно выполнить любую операцию или вызов метода на значение
+типа Any и присвоить ему любую переменную:
+|python-api-typing.Any|
+
+>
+    from typing import Any
+
+    a: Any = None
+    a = []          # OK
+    a = 2           # OK
+
+    s: str = ''
+    s = a           # OK
+
+    def foo(item: Any) -> int:
+        # Passes type checking; 'item' could be any type,
+        # and that type might have a 'bar' method
+        item.bar()
+        ...
+<
+
+Обратите внимание, что при назначении значения типа Any более точному типу не
+проводится проверка типа. Например, статическая проверка типа не сообщала об
+ошибке при назначении a на s, даже если s был объявлен типом str и получает
+значение int во время выполнения!
+|python-api-typing.Any| |python-api-str| |python-api-int|
+
+Кроме того, все функции без типа возврата или типов параметров будут по
+умолчанию использовать Any:
+|python-api-typing.Any|
+
+>
+    def legacy_parser(text):
+        ...
+        return data
+
+    # A static type checker will treat the above
+    # as having the same signature as:
+    def legacy_parser(text: Any) -> Any:
+        ...
+        return data
+<
+
+Такое поведение позволяет использовать Any в качестве аварийного люка, когда
+вам нужно смешивать динамический и статически типизированный код.
+|python-api-typing.Any|
+
+Сравните поведение Any с поведением object. Подобно Any, каждый тип является
+подтипом object. Однако, в отличие от Any, обратное не верно: object является
+подтипом not любого другого типа.
+|python-api-typing.Any| |python-api-object|
+
+Это означает, что когда тип значения равен object, проверяющий тип будет
+отклонять почти все операции над ним, и назначение его переменной (или
+использование его в качестве возвращаемого значения) более специализированного
+типа является ошибкой типа.
+|python-api-object|
+
+>
+    def hash_a(item: object) -> int:
+        # Fails type checking; an object does not have a 'magic' method.
+        item.magic()
+        ...
+
+    def hash_b(item: Any) -> int:
+        # Passes type checking
+        item.magic()
+        ...
+
+    # Passes type checking, since ints and strs are subclasses of object
+    hash_a(42)
+    hash_a("foo")
+
+    # Passes type checking, since Any is assignable to all types
+    hash_b(42)
+    hash_b("foo")
+<
+
+Используйте object, чтобы указать, что значение может быть любого типа
+безопасным способом. Используйте Any, чтобы указать, что значение динамически
+типизировано.
+|python-api-object| |python-api-typing.Any|
+
+*python-doc-library-typing--nominal-vs-structural-subtyping*
+
+Номинальное vs структурное субтипирование
+
+Первоначально PEP 484 определял систему статического типа Python как
+использующую номинальное субтиграфирование.Это означает, что класс A
+допускается там, где класс B ожидается, если и только если A является
+подклассом B.
+
+Это требование ранее также применялось к абстрактным базовым классам, таким
+как Iterable.Проблема этого подхода заключается в том, что класс должен был
+быть явно помечен для их поддержки, что является непитоническим и в отличие от
+того, что обычно делается в идиоматических динамически типизированных кодах
+Python. Например, это соответствует PEP 484:
+|python-api-collections.abc.Iterable|
+
+>
+    from collections.abc import Sized, Iterable, Iterator
+
+    class Bucket(Sized, Iterable[int]):
+        ...
+        def __len__(self) -> int: ...
+        def __iter__(self) -> Iterator[int]: ...
+<
+
+PEP 544 решает эту проблему, позволяя пользователям писать вышеупомянутый код
+без явных базовых классов в определении класса, позволяя Bucket косвенно
+рассматриваться как подтип Sized и Iterable[int] по статическим контрольным
+типам.
+
+>
+    from collections.abc import Iterator, Iterable
+
+    class Bucket:  # Note: no base classes
+        ...
+        def __len__(self) -> int: ...
+        def __iter__(self) -> Iterator[int]: ...
+
+    def collect(items: Iterable[int]) -> int: ...
+    result = collect(Bucket())  # Passes type check
+<
+
+Кроме того, подклассировав специальный класс Protocol, пользователь может
+определить новые пользовательские протоколы, чтобы в полной мере насладиться
+структурным субтитрацией (см. примеры ниже).
+|python-api-typing.Protocol|
+
+*python-doc-library-typing--module-contents*
+
+Содержимое модуля
+
+Модуль typing определяет следующие классы, функции и декораторы:
+
+*python-doc-library-typing--special-typing-primitives*
+
+Специальные примитивы типизации
+
+*python-doc-library-typing--special-types*
+
+Особые типы
+
+Они могут использоваться в качестве типов в аннотациях. Они не поддерживают
+подписку с использованием [].
+
+*python-api-typing.Any*
+
+typing.Any
+
+Специальный тип, указывающий на неограниченный тип.
+
+Каждый тип присваивается Any.
+
+Any может быть присвоен каждому типу.
+
+Изменено в версии 3.11: Any теперь может использоваться в качестве базового
+класса. Это может быть полезно для предотвращения ошибок проверки типа с
+классами, которые могут печатать утки в любом месте или очень динамичны.
+
+*python-api-typing.AnyStr*
+
+typing.AnyStr
+
+A переменная ограниченного типа.
+|python-doc-library-typing|
+
+Определение:
+
+>
+    AnyStr = TypeVar('AnyStr', str, bytes)
+<
+
+AnyStr предназначен для функций, которые могут принимать аргументы str или
+bytes, но не могут позволить им смешиваться.
+|python-api-str| |python-api-bytes|
+
+Например:
+
+>
+    def concat(a: AnyStr, b: AnyStr) -> AnyStr:
+        return a + b
+
+    concat("foo", "bar")    # OK, output has type 'str'
+    concat(b"foo", b"bar")  # OK, output has type 'bytes'
+    concat("foo", b"bar")   # Error, cannot mix str and bytes
+<
+
+Отметим, что, несмотря на свое название, AnyStr не имеет ничего общего с типом
+Any, равно как и не означает «любую строку».В частности, AnyStr и str | bytes
+отличаются друг от друга и имеют разные варианты использования:
+|python-api-typing.Any|
+
+>
+    # Invalid use of AnyStr:
+    # The type variable is used only once in the function signature,
+    # so cannot be "solved" by the type checker
+    def greet_bad(cond: bool) -> AnyStr:
+        return "hi there!" if cond else b"greetings!"
+
+    # The better way of annotating this function:
+    def greet_proper(cond: bool) -> str | bytes:
+        return "hi there!" if cond else b"greetings!"
+<
+
+Устарело с версии 3.13, будет удалено в версии 3.18: Отказались в пользу
+нового параметр типа синтаксис. Используйте class A[T: (str, bytes)]:...
+вместо импорта AnyStr. См. PEP 695 для более подробной информации.
+|python-doc-reference-compound_stmts|
+
+В Python 3.16 AnyStr будет удален из typing.__all__, а предупреждения об
+амортизации будут издаваться во время выполнения, когда к ним будет
+осуществляться доступ или импортироваться из typing. AnyStr будет удален из
+typing в Python 3.18.
+
+*python-api-typing.LiteralString*
+
+typing.LiteralString
+
+Специальный тип, который включает только буквальные строки.
+
+Любая строка в буквальном смысле совместима с LiteralString, как и другой
+LiteralString. Однако объект, набранный как только str, не является. Струна,
+созданная путем составления объектов типа LiteralString, также приемлема как
+LiteralString.
+
+Пример:
+
+>
+    def run_query(sql: LiteralString) -> None:
+        ...
+
+    def caller(arbitrary_string: str, literal_string: LiteralString) -> None:
+        run_query("SELECT * FROM students")  # OK
+        run_query(literal_string)  # OK
+        run_query("SELECT * FROM " + literal_string)  # OK
+        run_query(arbitrary_string)  # type checker error
+        run_query(  # type checker error
+            f"SELECT * FROM students WHERE name = {arbitrary_string}"
+        )
+<
+
+LiteralString полезен для чувствительных API, где произвольные
+пользовательские строки могут создавать проблемы. Например, два
+вышеприведенных случая, которые генерируют ошибки проверки типа, могут быть
+уязвимы для атаки SQL-инъекций.
+
+PEP 675 для более подробной информации.
+
+Добавлено в версии 3.11.
+
+*python-api-typing.Never*
+
+typing.Never
+
+*python-api-typing.NoReturn*
+
+typing.NoReturn
+
+Never и NoReturn представляют собой нижний тип, тип, который не имеет членов.
+
+Они могут использоваться для указания на то, что функция никогда не
+возвращается, например sys.exit():
+|python-api-sys.exit|
+
+>
+    from typing import Never  # or NoReturn
+
+    def stop() -> Never:
+        raise RuntimeError('no way')
+<
+
+Или для определения функции, которую никогда не следует называть, поскольку
+нет никаких обоснованных аргументов, таких как assert_never():
+|python-api-typing.assert_never|
+
+>
+    from typing import Never  # or NoReturn
+
+    def never_call_me(arg: Never) -> None:
+        pass
+
+    def int_or_str(arg: int | str) -> None:
+        never_call_me(arg)  # type checker error
+        match arg:
+            case int():
+                print("It's an int")
+            case str():
+                print("It's a str")
+            case _:
+                never_call_me(arg)  # OK, arg is of type Never (or NoReturn)
+<
+
+Never и NoReturn имеют одинаковое значение в системе типов, а статичные шашки
+типов относятся к обоим эквивалентно.
+
+Добавлено в версии 3.6.2: Добавлено NoReturn.
+
+Добавлено в версии 3.11: Добавлено Never.
+
+*python-api-typing.Self*
+
+typing.Self
+
+Специальный тип, представляющий текущий закрытый класс.
+
+Например:
+
+>
+    from typing import Self, reveal_type
+
+    class Foo:
+        def return_self(self) -> Self:
+            ...
+            return self
+
+    class SubclassOfFoo(Foo): pass
+
+    reveal_type(Foo().return_self())  # Revealed type is "Foo"
+    reveal_type(SubclassOfFoo().return_self())  # Revealed type is "SubclassOfFoo"
+<
+
+Эта аннотация семантически эквивалентна следующему, хотя и более лаконичному:
+
+>
+    from typing import TypeVar
+
+    Self = TypeVar("Self", bound="Foo")
+
+    class Foo:
+        def return_self(self: Self) -> Self:
+            ...
+            return self
+<
+
+В общем, если что-то возвращает self, как в приведенных выше примерах, вы
+должны использовать Self в качестве аннотации возврата. Если Foo.return_self
+аннотировался как возвращающий "Foo", то проверка типа вывела бы объект,
+возвращенный из SubclassOfFoo.return_self, как объект типа Foo, а не
+SubclassOfFoo.
+
+Другие распространенные случаи использования включают:
+
+classmethod s, которые используются в качестве альтернативных конструкторов и
+возвращают примеры cls параметр.
+|python-api-classmethod|
+
+Метод __enter__(), который возвращает сам себя.
+|python-api-object.__enter__|
+
+Не следует использовать Self в качестве аннотации возврата, если способ не
+гарантирует возврат экземпляра подкласса, когда класс подклассирован:
+
+>
+    class Eggs:
+        # Self would be an incorrect return annotation here,
+        # as the object returned is always an instance of Eggs,
+        # even in subclasses
+        def returns_eggs(self) -> "Eggs":
+            return Eggs()
+<
+
+PEP 673 для более подробной информации.
+
+Добавлено в версии 3.11.
+
+*python-api-typing.TypeAlias*
+
+typing.TypeAlias
+
+Специальная аннотация для явного объявления тип псевдонима.
+|python-doc-library-typing--type-aliases|
+
+Например:
+
+>
+    from typing import TypeAlias
+
+    Factors: TypeAlias = list[int]
+<
+
+TypeAlias особенно полезен в старых версиях Python для аннотирования
+псевдонимов, которые используют прямые ссылки, поскольку проверка типов может
+быть затруднена для отличия этих заданий от обычных переменных:
+
+>
+    from typing import Generic, TypeAlias, TypeVar
+
+    T = TypeVar("T")
+
+    # "Box" does not exist yet,
+    # so we have to use quotes for the forward reference on Python <3.12.
+    # Using ``TypeAlias`` tells the type checker that this is a type alias declaration,
+    # not a variable assignment to a string.
+    BoxOfStrings: TypeAlias = "Box[str]"
+
+    class Box(Generic[T]):
+        @classmethod
+        def make_box_of_strings(cls) -> BoxOfStrings: ...
+<
+
+PEP 613 для более подробной информации.
+
+Добавлено в версии 3.10.
+
+Устарело, начиная с версии 3.12: TypeAlias обесценивается в пользу утверждения
+type, которое создает экземпляры TypeAliasType и которое изначально
+поддерживает прямые ссылки. Обратите внимание, что, хотя TypeAlias и
+TypeAliasType служат аналогичным целям и имеют похожие имена, они отличаются,
+и последнее не является типом первого. Удаление TypeAlias в настоящее время не
+планируется, но пользователям рекомендуется перейти к заявлениям type.
+|python-doc-reference-simple_stmts| |python-api-typing.TypeAliasType|
+
+*python-doc-library-typing--special-forms*
+
+Специальные формы
+
+Они могут использоваться в качестве типов в аннотациях. Все они поддерживают
+подписку с использованием [], но каждый имеет уникальный синтаксис.
+
+*python-api-typing.Union*
+
+class typing.Union
+
+Тип союза; Union[X, Y] эквивалентен X | Y и означает либо X, либо Y.
+
+Для определения союза используйте, например, Union[int, str] или сокращение
+int | str. Рекомендуется использовать это сокращение. Подробности:
+
+Аргументы должны быть типовыми, и должен быть хотя бы один.
+
+Профсоюзы уплощаются, например:
+
+>
+    Union[Union[int, str], float] == Union[int, str, float]
+<
+
+Однако это не относится к союзам, на которые ссылаются через псевдоним типа,
+чтобы избежать принудительной оценки базового TypeAliasType:
+|python-api-typing.TypeAliasType|
+
+>
+    type A = Union[int, str]
+    Union[A, float] != Union[int, str, float]
+<
+
+Происходят союзы одного аргумента, например:
+
+>
+    Union[int] == int  # The constructor actually returns int
+<
+
+Недостаточные аргументы пропущены, например:
+
+>
+    Union[int, str, int] == Union[int, str] == int | str
+<
+
+При сравнении профсоюзов порядок аргументации игнорируется, например:
+
+>
+    Union[int, str] == Union[str, int]
+<
+
+Вы не можете подклассировать или инстанцировать Union.
+
+Вы не можете написать Union[X][Y].
+
+Изменено в версии 3.7: Не удаляйте явные подклассы из союзов во время
+выполнения.
+
+Изменено в версии 3.10: Теперь союзы можно писать как X | Y. См. профсоюзные
+выражения.
+|python-doc-builtins-stdtypes|
+
+Изменено в версии 3.14: types.UnionType теперь является псевдонимом для Union,
+и Union[int, str] и int | str создают экземпляры одного класса. Чтобы
+проверить, является ли объект Union во время выполнения, используйте
+isinstance(obj, Union). Для совместимости с более ранними версиями Python
+используйте get_origin(obj) is typing.Union or get_origin(obj) is
+types.UnionType.
+|python-api-types.UnionType|
+
+*python-api-typing.Optional*
+
+typing.Optional
+
+Optional[X] эквивалентен X | None (или Union[X, None]).
+
+Обратите внимание, что это не то же самое понятие, что и необязательный
+аргумент, который имеет по умолчанию. Необязательный аргумент с по умолчанию
+не требует квалификатора Optional на аннотации типа только потому, что он
+необязателен. Например:
+
+>
+    def foo(arg: int = 0) -> None:
+        ...
+<
+
+С другой стороны, если допускается явное значение None, то использование
+Optional является целесообразным, независимо от того, является ли аргумент
+факультативным или нет.
+
+>
+    def foo(arg: Optional[int] = None) -> None:
+        ...
+<
+
+Изменено в версии 3.10: Теперь опционально можно написать как X | None. См.
+профсоюзные выражения.
+|python-doc-builtins-stdtypes|
+
+*python-api-typing.Concatenate*
+
+typing.Concatenate
+
+Специальная форма для аннотирования функций более высокого порядка.
+
+Concatenate может использоваться в сочетании с Callable и ParamSpec для
+аннотирования вызывающего более высокого порядка, который добавляет, удаляет
+или преобразует параметры другого вызывающего. Использование в форме
+Concatenate[Arg1Type, Arg2Type,..., ParamSpecVariable]. Concatenate является
+действительным при использовании в подсказках типа Callable и при
+инстанцировании определяемых пользователем общих классов с параметрами
+ParamSpec. Последний параметр к Concatenate должен быть ParamSpec или эллипсом
+(...).
+|python-doc-library-typing| |python-api-typing.ParamSpec|
+
+Например, для аннотации декоратора with_lock, который предоставляет
+threading.Lock для декорированной функции, Concatenate может использоваться
+для указания, что with_lock ожидает вызова, который принимает Lock в качестве
+первого аргумента, и возвращает вызов с подписью другого типа. В этом случае
+ParamSpec указывает, что возвращаемые типы параметров вызывающего вызова
+зависят от типов параметров передаваемого вызова:
+|python-api-threading.Lock| |python-api-typing.ParamSpec|
+
+>
+    from collections.abc import Callable
+    from threading import Lock
+    from typing import Concatenate
+
+    # Use this lock to ensure that only one thread is executing a function
+    # at any time.
+    my_lock = Lock()
+
+    def with_lock[**P, R](f: Callable[Concatenate[Lock, P], R]) -> Callable[P, R]:
+        '''A type-safe decorator which provides a lock.'''
+        def inner(*args: P.args, **kwargs: P.kwargs) -> R:
+            # Provide the lock as the first argument.
+            return f(my_lock, *args, **kwargs)
+        return inner
+
+    @with_lock
+    def sum_threadsafe(lock: Lock, numbers: list[float]) -> float:
+        '''Add a list of numbers together in a thread-safe manner.'''
+        with lock:
+            return sum(numbers)
+
+    # We don't need to pass in the lock ourselves thanks to the decorator.
+    sum_threadsafe([1.1, 2.2, 3.3])
+<
+
+Добавлено в версии 3.10.
+
+См. также
+
+PEP 612 - Параметрические спецификации переменных (PEP, который представил
+ParamSpec и Concatenate)
+
+ParamSpec
+|python-api-typing.ParamSpec|
+
+Аннотация вызывающих объектов
+|python-doc-library-typing|
+
+*python-api-typing.Literal*
+
+typing.Literal
+
+Специальная типизация для определения «литературных типов».
+
+Literal может использоваться для указания на тип шашек, что аннотированный
+объект имеет значение, эквивалентное одному из предоставленных букв.
+
+Например:
+
+>
+    def validate_simple(data: Any) -> Literal[True]:  # always returns True
+        ...
+
+    type Mode = Literal['r', 'rb', 'w', 'wb']
+    def open_helper(file: str, mode: Mode) -> str:
+        ...
+
+    open_helper('/some/path', 'r')      # Passes type check
+    open_helper('/other/path', 'typo')  # Error in type checker
+<
+
+Literal[...] нельзя подклассировать. Во время выполнения произвольное значение
+допускается в качестве аргумента типа Literal[...], но шашки типа могут
+накладывать ограничения. См. PEP 586 для более подробной информации о
+буквальных типах.
+
+Дополнительные подробности:
+
+Аргументы должны быть буквальными, а должны быть хотя бы одна.
+
+Вложенные типы Literal сплющены, например:
+
+>
+    assert Literal[Literal[1, 2], 3] == Literal[1, 2, 3]
+<
+
+Однако это не относится к типам Literal, на которые ссылаются через псевдоним
+типа, чтобы избежать принудительной оценки базового TypeAliasType:
+|python-api-typing.TypeAliasType|
+
+>
+    type A = Literal[1, 2]
+    assert Literal[A, 3] != Literal[1, 2, 3]
+<
+
+Недостаточные аргументы пропущены, например:
+
+>
+    assert Literal[1, 2, 1] == Literal[1, 2]
+<
+
+При сравнении букв, порядок аргументации игнорируется, например:
+
+>
+    assert Literal[1, 2] == Literal[2, 1]
+<
+
+Вы не можете подклассировать или инстанцировать Literal.
+
+Вы не можете написать Literal[X][Y].
+
+Добавлено в версии 3.8.
+
+Изменено в версии 3.9.1: Literal теперь дедупликации параметров. Сравнения по
+равенству объектов Literal больше не зависят от порядка. Объекты Literal
+теперь будут поднимать исключение TypeError во время сравнений по равенству,
+если один из их параметров не является hashable.
+|python-api-TypeError|
+
+*python-api-typing.ClassVar*
+
+typing.ClassVar
+
+Конструкция специального типа для обозначения переменных класса.
+
+Как представлено в PEP 526, переменная аннотация, обернутая в ClassVar,
+указывает, что данный атрибут предназначен для использования в качестве
+переменной класса и не должен устанавливаться на экземплярах этого класса.
+
+>
+    class Starship:
+        stats: ClassVar[dict[str, int]] = {} # class variable
+        damage: int = 10                     # instance variable
+<
+
+ClassVar принимает только типы и не может быть подписан.
+
+ClassVar не является классом, и не может быть использован с isinstance() или
+issubclass(). ClassVar не изменяет поведение среды выполнения Python, но может
+использоваться статичными проверочными устройствами типа. Например,
+проверочная система типа может пометить следующий код как ошибку:
+|python-api-isinstance| |python-api-issubclass|
+
+>
+    enterprise_d = Starship(3000)
+    enterprise_d.stats = {} # Error, setting class variable on instance
+    Starship.stats = {}     # This is OK
+<
+
+Добавлено в версии 3.5.3.
+
+Изменено в версии 3.13: ClassVar теперь может быть вложен в Final и наоборот.
+|python-api-typing.Final|
+
+*python-api-typing.Final*
+
+typing.Final
+
+Специальная конструкция для набора текста, чтобы указать окончательные имена
+для проверки типов.
+
+Окончательные имена не могут быть переназначены в какой-либо области.
+Окончательные имена, объявленные в области классов, не могут быть
+переопределены в подклассах.
+
+Например:
+
+>
+    MAX_SIZE: Final = 9000
+    MAX_SIZE += 1  # Error reported by type checker
+
+    class Connection:
+        TIMEOUT: Final[int] = 10
+
+    class FastConnector(Connection):
+        TIMEOUT = 1  # Error reported by type checker
+<
+
+Проверки этих свойств во время выполнения нет. Более подробную информацию см.
+в PEP 591.
+
+Добавлено в версии 3.8.
+
+Изменено в версии 3.13: Final теперь может быть вложен в ClassVar и наоборот.
+|python-api-typing.ClassVar|
+
+*python-api-typing.Required*
+
+typing.Required
+
+Специальная конструкция для ввода текста для обозначения ключа TypedDict по
+мере необходимости.
+|python-api-typing.TypedDict|
+
+Это в основном полезно для total=False TypedDicts. См. TypedDict и PEP 655 для
+более подробной информации.
+|python-api-typing.TypedDict|
+
+Добавлено в версии 3.11.
+
+*python-api-typing.NotRequired*
+
+typing.NotRequired
+
+Специальная конструкция ввода, чтобы отметить ключ TypedDict как потенциально
+отсутствующий.
+|python-api-typing.TypedDict|
+
+TypedDict и PEP 655 для более подробной информации.
+|python-api-typing.TypedDict|
+
+Добавлено в версии 3.11.
+
+*python-api-typing.ReadOnly*
+
+typing.ReadOnly
+
+Специальная конструкция для набора текста, чтобы отметить элемент TypedDict
+только для чтения.
+|python-api-typing.TypedDict|
+
+Например:
+
+>
+    class Movie(TypedDict):
+       title: ReadOnly[str]
+       year: int
+
+    def mutate_movie(m: Movie) -> None:
+       m["year"] = 1999  # allowed
+       m["title"] = "The Matrix"  # type checker error
+<
+
+Нет проверки времени выполнения для этого свойства.
+
+TypedDict и PEP 705 для более подробной информации.
+|python-api-typing.TypedDict|
+
+Добавлено в версии 3.13.
+
+*python-api-typing.Annotated*
+
+typing.Annotated
+
+Специальная форма ввода для добавления контекстно-специфических метаданных в
+аннотацию.
+
+Добавить метаданные x к заданному типу T с помощью аннотации Annotated[T, x].
+Добавленные метаданные с помощью Annotated можно использовать средствами
+статического анализа или во время выполнения. В режиме выполнения метаданные
+хранятся в атрибуте __metadata__.
+
+Если библиотека или инструмент сталкивается с аннотацией Annotated[T, x] и не
+имеет специальной логики для метаданных, он должен игнорировать метаданные и
+просто рассматривать аннотацию как T. Таким образом, Annotated может быть
+полезен для кода, который хочет использовать аннотации для целей вне
+статической системы ввода Python.
+
+Использование Annotated[T, x] в качестве аннотации по-прежнему позволяет
+статическую проверку типа T, так как шашки типа будут просто игнорировать
+метаданные x. Таким образом, Annotated отличается от декоратора
+@no_type_check, который также может использоваться для добавления аннотаций
+вне области системы набора текста, но полностью отключает проверку типа для
+функции или класса.
+|python-api-typing.no_type_check|
+
+Ответственность за интерпретацию метаданных лежит на инструменте или
+библиотеке, сталкивающейся с аннотацией Annotated. Инструмент или библиотека,
+встречающаяся с типом Annotated, может сканировать элементы метаданных, чтобы
+определить, представляют ли они интерес (например, с использованием
+isinstance()).
+|python-api-isinstance|
+
+Annotated[<type>, <metadata>]
+
+Вот пример того, как вы можете использовать Annotated для добавления
+метаданных в аннотации типа, если вы делаете анализ диапазона:
+
+>
+    @dataclass
+    class ValueRange:
+        lo: int
+        hi: int
+
+    T1 = Annotated[int, ValueRange(-10, 5)]
+    T2 = Annotated[T1, ValueRange(-20, 3)]
+<
+
+Первый аргумент в пользу Annotated должен быть корректным типом.Множественные
+элементы метаданных могут быть предоставлены, поскольку Annotated поддерживает
+вариативные аргументы. Порядок элементов метаданных сохраняется и имеет
+значение для проверки равенства:
+
+>
+    @dataclass
+    class ctype:
+         kind: str
+
+    a1 = Annotated[int, ValueRange(3, 10), ctype("char")]
+    a2 = Annotated[int, ctype("char"), ValueRange(3, 10)]
+
+    assert a1 != a2  # Order matters
+<
+
+Инструмент, потребляющий аннотации, должен решить, разрешено ли клиенту
+добавлять несколько элементов метаданных в одну аннотацию и как объединить эти
+аннотации.
+
+Вложенные типы Annotated сглаживаются. Порядок элементов метаданных начинается
+с самой внутренней аннотации:
+
+>
+    assert Annotated[Annotated[int, ValueRange(3, 10)], ctype("char")] == Annotated[
+        int, ValueRange(3, 10), ctype("char")
+    ]
+<
+
+Однако это не относится к типам Annotated, на которые ссылаются через
+псевдоним типа, чтобы избежать принудительной оценки базового TypeAliasType:
+|python-api-typing.TypeAliasType|
+
+>
+    type From3To10[T] = Annotated[T, ValueRange(3, 10)]
+    assert Annotated[From3To10[int], ctype("char")] != Annotated[
+       int, ValueRange(3, 10), ctype("char")
+    ]
+<
+
+Не удаляются дублированные элементы метаданных:
+
+>
+    assert Annotated[int, ValueRange(3, 10)] != Annotated[
+        int, ValueRange(3, 10), ValueRange(3, 10)
+    ]
+<
+
+Annotated может использоваться с вложенными и общими псевдонимами:
+
+>
+    @dataclass
+    class MaxLen:
+        value: int
+
+    type Vec[T] = Annotated[list[tuple[T, T]], MaxLen(10)]
+
+    # When used in a type annotation, a type checker will treat "V" the same as
+    # ``Annotated[list[tuple[int, int]], MaxLen(10)]``:
+    type V = Vec[int]
+<
+
+Annotated не может быть использован с неупакованным TypeVarTuple:
+|python-api-typing.TypeVarTuple|
+
+>
+    type Variadic[*Ts] = Annotated[*Ts, Ann1] = Annotated[T1, T2, T3, ..., Ann1]  # NOT valid
+<
+
+где T1, T2,... являются TypeVars. Это недействительно, поскольку только один
+тип должен быть передан в Аннотацию.
+|python-api-typing.TypeVar|
+
+По умолчанию get_type_hints() удаляет метаданные из аннотаций. Перейдите
+include_extras=True, чтобы сохранить метаданные:
+|python-api-typing.get_type_hints|
+
+>
+    >>> from typing import Annotated, get_type_hints
+    >>> def func(x: Annotated[int, "metadata"]) -> None: pass
+    ...
+    >>> get_type_hints(func)
+    {'x': <class 'int'>, 'return': <class 'NoneType'>}
+    >>> get_type_hints(func, include_extras=True)
+    {'x': typing.Annotated[int, 'metadata'], 'return': <class 'NoneType'>}
+<
+
+Во время выполнения метаданные, связанные с типом Annotated, могут быть
+извлечены с помощью атрибута __metadata__:
+
+>
+    >>> from typing import Annotated
+    >>> X = Annotated[int, "very", "important", "metadata"]
+    >>> X
+    typing.Annotated[int, 'very', 'important', 'metadata']
+    >>> X.__metadata__
+    ('very', 'important', 'metadata')
+<
+
+Если вы хотите получить оригинальный тип, завернутый Annotated, используйте
+атрибут __origin__:
+
+>
+    >>> from typing import Annotated, get_origin
+    >>> Password = Annotated[str, "secret"]
+    >>> Password.__origin__
+    <class 'str'>
+<
+
+Обратите внимание, что использование get_origin() вернет сам Annotated:
+|python-api-typing.get_origin|
+
+>
+    >>> get_origin(Password)
+    typing.Annotated
+<
+
+См. также
+
+PEP 593 - Flexible function and variable annotations
+
+PEP представляет Annotated в стандартной библиотеке.
+
+Добавлено в версии 3.9.
+
+*python-api-typing.TypeForm*
+
+typing.TypeForm
+
+Специальная форма, представляющая значение, которое является результатом
+оценки выражения типа.
+
+Это значение кодирует информацию, поставляемую в выражении типа, и
+представляет тип, описанный этим выражением типа.
+
+При использовании в выражении типа TypeForm описывает набор объектов формы
+типа. Он принимает аргумент единственного типа, который должен быть
+действительным выражением типа. TypeForm[T] описывает набор всех объектов
+формы типа, которые представляют тип T или типы, присваиваемые T.
+
+TypeForm(obj) просто возвращает obj без изменений. Это полезно для явной
+маркировки значения в виде формы типа для статических шашек типа.
+
+Пример:
+
+>
+    from typing import Any, TypeForm
+
+    def cast[T](typ: TypeForm[T], value: Any) -> T: ...
+
+    reveal_type(cast(int, "x"))  # Revealed type is "int"
+<
+
+PEP 747 для подробностей.
+
+Добавлено в версии 3.15.
+
+*python-api-typing.TypeIs*
+
+typing.TypeIs
+
+Специальная конструкция типизации для маркировки функций предикатов типа,
+определенных пользователем.
+
+TypeIs может использоваться для аннотирования типа возврата определяемой
+пользователем функции предикатов типа. TypeIs принимает только один тип
+аргумента. Во время выполнения функции, отмеченные таким образом, должны
+возвращать булевой и принимать по меньшей мере один позиционный аргумент.
+
+TypeIs направлен на то, чтобы извлечь выгоду из сужения типа - метода,
+используемого статическими контрольными устройствами типа для определения
+более точного типа выражения в потоке кода программы. Обычно сужение типа
+осуществляется путем анализа потока условного кода и применения сужения к
+блоку кода. Условное выражение здесь иногда называют «предикатом типа»:
+
+>
+    def is_str(val: str | float):
+        # "isinstance" type predicate
+        if isinstance(val, str):
+            # Type of ``val`` is narrowed to ``str``
+            ...
+        else:
+            # Else, type of ``val`` is narrowed to ``float``.
+            ...
+<
+
+Иногда было бы удобно использовать определяемую пользователем булевую функцию
+в качестве предиката типа. Такая функция должна использовать TypeIs[...] или
+TypeGuard в качестве своего типа возврата для оповещения о статических шашках
+типа об этом намерении. TypeIs обычно имеет более интуитивное поведение, чем
+TypeGuard, но его нельзя использовать, когда типы ввода и вывода несовместимы
+(например, list[object] - list[int]) или когда функция не возвращает True для
+всех случаев суженного типа.
+|python-api-typing.TypeGuard|
+
+Использование -> TypeIs[NarrowedType] говорит статическому проверяющему типу,
+что для данной функции:
+
+Возвратное значение - булево.
+
+Если значение возврата True, то тип его аргумента является пересечением
+исходного типа аргумента и NarrowedType.
+
+Если значение возврата False, то тип его аргумента сужен до исключения
+NarrowedType.
+
+Например:
+
+>
+    from typing import assert_type, final, TypeIs
+
+    class Parent: pass
+    class Child(Parent): pass
+    @final
+    class Unrelated: pass
+
+    def is_parent(val: object) -> TypeIs[Parent]:
+        return isinstance(val, Parent)
+
+    def run(arg: Child | Unrelated):
+        if is_parent(arg):
+            # Type of ``arg`` is narrowed to the intersection
+            # of ``Parent`` and ``Child``, which is equivalent to
+            # ``Child``.
+            assert_type(arg, Child)
+        else:
+            # Type of ``arg`` is narrowed to exclude ``Parent``,
+            # so only ``Unrelated`` is left.
+            assert_type(arg, Unrelated)
+<
+
+Тип внутри TypeIs должен соответствовать типу аргумента функции; если это не
+так, то статичные шашки типа вызовут ошибку.Неправильно написанная функция
+TypeIs может привести к несостоятельному поведению в системе типа;
+ответственность пользователя за запись таких функций в безопасном для типа
+виде.
+
+Если функция TypeIs является классом или методом экземпляра, то тип в TypeIs
+отображает тип второго параметра (после cls или self).
+
+Короче говоря, форма def foo(arg: TypeA) -> TypeIs[TypeB]:... означает, что
+если foo(arg) возвращает True, то arg является экземпляром TypeB, а если он
+возвращает False, то это не экземпляр TypeB.
+
+TypeIs также работает с переменными типа. Для получения дополнительной
+информации см. PEP 742 (Узкие типы с TypeIs).
+
+Добавлено в версии 3.13.
+
+*python-api-typing.TypeGuard*
+
+typing.TypeGuard
+
+Специальная конструкция типизации для маркировки функций предикатов типа,
+определенных пользователем.
+
+Функции предикатов типа — это функции, определяемые пользователем, которые
+возвращают, является ли их аргумент примером конкретного типа. TypeGuard
+работает аналогично TypeIs, но имеет тонко различающиеся эффекты на поведение
+проверки типа (см. ниже).
+|python-api-typing.TypeIs|
+
+Использование -> TypeGuard говорит статическому проверяющему типу, что для
+данной функции:
+
+Возвратное значение - булево.
+
+Если значение возврата True, то тип его аргумента — это тип внутри TypeGuard.
+
+TypeGuard также работает с переменными типа. См. PEP 647 для более подробной
+информации.
+
+Например:
+
+>
+    def is_str_list(val: list[object]) -> TypeGuard[list[str]]:
+        '''Determines whether all objects in the list are strings'''
+        return all(isinstance(x, str) for x in val)
+
+    def func1(val: list[object]):
+        if is_str_list(val):
+            # Type of ``val`` is narrowed to ``list[str]``.
+            print(" ".join(val))
+        else:
+            # Type of ``val`` remains as ``list[object]``.
+            print("Not a list of strings!")
+<
+
+TypeIs и TypeGuard различаются следующими способами:
+
+TypeIs требует, чтобы суженный тип был подтипом входного типа, в то время как
+TypeGuard не. Основная причина заключается в том, чтобы допустить такие вещи,
+как сужение list[object] до list[str], даже если последний не является
+подтипом первого, поскольку list является инвариантным.
+
+Когда функция TypeGuard возвращает True, шашки типа сужают тип переменной до
+точного типа TypeGuard. Когда функция TypeIs возвращает True, шашки типа могут
+вывести более точный тип, сочетающий ранее известный тип переменной с типом
+TypeIs.
+
+Когда функция TypeGuard возвращает False, шашки типа не могут сузить тип
+переменной вообще. Когда функция TypeIs возвращает False, шашки типа могут
+сузить тип переменной, чтобы исключить тип TypeIs.
+
+Добавлено в версии 3.10.
+
+*python-api-typing.Unpack*
+
+typing.Unpack
+
+Набор оператора для концептуальной маркировки объекта как распакованного.
+
+Например, использование оператора распаковки * на переменный тип троса
+эквивалентно использованию Unpack для обозначения разупакованного набора
+переменных типа:
+|python-doc-library-typing|
+
+>
+    Ts = TypeVarTuple('Ts')
+    tup: tuple[*Ts]
+    # Effectively does:
+    tup: tuple[Unpack[Ts]]
+<
+
+На самом деле, Unpack может использоваться взаимозаменяемо с * в контексте
+типов typing.TypeVarTuple и builtins.tuple. Вы можете увидеть, что Unpack
+используется явно в более старых версиях Python, где * не может использоваться
+в определенных местах:
+|python-api-typing.TypeVarTuple| |python-api-tuple|
+
+>
+    # In older versions of Python, TypeVarTuple and Unpack
+    # are located in the `typing_extensions` backports package.
+    from typing_extensions import TypeVarTuple, Unpack
+
+    Ts = TypeVarTuple('Ts')
+    tup: tuple[*Ts]         # Syntax error on Python <= 3.10!
+    tup: tuple[Unpack[Ts]]  # Semantically equivalent, and backwards-compatible
+<
+
+Unpack также может использоваться вместе с typing.TypedDict для ввода **kwargs
+в подпись функции:
+|python-api-typing.TypedDict|
+
+>
+    from typing import TypedDict, Unpack
+
+    class Movie(TypedDict):
+        name: str
+        year: int
+
+    # This function expects two keyword arguments - `name` of type `str`
+    # and `year` of type `int`.
+    def foo(**kwargs: Unpack[Movie]): ...
+<
+
+См. PEP 692 для получения более подробной информации об использовании Unpack
+для ввода **kwargs.
+
+Добавлено в версии 3.11.
+
+*python-doc-library-typing--building-generic-types-and-type-aliases*
+
+Создание типов и типовых псевдонимов
+
+Следующие классы не должны использоваться непосредственно в качестве
+аннотаций. Их предназначение состоит в том, чтобы быть строительными блоками
+для создания типовых и типовых псевдонимов.
+
+Эти объекты могут быть созданы через специальный синтаксис (Перечни параметров
+типов и утверждение type). Для совместимости с Python 3.11 и ранее они также
+могут быть созданы без выделенного синтаксиса, как описано ниже.
+|python-doc-reference-compound_stmts| |python-doc-reference-simple_stmts|
+
+*python-api-typing.Generic*
+
+class typing.Generic
+
+Абстрактный базовый класс для типов дженериков.
+
+Тип обычно объявляется путем добавления списка параметров типа после названия
+класса:
+
+>
+    class Mapping[KT, VT]:
+        def __getitem__(self, key: KT) -> VT:
+            ...
+            # Etc.
+<
+
+Такой класс неявно наследуется от Generic.Семантика времени выполнения этого
+синтаксиса обсуждается в Языковая ссылка.
+|python-doc-reference-compound_stmts--generic-classes|
+
+Этот класс можно использовать следующим образом:
+
+>
+    def lookup_name[X, Y](mapping: Mapping[X, Y], key: X, default: Y) -> Y:
+        try:
+            return mapping[key]
+        except KeyError:
+            return default
+<
+
+Здесь скобки после названия функции указывают на родовая функция.
+|python-doc-reference-compound_stmts--generic-functions|
+
+Для обратной совместимости классы дженериков также могут быть объявлены путем
+явного наследования от Generic.В этом случае параметры типа должны быть
+объявлены отдельно:
+
+>
+    KT = TypeVar('KT')
+    VT = TypeVar('VT')
+
+    class Mapping(Generic[KT, VT]):
+        def __getitem__(self, key: KT) -> VT:
+            ...
+            # Etc.
+<
+
+*python-api-typing.TypeVar*
+Перечень элементов: |python-members-api-typing.TypeVar|
+
+class typing.TypeVar(name, *constraints, bound=None, covariant=False,
+contravariant=False, infer_variance=False, default=typing.NoDefault)
+
+Переменная типа.
+
+Предпочтительный способ построения переменной типа - через выделенный
+синтаксис для общие функции, родовые классы и алиасы общего типа:
+|python-doc-reference-compound_stmts--generic-functions|
+|python-doc-reference-compound_stmts--generic-classes|
+|python-doc-reference-compound_stmts--generic-type-aliases|
+
+>
+    class Sequence[T]:  # T is a TypeVar
+        ...
+<
+
+Этот синтаксис также может быть использован для создания ограниченных и
+ограниченных переменных типа:
+
+>
+    class StrSequence[S: str]:  # S is a TypeVar with a `str` upper bound;
+        ...                     # we can say that S is "bounded by `str`"
+
+
+    class StrOrBytesSequence[A: (str, bytes)]:  # A is a TypeVar constrained to str or bytes
+        ...
+<
+
+Однако, при желании, переменные типа многоразового использования также могут
+быть построены вручную, например:
+
+>
+    T = TypeVar('T')  # Can be anything
+    S = TypeVar('S', bound=str)  # Can be any subtype of str
+    A = TypeVar('A', str, bytes)  # Must be exactly str or bytes
+<
+
+Переменные типа существуют в основном для использования в статических
+контрольных устройствах типа. Они служат параметрами для типовых типов, а
+также для определения общих функций и псевдонимов типов. См. Generic для
+получения дополнительной информации о типах генериков. Общие функции работают
+следующим образом:
+|python-api-typing.Generic|
+
+>
+    def repeat[T](x: T, n: int) -> Sequence[T]:
+        """Return a list containing n references to x."""
+        return [x]*n
+
+
+    def print_capitalized[S: str](x: S) -> S:
+        """Print x capitalized, and return x."""
+        print(x.capitalize())
+        return x
+
+
+    def concatenate[A: (str, bytes)](x: A, y: A) -> A:
+        """Add two strings or bytes objects together."""
+        return x + y
+<
+
+Заметим, что переменные типа могут быть bounded, constrained или ни тем, ни
+другим, но не могут быть ограничены and.
+
+Разница переменных типа выводится контрольными образцами типа, когда они
+создаются через параметр типа синтаксис или когда infer_variance=True
+проходит. Созданные вручную переменные типа могут быть явно помечены
+ковариантными или контравариантными, проходя covariant=True или
+contravariant=True. По умолчанию, созданные вручную переменные типа являются
+инвариантными. См. PEP 484 и PEP 695 для более подробной информации.
+|python-doc-reference-compound_stmts|
+
+Переменные с ограниченным типом и с ограниченным типом имеют различную
+семантику несколькими важными способами. Использование переменной типа bounded
+означает, что TypeVar будет решен с использованием наиболее конкретного типа:
+
+>
+    x = print_capitalized('a string')
+    reveal_type(x)  # revealed type is str
+
+    class StringSubclass(str):
+        pass
+
+    y = print_capitalized(StringSubclass('another string'))
+    reveal_type(y)  # revealed type is StringSubclass
+
+    z = print_capitalized(45)  # error: int is not a subtype of str
+<
+
+Верхняя граница переменной типа может быть конкретным типом, абстрактным типом
+(ABC или Protocol) или даже объединением типов:
+
+>
+    # Can be anything with an __abs__ method
+    def print_abs[T: SupportsAbs](arg: T) -> None:
+        print("Absolute value:", abs(arg))
+
+    U = TypeVar('U', bound=str|bytes)  # Can be any subtype of the union str|bytes
+    V = TypeVar('V', bound=SupportsAbs)  # Can be anything with an __abs__ method
+<
+
+Однако использование переменной типа constrained означает, что TypeVar может
+быть решен только как одно из ограничений:
+
+>
+    a = concatenate('one', 'two')
+    reveal_type(a)  # revealed type is str
+
+    b = concatenate(StringSubclass('one'), StringSubclass('two'))
+    reveal_type(b)  # revealed type is str, despite StringSubclass being passed in
+
+    c = concatenate('one', b'two')  # error: type variable 'A' can be either str or bytes in a function call, but not both
+<
+
+В режиме выполнения isinstance(x, T) поднимет TypeError.
+|python-api-TypeError|
+
+*python-api-typing.TypeVar.__name__*
+
+__name__
+
+Название переменной типа.
+
+*python-api-typing.TypeVar.__covariant__*
+
+__covariant__
+
+Явно ли тип var был отмечен как ковариантный.
+
+*python-api-typing.TypeVar.__contravariant__*
+
+__contravariant__
+
+Явно ли тип var был отмечен как контравариантный.
+
+*python-api-typing.TypeVar.__infer_variance__*
+
+__infer_variance__
+
+Следует ли выводить дисперсию переменной типа на основе контрольных
+показателей типа.
+
+Добавлено в версии 3.12.
+
+*python-api-typing.TypeVar.__bound__*
+
+__bound__
+
+Верхняя граница переменной типа, если таковая имеется.
+
+Изменено в версии 3.12: Для переменных типа, созданных через параметр типа
+синтаксис, граница оценивается только при доступе к атрибуту, а не при
+создании переменной типа (см. Ленивые вычисления).
+|python-doc-reference-compound_stmts|
+|python-doc-reference-executionmodel--lazy-evaluation|
+
+*python-api-typing.TypeVar.evaluate_bound*
+
+evaluate_bound()
+
+Ан оценить функцию соответствующего __bound__ Когда этот метод называется
+напрямую, он поддерживает только VALUE формат, который эквивалентен доступу к
+__bound__ атрибут напрямую, но объект способа может быть передан
+annotationlib.call_evaluate_function() Для оценки стоимости в другом формате.
+|python-api-typing.TypeVar.__bound__| |python-api-annotationlib.Format.VALUE|
+|python-api-annotationlib.call_evaluate_function|
+
+Добавлено в версии 3.14.
+
+*python-api-typing.TypeVar.__constraints__*
+
+__constraints__
+
+Кортеж, содержащий ограничения переменной типа, если таковые имеются.
+
+Изменено в версии 3.12: Для переменных типа, созданных через параметр типа
+синтаксис, ограничения оцениваются только при доступе к атрибуту, а не при
+создании переменной типа (см. Ленивые вычисления).
+|python-doc-reference-compound_stmts|
+|python-doc-reference-executionmodel--lazy-evaluation|
+
+*python-api-typing.TypeVar.evaluate_constraints*
+
+evaluate_constraints()
+
+Ан оценить функцию соответствующего __constraints__ Когда этот метод
+называется напрямую, он поддерживает только VALUE формат, который эквивалентен
+доступу к __constraints__ атрибут напрямую, но объект способа может быть
+передан annotationlib.call_evaluate_function() Для оценки стоимости в другом
+формате.
+|python-api-typing.TypeVar.__constraints__|
+|python-api-annotationlib.Format.VALUE|
+|python-api-annotationlib.call_evaluate_function|
+
+Добавлено в версии 3.14.
+
+*python-api-typing.TypeVar.__default__*
+
+__default__
+
+Значение по умолчанию переменной типа или typing.NoDefault, если она не имеет
+по умолчанию.
+|python-api-typing.NoDefault|
+
+Добавлено в версии 3.13.
+
+*python-api-typing.TypeVar.evaluate_default*
+
+evaluate_default()
+
+Ан оценить функцию соответствующего __default__ Когда этот метод называется
+напрямую, он поддерживает только VALUE формат, который эквивалентен доступу к
+__default__ атрибут напрямую, но объект способа может быть передан
+annotationlib.call_evaluate_function() Для оценки стоимости в другом формате.
+|python-api-typing.TypeVar.__default__|
+|python-api-annotationlib.Format.VALUE|
+|python-api-annotationlib.call_evaluate_function|
+
+Добавлено в версии 3.14.
+
+*python-api-typing.TypeVar.has_default*
+
+has_default()
+
+Возврат, имеет ли переменная типа значение по умолчанию. Это эквивалентно
+проверке, не является ли __default__ синглтоном typing.NoDefault, за
+исключением того, что он не заставляет оценивать значение по умолчанию лениво
+оцененный.
+|python-api-typing.TypeVar.__default__| |python-api-typing.NoDefault|
+|python-doc-reference-executionmodel--lazy-evaluation|
+
+Добавлено в версии 3.13.
+
+Изменено в версии 3.12: Type variables can now be declared using the параметр
+типа syntax introduced by PEP 695. The infer_variance parameter was added.
+|python-doc-reference-compound_stmts|
+
+Изменено в версии 3.13: Добавлена поддержка значений по умолчанию.
+
+*python-api-typing.TypeVarTuple*
+Перечень элементов: |python-members-api-typing.TypeVarTuple|
+
+class typing.TypeVarTuple(name, *, bound=None, covariant=False,
+contravariant=False, infer_variance=False, default=typing.NoDefault)
+
+Тип переменной кортеж. Специализированная форма переменная типа, которая
+позволяет variadic дженериков.
+|python-doc-library-typing|
+
+Кортежи переменных типов могут быть объявлены в Перечни параметров типов с
+использованием одной звездочки (*) перед именем:
+|python-doc-reference-compound_stmts|
+
+>
+    def move_first_element_to_last[T, *Ts](tup: tuple[T, *Ts]) -> tuple[*Ts, T]:
+        return (*tup[1:], tup[0])
+<
+
+Или, используя конструктор TypeVarTuple:
+
+>
+    T = TypeVar("T")
+    Ts = TypeVarTuple("Ts")
+
+    def move_first_element_to_last(tup: tuple[T, *Ts]) -> tuple[*Ts, T]:
+        return (*tup[1:], tup[0])
+<
+
+Нормальная переменная типа позволяет параметризировать один тип. В отличие от
+этого, переменная типа позволяет параметризировать с числом типов arbitrary,
+действуя как число типов arbitrary, завернутое в набор. Например:
+
+>
+    # T is bound to int, Ts is bound to ()
+    # Return value is (1,), which has type tuple[int]
+    move_first_element_to_last(tup=(1,))
+
+    # T is bound to int, Ts is bound to (str,)
+    # Return value is ('spam', 1), which has type tuple[str, int]
+    move_first_element_to_last(tup=(1, 'spam'))
+
+    # T is bound to int, Ts is bound to (str, float)
+    # Return value is ('spam', 3.0, 1), which has type tuple[str, float, int]
+    move_first_element_to_last(tup=(1, 'spam', 3.0))
+
+    # This fails to type check (and fails at runtime)
+    # because tuple[()] is not compatible with tuple[T, *Ts]
+    # (at least one element is required)
+    move_first_element_to_last(tup=())
+<
+
+Обратите внимание на использование оператора распаковки * в tuple[T, *Ts].
+Концептуально, вы можете думать о Ts как о наборе переменных типа (T1,
+T2,...). tuple[T, *Ts] затем станет tuple[T, *(T1, T2,...)], что эквивалентно
+tuple[T, T1, T2,...]. (Обратите внимание, что в более старых версиях Python вы
+можете увидеть, что это написано с использованием Unpack вместо Unpack[Ts]).
+|python-api-typing.Unpack|
+
+Кортежи переменных типов должны быть распакованы always, что помогает отличить
+кортежи переменных типов от обычных переменных типов:
+
+>
+    x: Ts          # Not valid
+    x: tuple[Ts]   # Not valid
+    x: tuple[*Ts]  # The correct way to do it
+<
+
+Кортежи переменных типов могут использоваться в тех же контекстах, что и
+переменные нормального типа. Например, в определениях классов, аргументах и
+типах возврата:
+
+>
+    class Array[*Shape]:
+        def __getitem__(self, key: tuple[*Shape]) -> float: ...
+        def __abs__(self) -> "Array[*Shape]": ...
+        def get_shape(self) -> tuple[*Shape]: ...
+<
+
+Кортежи переменных типов могут быть успешно объединены с обычными переменными
+типа:
+
+>
+    class Array[DType, *Shape]:  # This is fine
+        pass
+
+    class Array2[*Shape, DType]:  # This would also be fine
+        pass
+
+    class Height: ...
+    class Width: ...
+
+    float_array_1d: Array[float, Height] = Array()     # Totally fine
+    int_array_2d: Array[int, Height, Width] = Array()  # Yup, fine too
+<
+
+Однако следует отметить, что в большинстве случаев одна переменная типа может
+отображаться в одном списке аргументов типа или параметров типа:
+
+>
+    x: tuple[*Ts, *Ts]            # Not valid
+    class Array[*Shape, *Shape]:  # Not valid
+        pass
+<
+
+Наконец, в качестве аннотации типа *args можно использовать неупакованный
+набор переменных типов:
+
+>
+    def call_soon[*Ts](
+        callback: Callable[[*Ts], None],
+        *args: *Ts
+    ) -> None:
+        ...
+        callback(*args)
+<
+
+В отличие от неупакованных аннотаций *args, например *args: int, в которых
+указывается, что аргументы all являются int - *args: *Ts, позволяет ссылаться
+на типы аргументов individual в *args. Здесь это позволяет нам гарантировать,
+что типы *args, переданные call_soon, соответствуют типам (позиционных)
+аргументов callback.
+
+См. PEP 646 для более подробной информации о типах переменных канавок.
+
+*python-api-typing.TypeVarTuple.__name__*
+
+__name__
+
+Название типа переменной кортежа.
+
+*python-api-typing.TypeVarTuple.__covariant__*
+
+__covariant__
+
+Является ли набор переменных типа явно помеченным как ковариантный.
+
+Добавлено в версии 3.15.
+
+*python-api-typing.TypeVarTuple.__contravariant__*
+
+__contravariant__
+
+Является ли набор переменных типа явно помеченным как контравариант.
+
+Добавлено в версии 3.15.
+
+*python-api-typing.TypeVarTuple.__infer_variance__*
+
+__infer_variance__
+
+Следует ли определять дисперсию кортежа переменной типа с помощью контрольных
+устройств типа.
+
+Добавлено в версии 3.15.
+
+*python-api-typing.TypeVarTuple.__default__*
+
+__default__
+
+Значение по умолчанию переменной типа tuple или typing.NoDefault, если она не
+имеет по умолчанию.
+|python-api-typing.NoDefault|
+
+Добавлено в версии 3.13.
+
+*python-api-typing.TypeVarTuple.evaluate_default*
+
+evaluate_default()
+
+Ан оценить функцию соответствующего __default__ Когда этот метод называется
+напрямую, он поддерживает только VALUE формат, который эквивалентен доступу к
+__default__ атрибут напрямую, но объект способа может быть передан
+annotationlib.call_evaluate_function() Для оценки стоимости в другом формате.
+|python-api-typing.TypeVarTuple.__default__|
+|python-api-annotationlib.Format.VALUE|
+|python-api-annotationlib.call_evaluate_function|
+
+Добавлено в версии 3.14.
+
+*python-api-typing.TypeVarTuple.has_default*
+
+has_default()
+
+Возврат, имеет ли набор переменных типа значение по умолчанию. Это
+эквивалентно проверке, не является ли __default__ синглтоном typing.NoDefault,
+за исключением того, что он не заставляет оценивать значение по умолчанию
+лениво оцененный.
+|python-api-typing.TypeVarTuple.__default__| |python-api-typing.NoDefault|
+|python-doc-reference-executionmodel--lazy-evaluation|
+
+Добавлено в версии 3.13.
+
+Типовые переменные кортежи, созданные с помощью covariant=True или
+contravariant=True, могут быть использованы для объявления ковариантных или
+контравариантных типов дженериков.Аргумент bound также принимается, подобно
+TypeVar, но его фактическая семантика еще не определена.
+|python-api-typing.TypeVar|
+
+Добавлено в версии 3.11.
+
+Изменено в версии 3.12: Вариабельные связки типа теперь могут быть объявлены с
+использованием синтаксиса параметр типа, введенного PEP 695.
+|python-doc-reference-compound_stmts|
+
+Изменено в версии 3.13: Добавлена поддержка значений по умолчанию.
+
+Изменено в версии 3.15: Добавлена поддержка параметров bound, covariant,
+contravariant и infer_variance.
+
+*python-api-typing.ParamSpec*
+Перечень элементов: |python-members-api-typing.ParamSpec|
+
+class typing.ParamSpec(name, *, bound=None, covariant=False,
+contravariant=False, infer_variance=False, default=typing.NoDefault)
+
+Параметрическая спецификация переменная. Специализированная версия переменные
+типа.
+|python-doc-library-typing|
+
+В Перечни параметров типов спецификации параметров могут быть объявлены с
+двумя звездочками (**):
+|python-doc-reference-compound_stmts|
+
+>
+    type IntFunc[**P] = Callable[P, int]
+<
+
+Для совместимости с Python 3.11 и более ранними ParamSpec-объектами также
+можно создавать:
+
+>
+    P = ParamSpec('P')
+<
+
+Переменные спецификации параметров существуют в основном для пользы шашек
+статического типа. Они используются для переадресации типов параметров одного
+вызывающего к другому вызывающего - шаблона, обычно встречающегося в функциях
+и декораторах более высокого порядка. Они действительны только при
+использовании в Concatenate, или в качестве первого аргумента в Callable, или
+в качестве параметров для определяемых пользователем дженериков. См. Generic
+для получения дополнительной информации о типовых типах.
+|python-api-typing.Generic|
+
+Например, для добавления базового логирования к функции можно создать
+декоратор add_logging для вызова функции лог. Переменная спецификации
+параметров сообщает проверяющему типу, что вызывающий передан в декоратор, а
+новый вызывающий возвращен им имеет взаимозависимые параметры типа:
+
+>
+    from collections.abc import Callable
+    import logging
+
+    def add_logging[T, **P](f: Callable[P, T]) -> Callable[P, T]:
+        '''A type-safe decorator to add logging to a function.'''
+        def inner(*args: P.args, **kwargs: P.kwargs) -> T:
+            logging.info(f'{f.__name__} was called')
+            return f(*args, **kwargs)
+        return inner
+
+    @add_logging
+    def add_two(x: float, y: float) -> float:
+        '''Add two numbers together.'''
+        return x + y
+<
+
+Без ParamSpec, самым простым способом аннотировать это ранее было
+использование TypeVar с верхней границей Callable[..., Any].
+|python-api-typing.TypeVar|
+
+Проверка типа не может проверить функцию inner, потому что *args и **kwargs
+должны быть набраны Any.
+|python-api-typing.Any|
+
+cast() может потребоваться в корпусе декоратора add_logging при возвращении
+функции inner, или статическую шашку типа следует попросить игнорировать
+return inner.
+|python-api-typing.cast|
+
+*python-api-typing.ParamSpec.args*
+
+args
+
+*python-api-typing.ParamSpec.kwargs*
+
+kwargs
+
+Поскольку ParamSpec захватывает как позиционные, так и ключевые параметры,
+P.args и P.kwargs могут использоваться для разделения ParamSpec на его
+компоненты. P.args представляет собой набор позиционных параметров в заданном
+вызове и должен использоваться только для аннотации *args. P.kwargs
+представляет собой отображение параметров ключевых слов к их значениям в
+заданном вызове и должен использоваться только для аннотации **kwargs. Оба
+атрибута требуют, чтобы аннотированный параметр был в объеме. Во время
+выполнения P.args и P.kwargs являются экземплярами соответственно
+ParamSpecArgs и ParamSpecKwargs.
+|python-api-typing.ParamSpecArgs| |python-api-typing.ParamSpecKwargs|
+
+*python-api-typing.ParamSpec.__name__*
+
+__name__
+
+Название спецификации параметра.
+
+*python-api-typing.ParamSpec.__covariant__*
+
+__covariant__
+
+Явно ли было отмечено спецификация параметра как ковариантная.
+
+*python-api-typing.ParamSpec.__contravariant__*
+
+__contravariant__
+
+Явно ли было отмечено спецификация параметра как контрвариантная.
+
+*python-api-typing.ParamSpec.__infer_variance__*
+
+__infer_variance__
+
+Следует ли определять дисперсию спецификации параметров с помощью контрольных
+устройств типа.
+
+Добавлено в версии 3.12.
+
+*python-api-typing.ParamSpec.__default__*
+
+__default__
+
+Значение по умолчанию спецификации параметра, или typing.NoDefault, если он не
+имеет по умолчанию.
+|python-api-typing.NoDefault|
+
+Добавлено в версии 3.13.
+
+*python-api-typing.ParamSpec.evaluate_default*
+
+evaluate_default()
+
+Ан оценить функцию соответствующего __default__ Когда этот метод называется
+напрямую, он поддерживает только VALUE формат, который эквивалентен доступу к
+__default__ атрибут напрямую, но объект способа может быть передан
+annotationlib.call_evaluate_function() Для оценки стоимости в другом формате.
+|python-api-typing.ParamSpec.__default__|
+|python-api-annotationlib.Format.VALUE|
+|python-api-annotationlib.call_evaluate_function|
+
+Добавлено в версии 3.14.
+
+*python-api-typing.ParamSpec.has_default*
+
+has_default()
+
+Возврат, имеет ли спецификация параметра значение по умолчанию. Это
+эквивалентно проверке того, не является ли __default__ синглтоном
+typing.NoDefault, за исключением того, что он не заставляет оценивать значение
+по умолчанию лениво оцененный.
+|python-api-typing.ParamSpec.__default__| |python-api-typing.NoDefault|
+|python-doc-reference-executionmodel--lazy-evaluation|
+
+Добавлено в версии 3.13.
+
+Параметрические параметры спецификации, созданные с помощью covariant=True или
+contravariant=True, могут быть использованы для объявления ковариантных или
+контравариантных типов генериков. Аргумент bound также принимается, аналогично
+TypeVar. Однако фактическая семантика этих ключевых слов еще не определена.
+|python-api-typing.TypeVar|
+
+Добавлено в версии 3.10.
+
+Изменено в версии 3.12: Теперь спецификации параметров могут быть объявлены с
+использованием синтаксиса параметр типа, введенного PEP 695.
+|python-doc-reference-compound_stmts|
+
+Изменено в версии 3.13: Добавлена поддержка значений по умолчанию.
+
+Примечание
+
+Только переменные спецификации параметров, определенные в глобальном масштабе,
+могут быть замаринованы.
+
+См. также
+
+PEP 612 - Параметрические спецификации переменных (PEP, который представил
+ParamSpec и Concatenate)
+
+Concatenate
+|python-api-typing.Concatenate|
+
+Аннотация вызывающих объектов
+|python-doc-library-typing|
+
+*python-api-typing.ParamSpecArgs*
+
+class typing.ParamSpecArgs
+
+*python-api-typing.ParamSpecKwargs*
+
+class typing.ParamSpecKwargs
+
+Аргументы и аргументы ключевых слов атрибуты ParamSpec. Атрибут P.args
+ParamSpec является экземпляром ParamSpecArgs, а P.kwargs является экземпляром
+ParamSpecKwargs. Они предназначены для интроспекции во время выполнения и не
+имеют особого значения для статических шашек типа.
+|python-api-typing.ParamSpec|
+
+Звонок get_origin() на любой из этих объектов вернет исходный ParamSpec:
+|python-api-typing.get_origin|
+
+>
+    >>> from typing import ParamSpec, get_origin
+    >>> P = ParamSpec("P")
+    >>> get_origin(P.args) is P
+    True
+    >>> get_origin(P.kwargs) is P
+    True
+<
+
+Добавлено в версии 3.10.
+
+*python-api-typing.TypeAliasType*
+Перечень элементов: |python-members-api-typing.TypeAliasType|
+
+class typing.TypeAliasType(name, value, *, type_params=(), qualname=None)
+
+Тип псевдонимов, созданных с помощью заявления type.
+|python-doc-reference-simple_stmts|
+
+Пример:
+
+>
+    >>> type Alias = int
+    >>> type(Alias)
+    <class 'typing.TypeAliasType'>
+<
+
+Добавлено в версии 3.12.
+
+*python-api-typing.TypeAliasType.__name__*
+
+__name__
+
+Название типа alias:
+
+>
+    >>> type Alias = int
+    >>> Alias.__name__
+    'Alias'
+<
+
+*python-api-typing.TypeAliasType.__qualname__*
+
+__qualname__
+
+квалифицированное имя типа псевдонима:
+
+>
+    >>> class Class:
+    ...     type Alias = int
+    ...
+    >>> Class.Alias.__qualname__
+    'Class.Alias'
+<
+
+Добавлено в версии 3.15.
+
+*python-api-typing.TypeAliasType.__module__*
+
+__module__
+
+Название модуля, в котором был определен псевдоним типа:
+
+>
+    >>> type Alias = int
+    >>> Alias.__module__
+    '__main__'
+<
+
+Этот атрибут является письменным.
+
+Изменено в версии 3.15: Атрибут теперь является письменным.
+
+*python-api-typing.TypeAliasType.__type_params__*
+
+__type_params__
+
+Типовые параметры псевдонима типа или пустого кортежа, если псевдоним не
+является общим:
+
+>
+    >>> type ListOrSet[T] = list[T] | set[T]
+    >>> ListOrSet.__type_params__
+    (T,)
+    >>> type NotGeneric = int
+    >>> NotGeneric.__type_params__
+    ()
+<
+
+*python-api-typing.TypeAliasType.__value__*
+
+__value__
+
+Значение псевдонима типа. Это лениво оцененный, поэтому имена, используемые в
+определении псевдонима, не разрешаются до тех пор, пока не будет получен
+доступ к атрибуту __value__:
+|python-doc-reference-executionmodel--lazy-evaluation|
+
+>
+    >>> type Mutually = Recursive
+    >>> type Recursive = Mutually
+    >>> Mutually
+    Mutually
+    >>> Recursive
+    Recursive
+    >>> Mutually.__value__
+    Recursive
+    >>> Recursive.__value__
+    Mutually
+<
+
+*python-api-typing.TypeAliasType.evaluate_value*
+
+evaluate_value()
+
+Ан оценить функцию соответствующего __value__ Когда этот метод называется
+напрямую, он поддерживает только VALUE формат, который эквивалентен доступу к
+__value__ атрибут напрямую, но объект способа может быть передан
+annotationlib.call_evaluate_function() Для оценки стоимости в другом формате:
+|python-api-typing.TypeAliasType.__value__|
+|python-api-annotationlib.Format.VALUE|
+|python-api-annotationlib.call_evaluate_function|
+
+>
+    >>> type Alias = undefined
+    >>> Alias.__value__
+    Traceback (most recent call last):
+    ...
+    NameError: name 'undefined' is not defined
+    >>> from annotationlib import Format, call_evaluate_function
+    >>> Alias.evaluate_value(Format.VALUE)
+    Traceback (most recent call last):
+    ...
+    NameError: name 'undefined' is not defined
+    >>> call_evaluate_function(Alias.evaluate_value, Format.FORWARDREF)
+    ForwardRef('undefined')
+<
+
+Добавлено в версии 3.14.
+
+распаковка
+
+Типовые псевдонимы поддерживают распаковку звезд с использованием синтаксиса
+*Alias. Это эквивалентно использованию Unpack[Alias] напрямую:
+
+>
+    >>> type Alias = tuple[int, str]
+    >>> type Unpacked = tuple[bool, *Alias]
+    >>> Unpacked.__value__
+    tuple[bool, typing.Unpack[Alias]]
+<
+
+Добавлено в версии 3.14.
+
+*python-doc-library-typing--other-special-directives*
+
+Другие специальные директивы
+
+Эти функции и классы не должны использоваться непосредственно в качестве
+аннотаций. Их предназначение — быть строительными блоками для создания и
+декларирования типов.
+
+*python-api-typing.NamedTuple*
+
+class typing.NamedTuple
+
+Типовая версия collections.namedtuple().
+|python-api-collections.namedtuple|
+
+Использование:
+
+>
+    class Employee(NamedTuple):
+        name: str
+        id: int
+<
+
+Это эквивалентно:
+
+>
+    Employee = collections.namedtuple('Employee', ['name', 'id'])
+<
+
+Чтобы придать полю значение по умолчанию, можно назначить ему в корпусе
+класса:
+
+>
+    class Employee(NamedTuple):
+        name: str
+        id: int = 3
+
+    employee = Employee('Guido')
+    assert employee.id == 3
+<
+
+Поля со значением по умолчанию должны поступать после любых полей без по
+умолчанию.
+
+Типы для каждого имени поля могут быть извлечены, позвонив
+annotationlib.get_annotations() на полученный класс. (Имена поля находятся в
+атрибуте _fields, а значения по умолчанию находятся в атрибуте
+_field_defaults, оба из которых являются частью API namedtuple()).
+|python-api-annotationlib.get_annotations| |python-api-collections.namedtuple|
+
+Подклассы NamedTuple также могут иметь докстринги и методы:
+
+>
+    class Employee(NamedTuple):
+        """Represents an employee."""
+        name: str
+        id: int = 3
+
+        def __repr__(self) -> str:
+            return f'<Employee {self.name}, id={self.id}>'
+<
+
+Подклассы NamedTuple могут быть общими:
+
+>
+    class Group[T](NamedTuple):
+        key: T
+        group: list[T]
+<
+
+Обратно совместимое использование:
+
+>
+    # For creating a generic NamedTuple on Python 3.11
+    T = TypeVar("T")
+
+    class Group(NamedTuple, Generic[T]):
+        key: T
+        group: list[T]
+
+    # A functional syntax is also supported
+    Employee = NamedTuple('Employee', [('name', str), ('id', int)])
+<
+
+Изменено в версии 3.6: Добавлена поддержка синтаксиса переменной аннотации PEP
+526.
+
+Изменено в версии 3.6.1: Добавлена поддержка значений по умолчанию, методов и
+докстрингов.
+
+Изменено в версии 3.8: Атрибуты _field_types и __annotations__ теперь являются
+обычными словарями вместо экземпляров OrderedDict.
+
+Изменено в версии 3.9: Снят атрибут _field_types в пользу более стандартного
+атрибута __annotations__, который имеет ту же информацию.
+
+Изменено в версии 3.9: NamedTuple теперь является функцией, а не классом. Он
+все еще может использоваться в качестве базы классов, как описано выше.
+
+Изменено в версии 3.11: Добавлена поддержка родовых названий.
+
+Изменено в версии 3.14: Использование super() (и __class__ переменная
+закрытия) в способах подклассов NamedTuple не поддерживается и вызывает
+TypeError.
+|python-api-super| |python-api-TypeError|
+
+*python-api-typing.NewType*
+Перечень элементов: |python-members-api-typing.NewType|
+
+class typing.NewType(name, tp)
+
+Класс помощников для создания низконакладных Отличительные типы.
+|python-doc-library-typing|
+
+NewType считается отдельным типом с помощью проверки типа. Однако во время
+выполнения вызов NewType возвращает свой аргумент без изменений.
+
+Использование:
+
+>
+    UserId = NewType('UserId', int)  # Declare the NewType "UserId"
+    first_user = UserId(1)  # "UserId" returns the argument unchanged at runtime
+<
+
+*python-api-typing.NewType.__module__*
+
+__module__
+
+Название модуля, в котором определяется новый тип.
+
+*python-api-typing.NewType.__name__*
+
+__name__
+
+Название нового типа.
+
+*python-api-typing.NewType.__supertype__*
+
+__supertype__
+
+Тип, на котором основан новый тип.
+
+Добавлено в версии 3.5.2.
+
+Изменено в версии 3.10: NewType теперь является классом, а не функцией.
+
+*python-api-typing.Protocol*
+
+class typing.Protocol(Generic)
+
+Базовый класс для протокольных классов.
+
+Классы протоколов определяются следующим образом:
+
+>
+    class Proto(Protocol):
+        def meth(self) -> int:
+            ...
+<
+
+Такие классы в основном используются со статичными шашками типа, которые
+распознают структурное субтипирование (статическое утиное типирование),
+например:
+
+>
+    class C:
+        def meth(self) -> int:
+            return 0
+
+    def func(x: Proto) -> int:
+        return x.meth()
+
+    func(C())  # Passes static type check
+<
+
+Видишь? PEP 544 Для более подробной информации. Классы протоколов, украшенные
+@runtime_checkable (описанные позже) действуют как простые протоколы времени
+выполнения, которые проверяют только наличие заданных атрибутов, игнорируя их
+сигнатуры типа. isinstance() или issubclass().
+|python-api-typing.runtime_checkable| |python-api-isinstance|
+|python-api-issubclass|
+
+Классы протоколов могут быть общими, например:
+
+>
+    class GenProto[T](Protocol):
+        def meth(self) -> T:
+            ...
+<
+
+В коде, который должен быть совместим с Python 3.11 или более старым, общие
+протоколы могут быть написаны следующим образом:
+
+>
+    T = TypeVar("T")
+
+    class GenProto(Protocol[T]):
+        def meth(self) -> T:
+            ...
+<
+
+Добавлено в версии 3.8.
+
+Устарело с версии 3.15, будет удалено в версии 3.20: Не рекомендуется называть
+isinstance() и issubclass() проверками классов протоколов, которые не были
+явно украшены runtime_checkable(), но которые наследуют от класса протоколов,
+проверяемых во время выполнения. Это приведет к тому, что TypeError появится в
+Python 3.20.
+|python-api-isinstance| |python-api-issubclass| |python-api-TypeError|
+
+*python-api-typing.runtime_checkable*
+
+@typing.runtime_checkable
+
+Отметьте класс протокола как протокол времени выполнения.
+
+Такой протокол можно использовать с isinstance() и issubclass(). Это позволяет
+проводить простую структурную проверку, очень похожую на «одно-трюковые пони»
+в collections.abc, таких как Iterable.
+|python-api-isinstance| |python-api-issubclass|
+|python-api-module-collections.abc| |python-api-collections.abc.Iterable|
+
+>
+    @runtime_checkable
+    class Closable(Protocol):
+        def close(self): ...
+
+    assert isinstance(open('/some/file'), Closable)
+
+    @runtime_checkable
+    class Named(Protocol):
+        name: str
+
+    import threading
+    assert isinstance(threading.Thread(name='Bob'), Named)
+<
+
+Подкласс протокола, проверяемого временем выполнения, проверяем только в том
+случае, если он явно обозначен как таковой, независимо от иерархии классов:
+
+>
+    @runtime_checkable
+    class Iterable(Protocol):
+        def __iter__(self): ...
+
+    # Without @runtime_checkable, Reversible would no longer be runtime-checkable.
+    @runtime_checkable
+    class Reversible(Iterable, Protocol):
+        def __reversed__(self): ...
+<
+
+Этот декоратор поднимает TypeError при применении к классу непротоколов.
+|python-api-TypeError|
+
+Примечание
+
+runtime_checkable будет проверять только наличие требуемых методов или
+атрибутов, а не их сигнатуры или типы. Например, ssl.SSLObject является
+классом, поэтому он проходит проверку issubclass() против Callable. Однако
+метод ssl.SSLObject.__init__ существует только для того, чтобы поднять
+TypeError с более информативным сообщением, поэтому сделать невозможным вызов
+(обоснование) ssl.SSLObject.
+|python-api-ssl.SSLObject| |python-api-issubclass| |python-doc-library-typing|
+|python-api-TypeError|
+
+Примечание
+
+Проверка isinstance() на проверяемый во время выполнения протокол может быть
+удивительно медленной по сравнению с проверкой isinstance() на класс
+непротоколов. Рассмотрим использование альтернативных идиом, таких как вызовы
+hasattr() для структурных проверок в коде, чувствительном к
+производительности.
+|python-api-isinstance| |python-api-hasattr|
+
+Добавлено в версии 3.8.
+
+Изменено в версии 3.12: Внутренняя реализация isinstance()-проверок против
+протоколов, проверяемых во время выполнения, теперь использует
+inspect.getattr_static() для поиска атрибутов (ранее использовался hasattr()).
+В результате некоторые объекты, которые раньше считались экземплярами
+протокола, проверяемого во время выполнения, могут больше не считаться
+экземплярами этого протокола на Python 3.12+ и наоборот. Большинство
+пользователей вряд ли пострадают от этого изменения.
+|python-api-isinstance| |python-api-inspect.getattr_static|
+|python-api-hasattr|
+
+Изменено в версии 3.12: Члены протокола, проверяющего время выполнения, теперь
+считаются «замороженными» во время выполнения, как только класс был создан.
+Атрибуты, проверяющие время выполнения, все еще будут работать, но не будут
+влиять на проверки isinstance(), сравнивающие объекты с протоколом. См. Что
+нового в Python 3.12 для более подробной информации.
+|python-api-isinstance|
+
+Устарело с версии 3.15, будет удалено в версии 3.20: Не рекомендуется называть
+isinstance() и issubclass() проверками классов протоколов, которые не были
+явно украшены runtime_checkable(), но которые наследуют от класса протоколов,
+проверяемых во время выполнения. Это приведет к тому, что TypeError появится в
+Python 3.20.
+|python-api-isinstance| |python-api-issubclass| |python-api-TypeError|
+
+*python-api-typing.TypedDict*
+Перечень элементов: |python-members-api-typing.TypedDict|
+
+class typing.TypedDict(dict)
+
+Специальная конструкция для добавления подсказок типа в словарь.Во время
+выполнения «TypedDict экземпляров» просто dicts.
+|python-api-dict|
+
+TypedDict объявляет тип словаря, который ожидает, что все его экземпляры будут
+иметь определенный набор ключей, где каждый ключ связан со значением
+последовательного типа. Это ожидание не проверяется во время выполнения, а
+только обеспечивается контрольными типами.
+
+>
+    class Point2D(TypedDict):
+        x: int
+        y: int
+        label: str
+
+    a: Point2D = {'x': 1, 'y': 2, 'label': 'good'}  # OK
+    b: Point2D = {'z': 3, 'label': 'bad'}           # Fails type check
+
+    assert Point2D(x=1, y=2, label='first') == dict(x=1, y=2, label='first')
+<
+
+Альтернативный способ создания TypedDict — использование синтаксиса вызова
+функции.Второй аргумент должен быть буквальным dict:
+|python-api-dict|
+
+>
+    Point2D = TypedDict('Point2D', {'x': int, 'y': int, 'label': str})
+<
+
+Этот функциональный синтаксис позволяет определять ключи, которые не являются
+действительными identifiers, например, потому что они являются ключевыми
+словами или содержат дефисы, или когда ключевые имена не должны быть mangled,
+как обычные частные имена:
+|python-doc-reference-lexical_analysis| |python-doc-reference-expressions|
+
+>
+    # raises SyntaxError
+    class Point2D(TypedDict):
+        in: int  # 'in' is a keyword
+        x-y: int  # name with hyphens
+
+    class Definition(TypedDict):
+        __schema: str  # mangled to `_Definition__schema`
+
+    # OK, functional syntax
+    Point2D = TypedDict('Point2D', {'in': int, 'x-y': int})
+    Definition = TypedDict('Definition', {'__schema': str})  # not mangled
+<
+
+По умолчанию все ключи должны присутствовать в TypedDict. Можно пометить
+отдельные ключи как необязательные с помощью NotRequired:
+|python-api-typing.NotRequired|
+
+>
+    class Point2D(TypedDict):
+        x: int
+        y: int
+        label: NotRequired[str]
+
+    # Alternative syntax
+    Point2D = TypedDict('Point2D', {'x': int, 'y': int, 'label': NotRequired[str]})
+<
+
+Это означает, что Point2D TypedDict может иметь ключ label, который не указан.
+
+Также можно пометить все ключи как необязательные по умолчанию, указав общую
+сумму False:
+
+>
+    class Point2D(TypedDict, total=False):
+        x: int
+        y: int
+
+    # Alternative syntax
+    Point2D = TypedDict('Point2D', {'x': int, 'y': int}, total=False)
+<
+
+Это означает, что Point2D TypedDict может иметь любой из ключей, опущенных.
+Ожидается, что проверка типа будет поддерживать только буквальный False или
+True в качестве значения аргумента total. True является по умолчанию и требует
+всех элементов, определенных в корпусе класса.
+
+Отдельные клавиши total=False TypedDict могут быть помечены как требуется с
+помощью Required:
+|python-api-typing.Required|
+
+>
+    class Point2D(TypedDict, total=False):
+        x: Required[int]
+        y: Required[int]
+        label: str
+
+    # Alternative syntax
+    Point2D = TypedDict('Point2D', {
+        'x': Required[int],
+        'y': Required[int],
+        'label': str
+    }, total=False)
+<
+
+Тип TypedDict может наследоваться от одного или нескольких других типов
+TypedDict с использованием синтаксиса на основе класса.
+
+>
+    class Point3D(Point2D):
+        z: int
+<
+
+Point3D имеет три элемента: x, y и z. Это эквивалентно этому определению:
+
+>
+    class Point3D(TypedDict):
+        x: int
+        y: int
+        z: int
+<
+
+По умолчанию TypedDict открыт, что означает, что он может содержать
+дополнительные ключи во время выполнения за пределами тех, которые определены
+в корпусе класса. Аргумент класса closed может использоваться для управления
+этим; если closed=True, TypedDict не может содержать дополнительные ключи.
+
+>
+    class ClosedPoint(TypedDict, closed=True):
+        x: int
+        y: int
+
+    class ClosedPoint3D(ClosedPoint):  # type checker error: cannot add keys to a closed TypedDict
+        z: int
+<
+
+Настройка closed=False явно требует открытого поведения по умолчанию.Если
+аргумент не принят, это состояние наследуется от родительского класса.
+
+В дополнение к открытости или закрытости, TypedDict также может быть
+сконфигурирован для наличия дополнительных элементов.Если аргумент класса
+extra_items установлен на тип, TypedDict может содержать произвольные
+дополнительные ключи, но значения этих ключей должны быть указанного типа.
+
+>
+    class ExtraItemsPoint(TypedDict, extra_items=int):
+        x: int
+        y: int
+
+    point: ExtraItemsPoint = {'x': 1, 'y': 2, 'anything': 3}  # OK
+<
+
+Аргумент extra_items также наследуется через подклассирование. Он по умолчанию
+не установлен, и его нельзя использовать вместе с аргументом closed.
+
+TypedDict не может наследоваться от класса, не относящегося к TypedDict, за
+исключением Generic.
+|python-api-typing.Generic|
+
+>
+    class X(TypedDict):
+        x: int
+
+    class Y(TypedDict):
+        y: int
+
+    class Z(object): pass  # A non-TypedDict class
+
+    class XY(X, Y): pass  # OK
+
+    class XZ(X, Z): pass  # raises TypeError
+<
+
+TypedDict может быть общим:
+
+>
+    class Group[T](TypedDict):
+        key: T
+        group: list[T]
+<
+
+Чтобы создать общий TypedDict, совместимый с Python 3.11 или ниже, наследуйте
+от Generic явно:
+|python-api-typing.Generic|
+
+>
+    T = TypeVar("T")
+
+    class Group(TypedDict, Generic[T]):
+        key: T
+        group: list[T]
+<
+
+TypedDict можно интроспектировать через annotationlib.get_annotations() (см.
+Аннотации Лучшие практики для получения дополнительной информации о лучших
+практиках аннотаций) и следующих атрибутах:
+|python-api-annotationlib.get_annotations|
+
+*python-api-typing.TypedDict.__total__*
+
+__total__
+
+Point2D.__total__ дает значение аргумента total. Пример:
+
+>
+    >>> from typing import TypedDict
+    >>> class Point2D(TypedDict): pass
+    >>> Point2D.__total__
+    True
+    >>> class Point2D(TypedDict, total=False): pass
+    >>> Point2D.__total__
+    False
+    >>> class Point3D(Point2D): pass
+    >>> Point3D.__total__
+    True
+<
+
+Этот атрибут отражает only значение аргумента total для текущего класса
+TypedDict, а не является ли класс семантически полным. Например, TypedDict с
+__total__, установленным на True, может иметь ключи, помеченные NotRequired,
+или он может наследовать от другого TypedDict с total=False. Поэтому, как
+правило, лучше использовать __required_keys__ и __optional_keys__ для
+интроспекции.
+|python-api-typing.NotRequired|
+|python-api-typing.TypedDict.__required_keys__|
+|python-api-typing.TypedDict.__optional_keys__|
+
+*python-api-typing.TypedDict.__required_keys__*
+
+__required_keys__
+
+Добавлено в версии 3.9.
+
+*python-api-typing.TypedDict.__optional_keys__*
+
+__optional_keys__
+
+Point2D.__required_keys__ и Point2D.__optional_keys__ возвращают объекты
+frozenset, содержащие требуемые и необязательные ключи, соответственно.
+|python-api-frozenset|
+
+Ключи, помеченные Required, всегда будут отображаться в __required_keys__, а
+ключи, помеченные NotRequired, всегда будут отображаться в __optional_keys__.
+|python-api-typing.Required| |python-api-typing.NotRequired|
+
+Для обратной совместимости с Python 3.10 и ниже также можно использовать
+наследование для объявления как требуемых, так и необязательных ключей в одном
+TypedDict. Это делается путем объявления TypedDict с одним значением для
+аргумента total, а затем наследования из него в другом TypedDict с другим
+значением для total:
+
+>
+    >>> class Point2D(TypedDict, total=False):
+    ...     x: int
+    ...     y: int
+    ...
+    >>> class Point3D(Point2D):
+    ...     z: int
+    ...
+    >>> Point3D.__required_keys__ == frozenset({'z'})
+    True
+    >>> Point3D.__optional_keys__ == frozenset({'x', 'y'})
+    True
+<
+
+Добавлено в версии 3.9.
+
+Примечание
+
+Если используется from __future__ import annotations или если аннотации
+приводятся в виде строк, аннотации не оцениваются при определении
+TypedDict.Поэтому интроспекция среды выполнения, на которую полагаются
+__required_keys__ и __optional_keys__, может не работать должным образом, а
+значения атрибутов могут быть неверными.
+
+*python-api-typing.TypedDict.__readonly_keys__*
+
+__readonly_keys__
+
+frozenset, содержащий имена всех ключей только для чтения. Ключи читаются
+только в том случае, если они имеют квалификатор ReadOnly.
+|python-api-frozenset| |python-api-typing.ReadOnly|
+
+Добавлено в версии 3.13.
+
+*python-api-typing.TypedDict.__mutable_keys__*
+
+__mutable_keys__
+
+frozenset, содержащий имена всех переменных ключей. Ключи являются
+переменными, если они не имеют квалификатора ReadOnly.
+|python-api-frozenset| |python-api-typing.ReadOnly|
+
+Добавлено в версии 3.13.
+
+*python-api-typing.TypedDict.__closed__*
+
+__closed__
+
+Значение аргумента класса closed. Это может быть True, False или None.
+|python-api-None|
+
+*python-api-typing.TypedDict.__extra_items__*
+
+__extra_items__
+
+Значение аргумента класса extra_items. Это может быть действительный тип или
+NoExtraItems.
+|python-api-typing.NoExtraItems|
+
+См. раздел TypedDict в типографской документации для получения дополнительных
+примеров и подробных правил.
+
+Добавлено в версии 3.8.
+
+Изменено в версии 3.9: TypedDict теперь является функцией, а не классом. Он
+все еще может использоваться в качестве базы классов, как описано выше.
+
+Изменено в версии 3.11: Добавлена поддержка маркировки отдельных клавиш как
+Required или NotRequired. См. PEP 655.
+|python-api-typing.Required| |python-api-typing.NotRequired|
+
+Изменено в версии 3.11: Added support for generic TypedDict s.
+
+Изменено в версии 3.13: Removed support for the keyword-argument method of
+creating TypedDict s.
+
+Изменено в версии 3.13: Добавлена поддержка квалификатора ReadOnly. См. PEP
+705.
+|python-api-typing.ReadOnly|
+
+Изменено в версии 3.15: Добавлена поддержка аргументов класса closed и
+extra_items. См. PEP 728.
+
+*python-doc-library-typing--protocols*
+
+Протоколы
+
+Следующие протоколы предоставляются модулем typing. Все они украшены
+@runtime_checkable.
+|python-api-typing.runtime_checkable|
+
+*python-api-typing.SupportsAbs*
+
+class typing.SupportsAbs
+
+Протокол с одним абстрактным методом __abs__, ковариантным по типу возврата.
+
+*python-api-typing.SupportsBytes*
+
+class typing.SupportsBytes
+
+Протокол с одним абстрактным методом __bytes__.
+
+*python-api-typing.SupportsComplex*
+
+class typing.SupportsComplex
+
+Протокол с одним абстрактным методом __complex__.
+
+*python-api-typing.SupportsFloat*
+
+class typing.SupportsFloat
+
+Протокол с одним абстрактным методом __float__.
+
+*python-api-typing.SupportsIndex*
+
+class typing.SupportsIndex
+
+Протокол с одним абстрактным методом __index__.
+
+Добавлено в версии 3.8.
+
+*python-api-typing.SupportsInt*
+
+class typing.SupportsInt
+
+Протокол с одним абстрактным методом __int__.
+
+*python-api-typing.SupportsRound*
+
+class typing.SupportsRound
+
+Протокол с одним абстрактным методом __round__, ковариантным по типу возврата.
+
+*python-doc-library-typing--abcs-and-protocols-for-working-with-i-o*
+
+АВС и протоколы для работы с I/O
+
+*python-api-typing.IO*
+
+class typing.IO[AnyStr]
+
+*python-api-typing.TextIO*
+
+class typing.TextIO
+
+*python-api-typing.BinaryIO*
+
+class typing.BinaryIO
+
+Общий класс IO[AnyStr] и его подклассы TextIO(IO[str]) и BinaryIO(IO[bytes])
+представляют собой типы потоков ввода/вывода, такие как возвращенные open().
+Обратите внимание, что эти классы не являются протоколами, и их интерфейс
+довольно широк.
+|python-api-open|
+
+Протоколы io.Reader и io.Writer предлагают более простую альтернативу для
+типов аргументов, когда доступны только методы read() или write(),
+соответственно:
+|python-api-io.Reader| |python-api-io.Writer|
+
+>
+    def read_and_write(reader: Reader[str], writer: Writer[bytes]):
+        data = reader.read()
+        writer.write(data.encode())
+<
+
+Также рассмотрите возможность использования collections.abc.Iterable для
+итерации по линиям входного потока:
+|python-api-collections.abc.Iterable|
+
+>
+    def read_config(stream: Iterable[str]):
+        for line in stream:
+            ...
+<
+
+*python-doc-library-typing--functions-and-decorators*
+
+Функции и декораторы
+
+*python-api-typing.cast*
+
+typing.cast(typ, val)
+
+Отбрасывайте ценность для типа.
+
+Это возвращает значение без изменений. Для проверки типа это сигнализирует о
+том, что значение возврата имеет обозначенный тип, но во время выполнения мы
+намеренно ничего не проверяем (мы хотим, чтобы это было как можно быстрее).
+
+*python-api-typing.assert_type*
+
+typing.assert_type(val, typ, /)
+
+Попросите статическую проверку типа подтвердить, что val имеет предполагаемый
+тип typ.
+
+Во время выполнения это ничего не делает: он возвращает первый аргумент без
+изменений без проверок или побочных эффектов, независимо от фактического типа
+аргумента.
+
+Когда статическая проверка типа сталкивается с вызовом assert_type(), она
+испускает ошибку, если значение не относится к указанному типу:
+
+>
+    def greet(name: str) -> None:
+        assert_type(name, str)  # OK, inferred type of `name` is `str`
+        assert_type(name, int)  # type checker error
+<
+
+Эта функция полезна для обеспечения понимания скрипта проверяющим типом в
+соответствии с намерениями разработчика:
+
+>
+    def complex_function(arg: object):
+        # Do some complex type-narrowing logic,
+        # after which we hope the inferred type will be `int`
+        ...
+        # Test whether the type checker correctly understands our function
+        assert_type(arg, int)
+<
+
+Добавлено в версии 3.11.
+
+*python-api-typing.assert_never*
+
+typing.assert_never(arg, /)
+
+Попросите статическую проверку типа подтвердить, что строка кода недоступна.
+
+Пример:
+
+>
+    def int_or_str(arg: int | str) -> None:
+        match arg:
+            case int():
+                print("It's an int")
+            case str():
+                print("It's a str")
+            case _ as unreachable:
+                assert_never(unreachable)
+<
+
+Здесь аннотации позволяют проверяющему типу сделать вывод, что последний
+случай никогда не может быть выполнен, потому что arg является либо int, либо
+str, и оба варианта охватываются более ранними случаями.
+|python-api-int| |python-api-str|
+
+Если проверяющая тип обнаруживает, что вызов assert_never() достижим, она
+испускает ошибку. Например, если аннотация типа для arg была вместо int | str
+| float, проверяющая тип испускает ошибку, указывающую, что unreachable
+относится к типу float. Для вызова assert_never для прохождения проверки типа,
+предполагаемый тип аргумента, переданного в, должен быть нижним типом, Never и
+ничем другим.
+|python-api-float| |python-api-typing.Never|
+
+Во время выполнения, это бросает исключение, когда называется.
+
+См. также
+
+Недоступный код и проверка истощенности имеет больше информации о проверке
+полноты с помощью статической типизации.
+
+Добавлено в версии 3.11.
+
+*python-api-typing.reveal_type*
+
+typing.reveal_type(obj, /)
+
+Попросите статическую проверку типа, чтобы выявить предполагаемый тип
+выражения.
+
+Когда статическая проверка типа сталкивается с вызовом этой функции, она
+испускает диагностику с выводимым типом аргумента.
+
+>
+    x: int = 1
+    reveal_type(x)  # Revealed type is "builtins.int"
+<
+
+Это может быть полезно, когда вы хотите отладить, как ваша проверка типа
+обрабатывает определенный фрагмент кода.
+
+В режиме выполнения эта функция печатает тип среды выполнения своего аргумента
+до sys.stderr и возвращает аргумент без изменений (позволяет использовать
+вызов в выражении):
+|python-api-sys.stderr|
+
+>
+    x = reveal_type(1)  # prints "Runtime type is int"
+    print(x)  # prints "1"
+<
+
+Обратите внимание, что тип времени выполнения может отличаться от (более или
+менее специфичного), статически выведенного контрольной группой.
+
+Большинство типовых шашек поддерживают reveal_type() в любом месте, даже если
+имя не импортировано из typing. Импорт имени из typing, однако, позволяет
+вашему коду работать без ошибок во время выполнения и более четко сообщает о
+намерениях.
+
+Добавлено в версии 3.11.
+
+*python-api-typing.dataclass_transform*
+
+@typing.dataclass_transform(*, eq_default=True, order_default=False,
+kw_only_default=False, frozen_default=False, field_specifiers=(), **kwargs)
+
+Декоратор для обозначения объекта как обеспечивающего dataclass-подобное
+поведение.
+|python-api-dataclasses.dataclass|
+
+@dataclass_transform может использоваться для украшения класса, метакласса или
+функции, которая сама является декоратором.Присутствие @dataclass_transform()
+говорит статическому проверяющему типу, что украшенный объект выполняет
+«магию» времени выполнения, которая преобразует класс аналогично
+@dataclasses.dataclass.
+|python-api-dataclasses.dataclass|
+
+Пример использования с функцией декоратора:
+
+>
+    @dataclass_transform()
+    def create_model[T](cls: type[T]) -> type[T]:
+        ...
+        return cls
+
+    @create_model
+    class CustomerModel:
+        id: int
+        name: str
+<
+
+На базовом классе:
+
+>
+    @dataclass_transform()
+    class ModelBase: ...
+
+    class CustomerModel(ModelBase):
+        id: int
+        name: str
+<
+
+На метаклассе:
+
+>
+    @dataclass_transform()
+    class ModelMeta(type): ...
+
+    class ModelBase(metaclass=ModelMeta): ...
+
+    class CustomerModel(ModelBase):
+        id: int
+        name: str
+<
+
+Классы CustomerModel, определенные выше, будут обрабатываться контрольными
+образцами типа, аналогичными классам, созданным с помощью
+@dataclasses.dataclass. Например, контрольные устройства типа будут
+предполагать, что эти классы имеют методы __init__, которые принимают id и
+name.
+|python-api-dataclasses.dataclass|
+
+Украшенный класс, метакласс или функция могут принимать следующие аргументы,
+которые, как предполагают шашки типа, будут иметь тот же эффект, что и на
+данную модель. @dataclasses.dataclass декоратор: init, eq, order, unsafe_hash,
+frozen, match_args, kw_only и slots Для оценки этих аргументов должна быть
+обеспечена возможность (...) True или False) быть статично оцененным.
+|python-api-dataclasses.dataclass|
+
+Аргументы декоратору @dataclass_transform могут быть использованы для
+настройки поведения по умолчанию декорированного класса, метакласса или
+функции:
+
+Параметры:
+
+eq_default ( кипяток) - Указывает, является ли eq Предполагается, что параметр
+True или False если он не указан абонентом. True.
+|python-api-bool|
+
+order_default ( кипяток) - Указывает, является ли order Предполагается, что
+параметр True или False если он не указан абонентом. False.
+|python-api-bool|
+
+kw_only_default ( кипяток) - Указывает, является ли kw_only Предполагается,
+что параметр True или False если он не указан абонентом. False.
+|python-api-bool|
+
+frozen_default ( кипяток) –
+|python-api-bool|
+
+Указывает, является ли frozen Предполагается, что параметр True или False если
+он не указан абонентом. False.
+
+Добавлено в версии 3.12.
+
+field_specifiers ( трость [ Callable [..., Any ],... ]) - Указывает
+статический список поддерживаемых классов или функций, описывающих поля,
+аналогичные dataclasses.field() - Недостатки ().
+|python-api-tuple| |python-api-collections.abc.Callable|
+|python-api-typing.Any| |python-api-dataclasses.field|
+
+**kwargs (Any) - Произвольные другие аргументы ключевых слов принимаются для
+того, чтобы обеспечить возможные будущие расширения.
+|python-api-typing.Any|
+
+Типовые шашки распознают следующие необязательные параметры на полевых
+спецификаторах:
+
+Признанные параметры для полевых спецификаторов
+
+Название параметра
+
+Описание
+
+init
+
+Указывает, следует ли включать поле в синтезированный метод __init__. Если не
+указано, init по умолчанию True.
+
+default
+
+Предоставляет значение по умолчанию для поля.
+
+default_factory
+
+Предоставляет обратный вызов во время выполнения, который возвращает значение
+по умолчанию для поля. Если ни default, ни default_factory не указаны, поле
+считается не имеющим значения по умолчанию и должно быть обеспечено значение,
+когда класс инстанцирован.
+
+factory
+
+Фамилия для параметра default_factory на спецификаторах поля.
+
+kw_only
+
+Указывает, следует ли помечать поле только ключевым словом. Если True, поле
+будет только ключевым словом. Если False, то не будет только ключевым словом.
+Если не указано, будет использоваться значение параметра kw_only на объекте,
+украшенном @dataclass_transform, или если это не указано, будет использоваться
+значение kw_only_default на @dataclass_transform.
+
+alias
+
+Предоставляет альтернативное название поля. Это альтернативное название
+используется в синтезированном методе __init__.
+
+В режиме выполнения этот декоратор записывает свои аргументы в атрибуте
+__dataclass_transform__ на украшенный объект. Другого эффекта в режиме
+выполнения он не имеет.
+
+PEP 681 для более подробной информации.
+
+Добавлено в версии 3.11.
+
+*python-api-typing.overload*
+
+@typing.overload
+
+Декоратор для создания перегруженных функций и методов.
+
+Декоратор @overload позволяет описывать функции и методы, которые поддерживают
+несколько различных комбинаций типов аргументов.За серией
+@overload-декоративных определений должно следовать точно одно
+не-@overload-декоративное определение (для одной и той же функции / метода).
+
+Определения с маркировкой @overload предназначены только для проверки типа,
+поскольку они будут перезаписаны определением без маркировки @overload.
+Определение с маркировкой без марки @overload будет использоваться во время
+выполнения, но должно быть проигнорировано проверкой типа. Во время исполнения
+вызов функции с маркировкой @overload напрямую повысит значение
+NotImplementedError.
+|python-api-NotImplementedError|
+
+Пример перегрузки, которая дает более точный тип, чем может быть выражено с
+помощью союза или переменной типа:
+
+>
+    @overload
+    def process(response: None) -> None:
+        ...
+    @overload
+    def process(response: int) -> tuple[int, str]:
+        ...
+    @overload
+    def process(response: bytes) -> str:
+        ...
+    def process(response):
+        ...  # actual implementation goes here
+<
+
+PEP 484 для более подробной информации и сравнения с другими семантиками
+ввода.
+
+Изменено в версии 3.11: Перегруженные функции теперь можно интроспектировать
+во время выполнения с помощью get_overloads().
+|python-api-typing.get_overloads|
+
+*python-api-typing.get_overloads*
+
+typing.get_overloads(func)
+
+Возвращаем последовательность @overload-декоративных определений для func.
+|python-api-typing.overload|
+
+func является объектом функции для реализации перегруженной функции. Например,
+при данном определении process в документации для @overload,
+get_overloads(process) вернет последовательность из трех объектов функции для
+трех заданных перегрузок. Если вызвать функцию без перегрузок, get_overloads()
+возвращает пустую последовательность.
+|python-api-typing.overload|
+
+get_overloads() может использоваться для интроспекции перегруженной функции во
+время выполнения.
+
+Добавлено в версии 3.11.
+
+*python-api-typing.clear_overloads*
+
+typing.clear_overloads()
+
+Очистить все зарегистрированные перегрузки во внутреннем реестре.
+
+Это может быть использовано для восстановления памяти, используемой реестром.
+
+Добавлено в версии 3.11.
+
+*python-api-typing.final*
+
+@typing.final
+
+Декоратор для указания конечных методов и конечных классов.
+
+Украшение метода с помощью @final указывает на проверку типа, что метод не
+может быть переопределен в подклассе. Украшение класса с помощью @final
+указывает на то, что его нельзя подклассировать.
+
+Например:
+
+>
+    class Base:
+        @final
+        def done(self) -> None:
+            ...
+    class Sub(Base):
+        def done(self) -> None:  # Error reported by type checker
+            ...
+
+    @final
+    class Leaf:
+        ...
+    class Other(Leaf):  # Error reported by type checker
+        ...
+<
+
+Проверки этих свойств во время выполнения нет. Более подробную информацию см.
+в PEP 591.
+
+Добавлено в версии 3.8.
+
+Изменено в версии 3.11: Декоратор теперь попытается установить атрибут
+__final__ на True на украшенном объекте. Таким образом, проверка, подобная if
+getattr(obj, "__final__", False), может использоваться во время выполнения,
+чтобы определить, был ли объект obj помечен как окончательный. Если украшенный
+объект не поддерживает атрибуты настройки, декоратор возвращает объект без
+изменения, не поднимая исключение.
+
+*python-api-typing.no_type_check*
+
+@typing.no_type_check
+
+Декоратор для указания, что аннотации не являются типом подсказок.
+
+Это работает как класс или функция. decorator С классом, он применяется
+рекурсивно ко всем методам и классам, определенным в этом классе (но не к
+методам, определенным в его суперклассах или подклассах).
+
+@no_type_check мутирует украшенный объект на месте.
+
+*python-api-typing.override*
+
+@typing.override
+
+Декоратор указывает, что способ в подклассе предназначен для переопределения
+метода или атрибута в суперклассе.
+
+Тип шашек должен испускать ошибку, если метод, украшенный @override,
+фактически ничего не переопределяет. Это помогает предотвратить ошибки,
+которые могут возникнуть при изменении базового класса без эквивалентного
+изменения класса ребенка.
+
+Например:
+
+>
+    class Base:
+        def log_status(self) -> None:
+            ...
+
+    class Sub(Base):
+        @override
+        def log_status(self) -> None:  # Okay: overrides Base.log_status
+            ...
+
+        @override
+        def done(self) -> None:  # Error reported by type checker
+            ...
+<
+
+Нет времени проверки этого имущества.
+
+Декоратор попытается установить атрибут __override__ на True на украшенном
+объекте. Таким образом, проверка, подобная if getattr(obj, "__override__",
+False), может использоваться во время выполнения, чтобы определить, был ли
+объект obj помечен как переопределение. Если украшенный объект не поддерживает
+атрибуты настройки, декоратор возвращает объект без изменения, не поднимая
+исключение.
+
+PEP 698 для более подробной информации.
+
+Добавлено в версии 3.12.
+
+*python-api-typing.disjoint_base*
+
+@typing.disjoint_base
+
+Декоратор, обозначающий класс как несвязанную основу.
+
+Типовые шашки не позволяют классам детей с разъединенной базой C наследовать
+от других разъединенных баз, которые не являются классами родителей или детей
+с C.
+
+Например:
+
+>
+    @disjoint_base
+    class Disjoint1: pass
+
+    @disjoint_base
+    class Disjoint2: pass
+
+    class Disjoint3(Disjoint1, Disjoint2): pass  # Type checker error
+<
+
+Проверки типов могут использовать знания о разъединенных основаниях для
+обнаружения недостижимого кода и определения того, когда два типа могут
+перекрываться.
+
+Соответствующая концепция времени выполнения является твердой базой (см.
+Множественное наследование). Классы, которые являются твердыми базами во время
+выполнения, могут быть помечены @disjoint_base в заглушках. Пользователи также
+могут помечать другие классы как несвязанные базы, чтобы указать на тип шашек,
+что множественное наследование с другими несвязанными базами не должно быть
+разрешено.
+|python-doc-reference-compound_stmts--multiple-inheritance|
+
+Заметим, что концепция твердой базы представляет собой деталь реализации
+CPython, а точный набор стандартных библиотечных классов, которые являются
+разъединенными базами во время выполнения, может измениться в будущих версиях
+Python.
+
+Добавлено в версии 3.15.
+
+*python-api-typing.type_check_only*
+
+@typing.type_check_only
+
+Декоратор для обозначения класса или функции, недоступных во время выполнения.
+
+Этот декоратор сам по себе недоступен во время выполнения. Он в основном
+предназначен для обозначения классов, которые определены в файлах типа stub,
+если реализация возвращает экземпляр частного класса:
+
+>
+    @type_check_only
+    class Response:  # private or not available at runtime
+        code: int
+        def get_header(self, name: str) -> str: ...
+
+    def fetch_response() -> Response: ...
+<
+
+Обратите внимание, что возвращать экземпляры частных классов не рекомендуется.
+Обычно предпочтительнее делать такие классы публичными.
+
+*python-doc-library-typing--introspection-helpers*
+
+Помощники интроспекции
+
+*python-api-typing.get_type_hints*
+
+typing.get_type_hints(obj, globalns=None, localns=None, include_extras=False,
+*, format=Format.VALUE)
+
+Возврат словаря, содержащего подсказки типа для функции, метода, модуля,
+объекта класса или другого объекта, который можно назвать.
+
+Это часто то же самое, что и annotationlib.get_annotations(), но эта функция
+вносит следующие изменения в словарь аннотаций:
+|python-api-annotationlib.get_annotations|
+
+Передние ссылки, закодированные как строковые буквалы или объекты ForwardRef,
+обрабатываются путем их оценки в globalns, localns и (где применимо) параметр
+типа-имя пространства obj. Если globalns или localns не дается,
+соответствующие словари пространства имен выводятся из obj.
+|python-api-typing.ForwardRef| |python-doc-reference-compound_stmts|
+
+None заменяется на types.NoneType.
+|python-api-types.NoneType|
+
+Если @no_type_check был применен к obj, то возвращается пустой словарь.
+|python-api-typing.no_type_check|
+
+Если obj является классом C, функция возвращает словарь, который объединяет
+аннотации из базовых классов C с аннотациями на C непосредственно. Это
+делается путем пересечения C.__mro__ и итеративного объединения annotations
+каждого базового класса. Аннотации на классах, появляющихся ранее в Методика
+разрешения, всегда имеют приоритет над аннотациями на классах, появляющихся
+позже в порядке разрешения метода.
+|python-api-type.__mro__|
+
+Функция рекурсивно заменяет все случаи Annotated[T,...], Required[T],
+NotRequired[T] и ReadOnly[T] T, если include_extras не установлен на True (см.
+Annotated для получения дополнительной информации).
+|python-api-typing.Annotated|
+
+Осторожно
+
+Эта функция может выполнять произвольный код, содержащийся в аннотациях. См.
+Последствия для безопасности интроспективных аннотаций для получения
+дополнительной информации.
+|python-doc-library-annotationlib|
+
+Примечание
+
+Если используется Format.VALUE и любые прямые ссылки в аннотациях obj
+неразрешимы, то возникает исключение NameError. Например, это может произойти
+с именами, импортированными под if TYPE_CHECKING. В более общем плане любое
+исключение может быть поднято, если аннотация содержит недействительный код
+Python.
+|python-api-annotationlib.Format.VALUE| |python-api-NameError|
+|python-api-typing.TYPE_CHECKING|
+
+Примечание
+
+Звонок get_type_hints() на экземпляр не поддерживается.Для получения аннотаций
+для экземпляра вместо вызова get_type_hints() на класс экземпляра (например,
+get_type_hints(type(obj))).
+
+Изменено в версии 3.9: Добавлен параметр include_extras в составе PEP 593. См.
+документацию по Annotated для получения дополнительной информации.
+|python-api-typing.Annotated|
+
+Изменено в версии 3.11: Ранее Optional[t] добавляли для аннотаций функций и
+способов, если устанавливали значение по умолчанию, равное None. Теперь
+аннотация возвращается без изменений.
+
+Изменено в версии 3.14: Добавлен параметр format. См. документацию по
+annotationlib.get_annotations() для получения дополнительной информации.
+|python-api-annotationlib.get_annotations|
+
+Изменено в версии 3.14: Вызов get_type_hints() на экземпляры больше не
+поддерживается.Некоторые экземпляры были приняты в более ранних версиях в
+качестве недокументированной детали реализации.
+
+*python-api-typing.get_origin*
+
+typing.get_origin(tp)
+
+Получить неподписанную версию типа: для набора объекта формы X[Y, Z,...]
+вернуть X.
+
+Если X является псевдонимом модуля ввода для встроенного или класса
+collections, он будет нормализован до исходного класса. Если X является
+экземпляром ParamSpecArgs или ParamSpecKwargs, верните базовый ParamSpec.
+Верните None для неподдерживаемых объектов.
+|python-api-module-collections| |python-api-typing.ParamSpecArgs|
+|python-api-typing.ParamSpecKwargs| |python-api-typing.ParamSpec|
+
+Примеры:
+
+>
+    assert get_origin(str) is None
+    assert get_origin(Dict[str, int]) is dict
+    assert get_origin(Union[int, str]) is Union
+    assert get_origin(Annotated[str, "metadata"]) is Annotated
+    P = ParamSpec('P')
+    assert get_origin(P.args) is P
+    assert get_origin(P.kwargs) is P
+<
+
+Добавлено в версии 3.8.
+
+*python-api-typing.get_args*
+
+typing.get_args(tp)
+
+Получить аргументы типа со всеми выполненными заменами: для объекта типизации
+формы X[Y, Z,...] вернуть (Y, Z,...).
+
+Если X представляет собой соединение или Literal, содержащееся в другом общем
+типе, то порядок (Y, Z,...) может отличаться от порядка исходных аргументов
+[Y, Z,...] из-за кэширования типа. Возвращение () для неподдерживаемых
+объектов.
+|python-api-typing.Literal|
+
+Примеры:
+
+>
+    assert get_args(int) == ()
+    assert get_args(Dict[int, str]) == (int, str)
+    assert get_args(Union[int, str]) == (int, str)
+<
+
+Добавлено в версии 3.8.
+
+*python-api-typing.get_protocol_members*
+
+typing.get_protocol_members(tp)
+
+Возврат набора членов, определенных в Protocol.
+|python-api-typing.Protocol|
+
+>
+    >>> from typing import Protocol, get_protocol_members
+    >>> class P(Protocol):
+    ...     def a(self) -> str: ...
+    ...     b: int
+    >>> get_protocol_members(P) == frozenset({'a', 'b'})
+    True
+<
+
+Поднять TypeError для аргументов, которые не являются протоколами.
+|python-api-TypeError|
+
+Добавлено в версии 3.13.
+
+*python-api-typing.is_protocol*
+
+typing.is_protocol(tp)
+
+Определить, является ли тип Protocol.
+|python-api-typing.Protocol|
+
+Например:
+
+>
+    class P(Protocol):
+        def a(self) -> str: ...
+        b: int
+
+    assert is_protocol(P)
+    assert not is_protocol(int)
+<
+
+Эта функция возвращается только для классов Protocol, а не для классов родовые
+псевдонимы:
+|python-doc-builtins-stdtypes|
+
+>
+    class GenericP[T](Protocol):
+        def a(self) -> T: ...
+        b: int
+
+    assert not is_protocol(GenericP[int])
+<
+
+Добавлено в версии 3.13.
+
+*python-api-typing.is_typeddict*
+
+typing.is_typeddict(tp)
+
+Проверьте, является ли тип TypedDict.
+|python-api-typing.TypedDict|
+
+Например:
+
+>
+    class Film(TypedDict):
+        title: str
+        year: int
+
+    assert is_typeddict(Film)
+    assert not is_typeddict(list | str)
+
+    # TypedDict is a factory for creating typed dicts,
+    # not a typed dict itself
+    assert not is_typeddict(TypedDict)
+<
+
+Эта функция возвращается только для классов TypedDict, а не для классов
+родовые псевдонимы:
+|python-doc-builtins-stdtypes|
+
+>
+    class GenericFilm[T](TypedDict):
+        title: str
+        year: T
+
+    assert not is_typeddict(GenericFilm[int])
+<
+
+Добавлено в версии 3.10.
+
+*python-api-typing.ForwardRef*
+
+class typing.ForwardRef
+
+Класс, используемый для внутреннего представления типизации строковых передних
+ссылок.
+
+Например, List["SomeClass"] неявно преобразуется в
+List[ForwardRef("SomeClass")]. ForwardRef не должен быть инстанцирован
+пользователем, но может использоваться средствами интроспекции.
+
+Примечание
+
+Типы PEP 585, такие как list["SomeClass"], не будут косвенно преобразованы в
+list[ForwardRef("SomeClass")] и, следовательно, не будут автоматически
+разрешаться для list[SomeClass].
+
+Добавлено в версии 3.7.4.
+
+Изменено в версии 3.14: This is now an alias for annotationlib.ForwardRef.
+Several undocumented behaviors of this class have been changed; for example,
+after a ForwardRef has been evaluated, the evaluated value is no longer
+cached.
+|python-api-annotationlib.ForwardRef|
+
+*python-api-typing.evaluate_forward_ref*
+
+typing.evaluate_forward_ref(forward_ref, *, owner=None, globals=None,
+locals=None, type_params=None, format=annotationlib.Format.VALUE)
+
+Оцените annotationlib.ForwardRef как Тип подсказки.
+|python-api-annotationlib.ForwardRef|
+
+Это похоже на вызов annotationlib.ForwardRef.evaluate(), но в отличие от этого
+метода, evaluate_forward_ref() также рекурсивно оценивает прямые ссылки,
+вложенные в подсказку типа.
+|python-api-annotationlib.ForwardRef.evaluate|
+
+См. документацию для annotationlib.ForwardRef.evaluate() для значений
+параметров owner, globals, locals, type_params и format.
+|python-api-annotationlib.ForwardRef.evaluate|
+
+Осторожно
+
+Эта функция может выполнять произвольный код, содержащийся в аннотациях. См.
+Последствия для безопасности интроспективных аннотаций для получения
+дополнительной информации.
+|python-doc-library-annotationlib|
+
+Добавлено в версии 3.14.
+
+*python-api-typing.NoDefault*
+
+typing.NoDefault
+
+Сторож, используемый для указания на то, что параметр типа не имеет значения
+по умолчанию.
+
+>
+    >>> T = TypeVar("T")
+    >>> T.__default__ is typing.NoDefault
+    True
+    >>> S = TypeVar("S", default=None)
+    >>> S.__default__ is None
+    True
+<
+
+Добавлено в версии 3.13.
+
+*python-api-typing.NoExtraItems*
+
+typing.NoExtraItems
+
+Объект sentinel, используемый для указания на то, что TypedDict не имеет
+аргумента класса extra_items.
+|python-api-sentinel| |python-api-typing.TypedDict|
+
+>
+    >>> from typing import TypedDict, NoExtraItems
+    >>> class Point(TypedDict):
+    ...     x: int
+    ...     y: int
+    ...
+    >>> Point.__extra_items__ is NoExtraItems
+    True
+<
+
+*python-doc-library-typing--constant*
+
+постоянный
+
+*python-api-typing.TYPE_CHECKING*
+
+typing.TYPE_CHECKING
+
+Специальная константа, которая, как предполагается, True по статическим шашкам
+типа. Это False во время выполнения.
+
+Модуль, который является дорогим для импорта и который содержит только типы,
+используемые для ввода аннотаций, можно безопасно импортировать внутри блока
+if TYPE_CHECKING:. Это предотвращает фактическое ввоз модуля во время
+выполнения; аннотации не подвергаются тщательной оценке (см. PEP 649), поэтому
+использование неопределенных символов в аннотациях безвредно - если вы не
+будете их позже изучать. Ваш инструмент анализа статического типа установит
+TYPE_CHECKING на True во время статического анализа типа, что означает, что
+модуль будет импортирован, и типы будут проверены должным образом во время
+такого анализа.
+
+Использование:
+
+>
+    if TYPE_CHECKING:
+        import expensive_mod
+
+    def fun(arg: expensive_mod.SomeType) -> None:
+        local_var: expensive_mod.AnotherType = other_fun()
+<
+
+Если вам иногда необходимо просматривать аннотации типа во время выполнения,
+которые могут содержать неопределенные символы, используйте
+annotationlib.get_annotations() с параметром format
+annotationlib.Format.STRING или annotationlib.Format.FORWARDREF, чтобы
+безопасно извлекать аннотации без повышения NameError.
+|python-api-annotationlib.get_annotations|
+|python-api-annotationlib.Format.STRING|
+|python-api-annotationlib.Format.FORWARDREF| |python-api-NameError|
+
+Добавлено в версии 3.5.2.
+
+*python-doc-library-typing--deprecated-aliases*
+
+Устаревшие псевдонимы
+
+Этот модуль определяет несколько устаревших псевдонимов для ранее
+существовавших классов стандартной библиотеки. Они были первоначально включены
+в модуль typing для поддержки параметризации этих общих классов с
+использованием []. Однако псевдонимы стали избыточными в Python 3.9, когда
+соответствующие ранее существовавшие классы были расширены для поддержки []
+(см. PEP 585).
+
+Излишние типы обесцениваются по Python 3.9. Однако, хотя псевдонимы могут быть
+удалены в какой-то момент, удаление этих псевдонимов в настоящее время не
+планируется.
+
+Если в какой-то момент будет принято решение удалить эти амортизационные
+псевдонимы, интерпретатор выдаст предупреждение об амортизационном износе по
+меньшей мере для двух выпусков до удаления. Алиасы гарантированно останутся в
+модуле typing без предупреждений об амортизационном износе до по крайней мере
+Python 3.14.
+
+Проверяющие типы рекомендуется помечать использование устаревших типов, если
+программа, которую они проверяют, нацелена на минимальную версию Python 3.9
+или более новую.
+
+*python-doc-library-typing--aliases-to-built-in-types*
+
+Алиазы для встроенных типов
+
+*python-api-typing.Dict*
+
+class typing.Dict(dict, MutableMapping[KT, VT])
+
+Устаревший псевдоним dict.
+|python-api-dict|
+
+Обратите внимание, что для аннотирования аргументов предпочтительно
+использовать абстрактный тип сбора, такой как Mapping, а не использовать dict
+или typing.Dict.
+|python-api-collections.abc.Mapping| |python-api-dict|
+
+Устарело, начиная с версии 3.9: builtins.dict теперь поддерживает подстрочную
+подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-dict| |python-doc-builtins-stdtypes|
+
+*python-api-typing.List*
+
+class typing.List(list, MutableSequence[T])
+
+Устаревший псевдоним list.
+|python-api-list|
+
+Следует отметить, что для аннотирования аргументов предпочтительно
+использовать абстрактный тип сбора, такой как Sequence или Iterable, а не
+использовать list или typing.List.
+|python-api-collections.abc.Sequence| |python-api-collections.abc.Iterable|
+|python-api-list|
+
+Устарело, начиная с версии 3.9: builtins.list теперь поддерживает подстрочную
+подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-list| |python-doc-builtins-stdtypes|
+
+*python-api-typing.Set*
+
+class typing.Set(set, MutableSet[T])
+
+Устаревший псевдоним builtins.set.
+|python-api-set|
+
+Обратите внимание, что для аннотирования аргументов предпочтительно
+использовать абстрактный тип сбора, такой как collections.abc.Set, а не
+использовать set или typing.Set.
+|python-api-collections.abc.Set| |python-api-set| |python-api-typing.Set|
+
+Устарело, начиная с версии 3.9: builtins.set теперь поддерживает подстрочную
+подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-set| |python-doc-builtins-stdtypes|
+
+*python-api-typing.FrozenSet*
+
+class typing.FrozenSet(frozenset, AbstractSet[T_co])
+
+Устаревший псевдоним builtins.frozenset.
+|python-api-frozenset|
+
+Устарело, начиная с версии 3.9: builtins.frozenset теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-frozenset| |python-doc-builtins-stdtypes|
+
+*python-api-typing.Tuple*
+
+typing.Tuple
+
+Устаревший псевдоним для tuple.
+|python-api-tuple|
+
+tuple и Tuple специально встроены в систему типов; см. Аннотирующие трости для
+более подробной информации.
+|python-api-tuple| |python-doc-library-typing--annotating-tuples|
+
+Устарело, начиная с версии 3.9: builtins.tuple теперь поддерживает подстрочную
+подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-tuple| |python-doc-builtins-stdtypes|
+
+*python-api-typing.Type*
+
+class typing.Type(Generic[CT_co])
+
+Устаревший псевдоним type.
+|python-api-type|
+
+См. Тип классовых объектов для получения подробной информации об использовании
+type или typing.Type в аннотациях типов.
+|python-doc-library-typing| |python-api-type|
+
+Добавлено в версии 3.5.2.
+
+Устарело, начиная с версии 3.9: builtins.type теперь поддерживает подстрочную
+подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-type| |python-doc-builtins-stdtypes|
+
+*python-doc-library-typing--aliases-to-types-in-collections*
+
+Алиазы для типов в collections
+|python-api-module-collections|
+
+*python-api-typing.DefaultDict*
+
+class typing.DefaultDict(collections.defaultdict, MutableMapping[KT, VT])
+
+Устаревший псевдоним collections.defaultdict.
+|python-api-collections.defaultdict|
+
+Добавлено в версии 3.5.2.
+
+Устарело, начиная с версии 3.9: collections.defaultdict теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.defaultdict| |python-doc-builtins-stdtypes|
+
+*python-api-typing.OrderedDict*
+
+class typing.OrderedDict(collections.OrderedDict, MutableMapping[KT, VT])
+
+Устаревший псевдоним collections.OrderedDict.
+|python-api-collections.OrderedDict|
+
+Добавлено в версии 3.7.2.
+
+Устарело, начиная с версии 3.9: collections.OrderedDict теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.OrderedDict| |python-doc-builtins-stdtypes|
+
+*python-api-typing.ChainMap*
+
+class typing.ChainMap(collections.ChainMap, MutableMapping[KT, VT])
+
+Устаревший псевдоним collections.ChainMap.
+|python-api-collections.ChainMap|
+
+Добавлено в версии 3.6.1.
+
+Устарело, начиная с версии 3.9: collections.ChainMap теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.ChainMap| |python-doc-builtins-stdtypes|
+
+*python-api-typing.Counter*
+
+class typing.Counter(collections.Counter, Dict[T, int])
+
+Устаревший псевдоним collections.Counter.
+|python-api-collections.Counter|
+
+Добавлено в версии 3.6.1.
+
+Устарело, начиная с версии 3.9: collections.Counter теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.Counter| |python-doc-builtins-stdtypes|
+
+*python-api-typing.Deque*
+
+class typing.Deque(deque, MutableSequence[T])
+
+Устаревший псевдоним collections.deque.
+|python-api-collections.deque|
+
+Добавлено в версии 3.6.1.
+
+Устарело, начиная с версии 3.9: collections.deque теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.deque| |python-doc-builtins-stdtypes|
+
+*python-doc-library-typing--aliases-to-other-concrete-types*
+
+Алиазы на другие конкретные типы
+
+*python-api-typing.Pattern*
+
+class typing.Pattern
+
+*python-api-typing.Match*
+
+class typing.Match
+
+Устаревшие псевдонимы, соответствующие типам возврата от re.compile() и
+re.search().
+|python-api-re.compile| |python-api-re.search|
+
+Эти типы (и соответствующие функции) являются общими по AnyStr. Pattern может
+быть специализирован как Pattern[str] или Pattern[bytes]; Match может быть
+специализирован как Match[str] или Match[bytes].
+|python-api-typing.AnyStr|
+
+Устарело, начиная с версии 3.9: Классы Pattern и Match от re теперь
+поддерживают []. См. PEP 585 и Тип дженериковых алий.
+|python-api-module-re| |python-doc-builtins-stdtypes|
+
+*python-api-typing.Text*
+
+class typing.Text
+
+Устаревший псевдоним для str.
+|python-api-str|
+
+Text обеспечивает прямой совместимый путь для кода Python 2: в Python 2 Text
+является псевдонимом для unicode.
+
+Используйте Text, чтобы указать, что значение должно содержать строку уникод
+таким образом, чтобы она была совместима как с Python 2, так и с Python 3:
+
+>
+    def add_unicode_checkmark(text: Text) -> Text:
+        return text + u' \u2713'
+<
+
+Добавлено в версии 3.5.2.
+
+Устарело, начиная с версии 3.11: Python 2 больше не поддерживается, и
+большинство типовых шашек также больше не поддерживают проверку типа кода
+Python 2.Удаление псевдонима в настоящее время не планируется, но
+пользователям рекомендуется использовать str вместо Text.
+|python-api-str|
+
+*python-doc-library-typing--aliases-to-container-abcs-in-collections-abc*
+
+Алиазы для контейнера ABC в collections.abc
+|python-api-module-collections.abc|
+
+*python-api-typing.AbstractSet*
+
+class typing.AbstractSet(Collection[T_co])
+
+Устаревший псевдоним collections.abc.Set.
+|python-api-collections.abc.Set|
+
+Устарело, начиная с версии 3.9: collections.abc.Set теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.Set| |python-doc-builtins-stdtypes|
+
+*python-api-typing.ByteString*
+
+class typing.ByteString(Sequence[int])
+
+Устаревший псевдоним collections.abc.ByteString.
+|python-api-collections.abc.ByteString|
+
+Используйте isinstance(obj, collections.abc.Buffer) для проверки того,
+реализует ли obj буферный протокол во время выполнения. Для использования в
+аннотациях типа используйте либо Buffer, либо союз, который явно указывает
+типы, поддерживаемые вашим кодом (например, bytes | bytearray | memoryview).
+|python-doc-c-api-buffer| |python-api-collections.abc.Buffer|
+
+Первоначально ByteString должен был быть абстрактным классом, который служил
+бы супертипом как bytes, так и bytearray. Однако, поскольку ABC никогда не
+имел никаких методов, зная, что объект был экземпляром ByteString, на самом
+деле никогда не говорил вам ничего полезного об объекте. Другие
+распространенные типы буферов, такие как memoryview, также никогда не
+понимались как подтипы ByteString (либо во время выполнения, либо с помощью
+статических шашек типа).
+|python-api-bytes| |python-api-bytearray| |python-api-memoryview|
+
+PEP 688 для более подробной информации.
+
+Устарело с версии 3.9, будет удалено в версии 3.17.
+
+*python-api-typing.Collection*
+
+class typing.Collection(Sized, Iterable[T_co], Container[T_co])
+
+Устаревший псевдоним collections.abc.Collection.
+|python-api-collections.abc.Collection|
+
+Добавлено в версии 3.6.
+
+Устарело, начиная с версии 3.9: collections.abc.Collection теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.Collection| |python-doc-builtins-stdtypes|
+
+*python-api-typing.Container*
+
+class typing.Container(Generic[T_co])
+
+Устаревший псевдоним collections.abc.Container.
+|python-api-collections.abc.Container|
+
+Устарело, начиная с версии 3.9: collections.abc.Container теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.Container| |python-doc-builtins-stdtypes|
+
+*python-api-typing.ItemsView*
+
+class typing.ItemsView(MappingView, AbstractSet[tuple[KT_co, VT_co]])
+
+Устаревший псевдоним collections.abc.ItemsView.
+|python-api-collections.abc.ItemsView|
+
+Устарело, начиная с версии 3.9: collections.abc.ItemsView теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.ItemsView| |python-doc-builtins-stdtypes|
+
+*python-api-typing.KeysView*
+
+class typing.KeysView(MappingView, AbstractSet[KT_co])
+
+Устаревший псевдоним collections.abc.KeysView.
+|python-api-collections.abc.KeysView|
+
+Устарело, начиная с версии 3.9: collections.abc.KeysView теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.KeysView| |python-doc-builtins-stdtypes|
+
+*python-api-typing.Mapping*
+
+class typing.Mapping(Collection[KT], Generic[KT, VT_co])
+
+Устаревший псевдоним collections.abc.Mapping.
+|python-api-collections.abc.Mapping|
+
+Устарело, начиная с версии 3.9: collections.abc.Mapping теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.Mapping| |python-doc-builtins-stdtypes|
+
+*python-api-typing.MappingView*
+
+class typing.MappingView(Sized)
+
+Устаревший псевдоним collections.abc.MappingView.
+|python-api-collections.abc.MappingView|
+
+Устарело, начиная с версии 3.9: collections.abc.MappingView теперь
+поддерживает подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.MappingView| |python-doc-builtins-stdtypes|
+
+*python-api-typing.MutableMapping*
+
+class typing.MutableMapping(Mapping[KT, VT])
+
+Устаревший псевдоним collections.abc.MutableMapping.
+|python-api-collections.abc.MutableMapping|
+
+Устарело, начиная с версии 3.9: collections.abc.MutableMapping теперь
+поддерживает подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.MutableMapping| |python-doc-builtins-stdtypes|
+
+*python-api-typing.MutableSequence*
+
+class typing.MutableSequence(Sequence[T])
+
+Устаревший псевдоним collections.abc.MutableSequence.
+|python-api-collections.abc.MutableSequence|
+
+Устарело, начиная с версии 3.9: collections.abc.MutableSequence теперь
+поддерживает подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.MutableSequence| |python-doc-builtins-stdtypes|
+
+*python-api-typing.MutableSet*
+
+class typing.MutableSet(AbstractSet[T])
+
+Устаревший псевдоним collections.abc.MutableSet.
+|python-api-collections.abc.MutableSet|
+
+Устарело, начиная с версии 3.9: collections.abc.MutableSet теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.MutableSet| |python-doc-builtins-stdtypes|
+
+*python-api-typing.Sequence*
+
+class typing.Sequence(Reversible[T_co], Collection[T_co])
+
+Устаревший псевдоним collections.abc.Sequence.
+|python-api-collections.abc.Sequence|
+
+Устарело, начиная с версии 3.9: collections.abc.Sequence теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.Sequence| |python-doc-builtins-stdtypes|
+
+*python-api-typing.ValuesView*
+
+class typing.ValuesView(MappingView, Collection[_VT_co])
+
+Устаревший псевдоним collections.abc.ValuesView.
+|python-api-collections.abc.ValuesView|
+
+Устарело, начиная с версии 3.9: collections.abc.ValuesView теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.ValuesView| |python-doc-builtins-stdtypes|
+
+*python-doc-library-typing--aliases-to-asynchronous-abcs-in-collections-abc*
+
+Алиазы для асинхронных ABC в collections.abc
+|python-api-module-collections.abc|
+
+*python-api-typing.Coroutine*
+
+class typing.Coroutine(Awaitable[ReturnType], Generic[YieldType, SendType,
+ReturnType])
+
+Устаревший псевдоним collections.abc.Coroutine.
+|python-api-collections.abc.Coroutine|
+
+См. Аннотирование генераторов и корутин для получения подробной информации об
+использовании collections.abc.Coroutine и typing.Coroutine в аннотациях типов.
+|python-doc-library-typing--annotating-generators-and-coroutines|
+|python-api-collections.abc.Coroutine|
+
+Добавлено в версии 3.5.3.
+
+Устарело, начиная с версии 3.9: collections.abc.Coroutine теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.Coroutine| |python-doc-builtins-stdtypes|
+
+*python-api-typing.AsyncGenerator*
+
+class typing.AsyncGenerator(AsyncIterator[YieldType], Generic[YieldType,
+SendType])
+
+Устаревший псевдоним collections.abc.AsyncGenerator.
+|python-api-collections.abc.AsyncGenerator|
+
+См. Аннотирование генераторов и корутин для получения подробной информации об
+использовании collections.abc.AsyncGenerator и typing.AsyncGenerator в
+аннотациях типов.
+|python-doc-library-typing--annotating-generators-and-coroutines|
+|python-api-collections.abc.AsyncGenerator|
+
+Добавлено в версии 3.6.1.
+
+Устарело, начиная с версии 3.9: collections.abc.AsyncGenerator теперь
+поддерживает подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.AsyncGenerator| |python-doc-builtins-stdtypes|
+
+Изменено в версии 3.13: Параметр SendType теперь имеет по умолчанию.
+
+*python-api-typing.AsyncIterable*
+
+class typing.AsyncIterable(Generic[T_co])
+
+Устаревший псевдоним collections.abc.AsyncIterable.
+|python-api-collections.abc.AsyncIterable|
+
+Добавлено в версии 3.5.2.
+
+Устарело, начиная с версии 3.9: collections.abc.AsyncIterable теперь
+поддерживает подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.AsyncIterable| |python-doc-builtins-stdtypes|
+
+*python-api-typing.AsyncIterator*
+
+class typing.AsyncIterator(AsyncIterable[T_co])
+
+Устаревший псевдоним collections.abc.AsyncIterator.
+|python-api-collections.abc.AsyncIterator|
+
+Добавлено в версии 3.5.2.
+
+Устарело, начиная с версии 3.9: collections.abc.AsyncIterator теперь
+поддерживает подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.AsyncIterator| |python-doc-builtins-stdtypes|
+
+*python-api-typing.Awaitable*
+
+class typing.Awaitable(Generic[T_co])
+
+Устаревший псевдоним collections.abc.Awaitable.
+|python-api-collections.abc.Awaitable|
+
+Добавлено в версии 3.5.2.
+
+Устарело, начиная с версии 3.9: collections.abc.Awaitable теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.Awaitable| |python-doc-builtins-stdtypes|
+
+*python-doc-library-typing--aliases-to-other-abcs-in-collections-abc*
+
+Алиазы для других ABC в collections.abc
+|python-api-module-collections.abc|
+
+*python-api-typing.Iterable*
+
+class typing.Iterable(Generic[T_co])
+
+Устаревший псевдоним collections.abc.Iterable.
+|python-api-collections.abc.Iterable|
+
+Устарело, начиная с версии 3.9: collections.abc.Iterable теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.Iterable| |python-doc-builtins-stdtypes|
+
+*python-api-typing.Iterator*
+
+class typing.Iterator(Iterable[T_co])
+
+Устаревший псевдоним collections.abc.Iterator.
+|python-api-collections.abc.Iterator|
+
+Устарело, начиная с версии 3.9: collections.abc.Iterator теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.Iterator| |python-doc-builtins-stdtypes|
+
+*python-api-typing.Callable*
+
+typing.Callable
+
+Устаревший псевдоним collections.abc.Callable.
+|python-api-collections.abc.Callable|
+
+См. Аннотация вызывающих объектов для получения подробной информации о том,
+как использовать collections.abc.Callable и typing.Callable в аннотациях
+типов.
+|python-doc-library-typing| |python-api-collections.abc.Callable|
+
+Устарело, начиная с версии 3.9: collections.abc.Callable теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.Callable| |python-doc-builtins-stdtypes|
+
+Изменено в версии 3.10: Callable теперь поддерживает ParamSpec и Concatenate.
+См. PEP 612 для более подробной информации.
+|python-api-typing.ParamSpec| |python-api-typing.Concatenate|
+
+*python-api-typing.Generator*
+
+class typing.Generator(Iterator[YieldType], Generic[YieldType, SendType,
+ReturnType])
+
+Устаревший псевдоним collections.abc.Generator.
+|python-api-collections.abc.Generator|
+
+См. Аннотирование генераторов и корутин для получения подробной информации об
+использовании collections.abc.Generator и typing.Generator в аннотациях типов.
+|python-doc-library-typing--annotating-generators-and-coroutines|
+|python-api-collections.abc.Generator|
+
+Устарело, начиная с версии 3.9: collections.abc.Generator теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.Generator| |python-doc-builtins-stdtypes|
+
+Изменено в версии 3.13: Добавлены значения по умолчанию для типов отправки и
+возврата.
+
+*python-api-typing.Hashable*
+
+class typing.Hashable
+
+Устаревший псевдоним collections.abc.Hashable.
+|python-api-collections.abc.Hashable|
+
+Устарело, начиная с версии 3.12: Используйте collections.abc.Hashable
+напрямую.
+|python-api-collections.abc.Hashable|
+
+*python-api-typing.Reversible*
+
+class typing.Reversible(Iterable[T_co])
+
+Устаревший псевдоним collections.abc.Reversible.
+|python-api-collections.abc.Reversible|
+
+Устарело, начиная с версии 3.9: collections.abc.Reversible теперь поддерживает
+подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-collections.abc.Reversible| |python-doc-builtins-stdtypes|
+
+*python-api-typing.Sized*
+
+class typing.Sized
+
+Устаревший псевдоним collections.abc.Sized.
+|python-api-collections.abc.Sized|
+
+Устарело, начиная с версии 3.12: Используйте collections.abc.Sized напрямую.
+|python-api-collections.abc.Sized|
+
+*python-doc-library-typing--aliases-to-contextlib-abcs*
+
+Отзывы о contextlib ABC
+|python-api-module-contextlib|
+
+*python-api-typing.ContextManager*
+
+class typing.ContextManager(Generic[T_co, ExitT_co])
+
+Устаревший псевдоним contextlib.AbstractContextManager.
+|python-api-contextlib.AbstractContextManager|
+
+Первый параметр типа, T_co, представляет тип, возвращенный методом
+__enter__(). Дополнительный параметр второго типа, ExitT_co, который по
+умолчанию соответствует bool | None, представляет тип, возвращенный методом
+__exit__().
+|python-api-object.__enter__| |python-api-object.__exit__|
+
+Добавлено в версии 3.5.4.
+
+Устарело, начиная с версии 3.9: contextlib.AbstractContextManager теперь
+поддерживает подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-contextlib.AbstractContextManager| |python-doc-builtins-stdtypes|
+
+Изменено в версии 3.13: Добавлен дополнительный параметр второго типа,
+ExitT_co.
+
+*python-api-typing.AsyncContextManager*
+
+class typing.AsyncContextManager(Generic[T_co, AExitT_co])
+
+Устаревший псевдоним contextlib.AbstractAsyncContextManager.
+|python-api-contextlib.AbstractAsyncContextManager|
+
+Первый параметр типа, T_co, представляет тип, возвращенный методом
+__aenter__(). Дополнительный параметр второго типа, AExitT_co, который по
+умолчанию соответствует bool | None, представляет тип, возвращенный методом
+__aexit__().
+|python-api-object.__aenter__| |python-api-object.__aexit__|
+
+Добавлено в версии 3.6.2.
+
+Устарело, начиная с версии 3.9: contextlib.AbstractAsyncContextManager теперь
+поддерживает подстрочную подписку ([]). См. PEP 585 и Тип дженериковых алий.
+|python-api-contextlib.AbstractAsyncContextManager|
+|python-doc-builtins-stdtypes|
+
+Изменено в версии 3.13: Добавлен дополнительный параметр второго типа,
+AExitT_co.
+
+*python-doc-library-typing--deprecation-timeline-of-major-features*
+
+График времени амортизации основных характеристик
+
+Некоторые функции в typing являются амортизированными и могут быть удалены в
+будущей версии Python. В следующей таблице приведены основные амортизации для
+вашего удобства. Это подлежит изменению, и не все амортизации перечислены.
+
+Особенность
+
+Презренный в
+
+Прогнозируемое удаление
+
+PEP/проблема
+
+typing версии стандартных коллекций
+
+3.9
+
+Нерешенный (см. Устаревшие псевдонимы для получения дополнительной информации)
+|python-doc-library-typing--deprecated-aliases|
+
+PEP 585
+
+typing.ByteString
+|python-api-typing.ByteString|
+
+3.9
+
+3.17
+
+gh-91896
+
+typing.Text
+|python-api-typing.Text|
+
+3.11
+
+нерешенный
+
+gh-92332
+
+typing.Hashable и typing.Sized
+|python-api-typing.Hashable| |python-api-typing.Sized|
+
+3.12
+
+нерешенный
+
+gh-94309
+
+typing.TypeAlias
+|python-api-typing.TypeAlias|
+
+3.12
+
+нерешенный
+
+PEP 695
+
+typing.AnyStr
+|python-api-typing.AnyStr|
+
+3.13
+
+3.18
+
+gh-105578
+
+
+vim:tw=78:ts=8:ft=help:norl:

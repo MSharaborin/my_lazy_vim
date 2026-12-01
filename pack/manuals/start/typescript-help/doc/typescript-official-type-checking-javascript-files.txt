@@ -1,0 +1,426 @@
+*typescript-doc-type-checking-javascript-files*
+Type Checking JavaScript Files
+
+TypeScript Handbook. © Microsoft и авторы документации.
+Адаптация в формате Neovim help. См. |typescript-coverage|.
+
+|typescript-help|  |typescript-doc-index|
+
+Вот некоторые заметные различия в том, как проверка работает в файлах `.js`
+по сравнению с файлами `.ts`.
+
+Here are some notable differences on how checking works in `.js` files
+compared to `.ts` files.
+
+Properties are inferred from assignments in class bodies ~
+
+ES2015 не имеет средства для декларирования свойств по классам.Свойства
+динамически присваиваются, как и объектные буквы.
+
+ES2015 does not have a means for declaring properties on classes. Properties
+are dynamically assigned, just like object literals.
+
+In a `.js` file, the compiler infers properties from property assignments
+inside the class body. The type of a property is the type given in the
+constructor, unless it's not defined there, or the type in the constructor
+is undefined or null. In that case, the type is the union of the types of
+all the right-hand values in these assignments. Properties defined in the
+constructor are always assumed to exist, whereas ones defined just in
+methods, getters, or setters are considered optional.
+
+>
+    // @checkJs
+    // @errors: 2322
+    class C {
+      constructor() {
+        this.constructorOnly = 0;
+        this.constructorUnknown = undefined;
+      }
+      method() {
+        this.constructorOnly = false;
+        this.constructorUnknown = "plunkbat"; // ok, constructorUnknown is string | undefined
+        this.methodOnly = "ok"; // ok, but methodOnly could also be undefined
+      }
+      method2() {
+        this.methodOnly = true; // also, ok, methodOnly's type is string | boolean | undefined
+      }
+    }
+<
+
+Если свойства никогда не устанавливаются в корпусе класса, они считаются
+неизвестными. Если в вашем классе есть свойства, которые только считываются,
+добавляются и затем аннотируются в декларации конструктора с JSDoc для
+указания типа. Вам даже не нужно давать значение, если оно будет
+инициализировано позже:
+
+If properties are never set in the class body, they are considered unknown.
+If your class has properties that are only read from, add and then annotate
+a declaration in the constructor with JSDoc to specify the type. You don't
+even have to give a value if it will be initialized later:
+
+>
+    // @checkJs
+    // @errors: 2322
+    class C {
+      constructor() {
+        /** @type {number | undefined} */
+        this.prop = undefined;
+        /** @type {number | undefined} */
+        this.count;
+      }
+    }
+    
+    let c = new C();
+    c.prop = 0; // OK
+    c.count = "string";
+<
+
+Constructor functions are equivalent to classes ~
+
+До ES2015 JavaScript использовал функции конструктора вместо классов.
+Компилятор поддерживает этот шаблон и понимает функции конструктора как
+эквивалентные классам ES2015. Правила вывода свойств, описанные выше,
+работают точно так же.
+
+Before ES2015, JavaScript used constructor functions instead of classes. The
+compiler supports this pattern and understands constructor functions as
+equivalent to ES2015 classes. The property inference rules described above
+work exactly the same way.
+
+>
+    // @checkJs
+    // @errors: 2683 2322
+    function C() {
+      this.constructorOnly = 0;
+      this.constructorUnknown = undefined;
+    }
+    C.prototype.method = function () {
+      this.constructorOnly = false;
+      this.constructorUnknown = "plunkbat"; // OK, the type is string | undefined
+    };
+<
+
+CommonJS modules are supported ~
+
+В файле `.js` TypeScript понимает формат модуля CommonJS. Назначения на
+`exports` и `module.exports` признаются экспортными декларациями.
+Аналогично, вызовы функций `require` признаются импортом модуля. Например:
+
+In a `.js` file, TypeScript understands the CommonJS module format.
+Assignments to `exports` and `module.exports` are recognized as export
+declarations. Similarly, `require` function calls are recognized as module
+imports. For example:
+
+>
+    // same as `import module "fs"`
+    const fs = require("fs");
+    
+    // same as `export function readFile`
+    module.exports.readFile = function (f) {
+      return fs.readFileSync(f);
+    };
+<
+
+Поддержка модуля в JavaScript гораздо более синтаксически простительна, чем
+поддержка модуля TypeScript. Поддерживается большинство комбинаций заданий и
+деклараций.
+
+The module support in JavaScript is much more syntactically forgiving than
+TypeScript's module support. Most combinations of assignments and
+declarations are supported.
+
+Classes, functions, and object literals are namespaces ~
+
+Классы — это пространства имен в файлах `.js`. Это может быть использовано
+для гнездования классов, например:
+
+Classes are namespaces in `.js` files. This can be used to nest classes, for
+example:
+
+>
+    class C {}
+    C.D = class {};
+<
+
+И для пред-кодов ES2015, он может использоваться для имитации статических
+методов:
+
+And, for pre-ES2015 code, it can be used to simulate static methods:
+
+>
+    function Outer() {
+      this.y = 2;
+    }
+    
+    Outer.Inner = function () {
+      this.yy = 2;
+    };
+    
+    Outer.Inner();
+<
+
+Также может использоваться для создания простых пространств имен:
+
+It can also be used to create simple namespaces:
+
+>
+    var ns = {};
+    ns.C = class {};
+    ns.func = function () {};
+    
+    ns;
+<
+
+Допускаются и другие варианты:
+
+Other variants are allowed as well:
+
+>
+    // IIFE
+    var ns = (function (n) {
+      return n || {};
+    })();
+    ns.CONST = 1;
+    
+    // defaulting to global
+    var assign =
+      assign ||
+      function () {
+        // code goes here
+      };
+    assign.extra = 1;
+<
+
+Object literals are open-ended ~
+
+В файле `.ts` буквальный объект, инициализирующий переменную декларацию,
+придает ее тип декларации. Никаких новых членов, которые не были указаны в
+исходном буквальном. Это правило смягчается в файле `.js`; буквальные
+объекты имеют открытый тип (индексная подпись), который позволяет добавлять
+и искать свойства, которые не были определены первоначально. Например:
+
+In a `.ts` file, an object literal that initializes a variable declaration
+gives its type to the declaration. No new members can be added that were not
+specified in the original literal. This rule is relaxed in a `.js` file;
+object literals have an open-ended type (an index signature) that allows
+adding and looking up properties that were not defined originally. For
+instance:
+
+>
+    var obj = { a: 1 };
+    obj.b = 2; // Allowed
+<
+
+Буквальные объекты ведут себя так, как будто у них есть индексная подпись
+`[x:string]: any`, которая позволяет рассматривать их как открытые карты
+вместо закрытых объектов.
+
+Object literals behave as if they have an index signature `[x:string]: any`
+that allows them to be treated as open maps instead of closed objects.
+
+Как и другие специальные проверки JS, это поведение может быть изменено
+путем указания типа JSDoc для переменной.
+
+Like other special JS checking behaviors, this behavior can be changed by
+specifying a JSDoc type for the variable. For example:
+
+>
+    // @checkJs
+    // @errors: 2339
+    /** @type {{a: number}} */
+    var obj = { a: 1 };
+    obj.b = 2;
+<
+
+null, undefined, and empty array initializers are of type any or any[] ~
+
+Любая переменная, параметр или свойство, инициализируемое с нулевым или
+неопределенным, будет иметь тип любого, даже если включены строгие нулевые
+проверки. Любая переменная, параметр или свойство, инициализированное с [],
+будет иметь тип любого [], даже если включены строгие нулевые проверки.
+Единственное исключение - для свойств, которые имеют несколько
+инициализаторов, как описано выше.
+
+Any variable, parameter or property that is initialized with null or
+undefined will have type any, even if strict null checks is turned on. Any
+variable, parameter or property that is initialized with [] will have type
+any[], even if strict null checks is turned on. The only exception is for
+properties that have multiple initializers as described above.
+
+>
+    function Foo(i = null) {
+      if (!i) i = 1;
+      var j = undefined;
+      j = 2;
+      this.l = [];
+    }
+    
+    var foo = new Foo();
+    foo.l.push(foo.i);
+    foo.l.push("end");
+<
+
+Function parameters are optional by default ~
+
+Поскольку в пред-ES2015 JavaScript невозможно указать опциональность по
+параметрам, все параметры функций в файле `.js` считаются опциональными.
+Допускаются вызовы с меньшим количеством аргументов, чем заявленное
+количество параметров.
+
+Since there is no way to specify optionality on parameters in pre-ES2015
+JavaScript, all function parameters in `.js` file are considered optional.
+Calls with fewer arguments than the declared number of parameters are
+allowed.
+
+Важно отметить, что это ошибка, чтобы вызвать функцию с слишком большим
+количеством аргументов.
+
+It is important to note that it is an error to call a function with too many
+arguments.
+
+For instance:
+
+>
+    // @checkJs
+    // @strict: false
+    // @errors: 7006 7006 2554
+    function bar(a, b) {
+      console.log(a + " " + b);
+    }
+    
+    bar(1); // OK, second argument considered optional
+    bar(1, 2);
+    bar(1, 2, 3); // Error, too many arguments
+<
+
+Из этого правила исключаются аннотированные функции JSDoc. Используйте
+синтаксис опциональных параметров JSDoc (`[` `]`) для выражения
+опциональности.
+
+JSDoc annotated functions are excluded from this rule. Use JSDoc optional
+parameter syntax (`[` `]`) to express optionality. e.g.:
+
+>
+    /**
+     * @param {string} [somebody] - Somebody's name.
+     */
+    function sayHello(somebody) {
+      if (!somebody) {
+        somebody = "John Doe";
+      }
+      console.log("Hello " + somebody);
+    }
+    
+    sayHello();
+<
+
+Var-args parameter declaration inferred from use of `arguments` ~
+
+Функция, тело которой имеет ссылку на `arguments`, неявно считается имеющей
+параметр var-arg (т.е. `(...arg: any[]) => any`). Используйте синтаксис
+JSDoc var-arg для указания типа аргументов.
+
+A function whose body has a reference to the `arguments` reference is
+implicitly considered to have a var-arg parameter (i.e. `(...arg: any[]) =>
+any`). Use JSDoc var-arg syntax to specify the type of the arguments.
+
+>
+    /** @param {...number} args */
+    function sum(/* numbers */) {
+      var total = 0;
+      for (var i = 0; i < arguments.length; i++) {
+        total += arguments[i];
+      }
+      return total;
+    }
+<
+
+Unspecified type parameters default to `any` ~
+
+Поскольку в JavaScript нет естественного синтаксиса для указания общих
+параметров типа, неопределенный параметр типа по умолчанию соответствует
+`any`.
+
+Since there is no natural syntax for specifying generic type parameters in
+JavaScript, an unspecified type parameter defaults to `any`.
+
+In extends clause ~
+
+For instance, `React.Component` is defined to have two type parameters,
+`Props` and `State`. In a `.js` file, there is no legal way to specify these
+in the extends clause. By default the type arguments will be `any`:
+
+>
+    import { Component } from "react";
+    
+    class MyComponent extends Component {
+      render() {
+        this.props.b; // Allowed, since this.props is of type any
+      }
+    }
+<
+
+Используйте JSDoc `@augments` для определения типов в явном виде.
+
+Use JSDoc `@augments` to specify the types explicitly. for instance:
+
+>
+    import { Component } from "react";
+    
+    /**
+     * @augments {Component<{a: number}, State>}
+     */
+    class MyComponent extends Component {
+      render() {
+        this.props.b; // Error: b does not exist on {a:number}
+      }
+    }
+<
+
+In JSDoc references ~
+
+Аргумент неопределенного типа в JSDoc по умолчанию для любого:
+
+An unspecified type argument in JSDoc defaults to any:
+
+>
+    /** @type{Array} */
+    var x = [];
+    
+    x.push(1); // OK
+    x.push("string"); // OK, x is of type Array<any>
+    
+    /** @type{Array.<number>} */
+    var y = [];
+    
+    y.push(1); // OK
+    y.push("string"); // Error, string is not assignable to number
+<
+
+In function calls ~
+
+Призыв к общей функции использует аргументы для вывода параметров типа.
+Иногда этот процесс не позволяет сделать вывод о каких-либо типах, главным
+образом из-за отсутствия источников вывода; в этих случаях параметры типа
+будут по умолчанию для `any`.
+
+A call to a generic function uses the arguments to infer the type
+parameters. Sometimes this process fails to infer any types, mainly because
+of lack of inference sources; in these cases, the type parameters will
+default to `any`. For example:
+
+>
+    var p = new Promise((resolve, reject) => {
+      reject();
+    });
+    
+    p; // Promise<any>;
+<
+
+Чтобы узнать все функции, доступные в JSDoc, см. ссылку.
+
+To learn all of the features available in JSDoc, see the reference.
+
+|typescript-doc-jsdoc-reference|
+
+vim:tw=78:ft=help:norl:

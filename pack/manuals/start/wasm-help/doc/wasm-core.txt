@@ -1,0 +1,492 @@
+*wasm-core.txt*                  WebAssembly 3.0 — ядро и WAT
+Оглавление |wasm-help|. Каталог |wasm-instructions|.
+
+==============================================================================
+WAT → WASM → NODE.JS                                    *wasm-start* *wasm-старт*
+
+Создайте файл add.wat в текстовом формате WebAssembly.
+>wat
+    (module
+      (func (export "add") (param $a i32) (param $b i32) (result i32)
+        local.get $a
+        local.get $b
+        i32.add))
+<
+Соберите двоичный модуль и проверьте типы через wasm-tools.
+>sh
+    wasm-tools parse add.wat -o add.wasm
+    wasm-tools validate add.wasm
+<
+Подходит также wat2wasm add.wat -o add.wasm для обычных инструкций
+этого примера. Для возможностей 3.0 обновите инструменты и движок.
+Для выполнения в Node.js создайте run.mjs рядом с add.wasm.
+>javascript
+    import { readFile } from 'node:fs/promises';
+
+    const bytes = await readFile(new URL('./add.wasm', import.meta.url));
+    const { instance } = await WebAssembly.instantiate(bytes);
+    console.log(instance.exports.add(20, 22));
+<
+node run.mjs выводит 42. В Wasm функция получает два i32. Операция
+|wasm-api-local.get| дважды кладёт аргумент на стек, |wasm-api-i32.add|
+снимает оба и кладёт сумму. Возвращаемое значение задано (result i32).
+Для проверки отдельно запустите wasm-tools print add.wasm.
+WAT можно сохранять и проверять без сети с установленными инструментами.
+
+==============================================================================
+МОДУЛИ, ТИПЫ И ПОРЯДОК ИНИЦИАЛИЗАЦИИ              *wasm-module* *wasm-модули*
+
+Модуль объявляет функции, таблицы, память, глобальные переменные,
+сегменты данных и элементов, типы и теги исключений. Импорты связывают
+модуль со средой. Экспорты публикуют выбранные элементы под строковыми
+именами. Неформальный порядок обработки: разбор, валидация типов,
+создание экземпляра, запуск start (если есть), выполнение экспорта.
+
+  i32 / i64    целые с 32/64 битами, знак определяется операцией
+  f32 / f64    IEEE 754, NaN и положительный или отрицательный ноль
+  v128         128 бит для SIMD, интерпретация зависит от инструкции
+  (ref T)      ненулевая ссылка на heap type T
+  (ref null T) ссылка с разрешённым null
+  funcref      краткая запись (ref null func)
+  externref    краткая запись (ref null extern), объект хоста
+  exnref       краткая запись (ref null exn), ссылка на исключение
+
+Функции могут возвращать несколько значений. Одинаковые имена $a
+разрешаются независимо в разных пространствах индексов. Внутри каждого
+пространства импортируемые элементы имеют меньшие индексы, чем
+определённые. Функция start должна иметь сигнатуру [] → [].
+Объявление (start $setup) вызывает её при создании экземпляра.
+Функция с экспортом "_start" по соглашению WASI вызывается из хоста.
+
+Сохраните этот модуль как imports.wat.
+>wat
+    (module
+      (type $unary (func (param i32) (result i32)))
+      (import "env" "twice" (func $twice (type $unary)))
+      (global $last (mut i32) (i32.const 0))
+      (func $setup
+        i32.const 21
+        call $twice
+        global.set $last)
+      (start $setup)
+      (func (export "read") (result i32)
+        global.get $last))
+<
+Соберите как в |wasm-start|. В JS вместо вызова без импортов
+используйте WebAssembly.instantiate(bytes, { env: { twice: n => n * 2 } }).
+instance.exports.read() возвращает 42. Без env или функции twice
+инстанцирование завершается ошибкой TypeError или LinkError в
+зависимости от отсутствующего или неподходящего свойства.
+Для дублирования состояния создавайте новый Instance из Module.
+См. |wasm-api-call|, |wasm-api-global.set|, |wasm-js|.
+
+==============================================================================
+СИНТАКСИС WAT                                            *wasm-wat* *wasm-синтаксис*
+
+Пишутся группы (module …), (func …), (param …), (result …). Имена $name
+локальны для объявления. "name" — строковое имя импорта или экспорта.
+Однострочный комментарий начинается с ;;, вложенный блочный —
+с (; и заканчивается ;). Строковые байты задаются \hh, например \00.
+Допускаются десятичные и шестнадцатеричные литералы с разделителями _.
+В float-литералах встречаются inf, nan, nan:0x… и знак. Для f32/f64
+шестнадцатеричная дробь использует двоичный показатель p, например
+0x1.8p+1 даёт 3.0. Не ставьте _ в начале или в конце числа.
+
+Оба тела функции принимают и возвращают i32.
+>
+    local.get 0  i32.const 2  i32.mul
+    (i32.mul (local.get 0) (i32.const 2))
+<
+В первом варианте порядок задаётся строкой инструкций. Во втором
+сначала выполняются вложенные операнды слева направо, затем i32.mul.
+Приоритета и ассоциативности инфиксных операторов в WAT нет.
+В выражении (i32.sub (i32.const 10) (i32.const 3)) результат 7.
+Эту же форму компилятор канонически превращает в последовательность.
+Для инструкций см. |wasm-instructions|.
+
+КЛЮЧЕВЫЕ ЭЛЕМЕНТЫ ТЕКСТОВОЙ ГРАММАТИКИ ~
+
+Литералы ниже показывают контекст. Фрагменты ссылаются на полные
+модули, которые можно собрать через wasm-tools parse.
+
+  |wasm-keyword-module| |wasm-keyword-type| |wasm-keyword-func|
+  |wasm-keyword-param| |wasm-keyword-result| |wasm-keyword-local|
+  |wasm-keyword-import| |wasm-keyword-export| |wasm-keyword-start|
+  |wasm-keyword-global| |wasm-keyword-mut| |wasm-keyword-memory|
+  |wasm-keyword-table| |wasm-keyword-data| |wasm-keyword-elem|
+  |wasm-keyword-offset| |wasm-keyword-item| |wasm-keyword-declare|
+  |wasm-keyword-align=| |wasm-keyword-offset=| |wasm-keyword-tag|
+  |wasm-keyword-then| |wasm-keyword-ref| |wasm-keyword-null|
+  |wasm-keyword-rec| |wasm-keyword-sub| |wasm-keyword-final|
+  |wasm-keyword-struct| |wasm-keyword-array| |wasm-keyword-field|
+
+module                                                     *wasm-keyword-module*
+    (module (func (export "answer") (result i32) i32.const 42))
+Граница экземпляра. Возможна необязательная метка (module $m …).
+Вызов answer() отдаёт 42 после инстанцирования.
+
+type                                                         *wasm-keyword-type*
+    (type $unary (func (param i32) (result i32)))
+Регистрирует тип. (func (type $unary) …) использует сигнатуру.
+Для call_indirect тип задаёт проверку вызова. См. |wasm-module|.
+
+func                                                         *wasm-keyword-func*
+    (func $g (param i32) (result i32) local.get 0)
+Объявляет функцию, а в описании импорта (func $g (type $t)) её тип.
+В (export "g" (func $g)) выбирает ссылку на функцию. В (elem … func $g)
+перечисляет функции сегмента. В (ref null func) func — heap type.
+
+param                                                       *wasm-keyword-param*
+    (param $n i32)   (param i32 i64)
+Типы параметров функции, тега либо блока. Имя относится к параметру
+определения функции. Параметры блока получают значения со стека.
+
+result                                                     *wasm-keyword-result*
+    (result i32 i64)
+Ожидаемые значения функции или блока в порядке от нижнего к верхнему.
+
+local                                                       *wasm-keyword-local*
+    (local $i i32)
+Локальная переменная функции. Числовая начинается с 0. Для
+недопускающей null ссылки нужно присвоить значение до чтения.
+Процедуры чтения и записи см. |wasm-api-local.get|,
+|wasm-api-local.set| и |wasm-api-local.tee|.
+
+import                                                     *wasm-keyword-import*
+    (import "env" "twice" (func $twice (param i32) (result i32)))
+Требует от хоста значение с сигнатурой. Возможны также inline-форма
+(func $twice (import "env" "twice") …) и описатели table, memory,
+global, tag. См. |wasm-module|.
+
+export                                                     *wasm-keyword-export*
+    (export "read" (func $read))   (func (export "read") …)
+Публикует элемент с уникальным именем для хоста. Для памяти используйте
+(memory (export "memory") 1). См. |wasm-memory|.
+
+start                                                       *wasm-keyword-start*
+    (start $setup)
+Вызывает одну функцию [] → [] при инстанцировании. Её trap может
+сорвать создание Instance. См. |wasm-module|.
+
+global                                                     *wasm-keyword-global*
+    (global $counter (mut i32) (i32.const 0))
+Глобальное состояние конкретного экземпляра, видимое всем функциям.
+Импортируемый global может быть общим для нескольких экземпляров.
+
+mut                                                           *wasm-keyword-mut*
+    (global $g (mut i64) (i64.const 0))   (field (mut i32))
+Разрешает изменение глобальной переменной или поля GC. Для массива
+(array (mut i32)) элементы изменяемы. Без mut запись невалидна.
+
+memory                                                     *wasm-keyword-memory*
+    (memory $buf 1 2)   (memory i64 1 2)
+Линейная память от 1 до 2 страниц. Во втором примере адреса i64.
+В (data (memory $buf) …) выбирает память для активного сегмента.
+См. |wasm-memory|.
+
+table                                                       *wasm-keyword-table*
+    (table $callbacks 3 funcref)
+Таблица ссылок, начальный размер 3, значения null. Допустимы
+максимум и явный тип адресации. В (elem (table $callbacks) …)
+выбирает таблицу назначения. См. |wasm-tables|.
+
+data                                                         *wasm-keyword-data*
+    (data (i32.const 0) "ok")   (data $d "abc")
+Первый сегмент копируется на входе модуля, второй пассивен.
+Копируйте пассивный через memory.init, освобождайте через data.drop.
+См. |wasm-memory|.
+
+elem                                                         *wasm-keyword-elem*
+    (elem (i32.const 0) func $one)
+Инициализирует таблицу, объявляет ссылки или служит источником
+table.init, в зависимости от контекста. См. |wasm-tables|.
+
+offset                                                     *wasm-keyword-offset*
+    (data (offset (i32.const 8)) "a")
+Явный блок вычисления адреса активного сегмента data или elem,
+в примере байт "a" попадёт по адресу 8.
+
+item                                                         *wasm-keyword-item*
+    (elem (i32.const 0) funcref (item (ref.func $one)))
+Явный элемент сегмента со ссылочным выражением. От результата
+выражения требуется тип элемента таблицы.
+
+declare                                                   *wasm-keyword-declare*
+    (elem declare func $one)
+Декларирует доступность ref.func $one, без записи элемента в таблицу.
+
+offset=                                                   *wasm-keyword-offset=*
+    i32.load offset=4
+Добавляет статическое смещение 4 байта к адресу со стека. По
+умолчанию 0. Отличается от (offset …) у сегмента. См. |wasm-memory|.
+
+align=                                                     *wasm-keyword-align=*
+    i32.load align=1
+Заявляет выравнивание 1 байт. Для обычной i32.load значение по
+умолчанию 4. Значение — степень двойки, максимум естественное
+выравнивание операции. Обычная загрузка допускает невыровненный адрес.
+
+tag                                                           *wasm-keyword-tag*
+    (tag $fail (param i32))
+Задаёт тип переносимого значения исключения. Тег можно импортировать
+и экспортировать. Сравнивается идентичность тега. См. |wasm-advanced|.
+
+then                                                         *wasm-keyword-then*
+    (if (local.get 0) (then (call $yes)) (else (call $no)))
+Тело истинной ветви в свёрнутой записи if. Условие i32, 0 — ложь.
+
+ref                                                           *wasm-keyword-ref*
+    (param (ref null $obj))   (result (ref $obj))
+Объявляет тип управляемой ссылки. null разрешает пустое значение.
+Ссылку нельзя трактовать как целочисленный адрес в linear memory.
+
+null                                                         *wasm-keyword-null*
+    (ref null func)
+Часть типа, допускающего пустую ссылку. Для получения значения
+используйте инструкцию ref.null func. См. |wasm-tables|.
+
+rec                                                           *wasm-keyword-rec*
+    (rec (type $node (struct (field (ref null $node)))))
+Группирует взаимно рекурсивные определения типов. В примере поле
+узла хранит ссылку на другой узел или null.
+
+sub                                                           *wasm-keyword-sub*
+    (type $parent (sub (struct (field i32))))
+    (type $child (sub $parent (struct (field i32) (field i64))))
+Открывает группу подтипизации и назначает родительский тип. Проверка
+требует, чтобы дочерний тип был совместим с родительским.
+
+final                                                       *wasm-keyword-final*
+    (type $leaf (sub final (struct)))
+Запрещает новые подтипы от $leaf. Простая форма (type $leaf (struct))
+также объявляет финальный тип.
+
+struct                                                     *wasm-keyword-struct*
+    (type $point (struct (field i32) (field i32)))
+Тип объекта GC с полями фиксированной структуры. См. |wasm-advanced|.
+
+array                                                       *wasm-keyword-array*
+    (type $items (array (mut i32)))
+Тип управляемого массива с одинаковым типом элементов. Размер
+задаётся при создании и проверяется при доступе.
+
+field                                                       *wasm-keyword-field*
+    (field $x (mut i32))   (field i8)
+Тип и имя поля struct. i8 и i16 — компактные типы хранения,
+для чтения применяются варианты _s / _u, выдающие i32.
+
+==============================================================================
+ВЕТВЛЕНИЯ И ЦИКЛЫ                                     *wasm-control* *wasm-циклы*
+
+block и loop имеют метку. br $done для block уходит за end, br $again
+для loop идёт к началу. br_if смотрит i32 на вершине стека. br_table
+снимает селектор i32 и выбирает одну цель или запасную, если индекс
+вне таблицы. У всех целей типы передаваемых значений должны совпадать.
+Ветвь к loop передаёт параметры блока, к block/if — результаты.
+
+Сохраните модуль подсчёта как count.wat.
+>wat
+    (module
+      (func (export "sum_to") (param $n i32) (result i32)
+        (local $sum i32)
+        block $done
+          loop $again
+            local.get $n
+            i32.const 0
+            i32.le_s
+            br_if $done
+            local.get $sum
+            local.get $n
+            i32.add
+            local.set $sum
+            local.get $n
+            i32.const 1
+            i32.sub
+            local.set $n
+            br $again
+          end
+        end
+        local.get $sum))
+<
+В Node.js вызвать instance.exports.sum_to(4) после сборки как в
+|wasm-start|. Результат 10. Для -1 результат 0. Для больших положительных
+значений цикл долгий, а i32 переполняется по модулю 2^32.
+Для скалярного выбора между готовыми значениями используйте select.
+(i32.const 7) (i32.const 9) (i32.const 0) select оставляет 9.
+Обе альтернативы вычисляются заранее. if выбирает исполняемое тело.
+
+См. |wasm-api-block|, |wasm-api-loop|, |wasm-api-br_if|,
+|wasm-api-select|. Структурные else и end — разделители в линейной
+записи. В свёрнутой форме используйте (if … (then …) (else …)).
+
+==============================================================================
+АРИФМЕТИКА И ПРЕОБРАЗОВАНИЯ                             *wasm-numeric* *wasm-числа*
+
+Стековая сигнатура [i32 i32] → [i32] означает два входа, ближайший к
+вершине справа, и один результат. Значения I32/I64 хранят битовый
+шаблон. В i32.div_s битовый шаблон трактуется со знаком, в i32.div_u
+без знака. add/sub/mul отбрасывают биты за шириной результата.
+div_s вызывает trap при делении на 0 и минимального числа на -1.
+rem_s даёт 0 при минимальном числе и -1. Делитель 0 вызывает trap.
+
+  i32/i64 clz, ctz, popcnt      счёт ведущих, хвостовых и единичных битов
+  and, or, xor                 побитовые операции
+  shl, shr_s, shr_u            сдвиги, счётчик берётся по модулю ширины
+  rotl, rotr                   вращение в пределах ширины
+  eq, ne, eqz, lt/gt/le/ge     сравнение, результат i32 0 или 1
+  f32/f64 nearest              ближайшее целое, на половине — к чётному
+  min/max, copysign            выбор предела или перенос знака
+  wrap_i64, extend_i32_s/u     сжатие или знаковое/беззнаковое расширение
+  trunc_f*_s/u                 усекает дробь, trap для NaN и вне диапазона
+  trunc_sat_f*_s/u             ограничивает пределами, NaN превращает в 0
+  convert_i*_s/u               целое → float с округлением при необходимости
+  reinterpret_*                сохраняет биты и меняет тип
+  f32.demote_f64               округление до f32
+  f64.promote_f32              точное расширение обычных чисел f32
+
+Сохраните модуль с числовыми операциями как numbers.wat.
+>wat
+    (module
+      (func (export "quot") (param i32 i32) (result i32)
+        local.get 0 local.get 1 i32.div_s)
+      (func (export "bits") (param i32) (result i32)
+        local.get 0 i32.popcnt)
+      (func (export "inc64") (param i64) (result i64)
+        local.get 0 i64.const 1 i64.add))
+<
+Соберите как в |wasm-start|. Из JS вызов quot(-7,2) даёт -3, bits(15)
+даёт 4, inc64(41n) даёт 42n. quot(1,0) выбрасывает
+WebAssembly.RuntimeError. Аргументы i64 передаются как BigInt.
+IEEE 754: f64.div на ноль возвращает бесконечность или NaN, а
+сравнения с NaN, кроме ne, ложны. На битовое представление NaN
+между платформами не полагайтесь.
+
+==============================================================================
+ЛИНЕЙНАЯ ПАМЯТЬ                                     *wasm-memory* *wasm-память*
+
+Память — массив байтов. Обычная страница Core имеет 65 536 байтов.
+memory32 использует адреса i32, memory64 — i64. Memory.grow или
+memory.grow в WAT добавляет страницы в пределах лимитов среды.
+Инструкция возвращает старое число страниц либо -1, метод JS
+выбрасывает RangeError при невозможности роста. Обновите JS view
+после роста, см. |wasm-api-WebAssembly.Memory|.
+
+Адрес складывается со статическим offset. Доступ вне границ вызывает
+trap даже если прочитана только часть слова. Порядок little-endian.
+Инструкции load8_s/u, load16_s/u читают меньший тип и расширяют его.
+store8/store16 записывают соответствующие младшие биты.
+memory.copy подходит для перекрывающихся диапазонов. memory.fill
+записывает младший байт значения. memory.init копирует из пассивного
+сегмента data, data.drop делает его пустым.
+
+Сохраните модуль с памятью как memory.wat.
+>wat
+    (module
+      (memory (export "memory") 1 2)
+      (data (i32.const 16) "abc")
+      (func (export "sum3") (param $p i32) (result i32)
+        local.get $p i32.load8_u
+        local.get $p i32.load8_u offset=1
+        i32.add
+        local.get $p i32.load8_u offset=2
+        i32.add)
+      (func (export "put") (param $p i32) (param $number i32)
+        local.get $p local.get $number i32.store))
+<
+Соберите и загрузите через |wasm-start|. sum3(16) даёт 294. После
+put(24, 0x12345678) чтение new DataView(memory.buffer).getUint32(24,true)
+даёт 0x12345678. sum3(65535) вызывает trap. Корректный интерфейс
+для недоверенных входов проверяет границы перед вызовом и ограничивает
+максимум памяти. Для UTF-8 кодируйте TextEncoder, выделяйте буфер и
+передавайте адрес и длину в байтах. Память ядра сама по себе не
+владеет файлами. Для них см. |wasm-wasi|.
+
+==============================================================================
+ТАБЛИЦЫ И ССЫЛКИ                                      *wasm-tables* *wasm-таблицы*
+
+Таблица хранит ссылки. Размер задаётся в элементах, а не в байтах.
+call_indirect использует индекс таблицы и ожидаемую сигнатуру.
+Ошибка при выходе за границы, null или несовместимом типе — trap.
+Для типизированного значения на стеке используйте call_ref с
+индексом типа. Обычный call выбирает функцию по индексу модуля.
+
+Сохраните модуль с таблицей как dispatch.wat.
+>wat
+    (module
+      (type $unary (func (param i32) (result i32)))
+      (func $one (type $unary) (param i32) (result i32)
+        local.get 0 i32.const 1 i32.add)
+      (func $two (type $unary) (param i32) (result i32)
+        local.get 0 i32.const 2 i32.add)
+      (table 3 funcref)
+      (elem (i32.const 0) func $one $two)
+      (func (export "dispatch") (param $x i32) (param $at i32) (result i32)
+        local.get $x
+        local.get $at
+        call_indirect (type $unary)))
+<
+dispatch(40,1) выдаёт 42. Вызов dispatch(40,2) приводит к trap из-за
+null, dispatch(40,3) — из-за выхода за границы. table.get и table.set
+работают с одной ссылкой. table.fill, table.copy, table.init
+заполняют или копируют диапазон. elem.drop очищает
+пассивный сегмент. См. |wasm-api-call_indirect|, |wasm-api-ref.null|.
+
+==============================================================================
+SIMD, СБОРКА МУСОРА, ИСКЛЮЧЕНИЯ                   *wasm-advanced* *wasm-расширения*
+
+SIMD: тип v128, раскладки i8x16, i16x8, i32x4, i64x2, f32x4, f64x2.
+В |wasm-api-i32x4.add| четыре независимые суммы по модулю 2^32.
+Сохраните пример работы с полосами SIMD как lanes.wat.
+>wat
+    (module
+      (func (export "lane2") (result i32)
+        v128.const i32x4 10 20 30 40
+        v128.const i32x4 1 2 3 4
+        i32x4.add
+        i32x4.extract_lane 2))
+<
+lane2() выдаёт 33. Номер полосы должен быть допустимым литералом.
+Для загрузки блоков добавьте v128.load и проверяйте остаток массива.
+Relaxed SIMD имеет разрешённые различия результатов, полезные для
+производительности. Для одинакового результата выбирайте точные варианты.
+
+GC: struct.new и array.new создают управляемые объекты. Корни и
+время освобождения определяет среда. Ссылки с несовместимыми типами
+отклоняются валидатором или дают trap при ref.cast. В linear memory
+выделение/освобождение по-прежнему задаёт ABI приложения.
+
+Исключения: throw использует tag и его типы значений. try_table
+перебрасывает управление на метку подходящего catch, catch_ref к
+значениям добавляет ссылку на исключение. Trap (например, недопустимый
+доступ к памяти) отличается от обычного throw и этим механизмом не
+перехватывается. return_call выполняет хвостовой вызов с совместимым
+типом результата вместо накопления кадров. Сохраните advanced.wat.
+>wat
+    (module
+      (type $box (struct (field i32)))
+      (tag $bad (param i32))
+      (func $inner (param $n i32) (result i32)
+        local.get $n
+        struct.new $box
+        struct.get $box 0)
+      (func (export "read_box") (param i32) (result i32)
+        local.get 0
+        return_call $inner)
+      (func (export "caught") (result i32)
+        block $exit (result i32)
+          try_table (catch $bad $exit)
+            i32.const 7
+            throw $bad
+          end
+          i32.const 0
+        end))
+<
+read_box(42) возвращает 42, caught() — 7. Если Node.js выдаёт
+CompileError, сверяйте набор возможностей конкретной версии.
+Поддержка GC, tail calls, memory64 и исключений проверяется
+отдельными модулями. Многопоточность и атомики требуют отдельной
+поддержки shared memory и хоста. Базовые примеры используют
+один поток. WASI Component Model добавляет свой слой WIT над
+Core, см. |wasm-wasi|.
+
+vim:tw=78:ft=help:norl:

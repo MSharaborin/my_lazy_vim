@@ -1,0 +1,420 @@
+*unreal-api.txt*            Unreal Engine 5.8 — статьи C++ и Blueprint
+                                                                       *unreal-api*
+Оглавление |unreal-help|. Все разделы верхнего уровня API Epic перечислены
+в |unreal-cpp-index| и |unreal-bp-index|. Здесь приводятся карточки с
+вызовами, результатами и условиями использования. Объявления других
+членов выбранных классов см. в |unreal-declarations|. Для .Build.cs см.
+|unreal-layout|.
+
+  Engine       |unreal-api-AActor| |unreal-api-UWorld|
+               |unreal-api-UGameplayStatics| |unreal-api-FTimerManager|
+  Core         |unreal-api-TArray| |unreal-api-TMap|
+               |unreal-api-FFileHelper| |unreal-api-UE_LOG|
+  CoreUObject  |unreal-api-NewObject| |unreal-api-TObjectPtr|
+  EnhancedInput |unreal-api-UEnhancedInputComponent.BindAction|
+  UMG          |unreal-api-UUserWidget.AddToViewport|
+  Json         |unreal-api-FJsonSerializer.Deserialize|
+  HTTP         |unreal-api-FHttpModule.CreateRequest|
+               |unreal-api-IHttpRequest.ProcessRequest|
+  Sockets      |unreal-api-ISocketSubsystem.CreateSocket|
+               |unreal-api-FSocket.Send| |unreal-api-FSocket.Recv|
+  Blueprint    |unreal-bp-PrintString| |unreal-bp-SetTimerByEvent|
+
+==============================================================================
+AActor                                                       *unreal-api-AActor*
+
+Engine, "GameFramework/Actor.h". Экземпляр, который существует в уровне.
+Составьте Actor из компонентов и разместите в сцене либо создайте
+через |unreal-api-UWorld.SpawnActor|.
+
+  |unreal-api-AActor.BeginPlay|   Запуск игры для Actor
+  |unreal-api-AActor.Tick|        Обновление с шагом времени
+  |unreal-api-AActor.Destroy|     Удаление из мира
+  |unreal-api-AActor.GetLifetimeReplicatedProps|  Поля для репликации
+  |unreal-members-AActor|        Имена элементов в справочнике Epic
+
+BeginPlay                                          *unreal-api-AActor.BeginPlay*
+
+    virtual void BeginPlay();
+
+Событие начала игровой жизни Actor. Параметров и возвращаемого
+значения нет. Для размещённого объекта срабатывает при начале игры;
+для объекта, созданного в работающем мире, после инициализации.
+Переопределите в классе из |unreal-start|, вызовите Super::BeginPlay()
+и добавьте UE_LOG. Ожидаемый результат — одна строка на экземпляр
+Actor за запуск PIE. Инициализируйте зависимости явно, если порядок
+BeginPlay разных Actor важен. Зависимость может ещё отсутствовать.
+
+Tick                                                     *unreal-api-AActor.Tick*
+
+    virtual void Tick(float DeltaSeconds);
+
+DeltaSeconds — прошедшее игровое время в секундах. Метод возвращает
+void. В конструкторе включите PrimaryActorTick.bCanEverTick. В
+переопределении вызовите Super::Tick(DeltaSeconds). В |unreal-start|
+умножение 90 градусов/сек на DeltaSeconds даёт примерно 90 градусов
+поворота за секунду игры. При отключённом Actor Tick метод не
+вызывается. Для редких работ выбирайте события или таймер.
+
+Destroy                                               *unreal-api-AActor.Destroy*
+
+    bool Destroy(bool bNetForce = false, bool bShouldModifyLevel = true);
+
+Запрашивает удаление Actor, завершение отложено. true означает, что
+удаление принято или уже запланировано. false возможен для Actor,
+который нельзя уничтожить. bNetForce управляет принудительным сетевым
+удалением, bShouldModifyLevel — отметкой изменений уровня в редакторе.
+Вызовите Destroy() в BeginPlay тестового Actor после Super::BeginPlay().
+После начала PIE Actor пропадёт из игрового мира. Для реплицируемого
+объекта вызывайте на сервере, а ссылки проверяйте перед использованием.
+
+GetLifetimeReplicatedProps          *unreal-api-AActor.GetLifetimeReplicatedProps*
+
+    virtual void GetLifetimeReplicatedProps(
+        TArray<FLifetimeProperty>& OutLifetimeProps) const;
+
+Добавляет записи полей в OutLifetimeProps. В override сначала вызовите
+Super, затем DOREPLIFETIME(Класс, Поле) из "Net/UnrealNetwork.h".
+См. полный HelpReplicator в |unreal-replication|. При работающей
+репликации клиент увидит 7. Если Actor не реплицируется или клиенту
+не релевантен, значение по сети не придёт.
+
+==============================================================================
+UWorld                                                       *unreal-api-UWorld*
+
+Engine, "Engine/World.h". Мир текущего сеанса, карты или экземпляра PIE.
+У работающего Actor вызовите GetWorld(). Для кода, пригодного к вызову
+вне игры, обработайте nullptr и учитывайте тип мира.
+
+  |unreal-api-UWorld.SpawnActor|                 Создать Actor
+  |unreal-api-UWorld.LineTraceSingleByChannel|   Найти блокировку луча
+  |unreal-members-UWorld|                       Указатель элементов
+
+SpawnActor                                         *unreal-api-UWorld.SpawnActor*
+
+    template<class T>
+    T* SpawnActor(UClass* Class, const FVector& Location,
+                  const FRotator& Rotation,
+                  const FActorSpawnParameters& SpawnParameters);
+
+Class — класс Actor, T — тип возвращаемого указателя, Location и
+Rotation — мировое преобразование. SpawnParameters задаёт владение,
+политику коллизий и другие условия. Для GetWorld()->SpawnActor<AActor>
+передайте подкласс AActor и FActorSpawnParameters{}. Возвращает Actor
+либо nullptr при отказе, например из-за правила коллизий или класса,
+который нельзя создать. Полный пример |unreal-components|.
+
+LineTraceSingleByChannel             *unreal-api-UWorld.LineTraceSingleByChannel*
+
+    bool LineTraceSingleByChannel(
+        FHitResult& OutHit, const FVector& Start, const FVector& End,
+        ECollisionChannel TraceChannel,
+        const FCollisionQueryParams& Params = FCollisionQueryParams::DefaultQueryParam,
+        const FCollisionResponseParams& ResponseParam = FCollisionResponseParams::DefaultResponseParam
+    ) const;
+
+Start и End — концы отрезка в мировых координатах. TraceChannel выбирает
+канал, Params управляет условиями запроса, ResponseParam задаёт доп.
+настройки ответов канала. При блокировке возвращает true и заполняет
+OutHit. При false не используйте данные как достоверное попадание.
+В |unreal-collision| куб с Block Visibility возвращается в Hit.
+
+==============================================================================
+UGameplayStatics                                   *unreal-api-UGameplayStatics*
+
+Engine, "Kismet/GameplayStatics.h". Статические утилиты для уровня,
+игрового мира, активов и сохранений. Полная демонстрация USaveGame
+и необходимых объявлений в |unreal-savegame|.
+
+  |unreal-api-UGameplayStatics.SaveGameToSlot|
+  |unreal-api-UGameplayStatics.LoadGameFromSlot|
+  |unreal-members-UGameplayStatics|
+
+SaveGameToSlot                       *unreal-api-UGameplayStatics.SaveGameToSlot*
+
+    static bool SaveGameToSlot(USaveGame* SaveGameObject,
+                               const FString& SlotName, int32 UserIndex);
+
+Записывает снимок SaveGameObject для SlotName и UserIndex. true
+означает успешную запись. false — недействительный аргумент или
+сбой платформенного хранилища. SlotName задаёт слот, UserIndex —
+локального пользователя, если платформа это учитывает. Для большого
+слота используйте асинхронную версию. С полем Coins=7 пример выше
+записывает число в HelpDemo, повторная запись заменяет данные слота.
+
+LoadGameFromSlot                   *unreal-api-UGameplayStatics.LoadGameFromSlot*
+
+    static USaveGame* LoadGameFromSlot(const FString& SlotName, int32 UserIndex);
+
+Восстанавливает объект из слота того же пользователя. Возвращает
+nullptr при недоступном слоте или ошибке. Приведите объект через
+Cast<UHelpSave> и проверьте версию формата. Из HelpDemo пример читает
+Coins=7. Для отсутствующего слота предусмотрите исходное состояние.
+
+==============================================================================
+FTimerManager                                         *unreal-api-FTimerManager*
+
+Engine, "TimerManager.h". Планирует callback в контексте мира. У Actor
+получите менеджер через GetWorldTimerManager(). Для очистки по handle
+используйте ClearTimer. Имена элементов см. |unreal-members-FTimerManager|.
+
+SetTimer                                     *unreal-api-FTimerManager.SetTimer*
+
+    template<class UserClass>
+    void SetTimer(FTimerHandle& InOutHandle, UserClass* InObj,
+                  typename FTimerDelegate::TMethodPtr<UserClass> InTimerMethod,
+                  float InRate, bool InbLoop = false, float InFirstDelay = -1.f);
+
+В приведённой перегрузке InObj и InTimerMethod задают метод объекта.
+InRate в секундах, InbLoop выбирает повторение, отрицательная первая
+задержка использует InRate. Заполняет InOutHandle. Повторная установка
+того же handle заменяет timer. InRate <= 0 очищает timer.
+В |unreal-async| вызов с 1.f, true приводит к периодическому Pulse.
+Работайте с FTimerManager на игровом потоке, проверяйте время жизни
+владельца.
+
+==============================================================================
+TArray И TMap                                                *unreal-api-TArray*
+                                                               *unreal-api-TMap*
+
+Core: "Containers/Array.h", "Containers/Map.h". TArray хранит
+последовательность, TMap — пары ключ-значение с хешированием.
+См. |unreal-api-TArray.Add|, |unreal-api-TMap.Find|, |unreal-core|.
+
+Add                                                   *unreal-api-TArray.Add*
+
+    SizeType Add(const ElementType& Item);
+    SizeType Add(ElementType&& Item);
+
+Копирует или перемещает Item в конец и возвращает индекс. Пример в
+функции после #include "CoreMinimal.h":
+>
+    TArray<int32> Scores{4};
+    const auto Index = Scores.Add(7); // Index == 1, Scores[1] == 7
+<
+При расширении меняется выделение, поэтому не сохраняйте указатели на
+элементы между изменениями массива. Add принимает значения совместимого
+типа и не имеет отдельного статуса ошибки.
+
+Find                                                   *unreal-api-TMap.Find*
+
+    ValueType* Find(KeyConstPointerType Key);
+    const ValueType* Find(KeyConstPointerType Key) const;
+
+KeyConstPointerType — тип входного ключа с учётом параметров шаблона.
+У TMap<FName, int32> передайте FName. Метод возвращает указатель либо
+nullptr, если ключ отсутствует. Полный пример |unreal-core|
+показывает поиск 3 монет. Держите указатель только пока операции над
+контейнером не сделали его недействительным.
+
+==============================================================================
+FFileHelper                                             *unreal-api-FFileHelper*
+
+Core, "Misc/FileHelper.h". Чтение и запись обычных файлов. Для
+местоположения используйте FPaths, для больших операций — подходящее
+асинхронное API. См. |unreal-api-FFileHelper.SaveStringToFile|, |unreal-files|.
+
+SaveStringToFile                         *unreal-api-FFileHelper.SaveStringToFile*
+
+    static bool SaveStringToFile(
+        FStringView String, const TCHAR* Filename,
+        EEncodingOptions EncodingOptions = EEncodingOptions::AutoDetect,
+        IFileManager* FileManager = &IFileManager::Get(),
+        uint32 WriteFlags = 0);
+
+String — данные, Filename — имя с путём, EncodingOptions — кодировка,
+FileManager — backend файловых операций, WriteFlags — флаги открытия.
+При стандартных флагах файл перезаписывается. false означает сбой
+создания или записи; проверьте права, родительский каталог и
+платформенный sandbox. Пример |unreal-files| создаёт каталог и после
+успешной записи в UTF-8 читает count=7.
+
+==============================================================================
+UOBJECT И ЛОГИРОВАНИЕ
+
+NewObject                                                 *unreal-api-NewObject*
+
+    template<class T>
+    T* NewObject(UObject* Outer = GetTransientPackage());
+
+Показана перегрузка по умолчанию из "UObject/UObjectGlobals.h".
+Создаёт UObject конкретного допустимого класса. С T=UObject и
+Outer=this результат — новый объект в контексте текущего Actor.
+Функция рассчитана на корректный класс и контекст, нарушения
+инвариантов могут вызвать диагностику. Создайте объект в BeginPlay,
+занесите результат в отслеживаемое поле и проверьте IsValid как в
+|unreal-objects|. Для Actor используйте |unreal-api-UWorld.SpawnActor|.
+
+TObjectPtr                                               *unreal-api-TObjectPtr*
+
+    template<class T> struct TObjectPtr;
+
+CoreUObject, "UObject/ObjectPtr.h". Обёртка ссылки на UObject. Пример:
+>
+    UPROPERTY(Transient)
+    TObjectPtr<UObject> SessionData;
+<
+В отслеживаемом поле UPROPERTY() участвует в GC. Присваивание
+NewObject<UObject>(this) даёт сильную ссылку, присваивание nullptr
+очищает поле. Используйте Get, operator-> и проверку валидности.
+Полное объявление и вызов приведены в |unreal-objects|.
+
+UE_LOG                                                       *unreal-api-UE_LOG*
+
+    UE_LOG(CategoryName, Verbosity, Format, ...)
+
+Core, "Logging/LogMacros.h". Макрос пишет сообщение в выбранную
+категорию. Verbosity — Display, Warning, Error или другой допустимый
+уровень. Format — TCHAR-формат, последующие аргументы соответствуют
+его спецификаторам. Возвращаемого значения нет. Неверный тип формата
+может вызвать ошибку компиляции.
+>
+    #include "CoreMinimal.h"
+
+    void PrintHelpCount(int32 Count)
+    {
+        UE_LOG(LogTemp, Display, TEXT("count=%d"), Count);
+    }
+<
+PrintHelpCount(7) выдаёт count=7 при включённом Display. Для FString
+подставьте %s и *Value. Фильтры вывода и сборки описаны в |unreal-debug|.
+
+==============================================================================
+ВВОД, UMG, JSON И HTTP
+
+BindAction                         *unreal-api-UEnhancedInputComponent.BindAction*
+
+    FEnhancedInputActionEventBinding& BindAction(
+        const UInputAction* Action, ETriggerEvent TriggerEvent,
+        UObject* Object, FName FunctionName);
+
+EnhancedInput, "EnhancedInputComponent.h". Привязывает Action к
+событию и функции Object. FunctionName в данной перегрузке указывает
+UFUNCTION. Есть шаблонные перегрузки с указателем на C++ метод.
+Результат — ссылка на binding. Для удаления храните его GetHandle()
+и вызовите RemoveBindingByHandle. При отсутствии mapping context или
+при незарегистрированном Action обработчик не срабатывает.
+Практический вариант с методом Move(const FInputActionValue&) см.
+в |unreal-input|. См. |unreal-module-EnhancedInput|.
+
+AddToViewport                                *unreal-api-UUserWidget.AddToViewport*
+
+    virtual void AddToViewport(int32 ZOrder = 0);
+
+UMG, "Blueprint/UserWidget.h". Помещает созданный виджет в viewport.
+ZOrder задаёт порядок, большее значение рисуется поверх меньшего.
+Возвращает void. Предварительно создайте виджет с локальным владельцем.
+Если нужен отдельный viewport игрока при split-screen, используйте
+AddToPlayerScreen. В |unreal-presentation| WBP_HelpScore показывает 20.
+При завершении вызовите RemoveFromParent. См. |unreal-members-UUserWidget|.
+
+Deserialize                             *unreal-api-FJsonSerializer.Deserialize*
+
+    template<class CharType>
+    static bool Deserialize(const TSharedRef<TJsonReader<CharType>>& Reader,
+                            TSharedPtr<FJsonObject>& OutObject, EFlags Flags);
+
+Json, "Serialization/JsonSerializer.h". Reader читает поток JSON,
+OutObject принимает корневой объект, Flags влияют на разбор. Стандартный
+вызов Deserialize(Reader, OutObject) использует флаги по умолчанию.
+Возвращает true при разборе объекта, false — при ошибке чтения,
+синтаксиса или неподходящем корне. Для корневого массива используйте
+перегрузку с TArray<TSharedPtr<FJsonValue>>. После разбора проверяйте
+наличие и тип полей. Минимальный round trip в |unreal-json|,
+каталог |unreal-module-Json|.
+
+CreateRequest                             *unreal-api-FHttpModule.CreateRequest*
+
+    TSharedRef<IHttpRequest, ESPMode::ThreadSafe> CreateRequest();
+
+HTTP, "HttpModule.h". FHttpModule::Get().CreateRequest() создаёт запрос
+для активной платформенной реализации. Параметров нет. Настройте
+запрос перед запуском. Результат — общая ссылка, состояние транспорта
+проверяйте по callback. См. |unreal-http|, |unreal-module-HTTP|.
+
+ProcessRequest                         *unreal-api-IHttpRequest.ProcessRequest*
+
+    virtual bool ProcessRequest();
+
+HTTP, "Interfaces/IHttpRequest.h". Начинает запрос с установленными
+URL, методом, заголовками и телом. true означает, что запрос
+запущен на обработку. false означает отказ при запуске. Результат
+проверяйте по OnProcessRequestComplete() и HTTP статусу. В |unreal-http|
+запрос к локальному тестовому файлу показывает его содержимое.
+См. |unreal-members-IHttpRequest|.
+
+==============================================================================
+SOCKETS
+
+CreateSocket                       *unreal-api-ISocketSubsystem.CreateSocket*
+
+    FSocket* CreateSocket(const FName& SocketType,
+                          const FString& SocketDescription,
+                          const FName& ProtocolName);
+
+Sockets, "SocketSubsystem.h". Выберите NAME_Stream или NAME_DGram,
+диагностическое имя и семейство протокола, например IPv4.
+Результат — новый FSocket либо nullptr. В |unreal-sockets| создаётся
+TCP сокет на платформенной подсистеме, затем он закрывается Close и
+освобождается через DestroySocket. См.
+|unreal-members-ISocketSubsystem|, |unreal-module-Sockets|.
+
+Send                                                 *unreal-api-FSocket.Send*
+
+    virtual bool Send(const uint8* Data, int32 Count, int32& BytesSent);
+
+Sockets, "Sockets.h". Data — буфер, Count — число байтов,
+BytesSent — сколько фактически отправлено. false сообщает ошибку,
+например закрытие соединения или отсутствие места в неблокирующем
+сокете. Проверяйте код платформенной ошибки, количество переданных
+байтов и дедлайн повторов. В |unreal-sockets| цикл отправляет шесть
+байтов hello с переводом строки. См. |unreal-members-FSocket|.
+
+Recv                                                 *unreal-api-FSocket.Recv*
+
+    virtual bool Recv(uint8* Data, int32 BufferSize, int32& BytesRead,
+                      ESocketReceiveFlags::Type Flags = ESocketReceiveFlags::None);
+
+Sockets, "Sockets.h". Data — выход, BufferSize — ёмкость,
+BytesRead — число полученных байт, Flags — способ чтения. true
+может означать ноль байтов. При false выясните причину по подсистеме.
+В неблокирующем режиме различайте отсутствие данных и закрытие.
+Для диагностического чтения подключённого сокета из |unreal-sockets|
+возьмите uint8 Buffer[256]; int32 Read = 0; и вызовите
+Socket->Recv(Buffer, UE_ARRAY_COUNT(Buffer), Read) в рабочем потоке,
+после того как вторая сторона отправит байты. Если в nc набрать
+pong и Enter, используйте ровно первые Read байтов, полученные
+за один вызов. Чтение может разбить одну строку между несколькими
+приёмами; собирайте кадр до разделителя или известной длины.
+См. |unreal-members-FSocket|.
+
+==============================================================================
+УЗЛЫ BLUEPRINT
+
+Print String                                           *unreal-bp-PrintString*
+
+Target — Kismet System Library. Входы: In String (String), Print to
+Screen, Print to Log (Boolean), Text Color (Linear Color), Duration
+(секунды), Key (Name). При отрицательном Duration время берётся из
+настроек, непустой Key заменяет предыдущее сообщение с таким ключом.
+Выход Out продолжает исполнение. Узел предназначен для разработки.
+В |unreal-blueprint| печатает 1 после обновления Count.
+См. |unreal-bp-index|.
+
+Set Timer by Event                                 *unreal-bp-SetTimerByEvent*
+
+Target — Kismet System Library. Event задаёт делегат, Time — интервал
+в секундах, Looping — повторение, Max Once Per Frame ограничивает
+вызов за кадр у повторяющегося таймера. Initial Start Delay и Initial
+Start Delay Variance управляют первой задержкой. Return Value —
+Timer Handle для последующей очистки. Time <= 0 очищает связанный
+таймер. Проверьте валидность события и мира.
+
+У Actor соедините Event BeginPlay → Set Timer by Event. Привяжите
+Custom Event Pulse к пину Event. В Pulse вызовите Print String
+с текстом Pulse. Задайте Time=1, Looping=true, сохраните Return
+Value в переменной Timer Handle и вызовите Clear and Invalidate
+Timer by Handle на Event EndPlay. В PIE сообщение повторяется
+примерно раз в секунду. C++ эквивалент в |unreal-async|.
+
+vim:tw=78:ft=help:norl:

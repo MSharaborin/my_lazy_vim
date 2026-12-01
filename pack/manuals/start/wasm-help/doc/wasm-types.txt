@@ -1,0 +1,119 @@
+*wasm-types.txt*           WebAssembly 3.0 — имена типов и варианты catch
+                                                                       *wasm-types*
+Оглавление |wasm-help|. Грамматика |wasm-wat|. Теги и GC |wasm-advanced|.
+
+i32                                                           *wasm-keyword-i32*
+    (param $n i32)    i32.const 42
+32-битное целое. В JS результат может отображаться со знаком. В
+unsigned-проверке операция трактует те же биты как 0…2^32−1.
+
+i64                                                           *wasm-keyword-i64*
+    (param $n i64)    i64.const 42
+64-битное целое. Используйте BigInt в Node.js. В (memory i64 1)
+или (table i64 1 funcref) выбирает 64-битную адресацию.
+
+f32                                                           *wasm-keyword-f32*
+    (result f32)    f32.const 1.5
+Float одинарной точности. Для сужения f64 выберите f32.demote_f64.
+
+f64                                                           *wasm-keyword-f64*
+    (result f64)    f64.const 1.5
+Float двойной точности. Класс JS Number преобразуется в f64.
+Операция f64.add с 1.5 и 2.25 даёт 3.75.
+
+v128                                                         *wasm-keyword-v128*
+    (local $v v128)    v128.const i32x4 10 20 30 40
+Векторный тип шириной 128 бит. i32x4 задаёт раскладку литерала.
+Раскладка становится свойством конкретной операции, см. SIMD-пример
+в |wasm-advanced|. Обычно векторы передают хосту через linear memory.
+
+i8 / i16                                   *wasm-keyword-i8* *wasm-keyword-i16*
+    (type $compact (struct (field i8) (field i16)))
+Компактные поля для GC. Доступ с _s или _u расширяет до i32. Вызывать
+struct.get_s для обычного поля i32 нельзя. Отдельных операндов
+стека типов i8 и i16 нет.
+
+any и anyref                             *wasm-keyword-any* *wasm-keyword-anyref*
+    (param anyref)    (param (ref null any))
+Верх иерархии внутренних значений GC и его nullable-сокращение.
+Инструкция any.convert_extern переводит внешнюю ссылку в эту иерархию.
+
+eq и eqref                                 *wasm-keyword-eq* *wasm-keyword-eqref*
+    (param eqref)    (param (ref null eq))
+Ссылки, подходящие для проверки ref.eq. Пример: два null данного
+типа дают 1 при ref.eq. Тип покрывает i31, структуры и массивы.
+
+i31 и i31ref                             *wasm-keyword-i31* *wasm-keyword-i31ref*
+    (result i31ref)    i32.const 7 ref.i31
+Упакованное значение в пределах 31 бита. i31.get_s или i31.get_u
+читает его с выбранным способом расширения.
+
+structref и arrayref               *wasm-keyword-structref* *wasm-keyword-arrayref*
+    (param structref)    (param arrayref)
+Nullable-типы для структур и массивов. Чтобы обратиться к полям
+конкретной структуры, получите типизированную ссылку через ref.cast.
+Объявления самих типов см. |wasm-keyword-struct| и |wasm-keyword-array|.
+
+funcref                                                   *wasm-keyword-funcref*
+    (table 1 funcref)
+Короткая форма (ref null func). Таблица подходит для call_indirect,
+например в |wasm-tables|.
+
+extern и externref                 *wasm-keyword-extern* *wasm-keyword-externref*
+    (result externref)    ref.null extern
+Ссылки хоста. JS может передавать объект, строку или другое значение
+поддерживаемым импортом. В приведённой форме возвращается null.
+
+exn и exnref                             *wasm-keyword-exn* *wasm-keyword-exnref*
+    (local $saved exnref)
+Хранит ссылку на исключение или null. catch_ref может предоставить
+ссылку для throw_ref. См. |wasm-advanced|.
+
+none и nullref                         *wasm-keyword-none* *wasm-keyword-nullref*
+    (result nullref)    ref.null none
+Нижний heap type внутренней иерархии и его nullable-сокращение.
+Возвращаемое значение по примеру — единственная пустая ссылка.
+
+nofunc и nullfuncref             *wasm-keyword-nofunc* *wasm-keyword-nullfuncref*
+    (result nullfuncref)    ref.null nofunc
+Единственное значение — пустая ссылка в иерархии функций.
+
+noextern и nullexternref     *wasm-keyword-noextern* *wasm-keyword-nullexternref*
+    (result nullexternref)    ref.null noextern
+Единственное значение — пустая ссылка в иерархии внешних ссылок.
+
+noexn и nullexnref                 *wasm-keyword-noexn* *wasm-keyword-nullexnref*
+    (result nullexnref)    ref.null noexn
+Единственное значение — пустая ссылка в иерархии исключений.
+
+i8x16, i16x8, i32x4, i64x2, f32x4 и f64x2 ~
+    *wasm-keyword-i8x16* *wasm-keyword-i16x8* *wasm-keyword-i32x4*
+    *wasm-keyword-i64x2* *wasm-keyword-f32x4* *wasm-keyword-f64x2*
+    v128.const i16x8 1 2 3 4 5 6 7 8
+Литерал для WAT. Число после x задаёт число полос, первая часть
+их тип и ширину. У примера i16x8.extract_lane_u 7 даёт 8.
+
+==============================================================================
+ОБРАБОТЧИКИ try_table
+
+catch                                                       *wasm-keyword-catch*
+    (catch $bad $exit)
+Соответствует тегу $bad. Передаёт значения исключения метке $exit.
+Рабочий caught() из |wasm-advanced| возвращает 7.
+
+catch_ref                                               *wasm-keyword-catch_ref*
+    (catch_ref $bad $exit)
+Соответствует тегу и добавляет в конец значений exnref. Сигнатура
+целевой метки должна включать ссылку. Её можно передать throw_ref.
+
+catch_all                                               *wasm-keyword-catch_all*
+    (catch_all $exit)
+Соответствует любому исключению Wasm. Метка не получает payload.
+Пойманная ветвь может записать общий код ошибки. Trap не ловится.
+
+catch_all_ref                                       *wasm-keyword-catch_all_ref*
+    (catch_all_ref $exit)
+Соответствует любому исключению Wasm и передаёт метке ссылку.
+Это удобно для регистрации общего события и повторного throw_ref.
+
+vim:tw=78:ft=help:norl:

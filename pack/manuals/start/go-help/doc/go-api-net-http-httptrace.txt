@@ -1,0 +1,743 @@
+*go-api-module-net/http/httptrace*
+Пакет net/http/httptrace · Go 1.27.4
+
+|go-help|  |go-api-index|
+
+Пакет httptrace предоставляет механизмы отслеживания событий в клиентских
+запросах HTTP.
+
+Package httptrace provides mechanisms to trace the events within HTTP client
+requests.
+
+СОСТАВ ПАКЕТА ~
+
+  |go-api-net/http/httptrace.ClientTrace|  тип
+  |go-api-net/http/httptrace.ContextClientTrace|  функция
+  |go-api-net/http/httptrace.DNSDoneInfo|  тип
+  |go-api-net/http/httptrace.DNSStartInfo|  тип
+  |go-api-net/http/httptrace.GotConnInfo|  тип
+  |go-api-net/http/httptrace.WithClientTrace|  функция
+  |go-api-net/http/httptrace.WroteRequestInfo|  тип
+
+Пример пакета ~
+
+>
+    package main
+    
+    import (
+        "fmt"
+        "log"
+        "net/http"
+        "net/http/httptrace"
+    )
+    
+    func main() {
+        req, _ := http.NewRequest("GET", "http://localhost", nil)
+        trace := &httptrace.ClientTrace{
+            GotConn: func(connInfo httptrace.GotConnInfo) {
+                fmt.Printf("Got Conn: %+v\n", connInfo)
+            },
+            DNSDone: func(dnsInfo httptrace.DNSDoneInfo) {
+                fmt.Printf("DNS Info: %+v\n", dnsInfo)
+            },
+        }
+        req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
+        _, err := http.DefaultTransport.RoundTrip(req)
+        if err != nil {
+            log.Fatal(err)
+        }
+    }
+<
+
+============================================================================
+*go-api-net/http/httptrace.ClientTrace*
+net/http/httptrace.ClientTrace
+
+Поля и методы ~
+
+|go-api-net/http/httptrace.ClientTrace.ConnectDone|
+|go-api-net/http/httptrace.ClientTrace.ConnectStart|
+|go-api-net/http/httptrace.ClientTrace.DNSDone|
+|go-api-net/http/httptrace.ClientTrace.DNSStart|
+|go-api-net/http/httptrace.ClientTrace.GetConn|
+|go-api-net/http/httptrace.ClientTrace.Got100Continue|
+|go-api-net/http/httptrace.ClientTrace.Got1xxResponse|
+|go-api-net/http/httptrace.ClientTrace.GotConn|
+|go-api-net/http/httptrace.ClientTrace.GotFirstResponseByte|
+|go-api-net/http/httptrace.ClientTrace.PutIdleConn|
+|go-api-net/http/httptrace.ClientTrace.TLSHandshakeDone|
+|go-api-net/http/httptrace.ClientTrace.TLSHandshakeStart|
+|go-api-net/http/httptrace.ClientTrace.Wait100Continue|
+|go-api-net/http/httptrace.ClientTrace.WroteHeaderField|
+|go-api-net/http/httptrace.ClientTrace.WroteHeaders|
+|go-api-net/http/httptrace.ClientTrace.WroteRequest|
+
+В перечне API с Go 1.7.
+
+>
+    type ClientTrace struct {
+        GetConn func(hostPort string)
+    
+        GotConn func(GotConnInfo)
+    
+        PutIdleConn func(err error)
+    
+        GotFirstResponseByte func()
+    
+        Got100Continue func()
+    
+        Got1xxResponse func(code int, header textproto.MIMEHeader) error
+    
+        DNSStart func(DNSStartInfo)
+    
+        DNSDone func(DNSDoneInfo)
+    
+        ConnectStart func(network, addr string)
+    
+        ConnectDone func(network, addr string, err error)
+    
+        TLSHandshakeStart func()
+    
+        TLSHandshakeDone func(tls.ConnectionState, error)
+    
+        WroteHeaderField func(key string, value []string)
+    
+        WroteHeaders func()
+    
+        Wait100Continue func()
+    
+        WroteRequest func(WroteRequestInfo)
+    }
+<
+
+ClientTrace - это набор крючков для запуска на различных этапах исходящего
+запроса HTTP. Любой конкретный крюк может быть nil. Функции могут быть
+вызваны одновременно из разных горутин, а некоторые могут быть вызваны после
+того, как запрос завершен или не выполнен.
+
+ClientTrace is a set of hooks to run at various stages of an outgoing HTTP
+request. Any particular hook may be nil. Functions may be called
+concurrently from different goroutines and some may be called after the
+request has completed or failed.
+
+ClientTrace currently traces a single HTTP request & response during a
+single round trip and has no hooks that span a series of redirected
+requests.
+
+See  for more.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.ClientTrace.ConnectDone*
+net/http/httptrace.ClientTrace.ConnectDone
+
+В перечне API с Go 1.7.
+
+>
+    ConnectDone func(network, addr string, err error)
+<
+
+ConnectDone вызывается, когда завершается набор нового соединения.
+Приведенная ошибка указывает, успешно ли завершено соединение. Если включена
+поддержка net.Dialer.DualStack («Счастливые глазные яблоки»), это может быть
+вызвано несколько раз.
+
+ConnectDone is called when a new connection's Dial completes. The provided
+err indicates whether the connection completed successfully. If
+net.Dialer.DualStack ("Happy Eyeballs") support is enabled, this may be
+called multiple times.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.ClientTrace.ConnectStart*
+net/http/httptrace.ClientTrace.ConnectStart
+
+В перечне API с Go 1.7.
+
+>
+    ConnectStart func(network, addr string)
+<
+
+ConnectStart называется, когда начинается набор нового соединения. Если
+включена поддержка net.Dialer.DualStack (IPv6 «Happy Eyeballs»), это может
+быть названо несколько раз.
+
+ConnectStart is called when a new connection's Dial begins. If
+net.Dialer.DualStack (IPv6 "Happy Eyeballs") support is enabled, this may be
+called multiple times.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.ClientTrace.DNSDone*
+net/http/httptrace.ClientTrace.DNSDone
+
+В перечне API с Go 1.7.
+
+>
+    DNSDone func(DNSDoneInfo)
+<
+
+DNSDone называется, когда заканчивается поиск DNS.
+
+DNSDone is called when a DNS lookup ends.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.ClientTrace.DNSStart*
+net/http/httptrace.ClientTrace.DNSStart
+
+В перечне API с Go 1.7.
+
+>
+    DNSStart func(DNSStartInfo)
+<
+
+DNSStart называется, когда начинается поиск DNS.
+
+DNSStart is called when a DNS lookup begins.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.ClientTrace.GetConn*
+net/http/httptrace.ClientTrace.GetConn
+
+В перечне API с Go 1.7.
+
+>
+    GetConn func(hostPort string)
+<
+
+GetConn вызывается до того, как соединение создается или извлекается из
+праздного пула. hostPort является «хостом:портом» цели или прокси. GetConn
+вызывается, даже если уже имеется праздное кэшированное соединение.
+
+GetConn is called before a connection is created or retrieved from an idle
+pool. The hostPort is the "host:port" of the target or proxy. GetConn is
+called even if there's already an idle cached connection available.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.ClientTrace.Got100Continue*
+net/http/httptrace.ClientTrace.Got100Continue
+
+В перечне API с Go 1.7.
+
+>
+    Got100Continue func()
+<
+
+Got100Continue вызывается, если сервер отвечает на запрос «100 Continue».
+
+Got100Continue is called if the server replies with a "100 Continue"
+response.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.ClientTrace.Got1xxResponse*
+net/http/httptrace.ClientTrace.Got1xxResponse
+
+В перечне API с Go 1.11.
+
+>
+    Got1xxResponse func(code int, header textproto.MIMEHeader) error
+<
+
+Got1xxResponse вызывается для каждого заголовка 1xx информационного ответа,
+возвращаемого до окончательного ответа non-1xx. Got1xxResponse вызывается
+для ответов «100 Continue», даже если также определено Got100Continue. Если
+он возвращает ошибку, запрос клиента прерывается с этим значением ошибки.
+
+Got1xxResponse is called for each 1xx informational response header returned
+before the final non-1xx response. Got1xxResponse is called for "100
+Continue" responses, even if Got100Continue is also defined. If it returns
+an error, the client request is aborted with that error value.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.ClientTrace.GotConn*
+net/http/httptrace.ClientTrace.GotConn
+
+В перечне API с Go 1.7.
+
+>
+    GotConn func(GotConnInfo)
+<
+
+GotConn вызывается после получения успешного соединения. Нет крючка для
+отказа от получения соединения; вместо этого используйте ошибку от
+Transport.RoundTrip.
+
+GotConn is called after a successful connection is obtained. There is no
+hook for failure to obtain a connection; instead, use the error from
+Transport.RoundTrip.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.ClientTrace.GotFirstResponseByte*
+net/http/httptrace.ClientTrace.GotFirstResponseByte
+
+В перечне API с Go 1.7.
+
+>
+    GotFirstResponseByte func()
+<
+
+GotFirstResponseByte вызывается, когда доступен первый байт заголовков
+ответа.
+
+GotFirstResponseByte is called when the first byte of the response headers
+is available.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.ClientTrace.PutIdleConn*
+net/http/httptrace.ClientTrace.PutIdleConn
+
+В перечне API с Go 1.7.
+
+>
+    PutIdleConn func(err error)
+<
+
+PutIdleConn вызывается, когда соединение возвращается в холостой бассейн.
+Если err — nil, соединение успешно возвращается в холостой бассейн. Если err
+— не nil, то это описывает, почему нет. PutIdleConn не вызывается, если
+повторное использование соединения отключено через
+Transport.DisableKeepAlives. PutIdleConn вызывается до того, как вызов
+звонящего Response.Body.Close возвращается. Для HTTP/2 этот крюк в настоящее
+время не используется.
+
+PutIdleConn is called when the connection is returned to the idle pool. If
+err is nil, the connection was successfully returned to the idle pool. If
+err is non-nil, it describes why not. PutIdleConn is not called if
+connection reuse is disabled via Transport.DisableKeepAlives. PutIdleConn is
+called before the caller's Response.Body.Close call returns. For HTTP/2,
+this hook is not currently used.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.ClientTrace.TLSHandshakeDone*
+net/http/httptrace.ClientTrace.TLSHandshakeDone
+
+В перечне API с Go 1.8.
+
+>
+    TLSHandshakeDone func(tls.ConnectionState, error)
+<
+
+TLSHandshakeDone называется после рукопожатия TLS с состоянием соединения
+успешного рукопожатия или ошибкой не nil при отказе рукопожатия.
+
+TLSHandshakeDone is called after the TLS handshake with either the
+successful handshake's connection state, or a non-nil error on handshake
+failure.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.ClientTrace.TLSHandshakeStart*
+net/http/httptrace.ClientTrace.TLSHandshakeStart
+
+В перечне API с Go 1.8.
+
+>
+    TLSHandshakeStart func()
+<
+
+TLSHandshakeStart называется, когда начинается рукопожатие TLS. При
+подключении к сайту HTTPS через прокси-сервер HTTP рукопожатие происходит
+после обработки запроса CONNECT прокси.
+
+TLSHandshakeStart is called when the TLS handshake is started. When
+connecting to an HTTPS site via an HTTP proxy, the handshake happens after
+the CONNECT request is processed by the proxy.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.ClientTrace.Wait100Continue*
+net/http/httptrace.ClientTrace.Wait100Continue
+
+В перечне API с Go 1.7.
+
+>
+    Wait100Continue func()
+<
+
+Wait100Continue вызывается, если в Запросе указано «Ожидать: 100
+-продолжать», и Транспорт написал заголовки запросов, но ожидает «100
+Continue» от сервера перед написанием тела запроса.
+
+Wait100Continue is called if the Request specified "Expect: 100-continue"
+and the Transport has written the request headers but is waiting for "100
+Continue" from the server before writing the request body.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.ClientTrace.WroteHeaderField*
+net/http/httptrace.ClientTrace.WroteHeaderField
+
+В перечне API с Go 1.11.
+
+>
+    WroteHeaderField func(key string, value []string)
+<
+
+WroteHeaderField вызывается после того, как Транспорт написал каждый
+заголовок запроса.В момент этого вызова значения могут быть буферизованы и
+еще не записаны в сеть.
+
+WroteHeaderField is called after the Transport has written each request
+header. At the time of this call the values might be buffered and not yet
+written to the network.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.ClientTrace.WroteHeaders*
+net/http/httptrace.ClientTrace.WroteHeaders
+
+В перечне API с Go 1.7.
+
+>
+    WroteHeaders func()
+<
+
+WroteHeaders вызывается после того, как Transport написал все заголовки
+запросов.
+
+WroteHeaders is called after the Transport has written all request headers.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.ClientTrace.WroteRequest*
+net/http/httptrace.ClientTrace.WroteRequest
+
+В перечне API с Go 1.7.
+
+>
+    WroteRequest func(WroteRequestInfo)
+<
+
+WroteRequest вызывается в результате написания запроса и любым органом. Он
+может быть вызван несколько раз в случае повторных запросов.
+
+WroteRequest is called with the result of writing the request and any body.
+It may be called multiple times in the case of retried requests.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.ContextClientTrace*
+net/http/httptrace.ContextClientTrace
+
+В перечне API с Go 1.7.
+
+>
+    func ContextClientTrace(ctx context.Context) *ClientTrace
+<
+
+ContextClientTrace возвращает ClientTrace, связанный с предоставленным
+контекстом. Если нет, то возвращает nil.
+
+ContextClientTrace returns the ClientTrace associated with the provided
+context. If none, it returns nil.
+
+|go-api-net/http/httptrace.ClientTrace|
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.DNSDoneInfo*
+net/http/httptrace.DNSDoneInfo
+
+Поля и методы ~
+
+|go-api-net/http/httptrace.DNSDoneInfo.Addrs|
+|go-api-net/http/httptrace.DNSDoneInfo.Coalesced|
+|go-api-net/http/httptrace.DNSDoneInfo.Err|
+
+В перечне API с Go 1.7.
+
+>
+    type DNSDoneInfo struct {
+        Addrs []net.IPAddr
+    
+        Err error
+    
+        Coalesced bool
+    }
+<
+
+DNSDoneInfo содержит информацию о результатах поиска DNS.
+
+DNSDoneInfo contains information about the results of a DNS lookup.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.DNSDoneInfo.Addrs*
+net/http/httptrace.DNSDoneInfo.Addrs
+
+В перечне API с Go 1.7.
+
+>
+    Addrs []net.IPAddr
+<
+
+Адреса IPv4 и/или IPv6, найденные в поиске DNS. Содержимое среза не должно
+мутировать.
+
+Addrs are the IPv4 and/or IPv6 addresses found in the DNS lookup. The
+contents of the slice should not be mutated.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.DNSDoneInfo.Coalesced*
+net/http/httptrace.DNSDoneInfo.Coalesced
+
+В перечне API с Go 1.7.
+
+>
+    Coalesced bool
+<
+
+Coalesced - это то, были ли Addrs совместно с другим абонентом, который
+одновременно выполнял тот же поиск DNS.
+
+Coalesced is whether the Addrs were shared with another caller who was doing
+the same DNS lookup concurrently.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.DNSDoneInfo.Err*
+net/http/httptrace.DNSDoneInfo.Err
+
+В перечне API с Go 1.7.
+
+>
+    Err error
+<
+
+Ошибка — это любая ошибка, которая произошла во время поиска DNS.
+
+Err is any error that occurred during the DNS lookup.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.DNSStartInfo*
+net/http/httptrace.DNSStartInfo
+
+Поля и методы ~
+
+|go-api-net/http/httptrace.DNSStartInfo.Host|
+
+В перечне API с Go 1.7.
+
+>
+    type DNSStartInfo struct {
+        Host string
+    }
+<
+
+DNSStartInfo содержит информацию о запросе DNS.
+
+DNSStartInfo contains information about a DNS request.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.DNSStartInfo.Host*
+net/http/httptrace.DNSStartInfo.Host
+
+В перечне API с Go 1.7.
+
+>
+    Host string
+<
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.GotConnInfo*
+net/http/httptrace.GotConnInfo
+
+Поля и методы ~
+
+|go-api-net/http/httptrace.GotConnInfo.Conn|
+|go-api-net/http/httptrace.GotConnInfo.IdleTime|
+|go-api-net/http/httptrace.GotConnInfo.Reused|
+|go-api-net/http/httptrace.GotConnInfo.WasIdle|
+
+В перечне API с Go 1.7.
+
+>
+    type GotConnInfo struct {
+        Conn net.Conn
+    
+        Reused bool
+    
+        WasIdle bool
+    
+        IdleTime time.Duration
+    }
+<
+
+GotConnInfo является аргументом в пользу функции ClientTrace.GotConn и
+содержит информацию о полученной связи.
+
+GotConnInfo is the argument to the ClientTrace.GotConn function and contains
+information about the obtained connection.
+
+|go-api-net/http/httptrace.ClientTrace.GotConn|
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.GotConnInfo.Conn*
+net/http/httptrace.GotConnInfo.Conn
+
+В перечне API с Go 1.7.
+
+>
+    Conn net.Conn
+<
+
+Конн - это соединение, которое было получено. Оно принадлежит http.Transport
+и не должно быть прочитано, написано или закрыто пользователями ClientTrace.
+
+Conn is the connection that was obtained. It is owned by the http.Transport
+and should not be read, written or closed by users of ClientTrace.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.GotConnInfo.IdleTime*
+net/http/httptrace.GotConnInfo.IdleTime
+
+В перечне API с Go 1.7.
+
+>
+    IdleTime time.Duration
+<
+
+IdleTime сообщает, как долго соединение было ранее неактивным, если WasIdle
+является true.
+
+IdleTime reports how long the connection was previously idle, if WasIdle is
+true.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.GotConnInfo.Reused*
+net/http/httptrace.GotConnInfo.Reused
+
+В перечне API с Go 1.7.
+
+>
+    Reused bool
+<
+
+Повторное использование - это когда соединение ранее использовалось для
+другого запроса HTTP.
+
+Reused is whether this connection has been previously used for another HTTP
+request.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.GotConnInfo.WasIdle*
+net/http/httptrace.GotConnInfo.WasIdle
+
+В перечне API с Go 1.7.
+
+>
+    WasIdle bool
+<
+
+WasIdle - это то, было ли это соединение получено из праздного бассейна.
+
+WasIdle is whether this connection was obtained from an idle pool.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.WithClientTrace*
+net/http/httptrace.WithClientTrace
+
+В перечне API с Go 1.7.
+
+>
+    func WithClientTrace(ctx context.Context, trace *ClientTrace) context.Context
+<
+
+WithClientTrace возвращает новый контекст на основе предоставленного
+родительского ctx. HTTP клиентские запросы, сделанные с возвращенным
+контекстом, будут использовать предоставленные крюки-следы, в дополнение к
+любым предыдущим крючкам, зарегистрированным с ctx. Любые крюки,
+определенные в предоставленном следе, будут называться первыми.
+
+WithClientTrace returns a new context based on the provided parent ctx. HTTP
+client requests made with the returned context will use the provided trace
+hooks, in addition to any previous hooks registered with ctx. Any hooks
+defined in the provided trace will be called first.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.WroteRequestInfo*
+net/http/httptrace.WroteRequestInfo
+
+Поля и методы ~
+
+|go-api-net/http/httptrace.WroteRequestInfo.Err|
+
+В перечне API с Go 1.7.
+
+>
+    type WroteRequestInfo struct {
+        Err error
+    }
+<
+
+WroteRequestInfo содержит информацию, предоставленную крюку WroteRequest.
+
+WroteRequestInfo contains information provided to the WroteRequest hook.
+
+Исходник: src/net/http/httptrace/trace.go
+
+============================================================================
+*go-api-net/http/httptrace.WroteRequestInfo.Err*
+net/http/httptrace.WroteRequestInfo.Err
+
+В перечне API с Go 1.7.
+
+>
+    Err error
+<
+
+Ошибка - это любая ошибка, возникающая при написании запроса.
+
+Err is any error encountered while writing the Request.
+
+Исходник: src/net/http/httptrace/trace.go
+
+vim:tw=78:ft=help:norl:

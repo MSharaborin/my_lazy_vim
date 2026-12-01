@@ -1,0 +1,6472 @@
+Rust 1.100.0  |rust-help|  |rust-coverage|
+
+============================================================================
+*rust-api-std::process::abort*
+std::process::abort
+
+Прекращает процесс ненормальным образом.
+
+>
+    pub fn abort() -> !
+<
+
+Terminates the process in an abnormal fashion.
+
+The function will never return and will immediately terminate the current
+process in a platform specific “abnormal” manner. As a consequence, no
+destructors on the current stack or any other thread’s stack will be run,
+Rust IO buffers (eg, from BufWriter) will not be flushed, and C stdio
+buffers will (on most platforms) not be flushed.
+
+This is in contrast to the default behavior of panic! which unwinds the
+current thread’s stack and calls all destructors. When panic="abort" is set,
+either as an argument to rustc or in a crate’s Cargo.toml, panic! and abort
+are similar. However, panic! will still call the panic hook while abort will
+not.
+
+|rust-api-std::panic|  |rust-api-std::panic::set_hook|
+
+If a clean shutdown is needed it is recommended to only call this function
+at a known point where there are no more destructors left to run.
+
+The process’s termination will be similar to that from the C abort()
+function. On Unix, the process will terminate with signal SIGABRT, which
+typically means that the shell prints “Aborted”.
+
+Примеры ~
+
+>
+    use std::process;
+    
+    fn main() {
+        println!("aborting");
+    
+        process::abort();
+    
+        // execution never gets here
+    }
+<
+
+The abort function terminates the process, so the destructor will not get
+run on the example below:
+
+>
+    use std::process;
+    
+    struct HasDrop;
+    
+    impl Drop for HasDrop {
+        fn drop(&mut self) {
+            println!("This will never be printed!");
+        }
+    }
+    
+    fn main() {
+        let _x = HasDrop;
+        process::abort();
+        // the destructor implemented for HasDrop will never get run
+    }
+<
+
+============================================================================
+*rust-api-std::process::abort_immediate*
+std::process::abort_immediate
+
+Прекратить процесс насильственным образом.
+
+>
+    pub fn abort_immediate() -> !
+<
+
+🔬This is a nightly-only experimental API. (abort_immediate #154601)
+
+Terminates the process in a violent fashion.
+
+The function will never return and will immediately terminate the current
+process in a platform specific “abnormal” manner. As a consequence, no
+destructors on the current stack or any other thread’s stack will be run,
+Rust IO buffers (eg, from BufWriter) will not be flushed, and C stdio
+buffers will not be flushed.
+
+Unlike abort, abort_immediate does not attempt to match C abort() or
+otherwise perform a “clean” abort. Instead, it emits code that will crash
+the process with as little overhead as possible, such as a “halt and catch
+fire” style instruction. You should generally prefer using abort instead
+except where the absolute minimum overhead is required.
+
+|rust-api-std::process::abort|
+
+Зависимость от платформы ~
+
+abort_immediate lowers to a trap instruction on most architectures; on some
+architectures it simply lowers to call the unmangled abort function. The
+exact behavior is architecture and system dependent.
+
+On bare-metal (no OS) systems the trap instruction usually causes a hardware
+exception to be raised in a synchronous fashion; hardware exceptions have
+nothing to do with C++ exceptions and are closer in semantics to POSIX
+signals.
+
+On hosted applications (applications running under an OS), the trap
+instruction usually terminates the whole process with an exit code that
+corresponds to SIGILL or equivalent, unless this signal is handled. Other
+signals such as SIGABRT, SIGTRAP, SIGSEGV, and SIGBUS may be produced
+instead, depending on specifics. This is not an exhaustive list.
+
+============================================================================
+*rust-api-std::process::exit*
+std::process::exit
+
+Прекратить текущий процесс с помощью указанного кода выхода.
+
+>
+    pub fn exit(code: i32) -> !
+<
+
+Terminates the current process with the specified exit code.
+
+This function will never return and will immediately terminate the current
+process. The exit code is passed through to the underlying OS and will be
+available for consumption by another process.
+
+Note that because this function never returns, and that it terminates the
+process, no destructors on the current stack or any other thread’s stack
+will be run. If a clean shutdown is needed it is recommended to only call
+this function at a known point where there are no more destructors left to
+run; or, preferably, simply return a type implementing Termination (such as
+ExitCode or Result) from the main function and avoid this function
+altogether:
+
+|rust-api-std::process::Termination|  |rust-api-std::process::ExitCode|
+
+>
+    fn main() -> Result<(), MyError> {
+        // ...
+        Ok(())
+    }
+<
+
+In its current implementation, this function will execute exit handlers
+registered with atexit as well as other platform-specific exit handlers
+(e.g. fini sections of ELF shared objects). This means that Rust requires
+that all exit handlers are safe to execute at any time. In particular, if an
+exit handler cleans up some state that might be concurrently accessed by
+other threads, it is required that the exit handler performs suitable
+synchronization with those threads. (The alternative to this requirement
+would be to not run exit handlers at all, which is considered undesirable.
+Note that returning from main also calls exit, so making exit an unsafe
+operation is not an option.)
+
+Зависимость от платформы ~
+
+Unix: On Unix-like platforms, it is unlikely that all 32 bits of exit will
+be visible to a parent process inspecting the exit code. On most Unix-like
+platforms, only the eight least-significant bits are considered.
+
+For example, the exit code for this example will be 0 on Linux, but 256 on
+Windows:
+
+>
+    use std::process;
+    
+    process::exit(0x0100);
+<
+
+Safe interop with C code ~
+
+On Unix, this function is currently implemented using the exit C function
+exit. As of C23, the C standard does not permit multiple threads to call
+exit concurrently. Rust mitigates this with a lock, but if C code calls
+exit, that can still cause undefined behavior. Note that returning from main
+is equivalent to calling exit.
+
+Therefore, it is undefined behavior to have two concurrent threads perform
+the following without synchronization:
+
+• One thread calls Rust’s exit function or returns from Rust’s main function
+
+• Another thread calls the C function exit or quick_exit, or returns from
+C’s main function
+
+Note that if a binary contains multiple copies of the Rust runtime (e.g.,
+when combining multiple cdylib or staticlib), they each have their own
+separate lock, so from the perspective of code running in one of the Rust
+runtimes, the “outside” Rust code is basically C code, and concurrent exit
+again causes undefined behavior.
+
+Individual C implementations might provide more guarantees than the standard
+and permit concurrent calls to exit; consult the documentation of your C
+implementation for details.
+
+For some of the on-going discussion to make exit thread-safe in C, see:
+
+• Rust issue #126600
+
+• Austin Group Bugzilla (for POSIX)
+
+• GNU C library Bugzilla
+
+============================================================================
+*rust-api-std::process::id*
+std::process::id
+
+Возвращает идентификатор процесса, назначенный OS, связанный с этим
+процессом.
+
+>
+    pub fn id() -> u32
+<
+
+Returns the OS-assigned process identifier associated with this process.
+
+Примеры ~
+
+>
+    use std::process;
+    
+    println!("My pid is {}", process::id());
+<
+
+============================================================================
+*rust-api-module-std::process*
+std::process
+
+Модуль для работы с процессами.
+
+Содержимое модуля ~
+
+A module for working with processes.
+
+This module is mostly concerned with spawning and interacting with child
+processes, but it also provides abort and exit for terminating the current
+process.
+
+|rust-api-std::process::abort|  |rust-api-std::process::exit|
+
+Spawning a process ~
+
+The Command struct is used to configure and spawn processes:
+
+|rust-api-std::process::Command|
+
+>
+    use std::process::Command;
+    
+    let output = Command::new("echo")
+        .arg("Hello world")
+        .output()
+        .expect("echo command should execute successfully");
+    
+    assert_eq!(b"Hello world\n", output.stdout.as_slice());
+<
+
+Several methods on Command, such as spawn or output, can be used to spawn a
+process. In particular, output spawns the child process and waits until the
+process terminates, while spawn will return a Child that represents the
+spawned child process.
+
+|rust-api-std::process::Command|  |rust-api-std::process::Command::spawn|
+|rust-api-std::process::Command::output|  |rust-api-std::process::Child|
+
+Handling I/O ~
+
+The stdout, stdin, and stderr of a child process can be configured by
+passing an Stdio to the corresponding method on Command. Once spawned, they
+can be accessed from the Child. For example, piping output from one command
+into another command can be done like so:
+
+|rust-api-std::process::Command::stdout|
+|rust-api-std::process::Command::stdin|
+|rust-api-std::process::Command::stderr|  |rust-api-std::process::Stdio|
+|rust-api-std::process::Command|  |rust-api-std::process::Child|
+
+>
+    use std::process::{Command, Stdio};
+    
+    // stdout must be configured with `Stdio::piped` in order to use
+    // `echo_child.stdout`
+    let echo_child = Command::new("echo")
+        .arg("Oh no, a tpyo!")
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("echo command should start");
+    
+    // Note that `echo_child` is moved here, but we won't be needing
+    // `echo_child` anymore
+    let echo_out = echo_child.stdout.expect("child stdout should open");
+    
+    let mut sed_child = Command::new("sed")
+        .arg("s/tpyo/typo/")
+        .stdin(Stdio::from(echo_out))
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("sed command should start");
+    
+    let output = sed_child.wait_with_output().expect("wait_with_output on sed should succeed");
+    assert_eq!(b"Oh no, a typo!\n", output.stdout.as_slice());
+<
+
+Note that ChildStderr and ChildStdout implement Read and ChildStdin
+implements Write:
+
+|rust-api-std::process::ChildStderr|  |rust-api-std::process::ChildStdout|
+|rust-api-std::io::Read|  |rust-api-std::process::ChildStdin|
+|rust-api-std::io::Write|
+
+>
+    use std::process::{Command, Stdio};
+    use std::io::Write;
+    
+    let mut child = Command::new("/bin/cat")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("child should start");
+    
+    // If the child process fills its stdout buffer, it may end up
+    // waiting until the parent reads the stdout, and not be able to
+    // read stdin in the meantime, causing a deadlock.
+    // Writing from another thread ensures that stdout is being read
+    // at the same time, avoiding the problem.
+    let mut stdin = child.stdin.take().expect("stdin should be able to be retrieved");
+    std::thread::spawn(move || {
+        stdin.write_all(b"test").expect("writing to stdin should succeed");
+    });
+    
+    let output = child
+        .wait_with_output()
+        .expect("wait_with_output on child should succeed");
+    
+    assert_eq!(b"test", output.stdout.as_slice());
+<
+
+Windows argument splitting ~
+
+On Unix systems arguments are passed to a new process as an array of
+strings, but on Windows arguments are passed as a single commandline string
+and it is up to the child process to parse it into an array. Therefore the
+parent and child processes must agree on how the commandline string is
+encoded.
+
+Most programs use the standard C run-time argv, which in practice results in
+consistent argument handling. However, some programs have their own way of
+parsing the commandline string. In these cases using arg or args may result
+in the child process seeing a different array of arguments than the parent
+process intended.
+
+|rust-api-std::process::Command::arg|
+|rust-api-std::process::Command::args|
+
+Two ways of mitigating this are:
+
+• Validate untrusted input so that only a safe subset is allowed.
+
+• Use raw_arg to build a custom commandline. This bypasses the escaping
+rules used by arg so should be used with due caution.
+
+|rust-api-std::os::windows::process::CommandExt::raw_arg|
+|rust-api-std::process::Command::arg|
+
+cmd.exe and .bat files use non-standard argument parsing and are especially
+vulnerable to malicious input as they may be used to run arbitrary shell
+commands. Untrusted arguments should be restricted as much as possible. For
+examples on handling this see raw_arg.
+
+|rust-api-std::os::windows::process::CommandExt::raw_arg|
+
+Batch file special handling ~
+
+On Windows, Command uses the Windows API function CreateProcessW to spawn
+new processes. An undocumented feature of this function is that when given a
+.bat file as the application to run, it will automatically convert that into
+running cmd.exe /c with the batch file as the next argument.
+
+For historical reasons Rust currently preserves this behavior when using
+Command::new, and escapes the arguments according to cmd.exe rules. Due to
+the complexity of cmd.exe argument handling, it might not be possible to
+safely escape some special characters, and using them will result in an
+error being returned at process spawn. The set of unescapeable special
+characters might change between releases.
+
+|rust-api-std::process::Command::new|
+
+Also note that running batch scripts in this way may be removed in the
+future and so should not be relied upon.
+
+Структуры ~
+
+|rust-api-std::process::Child|
+
+Представление запущенного или выбывшего детского процесса.
+
+Representation of a running or exited child process.
+
+|rust-api-std::process::ChildStderr|
+
+Ручка к шестерену детского процесса.
+
+A handle to a child process’s stderr.
+
+|rust-api-std::process::ChildStdin|
+
+Рукоятка для стандартного ввода (stdin) процесса ребенка.
+
+A handle to a child process’s standard input (stdin).
+
+|rust-api-std::process::ChildStdout|
+
+Рукоятка для стандартного вывода (stdout) процесса ребенка.
+
+A handle to a child process’s standard output (stdout).
+
+|rust-api-std::process::Command|
+
+Процессостроитель, обеспечивающий точный контроль над тем, как должен быть
+создан новый процесс.
+
+A process builder, providing fine-grained control over how a new process
+should be spawned.
+
+|rust-api-std::process::CommandArgs|
+
+Итератор над аргументами команды.
+
+An iterator over the command arguments.
+
+|rust-api-std::process::CommandEnvs|
+
+Итератор переменных командной среды.
+
+An iterator over the command environment variables.
+
+|rust-api-std::process::ExitCode|
+
+Этот тип представляет собой код состояния, который текущий процесс может
+вернуться к своему родителю при нормальном прекращении.
+
+This type represents the status code the current process can return to its
+parent under normal termination.
+
+|rust-api-std::process::ExitStatus|
+
+Описывает результат процесса после его окончания.
+
+Describes the result of a process after it has terminated.
+
+|rust-api-std::process::Output|
+
+Результатом законченного процесса.
+
+The output of a finished process.
+
+|rust-api-std::process::Stdio|
+
+Describes what to do with a standard I/O stream for a child process when
+passed to the stdin, stdout, and stderr methods of Command.
+
+|rust-api-std::process::Command::stdin|
+|rust-api-std::process::Command::stdout|
+|rust-api-std::process::Command::stderr|  |rust-api-std::process::Command|
+
+|rust-api-std::process::CommandResolvedEnvs|
+
+Итератор по полностью разрешенным переменным среды.
+
+An iterator over the fully resolved environment variables.
+
+|rust-api-std::process::ExitStatusError|
+
+Описывает результат процесса после его неудачи
+
+Describes the result of a process after it has failed
+
+Трейты ~
+
+|rust-api-std::process::Termination|
+
+A trait for implementing arbitrary return types in the main function.
+
+Функции ~
+
+|rust-api-std::process::abort|
+
+Прекращает процесс ненормальным образом.
+
+Terminates the process in an abnormal fashion.
+
+|rust-api-std::process::exit|
+
+Прекратить текущий процесс с помощью указанного кода выхода.
+
+Terminates the current process with the specified exit code.
+
+|rust-api-std::process::id|
+
+Возвращает идентификатор процесса, назначенный OS, связанный с этим
+процессом.
+
+Returns the OS-assigned process identifier associated with this process.
+
+|rust-api-std::process::abort_immediate|
+
+Прекратить процесс насильственным образом.
+
+Terminates the process in a violent fashion.
+
+============================================================================
+*rust-api-std::process::Child*
+std::process::Child
+
+Представление запущенного или выбывшего детского процесса.
+
+Связанные элементы ~
+
+|rust-api-std::process::Child::stderr|
+|rust-api-std::process::Child::stdin|
+|rust-api-std::process::Child::stdout|  |rust-api-std::process::Child::id|
+|rust-api-std::process::Child::kill|
+|rust-api-std::process::Child::try_wait|
+|rust-api-std::process::Child::wait|
+|rust-api-std::process::Child::wait_with_output|
+
+>
+    pub struct Child {
+        pub stdin: Option<ChildStdin>,
+        pub stdout: Option<ChildStdout>,
+        pub stderr: Option<ChildStderr>,
+        /* private fields */
+    }
+<
+
+Representation of a running or exited child process.
+
+This structure is used to represent and manage child processes. A child
+process is created via the Command struct, which configures the spawning
+process and can itself be constructed using a builder-style interface.
+
+|rust-api-std::process::Command|
+
+There is no implementation of Drop for child processes, so if you do not
+ensure the Child has exited then it will continue to run, even after the
+Child handle to the child process has gone out of scope.
+
+|rust-api-std::ops::Drop|
+
+Calling wait (or other functions that wrap around it) will make the parent
+process wait until the child has actually exited before continuing.
+
+Warning ~
+
+On some systems, calling wait or similar is necessary for the OS to release
+resources. A process that terminated but has not been waited on is still
+around as a “zombie”. Leaving too many zombies around may exhaust global
+resources (for example process IDs).
+
+The standard library does not automatically wait on child processes (not
+even if the Child is dropped), it is up to the application developer to do
+so. As a consequence, dropping Child handles without waiting on them first
+is not recommended in long-running applications.
+
+Примеры ~
+
+ⓘ
+
+>
+    use std::process::Command;
+    
+    let mut child = Command::new("/bin/cat")
+        .arg("file.txt")
+        .spawn()
+        .expect("child should spawn");
+    
+    let ecode = child.wait().expect("child should be running");
+    
+    assert!(ecode.success());
+<
+
+Поля ~
+
+*rust-api-std::process::Child::stdin*
+Option
+
+ChildStdin
+
+The handle for writing to the child’s standard input (stdin), if it has been
+captured. You might find it helpful to do
+
+ⓘ
+
+>
+    let stdin = child.stdin.take().expect("handle should be present");
+<
+
+to avoid partially moving the child and thus blocking yourself from calling
+functions on child while using stdin.
+
+*rust-api-std::process::Child::stdout*
+Option
+
+ChildStdout
+
+The handle for reading from the child’s standard output (stdout), if it has
+been captured. You might find it helpful to do
+
+ⓘ
+
+>
+    let stdout = child.stdout.take().expect("handle should be present");
+<
+
+to avoid partially moving the child and thus blocking yourself from calling
+functions on child while using stdout.
+
+*rust-api-std::process::Child::stderr*
+Option
+
+ChildStderr
+
+The handle for reading from the child’s standard error (stderr), if it has
+been captured. You might find it helpful to do
+
+ⓘ
+
+>
+    let stderr = child.stderr.take().expect("handle should be present");
+<
+
+to avoid partially moving the child and thus blocking yourself from calling
+functions on child while using stderr.
+
+Реализации ~
+
+impl Child ~
+
+*rust-api-std::process::Child::kill*
+1.0.0
+
+pub fn kill(&mut self) -> Result<()> ~
+
+Если ребенок уже вышел, то Ok (()) возвращается.
+
+Forces the child process to exit. If the child has already exited, Ok(()) is
+returned.
+
+The mapping to ErrorKinds is not part of the compatibility contract of the
+function.
+
+|rust-api-std::io::ErrorKind|
+
+This is equivalent to sending a SIGKILL on Unix platforms.
+
+Примеры ~
+
+>
+    use std::process::Command;
+    
+    let mut command = Command::new("yes");
+    if let Ok(mut child) = command.spawn() {
+        child.kill().expect("process should be killed");
+    } else {
+        println!("yes command didn't start");
+    }
+<
+
+*rust-api-std::process::Child::id*
+1.3.0
+
+pub fn id(&self) -> u32 ~
+
+Возвращает идентификатор процесса, назначенный OS, связанный с этим
+ребенком.
+
+Returns the OS-assigned process identifier associated with this child.
+
+Примеры ~
+
+>
+    use std::process::Command;
+    
+    let mut command = Command::new("ls");
+    if let Ok(child) = command.spawn() {
+        println!("Child's ID is {}", child.id());
+    } else {
+        println!("ls command didn't start");
+    }
+<
+
+*rust-api-std::process::Child::wait*
+1.0.0
+
+pub fn wait(&mut self) -> Result<ExitStatus> ~
+
+Дождется, пока ребенок полностью выйдет, возвращая статус, с которым он
+вышел. Эта функция будет продолжать иметь то же значение возврата после
+того, как она была названа хотя бы один раз.
+
+Waits for the child to exit completely, returning the status that it exited
+with. This function will continue to have the same return value after it has
+been called at least once.
+
+The stdin handle to the child process, if any, will be closed before
+waiting. This helps avoid deadlock: it ensures that the child does not block
+waiting for input from the parent, while the parent waits for the child to
+exit.
+
+Примеры ~
+
+>
+    use std::process::Command;
+    
+    let mut command = Command::new("ls");
+    if let Ok(mut child) = command.spawn() {
+        child.wait().expect("child should be running");
+        println!("Child has finished its execution!");
+    } else {
+        println!("ls command didn't start");
+    }
+<
+
+*rust-api-std::process::Child::try_wait*
+1.18.0
+
+pub fn try_wait(&mut self) -> Result<Option<ExitStatus>> ~
+
+Попытки собрать статус выхода ребенка, если он уже вышел.
+
+Attempts to collect the exit status of the child if it has already exited.
+
+This function will not block the calling thread and will only check to see
+if the child process has exited or not. If the child has exited then on Unix
+the process ID is reaped. This function is guaranteed to repeatedly return a
+successful exit status so long as the child has already exited.
+
+If the child has exited, then Ok(Some(status)) is returned. If the exit
+status is not available at this time then Ok(None) is returned. If an error
+occurs, then that error is returned.
+
+Note that unlike wait, this function will not attempt to drop stdin.
+
+Примеры ~
+
+>
+    use std::process::Command;
+    
+    let mut child = Command::new("ls").spawn()?;
+    
+    match child.try_wait() {
+        Ok(Some(status)) => println!("exited with: {status}"),
+        Ok(None) => {
+            println!("status not ready yet, let's really wait");
+            let res = child.wait();
+            println!("result: {res:?}");
+        }
+        Err(e) => println!("error attempting to wait: {e}"),
+    }
+<
+
+*rust-api-std::process::Child::wait_with_output*
+1.0.0
+
+pub fn wait_with_output(self) -> Result<Output> ~
+
+Одновременно ждет, пока ребенок выйдет и соберет все оставшиеся выходные
+данные на ручках stdout/stderr, возвращая экземпляр Output.
+
+Simultaneously waits for the child to exit and collect all remaining output
+on the stdout/stderr handles, returning an Output instance.
+
+The stdin handle to the child process, if any, will be closed before
+waiting. This helps avoid deadlock: it ensures that the child does not block
+waiting for input from the parent, while the parent waits for the child to
+exit.
+
+By default, stdin, stdout and stderr are inherited from the parent. In order
+to capture the output into this Result<Output> it is necessary to create new
+pipes between parent and child. Use stdout(Stdio::piped()) or
+stderr(Stdio::piped()), respectively.
+
+Примеры ~
+
+ⓘ
+
+>
+    use std::process::{Command, Stdio};
+    
+    let child = Command::new("/bin/cat")
+        .arg("file.txt")
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("child should spawn");
+    
+    let output = child
+        .wait_with_output()
+        .expect("wait_with_output on child should succeed");
+    
+    assert!(output.status.success());
+<
+
+Реализации трейтов ~
+
+1.63.0
+
+impl AsHandle for Child ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+*rust-api-std::process::Child::as_handle*
+fn as_handle(&self) -> BorrowedHandle<'_> ~
+
+Read more
+
+1.2.0
+
+impl AsRawHandle for Child ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+*rust-api-std::process::Child::as_raw_handle*
+fn as_raw_handle(&self) -> RawHandle ~
+
+Read more
+
+impl ChildExt for Child ~
+
+Available on Unix only.
+
+*rust-api-std::process::Child::send_signal*
+fn send_signal(&self, signal: i32) -> Result<()> ~
+
+ ⁇  Это ночной эксперимент API. (unix_send_signal # 141975)
+
+🔬This is a nightly-only experimental API. (unix_send_signal #141975)
+
+Read more
+
+*rust-api-std::process::Child::send_process_group_signal*
+fn send_process_group_signal(&self, signal: i32) -> Result<()> ~
+
+ ⁇  Это ночной эксперимент API. (unix_send_signal # 141975)
+
+🔬This is a nightly-only experimental API. (unix_send_signal #141975)
+
+Read more
+
+*rust-api-std::process::Child::kill_process_group*
+fn kill_process_group(&mut self) -> Result<()> ~
+
+ ⁇  Это ночной эксперимент API. (unix_kill_process_group # 156537)
+
+🔬This is a nightly-only experimental API. (unix_kill_process_group #156537)
+
+Read more
+
+1.100.0
+
+impl ChildExt for Child ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+*rust-api-std::process::Child::main_thread_handle*
+fn main_thread_handle(&self) -> BorrowedHandle<'_> ~
+
+1.16.0
+
+impl Debug for Child ~
+
+*rust-api-std::process::Child::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.63.0
+
+impl From<Child> for OwnedHandle ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+*rust-api-std::process::Child::from*
+fn from(child: Child) -> OwnedHandle ~
+
+Взяла на себя ответственность за процесс ребенка.
+
+Takes ownership of a Child’s process handle.
+
+1.4.0
+
+impl IntoRawHandle for Child ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+*rust-api-std::process::Child::into_raw_handle*
+fn into_raw_handle(self) -> RawHandle ~
+
+Read more
+
+============================================================================
+*rust-api-std::process::ChildStderr*
+std::process::ChildStderr
+
+Ручка к шестерену детского процесса.
+
+>
+    pub struct ChildStderr { /* private fields */ }
+<
+
+A handle to a child process’s stderr.
+
+This struct is used in the stderr field on Child.
+
+|rust-api-std::process::Child::stderr|  |rust-api-std::process::Child|
+
+When an instance of ChildStderr is dropped, the ChildStderr’s underlying
+file handle will be closed.
+
+|rust-api-std::ops::Drop|
+
+Реализации трейтов ~
+
+1.63.0
+
+impl AsFd for ChildStderr ~
+
+Available on Unix only.
+
+*rust-api-std::process::ChildStderr::as_fd*
+fn as_fd(&self) -> BorrowedFd<'_> ~
+
+Доступен только для Hermit или Motor OS или Trusty или Unix или WASI.
+
+Available on Hermit or Motor OS or Trusty or Unix or WASI only.
+
+Read more
+
+1.63.0
+
+impl AsHandle for ChildStderr ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+*rust-api-std::process::ChildStderr::as_handle*
+fn as_handle(&self) -> BorrowedHandle<'_> ~
+
+Read more
+
+1.2.0
+
+impl AsRawFd for ChildStderr ~
+
+Available on Unix only.
+
+*rust-api-std::process::ChildStderr::as_raw_fd*
+fn as_raw_fd(&self) -> RawFd ~
+
+Доступен только для Hermit или Motor OS или Trusty или Unix или WASI.
+
+Available on Hermit or Motor OS or Trusty or Unix or WASI only.
+
+Read more
+
+1.2.0
+
+impl AsRawHandle for ChildStderr ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+*rust-api-std::process::ChildStderr::as_raw_handle*
+fn as_raw_handle(&self) -> RawHandle ~
+
+Read more
+
+1.16.0
+
+impl Debug for ChildStderr ~
+
+*rust-api-std::process::ChildStderr::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.63.0
+
+impl From<ChildStderr> for OwnedFd ~
+
+Available on Unix only.
+
+*rust-api-std::process::ChildStderr::from*
+fn from(child_stderr: ChildStderr) -> OwnedFd ~
+
+Владеет файлом дескриптора ChildStderr.
+
+Takes ownership of a ChildStderr’s file descriptor.
+
+1.63.0
+
+impl From<ChildStderr> for OwnedHandle ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+fn from(child_stderr: ChildStderr) -> OwnedHandle ~
+
+Takes ownership of a ChildStderr’s file handle.
+
+1.20.0
+
+impl From<ChildStderr> for Stdio ~
+
+fn from(child: ChildStderr) -> Stdio ~
+
+Преобразует ChildStderr в Stdio.
+
+Converts a ChildStderr into a Stdio.
+
+|rust-api-std::process::Stdio|
+
+Примеры ~
+
+>
+    use std::process::{Command, Stdio};
+    
+    let reverse = Command::new("rev")
+        .arg("non_existing_file.txt")
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("rev command should start");
+    
+    let cat = Command::new("cat")
+        .arg("-")
+        .stdin(reverse.stderr.unwrap()) // Converted into a Stdio here
+        .output()
+        .expect("cat command should execute successfully");
+    
+    assert_eq!(
+        String::from_utf8_lossy(&cat.stdout),
+        "rev: cannot open non_existing_file.txt: No such file or directory\n"
+    );
+<
+
+1.74.0
+
+impl From<OwnedFd> for ChildStderr ~
+
+Available on Unix only.
+
+Creates a ChildStderr from the provided OwnedFd.
+
+The provided file descriptor must point to a pipe with the CLOEXEC flag set.
+
+fn from(fd: OwnedFd) -> ChildStderr ⓘ ~
+
+1.74.0
+
+impl From<OwnedHandle> for ChildStderr ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+Creates a ChildStderr from the provided OwnedHandle.
+
+The provided handle must be asynchronous, as reading and writing from and to
+it is implemented using asynchronous APIs.
+
+fn from(handle: OwnedHandle) -> ChildStderr ⓘ ~
+
+1.4.0
+
+impl IntoRawFd for ChildStderr ~
+
+Available on Unix only.
+
+*rust-api-std::process::ChildStderr::into_raw_fd*
+fn into_raw_fd(self) -> RawFd ~
+
+Доступен только для Hermit или Motor OS или Trusty или Unix или WASI.
+
+Available on Hermit or Motor OS or Trusty or Unix or WASI only.
+
+Read more
+
+1.4.0
+
+impl IntoRawHandle for ChildStderr ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+*rust-api-std::process::ChildStderr::into_raw_handle*
+fn into_raw_handle(self) -> RawHandle ~
+
+Read more
+
+1.0.0
+
+impl Read for ChildStderr ~
+
+*rust-api-std::process::ChildStderr::read*
+fn read(&mut self, buf: &mut [u8]) -> Result<usize> ~
+
+Read more
+
+*rust-api-std::process::ChildStderr::read_buf*
+fn read_buf(&mut self, buf: BorrowedCursor<'_, u8>) -> Result<()> ~
+
+Это ночной эксперимент API (читай: buf # 78485)
+
+🔬This is a nightly-only experimental API. (read_buf #78485)
+
+Read more
+
+*rust-api-std::process::ChildStderr::read_vectored*
+fn read_vectored(&mut self, bufs: &mut [IoSliceMut<'_>]) -> Result<usize> ~
+
+read
+
+Read more
+
+*rust-api-std::process::ChildStderr::is_read_vectored*
+fn is_read_vectored(&self) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (can_vector # 69941)
+
+🔬This is a nightly-only experimental API. (can_vector #69941)
+
+Read
+
+read_vectored
+
+Read more
+
+*rust-api-std::process::ChildStderr::read_to_end*
+fn read_to_end(&mut self, buf: &mut Vec<u8>) -> Result<usize> ~
+
+buf
+
+Read more
+
+*rust-api-std::process::ChildStderr::read_to_string*
+1.0.0
+
+fn read_to_string(&mut self, buf: &mut String) -> Result<usize, Error> ~
+
+buf
+
+Read more
+
+*rust-api-std::process::ChildStderr::read_exact*
+1.6.0
+
+fn read_exact(&mut self, buf: &mut [u8]) -> Result<(), Error> ~
+
+buf
+
+Read more
+
+*rust-api-std::process::ChildStderr::read_buf_exact*
+fn read_buf_exact( &mut self, cursor: BorrowedCursor<'_, u8>, ) -> Result<(), Error> ~
+
+Это ночной эксперимент API (читай: buf # 78485)
+
+🔬This is a nightly-only experimental API. (read_buf #78485)
+
+cursor
+
+Read more
+
+*rust-api-std::process::ChildStderr::by_ref*
+1.0.0
+
+fn by_ref(&mut self) -> &mut Selfwhere Self: Sized, ~
+
+Read
+
+Read more
+
+*rust-api-std::process::ChildStderr::bytes*
+1.0.0
+
+fn bytes(self) -> Bytes<Self> ⓘwhere Self: Sized, ~
+
+Read
+
+Iterator
+
+Read more
+
+*rust-api-std::process::ChildStderr::chain*
+1.0.0
+
+fn chain<R>(self, next: R) -> Chain<Self, R> ⓘwhere R: Read, Self: Sized, ~
+
+Read more
+
+*rust-api-std::process::ChildStderr::take*
+1.0.0
+
+fn take(self, limit: u64) -> Take<Self> ⓘwhere Self: Sized, ~
+
+limit
+
+Read more
+
+*rust-api-std::process::ChildStderr::read_array*
+fn read_array<const N: usize>(&mut self) -> Result<[u8; N], Error>where Self: Sized, ~
+
+Это ночной эксперимент API (читай: #148848)
+
+🔬This is a nightly-only experimental API. (read_array #148848)
+
+Read more
+
+*rust-api-std::process::ChildStderr::read_le*
+fn read_le<T>(&mut self) -> Result<T, Error>where T: FromEndianBytes, Self: Sized, ~
+
+Это ночной эксперимент API (читай: # 156984)
+
+🔬This is a nightly-only experimental API. (read_le #156984)
+
+Read more
+
+*rust-api-std::process::ChildStderr::read_be*
+fn read_be<T>(&mut self) -> Result<T, Error>where T: FromEndianBytes, Self: Sized, ~
+
+Это ночной эксперимент API (читай: # 156984)
+
+🔬This is a nightly-only experimental API. (read_le #156984)
+
+Read more
+
+============================================================================
+*rust-api-std::process::ChildStdin*
+std::process::ChildStdin
+
+Рукоятка для стандартного ввода (stdin) процесса ребенка.
+
+>
+    pub struct ChildStdin { /* private fields */ }
+<
+
+A handle to a child process’s standard input (stdin).
+
+This struct is used in the stdin field on Child.
+
+|rust-api-std::process::Child::stdin|  |rust-api-std::process::Child|
+
+When an instance of ChildStdin is dropped, the ChildStdin’s underlying file
+handle will be closed. If the child process was blocked on input prior to
+being dropped, it will become unblocked after dropping.
+
+|rust-api-std::ops::Drop|
+
+Реализации трейтов ~
+
+1.63.0
+
+impl AsFd for ChildStdin ~
+
+Available on Unix only.
+
+*rust-api-std::process::ChildStdin::as_fd*
+fn as_fd(&self) -> BorrowedFd<'_> ~
+
+Доступен только для Hermit или Motor OS или Trusty или Unix или WASI.
+
+Available on Hermit or Motor OS or Trusty or Unix or WASI only.
+
+Read more
+
+1.63.0
+
+impl AsHandle for ChildStdin ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+*rust-api-std::process::ChildStdin::as_handle*
+fn as_handle(&self) -> BorrowedHandle<'_> ~
+
+Read more
+
+1.2.0
+
+impl AsRawFd for ChildStdin ~
+
+Available on Unix only.
+
+*rust-api-std::process::ChildStdin::as_raw_fd*
+fn as_raw_fd(&self) -> RawFd ~
+
+Доступен только для Hermit или Motor OS или Trusty или Unix или WASI.
+
+Available on Hermit or Motor OS or Trusty or Unix or WASI only.
+
+Read more
+
+1.2.0
+
+impl AsRawHandle for ChildStdin ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+*rust-api-std::process::ChildStdin::as_raw_handle*
+fn as_raw_handle(&self) -> RawHandle ~
+
+Read more
+
+1.16.0
+
+impl Debug for ChildStdin ~
+
+*rust-api-std::process::ChildStdin::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.63.0
+
+impl From<ChildStdin> for OwnedFd ~
+
+Available on Unix only.
+
+*rust-api-std::process::ChildStdin::from*
+fn from(child_stdin: ChildStdin) -> OwnedFd ~
+
+Владеет файлом дескриптора ChildStdin.
+
+Takes ownership of a ChildStdin’s file descriptor.
+
+1.63.0
+
+impl From<ChildStdin> for OwnedHandle ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+fn from(child_stdin: ChildStdin) -> OwnedHandle ~
+
+Takes ownership of a ChildStdin’s file handle.
+
+1.20.0
+
+impl From<ChildStdin> for Stdio ~
+
+fn from(child: ChildStdin) -> Stdio ~
+
+Converts a ChildStdin into a Stdio.
+
+|rust-api-std::process::Stdio|
+
+Примеры ~
+
+ChildStdin will be converted to Stdio using Stdio::from under the hood.
+
+>
+    use std::process::{Command, Stdio};
+    
+    let reverse = Command::new("rev")
+        .stdin(Stdio::piped())
+        .spawn()
+        .expect("rev command should start");
+    
+    let _echo = Command::new("echo")
+        .arg("Hello, world!")
+        .stdout(reverse.stdin.unwrap()) // Converted into a Stdio here
+        .output()
+        .expect("echo command should execute successfully");
+    
+    // "!dlrow ,olleH" echoed to console
+<
+
+1.74.0
+
+impl From<OwnedFd> for ChildStdin ~
+
+Available on Unix only.
+
+Creates a ChildStdin from the provided OwnedFd.
+
+The provided file descriptor must point to a pipe with the CLOEXEC flag set.
+
+fn from(fd: OwnedFd) -> ChildStdin ⓘ ~
+
+1.74.0
+
+impl From<OwnedHandle> for ChildStdin ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+Creates a ChildStdin from the provided OwnedHandle.
+
+The provided handle must be asynchronous, as reading and writing from and to
+it is implemented using asynchronous APIs.
+
+fn from(handle: OwnedHandle) -> ChildStdin ⓘ ~
+
+1.4.0
+
+impl IntoRawFd for ChildStdin ~
+
+Available on Unix only.
+
+*rust-api-std::process::ChildStdin::into_raw_fd*
+fn into_raw_fd(self) -> RawFd ~
+
+Доступен только для Hermit или Motor OS или Trusty или Unix или WASI.
+
+Available on Hermit or Motor OS or Trusty or Unix or WASI only.
+
+Read more
+
+1.4.0
+
+impl IntoRawHandle for ChildStdin ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+*rust-api-std::process::ChildStdin::into_raw_handle*
+fn into_raw_handle(self) -> RawHandle ~
+
+Read more
+
+1.0.0
+
+impl Write for ChildStdin ~
+
+*rust-api-std::process::ChildStdin::write*
+fn write(&mut self, buf: &[u8]) -> Result<usize> ~
+
+Read more
+
+*rust-api-std::process::ChildStdin::write_vectored*
+fn write_vectored(&mut self, bufs: &[IoSlice<'_>]) -> Result<usize> ~
+
+write
+
+Read more
+
+*rust-api-std::process::ChildStdin::is_write_vectored*
+fn is_write_vectored(&self) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (can_vector # 69941)
+
+🔬This is a nightly-only experimental API. (can_vector #69941)
+
+Write
+
+write_vectored
+
+Read more
+
+*rust-api-std::process::ChildStdin::flush*
+fn flush(&mut self) -> Result<()> ~
+
+Read more
+
+*rust-api-std::process::ChildStdin::write_all*
+1.0.0
+
+fn write_all(&mut self, buf: &[u8]) -> Result<(), Error> ~
+
+Read more
+
+*rust-api-std::process::ChildStdin::write_all_vectored*
+fn write_all_vectored(&mut self, bufs: &mut [IoSlice<'_>]) -> Result<(), Error> ~
+
+ ⁇  Это ночной эксперимент API. (письмо_all_vectored # 70436)
+
+🔬This is a nightly-only experimental API. (write_all_vectored #70436)
+
+Read more
+
+*rust-api-std::process::ChildStdin::write_fmt*
+1.0.0
+
+fn write_fmt(&mut self, args: Arguments<'_>) -> Result<(), Error> ~
+
+Read more
+
+*rust-api-std::process::ChildStdin::by_ref*
+1.0.0
+
+fn by_ref(&mut self) -> &mut Selfwhere Self: Sized, ~
+
+Write
+
+Read more
+
+1.48.0
+
+impl Write for &ChildStdin ~
+
+fn write(&mut self, buf: &[u8]) -> Result<usize> ~
+
+Read more
+
+fn write_vectored(&mut self, bufs: &[IoSlice<'_>]) -> Result<usize> ~
+
+write
+
+Read more
+
+fn is_write_vectored(&self) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (can_vector # 69941)
+
+🔬This is a nightly-only experimental API. (can_vector #69941)
+
+Write
+
+write_vectored
+
+Read more
+
+fn flush(&mut self) -> Result<()> ~
+
+Read more
+
+1.0.0
+
+fn write_all(&mut self, buf: &[u8]) -> Result<(), Error> ~
+
+Read more
+
+fn write_all_vectored(&mut self, bufs: &mut [IoSlice<'_>]) -> Result<(), Error> ~
+
+ ⁇  Это ночной эксперимент API. (письмо_all_vectored # 70436)
+
+🔬This is a nightly-only experimental API. (write_all_vectored #70436)
+
+Read more
+
+1.0.0
+
+fn write_fmt(&mut self, args: Arguments<'_>) -> Result<(), Error> ~
+
+Read more
+
+1.0.0
+
+fn by_ref(&mut self) -> &mut Selfwhere Self: Sized, ~
+
+Write
+
+Read more
+
+============================================================================
+*rust-api-std::process::ChildStdout*
+std::process::ChildStdout
+
+Рукоятка для стандартного вывода (stdout) процесса ребенка.
+
+>
+    pub struct ChildStdout { /* private fields */ }
+<
+
+A handle to a child process’s standard output (stdout).
+
+This struct is used in the stdout field on Child.
+
+|rust-api-std::process::Child::stdout|  |rust-api-std::process::Child|
+
+When an instance of ChildStdout is dropped, the ChildStdout’s underlying
+file handle will be closed.
+
+|rust-api-std::ops::Drop|
+
+Реализации трейтов ~
+
+1.63.0
+
+impl AsFd for ChildStdout ~
+
+Available on Unix only.
+
+*rust-api-std::process::ChildStdout::as_fd*
+fn as_fd(&self) -> BorrowedFd<'_> ~
+
+Доступен только для Hermit или Motor OS или Trusty или Unix или WASI.
+
+Available on Hermit or Motor OS or Trusty or Unix or WASI only.
+
+Read more
+
+1.63.0
+
+impl AsHandle for ChildStdout ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+*rust-api-std::process::ChildStdout::as_handle*
+fn as_handle(&self) -> BorrowedHandle<'_> ~
+
+Read more
+
+1.2.0
+
+impl AsRawFd for ChildStdout ~
+
+Available on Unix only.
+
+*rust-api-std::process::ChildStdout::as_raw_fd*
+fn as_raw_fd(&self) -> RawFd ~
+
+Доступен только для Hermit или Motor OS или Trusty или Unix или WASI.
+
+Available on Hermit or Motor OS or Trusty or Unix or WASI only.
+
+Read more
+
+1.2.0
+
+impl AsRawHandle for ChildStdout ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+*rust-api-std::process::ChildStdout::as_raw_handle*
+fn as_raw_handle(&self) -> RawHandle ~
+
+Read more
+
+1.16.0
+
+impl Debug for ChildStdout ~
+
+*rust-api-std::process::ChildStdout::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.63.0
+
+impl From<ChildStdout> for OwnedFd ~
+
+Available on Unix only.
+
+*rust-api-std::process::ChildStdout::from*
+fn from(child_stdout: ChildStdout) -> OwnedFd ~
+
+Владеет файлом дескриптора ChildStdout.
+
+Takes ownership of a ChildStdout’s file descriptor.
+
+1.63.0
+
+impl From<ChildStdout> for OwnedHandle ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+fn from(child_stdout: ChildStdout) -> OwnedHandle ~
+
+Takes ownership of a ChildStdout’s file handle.
+
+1.20.0
+
+impl From<ChildStdout> for Stdio ~
+
+fn from(child: ChildStdout) -> Stdio ~
+
+Converts a ChildStdout into a Stdio.
+
+|rust-api-std::process::Stdio|
+
+Примеры ~
+
+ChildStdout will be converted to Stdio using Stdio::from under the hood.
+
+>
+    use std::process::{Command, Stdio};
+    
+    let hello = Command::new("echo")
+        .arg("Hello, world!")
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("echo command should start");
+    
+    let reverse = Command::new("rev")
+        .stdin(hello.stdout.unwrap())  // Converted into a Stdio here
+        .output()
+        .expect("rev command should execute successfully");
+    
+    assert_eq!(reverse.stdout, b"!dlrow ,olleH\n");
+<
+
+1.74.0
+
+impl From<OwnedFd> for ChildStdout ~
+
+Available on Unix only.
+
+Creates a ChildStdout from the provided OwnedFd.
+
+The provided file descriptor must point to a pipe with the CLOEXEC flag set.
+
+fn from(fd: OwnedFd) -> ChildStdout ⓘ ~
+
+1.74.0
+
+impl From<OwnedHandle> for ChildStdout ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+Creates a ChildStdout from the provided OwnedHandle.
+
+The provided handle must be asynchronous, as reading and writing from and to
+it is implemented using asynchronous APIs.
+
+fn from(handle: OwnedHandle) -> ChildStdout ⓘ ~
+
+1.4.0
+
+impl IntoRawFd for ChildStdout ~
+
+Available on Unix only.
+
+*rust-api-std::process::ChildStdout::into_raw_fd*
+fn into_raw_fd(self) -> RawFd ~
+
+Доступен только для Hermit или Motor OS или Trusty или Unix или WASI.
+
+Available on Hermit or Motor OS or Trusty or Unix or WASI only.
+
+Read more
+
+1.4.0
+
+impl IntoRawHandle for ChildStdout ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+*rust-api-std::process::ChildStdout::into_raw_handle*
+fn into_raw_handle(self) -> RawHandle ~
+
+Read more
+
+1.0.0
+
+impl Read for ChildStdout ~
+
+*rust-api-std::process::ChildStdout::read*
+fn read(&mut self, buf: &mut [u8]) -> Result<usize> ~
+
+Read more
+
+*rust-api-std::process::ChildStdout::read_buf*
+fn read_buf(&mut self, buf: BorrowedCursor<'_, u8>) -> Result<()> ~
+
+Это ночной эксперимент API (читай: buf # 78485)
+
+🔬This is a nightly-only experimental API. (read_buf #78485)
+
+Read more
+
+*rust-api-std::process::ChildStdout::read_vectored*
+fn read_vectored(&mut self, bufs: &mut [IoSliceMut<'_>]) -> Result<usize> ~
+
+read
+
+Read more
+
+*rust-api-std::process::ChildStdout::is_read_vectored*
+fn is_read_vectored(&self) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (can_vector # 69941)
+
+🔬This is a nightly-only experimental API. (can_vector #69941)
+
+Read
+
+read_vectored
+
+Read more
+
+*rust-api-std::process::ChildStdout::read_to_end*
+fn read_to_end(&mut self, buf: &mut Vec<u8>) -> Result<usize> ~
+
+buf
+
+Read more
+
+*rust-api-std::process::ChildStdout::read_to_string*
+1.0.0
+
+fn read_to_string(&mut self, buf: &mut String) -> Result<usize, Error> ~
+
+buf
+
+Read more
+
+*rust-api-std::process::ChildStdout::read_exact*
+1.6.0
+
+fn read_exact(&mut self, buf: &mut [u8]) -> Result<(), Error> ~
+
+buf
+
+Read more
+
+*rust-api-std::process::ChildStdout::read_buf_exact*
+fn read_buf_exact( &mut self, cursor: BorrowedCursor<'_, u8>, ) -> Result<(), Error> ~
+
+Это ночной эксперимент API (читай: buf # 78485)
+
+🔬This is a nightly-only experimental API. (read_buf #78485)
+
+cursor
+
+Read more
+
+*rust-api-std::process::ChildStdout::by_ref*
+1.0.0
+
+fn by_ref(&mut self) -> &mut Selfwhere Self: Sized, ~
+
+Read
+
+Read more
+
+*rust-api-std::process::ChildStdout::bytes*
+1.0.0
+
+fn bytes(self) -> Bytes<Self> ⓘwhere Self: Sized, ~
+
+Read
+
+Iterator
+
+Read more
+
+*rust-api-std::process::ChildStdout::chain*
+1.0.0
+
+fn chain<R>(self, next: R) -> Chain<Self, R> ⓘwhere R: Read, Self: Sized, ~
+
+Read more
+
+*rust-api-std::process::ChildStdout::take*
+1.0.0
+
+fn take(self, limit: u64) -> Take<Self> ⓘwhere Self: Sized, ~
+
+limit
+
+Read more
+
+*rust-api-std::process::ChildStdout::read_array*
+fn read_array<const N: usize>(&mut self) -> Result<[u8; N], Error>where Self: Sized, ~
+
+Это ночной эксперимент API (читай: #148848)
+
+🔬This is a nightly-only experimental API. (read_array #148848)
+
+Read more
+
+*rust-api-std::process::ChildStdout::read_le*
+fn read_le<T>(&mut self) -> Result<T, Error>where T: FromEndianBytes, Self: Sized, ~
+
+Это ночной эксперимент API (читай: # 156984)
+
+🔬This is a nightly-only experimental API. (read_le #156984)
+
+Read more
+
+*rust-api-std::process::ChildStdout::read_be*
+fn read_be<T>(&mut self) -> Result<T, Error>where T: FromEndianBytes, Self: Sized, ~
+
+Это ночной эксперимент API (читай: # 156984)
+
+🔬This is a nightly-only experimental API. (read_le #156984)
+
+Read more
+
+============================================================================
+*rust-api-std::process::Command*
+std::process::Command
+
+Процессостроитель, обеспечивающий точный контроль над тем, как должен быть
+создан новый процесс.
+
+Связанные элементы ~
+
+|rust-api-std::process::Command::new|  |rust-api-std::process::Command::arg|
+|rust-api-std::process::Command::args|
+|rust-api-std::process::Command::current_dir|
+|rust-api-std::process::Command::env|
+|rust-api-std::process::Command::env_clear|
+|rust-api-std::process::Command::env_remove|
+|rust-api-std::process::Command::envs|
+|rust-api-std::process::Command::get_args|
+|rust-api-std::process::Command::get_current_dir|
+|rust-api-std::process::Command::get_env_clear|
+|rust-api-std::process::Command::get_envs|
+|rust-api-std::process::Command::get_program|
+|rust-api-std::process::Command::get_resolved_envs|
+|rust-api-std::process::Command::output|
+|rust-api-std::process::Command::spawn|
+|rust-api-std::process::Command::status|
+|rust-api-std::process::Command::stderr|
+|rust-api-std::process::Command::stdin|
+|rust-api-std::process::Command::stdout|
+
+>
+    pub struct Command { /* private fields */ }
+<
+
+A process builder, providing fine-grained control over how a new process
+should be spawned.
+
+A default configuration can be generated using Command::new(program), where
+program gives a path to the program to be executed. Additional builder
+methods allow the configuration to be changed (for example, by adding
+arguments) prior to spawning:
+
+>
+    use std::process::Command;
+    
+    let output = if cfg!(target_os = "windows") {
+        Command::new("cmd")
+            .args(["/C", "echo hello"])
+            .output()
+            .expect("process should execute successfully")
+    } else {
+        Command::new("sh")
+            .arg("-c")
+            .arg("echo hello")
+            .output()
+            .expect("process should execute successfully")
+    };
+    
+    let hello = output.stdout;
+<
+
+Command can be reused to spawn multiple processes. The builder methods
+change the command without needing to immediately spawn the process.
+
+>
+    use std::process::Command;
+    
+    let mut echo_hello = Command::new("sh");
+    echo_hello.arg("-c").arg("echo hello");
+    let hello_1 = echo_hello.output().expect("process should execute successfully");
+    let hello_2 = echo_hello.output().expect("process should execute successfully");
+<
+
+Similarly, you can call builder methods after spawning a process and then
+spawn a new process with the modified settings.
+
+>
+    use std::process::Command;
+    
+    let mut list_dir = Command::new("ls");
+    
+    // Execute `ls` in the current directory of the program.
+    list_dir.status().expect("process should execute successfully");
+    
+    println!();
+    
+    // Change `ls` to execute in the root directory.
+    list_dir.current_dir("/");
+    
+    // And then execute `ls` again but in the root directory.
+    list_dir.status().expect("process should execute successfully");
+<
+
+Реализации ~
+
+impl Command ~
+
+*rust-api-std::process::Command::new*
+1.0.0
+
+pub fn new<S: AsRef<OsStr>>(program: S) -> Command ~
+
+Построение новой команды для запуска программы в программе Path, со
+следующей конфигурацией по умолчанию:
+
+Constructs a new Command for launching the program at path program, with the
+following default configuration:
+
+• No arguments to the program
+
+• Inherit the current process’s environment
+
+• Inherit the current process’s working directory
+
+• Inherit stdin/stdout/stderr for spawn or status, but create pipes for
+output
+
+Builder methods are provided to change these defaults and otherwise
+configure the process.
+
+If program is not an absolute path, the PATH environment variable will be
+searched in an OS-defined way.
+
+Зависимость от платформы ~
+
+The details below describe the current behavior, but these details may
+change in future versions of Rust.
+
+On Unix, the PATH searched comes from the child’s environment:
+
+• If the environment is unmodified, the child inherits the parent’s PATH and
+that is what is searched.
+
+• If PATH is explicitly set via env, that new value is searched.
+
+• If env_clear or env_remove removes PATH without a replacement, execvp
+falls back to an OS-defined default (typically /bin:/usr/bin), not the
+parent’s PATH. This may fail to find programs that rely on the parent’s
+PATH.
+
+To avoid surprises, use an absolute path or explicitly set PATH on the
+Command when modifying the child’s environment.
+
+On Windows, Rust resolves the executable path before spawning, rather than
+passing the name to CreateProcessW for resolution. When program is not an
+absolute path, the following locations are searched in order:
+
+• The child’s PATH, if explicitly set via env.
+
+• The directory of the current executable.
+
+• The system directory (GetSystemDirectoryW).
+
+• The Windows directory (GetWindowsDirectoryW).
+
+• The parent process’s PATH.
+
+Note: when PATH is cleared via env_clear or env_remove on Windows, step 1 is
+skipped but the parent process’s PATH is still searched at step 5, unlike on
+Unix.
+
+For executable files, the .exe extension may be omitted. Files with other
+extensions must include the extension, otherwise they will not be found.
+Note that this behavior has some known limitations (see issue #37519).
+
+Примеры ~
+
+>
+    use std::process::Command;
+    
+    Command::new("sh")
+        .spawn()
+        .expect("sh command should start");
+<
+
+Caveats ~
+
+Command::new is only intended to accept the path of the program. If you pass
+a program path along with arguments like Command::new("ls -l").spawn(), it
+will try to search for ls -l literally. The arguments need to be passed
+separately, such as via arg or args.
+
+>
+    use std::process::Command;
+    
+    Command::new("ls")
+        .arg("-l") // arg passed separately
+        .spawn()
+        .expect("ls command should start");
+<
+
+*rust-api-std::process::Command::arg*
+1.0.0
+
+pub fn arg<S: AsRef<OsStr>>(&mut self, arg: S) -> &mut Command ~
+
+Добавляет аргумент, чтобы перейти к программе.
+
+Adds an argument to pass to the program.
+
+Only one argument can be passed per use. So instead of:
+
+>
+    .arg("-C /path/to/repo")
+<
+
+usage would be:
+
+>
+    .arg("-C")
+    .arg("/path/to/repo")
+<
+
+To pass multiple arguments see args.
+
+Note that the argument is not passed through a shell, but given literally to
+the program. This means that shell syntax like quotes, escaped characters,
+word splitting, glob patterns, variable substitution, etc. have no effect.
+
+On Windows, use caution with untrusted inputs. Most applications use the
+standard convention for decoding arguments passed to them. These are safe to
+use with arg. However, some applications such as cmd.exe and .bat files use
+a non-standard way of decoding arguments. They are therefore vulnerable to
+malicious input.
+
+In the case of cmd.exe this is especially important because a malicious
+argument can potentially run arbitrary shell commands.
+
+See Windows argument splitting for more details or raw_arg for manually
+implementing non-standard argument encoding.
+
+|rust-api-module-std::process|
+|rust-api-std::os::windows::process::CommandExt::raw_arg|
+
+Примеры ~
+
+>
+    use std::process::Command;
+    
+    Command::new("ls")
+        .arg("-l")
+        .arg("-a")
+        .spawn()
+        .expect("ls command should start");
+<
+
+*rust-api-std::process::Command::args*
+1.0.0
+
+pub fn args<I, S>(&mut self, args: I) -> &mut Commandwhere I: IntoIterator<Item = S>, S: AsRef<OsStr>, ~
+
+Добавляет несколько аргументов для перехода в программу.
+
+Adds multiple arguments to pass to the program.
+
+To pass a single argument see arg.
+
+Note that the arguments are not passed through a shell, but given literally
+to the program. This means that shell syntax like quotes, escaped
+characters, word splitting, glob patterns, variable substitution, etc. have
+no effect.
+
+On Windows, use caution with untrusted inputs. Most applications use the
+standard convention for decoding arguments passed to them. These are safe to
+use with arg. However, some applications such as cmd.exe and .bat files use
+a non-standard way of decoding arguments. They are therefore vulnerable to
+malicious input.
+
+In the case of cmd.exe this is especially important because a malicious
+argument can potentially run arbitrary shell commands.
+
+See Windows argument splitting for more details or raw_arg for manually
+implementing non-standard argument encoding.
+
+|rust-api-module-std::process|
+|rust-api-std::os::windows::process::CommandExt::raw_arg|
+
+Примеры ~
+
+>
+    use std::process::Command;
+    
+    Command::new("ls")
+        .args(["-l", "-a"])
+        .spawn()
+        .expect("ls command should start");
+<
+
+*rust-api-std::process::Command::env*
+1.0.0
+
+pub fn env<K, V>(&mut self, key: K, val: V) -> &mut Commandwhere K: AsRef<OsStr>, V: AsRef<OsStr>, ~
+
+Вставляет или обновляет явное отображение переменной среды.
+
+Inserts or updates an explicit environment variable mapping.
+
+This method allows you to add an environment variable mapping to the spawned
+process or overwrite a previously set value. You can use Command::envs to
+set multiple environment variables simultaneously.
+
+Child processes will inherit environment variables from their parent process
+by default. Environment variables explicitly set using Command::env take
+precedence over inherited variables. You can disable environment variable
+inheritance entirely using Command::env_clear or for a single key using
+Command::env_remove.
+
+Note that environment variable names are case-insensitive (but
+case-preserving) on Windows and case-sensitive on all other platforms.
+
+Примеры ~
+
+>
+    use std::process::Command;
+    
+    Command::new("ls")
+        .env("PATH", "/bin")
+        .spawn()
+        .expect("ls command should start");
+<
+
+*rust-api-std::process::Command::envs*
+1.19.0
+
+pub fn envs<I, K, V>(&mut self, vars: I) -> &mut Commandwhere I: IntoIterator<Item = (K, V)>, K: AsRef<OsStr>, V: AsRef<OsStr>, ~
+
+Вставляет или обновляет несколько явных отображений переменных среды.
+
+Inserts or updates multiple explicit environment variable mappings.
+
+This method allows you to add multiple environment variable mappings to the
+spawned process or overwrite previously set values. You can use Command::env
+to set a single environment variable.
+
+Child processes will inherit environment variables from their parent process
+by default. Environment variables explicitly set using Command::envs take
+precedence over inherited variables. You can disable environment variable
+inheritance entirely using Command::env_clear or for a single key using
+Command::env_remove.
+
+Note that environment variable names are case-insensitive (but
+case-preserving) on Windows and case-sensitive on all other platforms.
+
+Примеры ~
+
+>
+    use std::process::{Command, Stdio};
+    use std::env;
+    use std::collections::HashMap;
+    
+    let filtered_env : HashMap<String, String> =
+        env::vars().filter(|&(ref k, _)|
+            k == "TERM" || k == "TZ" || k == "LANG" || k == "PATH"
+        ).collect();
+    
+    Command::new("printenv")
+        .stdin(Stdio::null())
+        .stdout(Stdio::inherit())
+        .env_clear()
+        .envs(&filtered_env)
+        .spawn()
+        .expect("printenv command should start");
+<
+
+*rust-api-std::process::Command::env_remove*
+1.0.0
+
+pub fn env_remove<K: AsRef<OsStr>>(&mut self, key: K) -> &mut Command ~
+
+Удаляет явно заданную переменную среды и предотвращает наследование ее от
+родительского процесса.
+
+Removes an explicitly set environment variable and prevents inheriting it
+from a parent process.
+
+This method will remove the explicit value of an environment variable set
+via Command::env or Command::envs. In addition, it will prevent the spawned
+child process from inheriting that environment variable from its parent
+process.
+
+After calling Command::env_remove, the value associated with its key from
+Command::get_envs will be None.
+
+|rust-api-std::option::Option::None|
+
+To clear all explicitly set environment variables and disable all
+environment variable inheritance, you can use Command::env_clear.
+
+Примеры ~
+
+Prevent any inherited GIT_DIR variable from changing the target of the git
+command, while allowing all other variables, like GIT_AUTHOR_NAME.
+
+>
+    use std::process::Command;
+    
+    Command::new("git")
+        .arg("commit")
+        .env_remove("GIT_DIR")
+        .spawn()?;
+<
+
+*rust-api-std::process::Command::env_clear*
+1.0.0
+
+pub fn env_clear(&mut self) -> &mut Command ~
+
+Очистка всех явно заданных переменных среды и предотвращение наследования
+любых переменных среды родительского процесса.
+
+Clears all explicitly set environment variables and prevents inheriting any
+parent process environment variables.
+
+This method will remove all explicitly added environment variables set via
+Command::env or Command::envs. In addition, it will prevent the spawned
+child process from inheriting any environment variable from its parent
+process.
+
+After calling Command::env_clear, the iterator from Command::get_envs will
+be empty.
+
+You can use Command::env_remove to clear a single mapping.
+
+Примеры ~
+
+The behavior of sort is affected by LANG and LC_* environment variables.
+Clearing the environment makes sort‘s behavior independent of the parent
+processes’ language.
+
+>
+    use std::process::Command;
+    
+    Command::new("sort")
+        .arg("file.txt")
+        .env_clear()
+        .spawn()?;
+<
+
+*rust-api-std::process::Command::current_dir*
+1.0.0
+
+pub fn current_dir<P: AsRef<Path>>(&mut self, dir: P) -> &mut Command ~
+
+Устанавливает рабочий каталог для процесса ребенка.
+
+Sets the working directory for the child process.
+
+Зависимость от платформы ~
+
+If the program path is relative (e.g., "./script.sh"), it’s ambiguous
+whether it should be interpreted relative to the parent’s working directory
+or relative to current_dir. The behavior in this case is platform specific
+and unstable, and it’s recommended to use canonicalize to get an absolute
+program path instead.
+
+|rust-api-std::fs::canonicalize|
+
+Примеры ~
+
+>
+    use std::process::Command;
+    
+    Command::new("ls")
+        .current_dir("/bin")
+        .spawn()
+        .expect("ls command should start");
+<
+
+*rust-api-std::process::Command::stdin*
+1.0.0
+
+pub fn stdin<T: Into<Stdio>>(&mut self, cfg: T) -> &mut Command ~
+
+Конфигурация стандартной ручки ввода (stdin) процесса для ребенка.
+
+Configuration for the child process’s standard input (stdin) handle.
+
+Defaults to inherit when used with spawn or status, and defaults to piped
+when used with output.
+
+|rust-api-std::process::Stdio::inherit|
+|rust-api-std::process::Stdio::piped|
+
+Примеры ~
+
+>
+    use std::process::{Command, Stdio};
+    
+    Command::new("ls")
+        .stdin(Stdio::null())
+        .spawn()
+        .expect("ls command should start");
+<
+
+*rust-api-std::process::Command::stdout*
+1.0.0
+
+pub fn stdout<T: Into<Stdio>>(&mut self, cfg: T) -> &mut Command ~
+
+Конфигурация для стандартной выходной (stdout) ручки процесса ребенка.
+
+Configuration for the child process’s standard output (stdout) handle.
+
+Defaults to inherit when used with spawn or status, and defaults to piped
+when used with output.
+
+|rust-api-std::process::Stdio::inherit|
+|rust-api-std::process::Stdio::piped|
+
+Примеры ~
+
+>
+    use std::process::{Command, Stdio};
+    
+    Command::new("ls")
+        .stdout(Stdio::null())
+        .spawn()
+        .expect("ls command should start");
+<
+
+*rust-api-std::process::Command::stderr*
+1.0.0
+
+pub fn stderr<T: Into<Stdio>>(&mut self, cfg: T) -> &mut Command ~
+
+Конфигурация стандартной ошибки (stderr) процесса ребенка.
+
+Configuration for the child process’s standard error (stderr) handle.
+
+Defaults to inherit when used with spawn or status, and defaults to piped
+when used with output.
+
+|rust-api-std::process::Stdio::inherit|
+|rust-api-std::process::Stdio::piped|
+
+Примеры ~
+
+>
+    use std::process::{Command, Stdio};
+    
+    Command::new("ls")
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("ls command should start");
+<
+
+*rust-api-std::process::Command::spawn*
+1.0.0
+
+pub fn spawn(&mut self) -> Result<Child> ~
+
+Исполняет команду как детский процесс, возвращая к ней ручку.
+
+Executes the command as a child process, returning a handle to it.
+
+By default, stdin, stdout and stderr are inherited from the parent.
+
+Ошибки ~
+
+This method returns an io::Error if the child process could not be spawned.
+Common reasons include:
+
+|rust-api-std::io::Error|
+
+• the program could not be found (for example, it does not exist, or, when
+given a bare name, it is not present in the PATH);
+
+• the current process does not have permission to execute the program (for
+example, the file is not marked executable, or execution is denied by a
+security policy such as seccomp);
+
+• the operating system could not create the new process because of resource
+exhaustion (for example, a limit on the number of processes was reached).
+
+An error is only returned for failures that occur while the child is being
+spawned. Once the child has started successfully, anything that happens to
+it afterwards — including being terminated by a signal — is reported through
+its ExitStatus rather than as an error from the spawning method.
+
+|rust-api-std::process::ExitStatus|
+
+Примеры ~
+
+>
+    use std::process::Command;
+    
+    Command::new("ls")
+        .spawn()
+        .expect("ls command should start");
+<
+
+*rust-api-std::process::Command::output*
+1.0.0
+
+pub fn output(&mut self) -> Result<Output> ~
+
+Исполняет команду как детский процесс, ожидая, когда она закончит и соберет
+всю свою продукцию.
+
+Executes the command as a child process, waiting for it to finish and
+collecting all of its output.
+
+By default, stdout and stderr are captured (and used to provide the
+resulting output). Stdin is not inherited from the parent and any attempt by
+the child process to read from the stdin stream will result in the stream
+immediately closing.
+
+Ошибки ~
+
+Like spawn, this method returns an io::Error if the child process could not
+be spawned; see spawn for the common reasons. It may also return an error if
+reading the child’s output or waiting on the child fails.
+
+|rust-api-std::io::Error|
+
+Note that this method does not return an error if the child runs and then
+exits unsuccessfully, or is terminated by a signal. In those cases it still
+returns Ok, and the outcome is reflected in the ExitStatus stored in the
+returned Output.
+
+|rust-api-std::result::Result::Ok|  |rust-api-std::process::ExitStatus|
+|rust-api-std::process::Output|
+
+Примеры ~
+
+ⓘ
+
+>
+    use std::process::Command;
+    use std::io::{self, Write};
+    let output = Command::new("/bin/cat")
+        .arg("file.txt")
+        .output()?;
+    
+    println!("status: {}", output.status);
+    io::stdout().write_all(&output.stdout)?;
+    io::stderr().write_all(&output.stderr)?;
+    
+    assert!(output.status.success());
+<
+
+*rust-api-std::process::Command::status*
+1.0.0
+
+pub fn status(&mut self) -> Result<ExitStatus> ~
+
+Исполняет команду как детский процесс, ожидая, когда он завершится и соберет
+свой статус.
+
+Executes a command as a child process, waiting for it to finish and
+collecting its status.
+
+By default, stdin, stdout and stderr are inherited from the parent.
+
+Ошибки ~
+
+Like spawn, this method returns an io::Error if the child process could not
+be spawned; see spawn for the common reasons. It may also return an error if
+waiting on the child fails.
+
+|rust-api-std::io::Error|
+
+Note that this method does not return an error if the child runs and then
+exits unsuccessfully, or is terminated by a signal. In those cases it still
+returns Ok, and the outcome is reflected in the returned ExitStatus.
+
+|rust-api-std::result::Result::Ok|  |rust-api-std::process::ExitStatus|
+
+Примеры ~
+
+ⓘ
+
+>
+    use std::process::Command;
+    
+    let status = Command::new("/bin/cat")
+        .arg("file.txt")
+        .status()
+        .expect("process should execute successfully");
+    
+    println!("process finished with: {status}");
+    
+    assert!(status.success());
+<
+
+*rust-api-std::process::Command::get_program*
+1.57.0
+
+pub fn get_program(&self) -> &OsStr ~
+
+Возвращает путь к программе, которая была дана Command::new.
+
+Returns the path to the program that was given to Command::new.
+
+Примеры ~
+
+>
+    use std::process::Command;
+    
+    let cmd = Command::new("echo");
+    assert_eq!(cmd.get_program(), "echo");
+<
+
+*rust-api-std::process::Command::get_args*
+1.57.0
+
+pub fn get_args(&self) -> CommandArgs<'_> ⓘ ~
+
+Возвращает итератор аргументов, которые будут переданы в программу.
+
+Returns an iterator of the arguments that will be passed to the program.
+
+This does not include the path to the program as the first argument; it only
+includes the arguments specified with Command::arg and Command::args.
+
+Примеры ~
+
+>
+    use std::ffi::OsStr;
+    use std::process::Command;
+    
+    let mut cmd = Command::new("echo");
+    cmd.arg("first").arg("second");
+    let args: Vec<&OsStr> = cmd.get_args().collect();
+    assert_eq!(args, &["first", "second"]);
+<
+
+*rust-api-std::process::Command::get_envs*
+1.57.0
+
+pub fn get_envs(&self) -> CommandEnvs<'_> ⓘ ~
+
+Возвращает итератор переменных среды, явно установленных для процесса
+ребенка.
+
+Returns an iterator of the environment variables explicitly set for the
+child process.
+
+Environment variables explicitly set using Command::env, Command::envs, and
+Command::env_remove can be retrieved with this method.
+
+Note that this output does not include environment variables inherited from
+the parent process. To see the full list of environment variables, including
+those inherited from the parent process, use Command::get_resolved_envs.
+
+Each element is a tuple key/value pair (&OsStr, Option<&OsStr>). A None
+value indicates its key was explicitly removed via Command::env_remove. The
+associated key for the None value will no longer inherit from its parent
+process.
+
+|rust-api-std::option::Option::None|
+
+An empty iterator can indicate that no explicit mappings were added or that
+Command::env_clear was called. After calling Command::env_clear, the child
+process will not inherit any environment variables from its parent process.
+
+Примеры ~
+
+>
+    use std::ffi::OsStr;
+    use std::process::Command;
+    
+    let mut cmd = Command::new("ls");
+    cmd.env("TERM", "dumb").env_remove("TZ");
+    let envs: Vec<(&OsStr, Option<&OsStr>)> = cmd.get_envs().collect();
+    assert_eq!(envs, &[
+        (OsStr::new("TERM"), Some(OsStr::new("dumb"))),
+        (OsStr::new("TZ"), None)
+    ]);
+<
+
+*rust-api-std::process::Command::get_resolved_envs*
+pub fn get_resolved_envs(&self) -> CommandResolvedEnvs ⓘ ~
+
+ ⁇  Это ночной эксперимент API. (команда_resolved_envs # 149070)
+
+🔬This is a nightly-only experimental API. (command_resolved_envs #149070)
+
+Returns an iterator of the environment variables that will be set when the
+process is spawned.
+
+This returns the environment as it would be if the command were executed at
+the time of calling this method. The returned environment includes:
+
+• All inherited environment variables from the parent process (unless
+Command::env_clear was called)
+
+• All environment variables explicitly set via Command::env or Command::envs
+
+• Excluding any environment variables removed via Command::env_remove
+
+Note that the returned environment is a snapshot at the time this method is
+called and will not reflect any subsequent changes to the Command or the
+parent process’s environment. Additionally, it will not reflect changes made
+in a pre_exec hook (on Unix platforms).
+
+Each element is a tuple (OsString, OsString) representing an environment
+variable key and value.
+
+Примеры ~
+
+>
+    #![feature(command_resolved_envs)]
+    use std::process::Command;
+    use std::ffi::{OsString, OsStr};
+    use std::env;
+    use std::collections::HashMap;
+    
+    let mut cmd = Command::new("ls");
+    cmd.env("TZ", "UTC");
+    unsafe { env::set_var("EDITOR", "vim"); }
+    
+    let resolved: HashMap<OsString, OsString> = cmd.get_resolved_envs().collect();
+    assert_eq!(resolved.get(OsStr::new("TZ")), Some(&OsString::from("UTC")));
+    assert_eq!(resolved.get(OsStr::new("EDITOR")), Some(&OsString::from("vim")));
+<
+
+*rust-api-std::process::Command::get_current_dir*
+1.57.0
+
+pub fn get_current_dir(&self) -> Option<&Path> ~
+
+Возвращает рабочий каталог для процесса ребенка.
+
+Returns the working directory for the child process.
+
+This returns None if the working directory will not be changed.
+
+|rust-api-std::option::Option::None|
+
+Примеры ~
+
+>
+    use std::path::Path;
+    use std::process::Command;
+    
+    let mut cmd = Command::new("ls");
+    assert_eq!(cmd.get_current_dir(), None);
+    cmd.current_dir("/bin");
+    assert_eq!(cmd.get_current_dir(), Some(Path::new("/bin")));
+<
+
+*rust-api-std::process::Command::get_env_clear*
+pub fn get_env_clear(&self) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (команда_resolved_envs # 149070)
+
+🔬This is a nightly-only experimental API. (command_resolved_envs #149070)
+
+Returns whether the environment will be cleared for the child process.
+
+This returns true if Command::env_clear was called, and false otherwise.
+When true, the child process will not inherit any environment variables from
+its parent process.
+
+Примеры ~
+
+>
+    #![feature(command_resolved_envs)]
+    use std::process::Command;
+    
+    let mut cmd = Command::new("ls");
+    assert_eq!(cmd.get_env_clear(), false);
+    
+    cmd.env_clear();
+    assert_eq!(cmd.get_env_clear(), true);
+<
+
+Реализации трейтов ~
+
+impl CommandExt for Command ~
+
+Available on Linux only.
+
+*rust-api-std::process::Command::create_pidfd*
+fn create_pidfd(&mut self, val: bool) -> &mut Command ~
+
+Это ночной эксперимент API (linux_pidfd # 82971)
+
+🔬This is a nightly-only experimental API. (linux_pidfd #82971)
+
+PidFd
+
+Child
+
+Command
+
+Read more
+
+1.0.0
+
+impl CommandExt for Command ~
+
+Available on Unix only.
+
+*rust-api-std::process::Command::uid*
+fn uid(&mut self, id: u32) -> &mut Command ~
+
+setuid
+
+setuid
+
+Read more
+
+*rust-api-std::process::Command::gid*
+fn gid(&mut self, id: u32) -> &mut Command ~
+
+uid
+
+uid
+
+*rust-api-std::process::Command::groups*
+fn groups(&mut self, groups: &[u32]) -> &mut Command ~
+
+Это только ночной эксперимент API. (сет-группы # 90747)
+
+🔬This is a nightly-only experimental API. (setgroups #90747)
+
+setgroups
+
+*rust-api-std::process::Command::pre_exec*
+unsafe fn pre_exec<F>(&mut self, f: F) -> &mut Commandwhere F: FnMut() -> Result<()> + Send + Sync + 'static, ~
+
+exec
+
+Read more
+
+*rust-api-std::process::Command::exec*
+fn exec(&mut self) -> Error ~
+
+Command
+
+execvp
+
+Read more
+
+*rust-api-std::process::Command::arg0*
+fn arg0<S>(&mut self, arg: S) -> &mut Commandwhere S: AsRef<OsStr>, ~
+
+Read more
+
+*rust-api-std::process::Command::process_group*
+fn process_group(&mut self, pgroup: i32) -> &mut Command ~
+
+setpgid
+
+Read more
+
+*rust-api-std::process::Command::chroot*
+fn chroot<P: AsRef<Path>>(&mut self, dir: P) -> &mut Command ~
+
+Это ночной эксперимент API. (process_chroot # 141298)
+
+🔬This is a nightly-only experimental API. (process_chroot #141298)
+
+chroot
+
+Read more
+
+*rust-api-std::process::Command::setsid*
+fn setsid(&mut self, setsid: bool) -> &mut Command ~
+
+ ⁇  Это ночной эксперимент API. (process_setsid # 105376)
+
+🔬This is a nightly-only experimental API. (process_setsid #105376)
+
+*rust-api-std::process::Command::before_exec*
+1.15.0
+
+unsafe fn before_exec<F>(&mut self, f: F) -> &mut Commandwhere F: FnMut() -> Result<()> + Send + Sync + 'static, ~
+
+ ⁇  Устаревший с 1. 37 .0: должен быть небезопасным, используйте вместо
+этого pre_exec
+
+👎Deprecated since 1.37.0: should be unsafe, use pre_exec instead
+
+exec
+
+Read more
+
+1.16.0
+
+impl CommandExt for Command ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+*rust-api-std::process::Command::creation_flags*
+fn creation_flags(&mut self, flags: u32) -> &mut Command ~
+
+Флаги для создания процессов
+
+process creation flags
+
+CreateProcess
+
+Read more
+
+*rust-api-std::process::Command::desktop*
+fn desktop<S: AsRef<OsStr>>(&mut self, desktop: S) -> &mut Command ~
+
+ ⁇  Это ночной эксперимент API. (windows_process_extensions_desktop #
+158852)
+
+🔬This is a nightly-only experimental API.
+(windows_process_extensions_desktop #158852)
+
+desktop
+
+lpDesktop
+
+STARTUPINFO
+
+CreateProcess
+
+Read more
+
+*rust-api-std::process::Command::show_window*
+fn show_window(&mut self, cmd_show: u16) -> &mut Command ~
+
+wShowWindow
+
+STARTUPINFO
+
+CreateProcess
+
+*rust-api-std::process::Command::force_quotes*
+fn force_quotes(&mut self, enabled: bool) -> &mut Command ~
+
+ ⁇  Это ночной эксперимент API. (окна_процесс_расширения_сила_цитаты #
+82227)
+
+🔬This is a nightly-only experimental API.
+(windows_process_extensions_force_quotes #82227)
+
+"
+
+Read more
+
+*rust-api-std::process::Command::raw_arg*
+fn raw_arg<S: AsRef<OsStr>>(&mut self, raw_text: S) -> &mut Command ~
+
+Read more
+
+*rust-api-std::process::Command::async_pipes*
+fn async_pipes(&mut self, always_async: bool) -> &mut Command ~
+
+ ⁇  Это ночной эксперимент API. (windows_process_extensions_async_pipes #
+98289)
+
+🔬This is a nightly-only experimental API.
+(windows_process_extensions_async_pipes #98289)
+
+process::Command
+
+Read more
+
+*rust-api-std::process::Command::spawn_with_attributes*
+fn spawn_with_attributes( &mut self, attribute_list: &ProcThreadAttributeList<'_>, ) -> Result<Child> ~
+
+ ⁇  Это ночной эксперимент API. (windows_process_extensions_raw_attribute #
+114854)
+
+🔬This is a nightly-only experimental API.
+(windows_process_extensions_raw_attribute #114854)
+
+ProcThreadAttributeList
+
+Read more
+
+*rust-api-std::process::Command::startupinfo_fullscreen*
+fn startupinfo_fullscreen(&mut self, enabled: bool) -> &mut Command ~
+
+ ⁇  Это ночной эксперимент API. (windows_process_extensions_startupinfo #
+141010)
+
+🔬This is a nightly-only experimental API.
+(windows_process_extensions_startupinfo #141010)
+
+STARTF_RUNFULLSCREEN
+
+STARTUPINFO
+
+CreateProcess
+
+*rust-api-std::process::Command::startupinfo_untrusted_source*
+fn startupinfo_untrusted_source(&mut self, enabled: bool) -> &mut Command ~
+
+ ⁇  Это ночной эксперимент API. (windows_process_extensions_startupinfo #
+141010)
+
+🔬This is a nightly-only experimental API.
+(windows_process_extensions_startupinfo #141010)
+
+STARTF_UNTRUSTEDSOURCE
+
+STARTUPINFO
+
+CreateProcess
+
+*rust-api-std::process::Command::startupinfo_force_feedback*
+fn startupinfo_force_feedback(&mut self, enabled: Option<bool>) -> &mut Command ~
+
+ ⁇  Это ночной эксперимент API. (windows_process_extensions_startupinfo #
+141010)
+
+🔬This is a nightly-only experimental API.
+(windows_process_extensions_startupinfo #141010)
+
+STARTUPINFO
+
+CreateProcess
+
+Read more
+
+*rust-api-std::process::Command::inherit_handles*
+fn inherit_handles(&mut self, inherit_handles: bool) -> &mut Command ~
+
+ ⁇  Это ночной эксперимент API. (windows_process_extensions_inherit_handles
+# 146407)
+
+🔬This is a nightly-only experimental API.
+(windows_process_extensions_inherit_handles #146407)
+
+true
+
+false
+
+Read more
+
+1.0.0
+
+impl Debug for Command ~
+
+*rust-api-std::process::Command::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Формат программы и аргументы команды для отображения.Любые данные, не
+относящиеся к utf8, с трудом преобразуются с помощью символа замены utf8.
+
+Format the program and arguments of a Command for display. Any non-utf8 data
+is lossily converted using the utf8 replacement character.
+
+The default format approximates a shell invocation of the program along with
+its arguments. It does not include most of the other command properties. The
+output is not guaranteed to work (e.g. due to lack of shell-escaping or
+differences in path resolution). On some platforms you can use the alternate
+syntax to show more fields.
+
+|rust-api-module-std::fmt|
+
+Note that the debug implementation is platform-specific.
+
+============================================================================
+*rust-api-std::process::CommandArgs*
+std::process::CommandArgs
+
+Итератор над аргументами команды.
+
+>
+    pub struct CommandArgs<'a> { /* private fields */ }
+<
+
+An iterator over the command arguments.
+
+This struct is created by Command::get_args. See its documentation for more.
+
+|rust-api-std::process::Command::get_args|
+
+Реализации трейтов ~
+
+1.57.0
+
+impl<'a> Debug for CommandArgs<'a> ~
+
+*rust-api-std::process::CommandArgs::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.57.0
+
+impl<'a> ExactSizeIterator for CommandArgs<'a> ~
+
+*rust-api-std::process::CommandArgs::len*
+fn len(&self) -> usize ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::is_empty*
+fn is_empty(&self) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (exact_size_is_empty # 35428)
+
+🔬This is a nightly-only experimental API. (exact_size_is_empty #35428)
+
+true
+
+Read more
+
+1.57.0
+
+impl<'a> Iterator for CommandArgs<'a> ~
+
+*rust-api-std::process::CommandArgs::Item*
+type Item = &'a OsStr ~
+
+*rust-api-std::process::CommandArgs::next*
+fn next(&mut self) -> Option<&'a OsStr> ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::size_hint*
+fn size_hint(&self) -> (usize, Option<usize>) ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::next_chunk*
+fn next_chunk<const N: usize>( &mut self, ) -> Result<[Self::Item; N], IntoIter<Self::Item, N>>where Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_next_chunk # 98326)
+
+🔬This is a nightly-only experimental API. (iter_next_chunk #98326)
+
+N
+
+Read more
+
+*rust-api-std::process::CommandArgs::count*
+1.0.0 (const: unstable)
+
+fn count(self) -> usizewhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::last*
+1.0.0 (const: unstable)
+
+fn last(self) -> Option<Self::Item>where Self: Sized, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::advance_by*
+fn advance_by(&mut self, n: usize) -> Result<(), NonZero<usize>> ~
+
+ ⁇  Это ночной эксперимент API. (iter_advance_by # 77404)
+
+🔬This is a nightly-only experimental API. (iter_advance_by #77404)
+
+n
+
+Read more
+
+*rust-api-std::process::CommandArgs::nth*
+1.0.0 (const: unstable)
+
+fn nth(&mut self, n: usize) -> Option<Self::Item> ~
+
+n
+
+Read more
+
+*rust-api-std::process::CommandArgs::step_by*
+1.28.0 (const: unstable)
+
+fn step_by(self, step: usize) -> StepBy<Self> ⓘwhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::chain*
+1.0.0 (const: unstable)
+
+fn chain<U>(self, other: U) -> Chain<Self, <U as IntoIterator>::IntoIter> ⓘwhere Self: Sized, U: IntoIterator<Item = Self::Item>, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::zip*
+1.0.0 (const: unstable)
+
+fn zip<U>(self, other: U) -> Zip<Self, <U as IntoIterator>::IntoIter> ⓘwhere Self: Sized, U: IntoIterator, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::intersperse*
+fn intersperse(self, separator: Self::Item) -> Intersperse<Self> ⓘwhere Self: Sized, Self::Item: Clone, ~
+
+ ⁇  Это ночной эксперимент API. (iter_intersperse # 79524)
+
+🔬This is a nightly-only experimental API. (iter_intersperse #79524)
+
+separator
+
+Read more
+
+*rust-api-std::process::CommandArgs::intersperse_with*
+fn intersperse_with<G>(self, separator: G) -> IntersperseWith<Self, G> ⓘwhere Self: Sized, G: FnMut() -> Self::Item, ~
+
+ ⁇  Это ночной эксперимент API. (iter_intersperse # 79524)
+
+🔬This is a nightly-only experimental API. (iter_intersperse #79524)
+
+separator
+
+Read more
+
+*rust-api-std::process::CommandArgs::map*
+1.0.0 (const: unstable)
+
+fn map<B, F>(self, f: F) -> Map<Self, F> ⓘwhere Self: Sized, F: FnMut(Self::Item) -> B, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::for_each*
+1.21.0 (const: unstable)
+
+fn for_each<F>(self, f: F)where Self: Sized, F: FnMut(Self::Item), ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::filter*
+1.0.0 (const: unstable)
+
+fn filter<P>(self, predicate: P) -> Filter<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::filter_map*
+1.0.0 (const: unstable)
+
+fn filter_map<B, F>(self, f: F) -> FilterMap<Self, F> ⓘwhere Self: Sized, F: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::enumerate*
+1.0.0 (const: unstable)
+
+fn enumerate(self) -> Enumerate<Self> ⓘwhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::peekable*
+1.0.0 (const: unstable)
+
+fn peekable(self) -> Peekable<Self> ⓘwhere Self: Sized, ~
+
+peek
+
+peek_mut
+
+Read more
+
+*rust-api-std::process::CommandArgs::skip_while*
+1.0.0 (const: unstable)
+
+fn skip_while<P>(self, predicate: P) -> SkipWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+skip
+
+Read more
+
+*rust-api-std::process::CommandArgs::take_while*
+1.0.0 (const: unstable)
+
+fn take_while<P>(self, predicate: P) -> TakeWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::map_while*
+1.57.0 (const: unstable)
+
+fn map_while<B, P>(self, predicate: P) -> MapWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::skip*
+1.0.0 (const: unstable)
+
+fn skip(self, n: usize) -> Skip<Self> ⓘwhere Self: Sized, ~
+
+n
+
+Read more
+
+*rust-api-std::process::CommandArgs::take*
+1.0.0 (const: unstable)
+
+fn take(self, n: usize) -> Take<Self> ⓘwhere Self: Sized, ~
+
+n
+
+Read more
+
+*rust-api-std::process::CommandArgs::scan*
+1.0.0 (const: unstable)
+
+fn scan<St, B, F>(self, initial_state: St, f: F) -> Scan<Self, St, F> ⓘwhere Self: Sized, F: FnMut(&mut St, Self::Item) -> Option<B>, ~
+
+fold
+
+fold
+
+Read more
+
+*rust-api-std::process::CommandArgs::flat_map*
+1.0.0 (const: unstable)
+
+fn flat_map<U, F>(self, f: F) -> FlatMap<Self, U, F> ⓘwhere Self: Sized, U: IntoIterator, F: FnMut(Self::Item) -> U, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::map_windows*
+fn map_windows<F, R, const N: usize>(self, f: F) -> MapWindows<Self, F, N> ⓘwhere Self: Sized, F: FnMut(&[Self::Item; N]) -> R, ~
+
+ ⁇  Это ночной эксперимент API. (iter_map_windows # 87155)
+
+🔬This is a nightly-only experimental API. (iter_map_windows #87155)
+
+f
+
+N
+
+self
+
+f
+
+slice::windows()
+
+Read more
+
+*rust-api-std::process::CommandArgs::fuse*
+1.0.0 (const: unstable)
+
+fn fuse(self) -> Fuse<Self> ⓘwhere Self: Sized, ~
+
+None
+
+Read more
+
+*rust-api-std::process::CommandArgs::inspect*
+1.0.0 (const: unstable)
+
+fn inspect<F>(self, f: F) -> Inspect<Self, F> ⓘwhere Self: Sized, F: FnMut(&Self::Item), ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::by_ref*
+1.0.0 (const: unstable)
+
+fn by_ref(&mut self) -> &mut Selfwhere Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandArgs::collect*
+1.0.0 (const: unstable)
+
+fn collect<B>(self) -> Bwhere B: FromIterator<Self::Item>, Self: Sized, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::collect_into*
+fn collect_into<E>(self, collection: &mut E) -> &mut Ewhere E: Extend<Self::Item>, Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_collect_into # 94780)
+
+🔬This is a nightly-only experimental API. (iter_collect_into #94780)
+
+Read more
+
+*rust-api-std::process::CommandArgs::partition*
+1.0.0 (const: unstable)
+
+fn partition<B, F>(self, f: F) -> (B, B)where Self: Sized, B: Default + Extend<Self::Item>, F: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::is_partitioned*
+fn is_partitioned<P>(self, predicate: P) -> boolwhere Self: Sized, P: FnMut(Self::Item) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_is_partitioned # 62544)
+
+🔬This is a nightly-only experimental API. (iter_is_partitioned #62544)
+
+true
+
+false
+
+Read more
+
+*rust-api-std::process::CommandArgs::try_fold*
+1.27.0 (const: unstable)
+
+fn try_fold<B, F, R>(&mut self, init: B, f: F) -> Rwhere Self: Sized, F: FnMut(B, Self::Item) -> R, R: Try<Output = B>, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::try_for_each*
+1.27.0 (const: unstable)
+
+fn try_for_each<F, R>(&mut self, f: F) -> Rwhere Self: Sized, F: FnMut(Self::Item) -> R, R: Try<Output = ()>, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::fold*
+1.0.0 (const: unstable)
+
+fn fold<B, F>(self, init: B, f: F) -> Bwhere Self: Sized, F: FnMut(B, Self::Item) -> B, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::reduce*
+1.51.0 (const: unstable)
+
+fn reduce<F>(self, f: F) -> Option<Self::Item>where Self: Sized, F: FnMut(Self::Item, Self::Item) -> Self::Item, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::try_reduce*
+fn try_reduce<R>( &mut self, f: impl FnMut(Self::Item, Self::Item) -> R, ) -> <<R as Try>::Residual as Residual<Option<<R as Try>::Output>>>::TryTypewhere Self: Sized, R: Try<Output = Self::Item>, <R as Try>::Residual: Residual<Option<Self::Item>>, ~
+
+ ⁇  Это ночной эксперимент API. (iterator_try_reduce # 87053)
+
+🔬This is a nightly-only experimental API. (iterator_try_reduce #87053)
+
+Read more
+
+*rust-api-std::process::CommandArgs::all*
+1.0.0 (const: unstable)
+
+fn all<F>(&mut self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::any*
+1.0.0 (const: unstable)
+
+fn any<F>(&mut self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::find*
+1.0.0 (const: unstable)
+
+fn find<P>(&mut self, predicate: P) -> Option<Self::Item>where Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::find_map*
+1.30.0 (const: unstable)
+
+fn find_map<B, F>(&mut self, f: F) -> Option<B>where Self: Sized, F: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::try_find*
+fn try_find<R>( &mut self, f: impl FnMut(&Self::Item) -> R, ) -> <<R as Try>::Residual as Residual<Option<Self::Item>>>::TryTypewhere Self: Sized, R: Try<Output = bool>, <R as Try>::Residual: Residual<Option<Self::Item>>, ~
+
+ ⁇  Это ночной эксперимент API. (try_find # 63178)
+
+🔬This is a nightly-only experimental API. (try_find #63178)
+
+Read more
+
+*rust-api-std::process::CommandArgs::position*
+1.0.0 (const: unstable)
+
+fn position<P>(&mut self, predicate: P) -> Option<usize>where Self: Sized, P: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::max*
+1.0.0 (const: unstable)
+
+fn max(self) -> Option<Self::Item>where Self: Sized, Self::Item: Ord, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::min*
+1.0.0 (const: unstable)
+
+fn min(self) -> Option<Self::Item>where Self: Sized, Self::Item: Ord, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::max_by_key*
+1.6.0 (const: unstable)
+
+fn max_by_key<B, F>(self, f: F) -> Option<Self::Item>where B: Ord, Self: Sized, F: FnMut(&Self::Item) -> B, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::max_by*
+1.15.0 (const: unstable)
+
+fn max_by<F>(self, compare: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> Ordering, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::min_by_key*
+1.6.0 (const: unstable)
+
+fn min_by_key<B, F>(self, f: F) -> Option<Self::Item>where B: Ord, Self: Sized, F: FnMut(&Self::Item) -> B, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::min_by*
+1.15.0 (const: unstable)
+
+fn min_by<F>(self, compare: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> Ordering, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::unzip*
+1.0.0 (const: unstable)
+
+fn unzip<A, B, FromA, FromB>(self) -> (FromA, FromB)where FromA: Default + Extend<A>, FromB: Default + Extend<B>, Self: Sized + Iterator<Item = (A, B)>, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::copied*
+1.36.0 (const: unstable)
+
+fn copied<'a, T>(self) -> Copied<Self> ⓘwhere T: Copy + 'a, Self: Sized + Iterator<Item = &'a T>, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::cloned*
+1.0.0 (const: unstable)
+
+fn cloned<'a, T>(self) -> Cloned<Self> ⓘwhere T: Clone + 'a, Self: Sized + Iterator<Item = &'a T>, ~
+
+clone
+
+Read more
+
+*rust-api-std::process::CommandArgs::array_chunks*
+fn array_chunks<const N: usize>(self) -> ArrayChunks<Self, N> ⓘwhere Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_array_chunks # 100450)
+
+🔬This is a nightly-only experimental API. (iter_array_chunks #100450)
+
+N
+
+Read more
+
+*rust-api-std::process::CommandArgs::sum*
+1.11.0 (const: unstable)
+
+fn sum<S>(self) -> Swhere Self: Sized, S: Sum<Self::Item>, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::product*
+1.11.0 (const: unstable)
+
+fn product<P>(self) -> Pwhere Self: Sized, P: Product<Self::Item>, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::cmp*
+1.5.0 (const: unstable)
+
+fn cmp<I>(self, other: I) -> Orderingwhere I: IntoIterator<Item = Self::Item>, Self::Item: Ord, Self: Sized, ~
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandArgs::cmp_by*
+fn cmp_by<I, F>(self, other: I, cmp: F) -> Orderingwhere Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> Ordering, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandArgs::partial_cmp*
+1.5.0 (const: unstable)
+
+fn partial_cmp<I>(self, other: I) -> Option<Ordering>where I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Lexicographically
+
+PartialOrd
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandArgs::partial_cmp_by*
+fn partial_cmp_by<I, F>(self, other: I, partial_cmp: F) -> Option<Ordering>where Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> Option<Ordering>, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandArgs::eq*
+1.5.0 (const: unstable)
+
+fn eq<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialEq<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandArgs::eq_by*
+fn eq_by<I, F>(self, other: I, eq: F) -> boolwhere Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandArgs::ne*
+1.5.0 (const: unstable)
+
+fn ne<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialEq<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandArgs::lt*
+1.5.0 (const: unstable)
+
+fn lt<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-std::process::CommandArgs::le*
+1.5.0 (const: unstable)
+
+fn le<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-std::process::CommandArgs::gt*
+1.5.0 (const: unstable)
+
+fn gt<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-std::process::CommandArgs::ge*
+1.5.0 (const: unstable)
+
+fn ge<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-std::process::CommandArgs::is_sorted*
+1.82.0 (const: unstable)
+
+fn is_sorted(self) -> boolwhere Self: Sized, Self::Item: PartialOrd, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::is_sorted_by*
+1.82.0 (const: unstable)
+
+fn is_sorted_by<F>(self, compare: F) -> boolwhere Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandArgs::is_sorted_by_key*
+1.82.0 (const: unstable)
+
+fn is_sorted_by_key<F, K>(self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> K, K: PartialOrd, ~
+
+Read more
+
+============================================================================
+*rust-api-std::process::CommandEnvs*
+std::process::CommandEnvs
+
+Итератор переменных командной среды.
+
+>
+    pub struct CommandEnvs<'a> { /* private fields */ }
+<
+
+An iterator over the command environment variables.
+
+This struct is created by Command::get_envs. See its documentation for more.
+
+|rust-api-std::process::Command::get_envs|
+
+Реализации трейтов ~
+
+1.57.0
+
+impl<'a> Debug for CommandEnvs<'a> ~
+
+*rust-api-std::process::CommandEnvs::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.57.0
+
+impl<'a> ExactSizeIterator for CommandEnvs<'a> ~
+
+*rust-api-std::process::CommandEnvs::len*
+fn len(&self) -> usize ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::is_empty*
+fn is_empty(&self) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (exact_size_is_empty # 35428)
+
+🔬This is a nightly-only experimental API. (exact_size_is_empty #35428)
+
+true
+
+Read more
+
+1.57.0
+
+impl<'a> Iterator for CommandEnvs<'a> ~
+
+*rust-api-std::process::CommandEnvs::Item*
+type Item = (&'a OsStr, Option<&'a OsStr>) ~
+
+*rust-api-std::process::CommandEnvs::next*
+fn next(&mut self) -> Option<Self::Item> ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::size_hint*
+fn size_hint(&self) -> (usize, Option<usize>) ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::next_chunk*
+fn next_chunk<const N: usize>( &mut self, ) -> Result<[Self::Item; N], IntoIter<Self::Item, N>>where Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_next_chunk # 98326)
+
+🔬This is a nightly-only experimental API. (iter_next_chunk #98326)
+
+N
+
+Read more
+
+*rust-api-std::process::CommandEnvs::count*
+1.0.0 (const: unstable)
+
+fn count(self) -> usizewhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::last*
+1.0.0 (const: unstable)
+
+fn last(self) -> Option<Self::Item>where Self: Sized, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::advance_by*
+fn advance_by(&mut self, n: usize) -> Result<(), NonZero<usize>> ~
+
+ ⁇  Это ночной эксперимент API. (iter_advance_by # 77404)
+
+🔬This is a nightly-only experimental API. (iter_advance_by #77404)
+
+n
+
+Read more
+
+*rust-api-std::process::CommandEnvs::nth*
+1.0.0 (const: unstable)
+
+fn nth(&mut self, n: usize) -> Option<Self::Item> ~
+
+n
+
+Read more
+
+*rust-api-std::process::CommandEnvs::step_by*
+1.28.0 (const: unstable)
+
+fn step_by(self, step: usize) -> StepBy<Self> ⓘwhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::chain*
+1.0.0 (const: unstable)
+
+fn chain<U>(self, other: U) -> Chain<Self, <U as IntoIterator>::IntoIter> ⓘwhere Self: Sized, U: IntoIterator<Item = Self::Item>, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::zip*
+1.0.0 (const: unstable)
+
+fn zip<U>(self, other: U) -> Zip<Self, <U as IntoIterator>::IntoIter> ⓘwhere Self: Sized, U: IntoIterator, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::intersperse*
+fn intersperse(self, separator: Self::Item) -> Intersperse<Self> ⓘwhere Self: Sized, Self::Item: Clone, ~
+
+ ⁇  Это ночной эксперимент API. (iter_intersperse # 79524)
+
+🔬This is a nightly-only experimental API. (iter_intersperse #79524)
+
+separator
+
+Read more
+
+*rust-api-std::process::CommandEnvs::intersperse_with*
+fn intersperse_with<G>(self, separator: G) -> IntersperseWith<Self, G> ⓘwhere Self: Sized, G: FnMut() -> Self::Item, ~
+
+ ⁇  Это ночной эксперимент API. (iter_intersperse # 79524)
+
+🔬This is a nightly-only experimental API. (iter_intersperse #79524)
+
+separator
+
+Read more
+
+*rust-api-std::process::CommandEnvs::map*
+1.0.0 (const: unstable)
+
+fn map<B, F>(self, f: F) -> Map<Self, F> ⓘwhere Self: Sized, F: FnMut(Self::Item) -> B, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::for_each*
+1.21.0 (const: unstable)
+
+fn for_each<F>(self, f: F)where Self: Sized, F: FnMut(Self::Item), ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::filter*
+1.0.0 (const: unstable)
+
+fn filter<P>(self, predicate: P) -> Filter<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::filter_map*
+1.0.0 (const: unstable)
+
+fn filter_map<B, F>(self, f: F) -> FilterMap<Self, F> ⓘwhere Self: Sized, F: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::enumerate*
+1.0.0 (const: unstable)
+
+fn enumerate(self) -> Enumerate<Self> ⓘwhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::peekable*
+1.0.0 (const: unstable)
+
+fn peekable(self) -> Peekable<Self> ⓘwhere Self: Sized, ~
+
+peek
+
+peek_mut
+
+Read more
+
+*rust-api-std::process::CommandEnvs::skip_while*
+1.0.0 (const: unstable)
+
+fn skip_while<P>(self, predicate: P) -> SkipWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+skip
+
+Read more
+
+*rust-api-std::process::CommandEnvs::take_while*
+1.0.0 (const: unstable)
+
+fn take_while<P>(self, predicate: P) -> TakeWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::map_while*
+1.57.0 (const: unstable)
+
+fn map_while<B, P>(self, predicate: P) -> MapWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::skip*
+1.0.0 (const: unstable)
+
+fn skip(self, n: usize) -> Skip<Self> ⓘwhere Self: Sized, ~
+
+n
+
+Read more
+
+*rust-api-std::process::CommandEnvs::take*
+1.0.0 (const: unstable)
+
+fn take(self, n: usize) -> Take<Self> ⓘwhere Self: Sized, ~
+
+n
+
+Read more
+
+*rust-api-std::process::CommandEnvs::scan*
+1.0.0 (const: unstable)
+
+fn scan<St, B, F>(self, initial_state: St, f: F) -> Scan<Self, St, F> ⓘwhere Self: Sized, F: FnMut(&mut St, Self::Item) -> Option<B>, ~
+
+fold
+
+fold
+
+Read more
+
+*rust-api-std::process::CommandEnvs::flat_map*
+1.0.0 (const: unstable)
+
+fn flat_map<U, F>(self, f: F) -> FlatMap<Self, U, F> ⓘwhere Self: Sized, U: IntoIterator, F: FnMut(Self::Item) -> U, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::flatten*
+1.29.0 (const: unstable)
+
+fn flatten(self) -> Flatten<Self> ⓘwhere Self: Sized, Self::Item: IntoIterator, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::map_windows*
+fn map_windows<F, R, const N: usize>(self, f: F) -> MapWindows<Self, F, N> ⓘwhere Self: Sized, F: FnMut(&[Self::Item; N]) -> R, ~
+
+ ⁇  Это ночной эксперимент API. (iter_map_windows # 87155)
+
+🔬This is a nightly-only experimental API. (iter_map_windows #87155)
+
+f
+
+N
+
+self
+
+f
+
+slice::windows()
+
+Read more
+
+*rust-api-std::process::CommandEnvs::fuse*
+1.0.0 (const: unstable)
+
+fn fuse(self) -> Fuse<Self> ⓘwhere Self: Sized, ~
+
+None
+
+Read more
+
+*rust-api-std::process::CommandEnvs::inspect*
+1.0.0 (const: unstable)
+
+fn inspect<F>(self, f: F) -> Inspect<Self, F> ⓘwhere Self: Sized, F: FnMut(&Self::Item), ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::by_ref*
+1.0.0 (const: unstable)
+
+fn by_ref(&mut self) -> &mut Selfwhere Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandEnvs::collect*
+1.0.0 (const: unstable)
+
+fn collect<B>(self) -> Bwhere B: FromIterator<Self::Item>, Self: Sized, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::try_collect*
+fn try_collect<B>( &mut self, ) -> <<Self::Item as Try>::Residual as Residual<B>>::TryTypewhere Self: Sized, Self::Item: Try, <Self::Item as Try>::Residual: Residual<B>, B: FromIterator<<Self::Item as Try>::Output>, ~
+
+ ⁇  Это ночной эксперимент API. (iterator_try_collect # 94047)
+
+🔬This is a nightly-only experimental API. (iterator_try_collect #94047)
+
+Read more
+
+*rust-api-std::process::CommandEnvs::collect_into*
+fn collect_into<E>(self, collection: &mut E) -> &mut Ewhere E: Extend<Self::Item>, Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_collect_into # 94780)
+
+🔬This is a nightly-only experimental API. (iter_collect_into #94780)
+
+Read more
+
+*rust-api-std::process::CommandEnvs::partition*
+1.0.0 (const: unstable)
+
+fn partition<B, F>(self, f: F) -> (B, B)where Self: Sized, B: Default + Extend<Self::Item>, F: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::is_partitioned*
+fn is_partitioned<P>(self, predicate: P) -> boolwhere Self: Sized, P: FnMut(Self::Item) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_is_partitioned # 62544)
+
+🔬This is a nightly-only experimental API. (iter_is_partitioned #62544)
+
+true
+
+false
+
+Read more
+
+*rust-api-std::process::CommandEnvs::try_fold*
+1.27.0 (const: unstable)
+
+fn try_fold<B, F, R>(&mut self, init: B, f: F) -> Rwhere Self: Sized, F: FnMut(B, Self::Item) -> R, R: Try<Output = B>, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::try_for_each*
+1.27.0 (const: unstable)
+
+fn try_for_each<F, R>(&mut self, f: F) -> Rwhere Self: Sized, F: FnMut(Self::Item) -> R, R: Try<Output = ()>, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::fold*
+1.0.0 (const: unstable)
+
+fn fold<B, F>(self, init: B, f: F) -> Bwhere Self: Sized, F: FnMut(B, Self::Item) -> B, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::reduce*
+1.51.0 (const: unstable)
+
+fn reduce<F>(self, f: F) -> Option<Self::Item>where Self: Sized, F: FnMut(Self::Item, Self::Item) -> Self::Item, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::try_reduce*
+fn try_reduce<R>( &mut self, f: impl FnMut(Self::Item, Self::Item) -> R, ) -> <<R as Try>::Residual as Residual<Option<<R as Try>::Output>>>::TryTypewhere Self: Sized, R: Try<Output = Self::Item>, <R as Try>::Residual: Residual<Option<Self::Item>>, ~
+
+ ⁇  Это ночной эксперимент API. (iterator_try_reduce # 87053)
+
+🔬This is a nightly-only experimental API. (iterator_try_reduce #87053)
+
+Read more
+
+*rust-api-std::process::CommandEnvs::all*
+1.0.0 (const: unstable)
+
+fn all<F>(&mut self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::any*
+1.0.0 (const: unstable)
+
+fn any<F>(&mut self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::find*
+1.0.0 (const: unstable)
+
+fn find<P>(&mut self, predicate: P) -> Option<Self::Item>where Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::find_map*
+1.30.0 (const: unstable)
+
+fn find_map<B, F>(&mut self, f: F) -> Option<B>where Self: Sized, F: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::try_find*
+fn try_find<R>( &mut self, f: impl FnMut(&Self::Item) -> R, ) -> <<R as Try>::Residual as Residual<Option<Self::Item>>>::TryTypewhere Self: Sized, R: Try<Output = bool>, <R as Try>::Residual: Residual<Option<Self::Item>>, ~
+
+ ⁇  Это ночной эксперимент API. (try_find # 63178)
+
+🔬This is a nightly-only experimental API. (try_find #63178)
+
+Read more
+
+*rust-api-std::process::CommandEnvs::position*
+1.0.0 (const: unstable)
+
+fn position<P>(&mut self, predicate: P) -> Option<usize>where Self: Sized, P: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::max*
+1.0.0 (const: unstable)
+
+fn max(self) -> Option<Self::Item>where Self: Sized, Self::Item: Ord, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::min*
+1.0.0 (const: unstable)
+
+fn min(self) -> Option<Self::Item>where Self: Sized, Self::Item: Ord, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::max_by_key*
+1.6.0 (const: unstable)
+
+fn max_by_key<B, F>(self, f: F) -> Option<Self::Item>where B: Ord, Self: Sized, F: FnMut(&Self::Item) -> B, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::max_by*
+1.15.0 (const: unstable)
+
+fn max_by<F>(self, compare: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> Ordering, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::min_by_key*
+1.6.0 (const: unstable)
+
+fn min_by_key<B, F>(self, f: F) -> Option<Self::Item>where B: Ord, Self: Sized, F: FnMut(&Self::Item) -> B, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::min_by*
+1.15.0 (const: unstable)
+
+fn min_by<F>(self, compare: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> Ordering, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::unzip*
+1.0.0 (const: unstable)
+
+fn unzip<A, B, FromA, FromB>(self) -> (FromA, FromB)where FromA: Default + Extend<A>, FromB: Default + Extend<B>, Self: Sized + Iterator<Item = (A, B)>, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::copied*
+1.36.0 (const: unstable)
+
+fn copied<'a, T>(self) -> Copied<Self> ⓘwhere T: Copy + 'a, Self: Sized + Iterator<Item = &'a T>, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::cloned*
+1.0.0 (const: unstable)
+
+fn cloned<'a, T>(self) -> Cloned<Self> ⓘwhere T: Clone + 'a, Self: Sized + Iterator<Item = &'a T>, ~
+
+clone
+
+Read more
+
+*rust-api-std::process::CommandEnvs::array_chunks*
+fn array_chunks<const N: usize>(self) -> ArrayChunks<Self, N> ⓘwhere Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_array_chunks # 100450)
+
+🔬This is a nightly-only experimental API. (iter_array_chunks #100450)
+
+N
+
+Read more
+
+*rust-api-std::process::CommandEnvs::sum*
+1.11.0 (const: unstable)
+
+fn sum<S>(self) -> Swhere Self: Sized, S: Sum<Self::Item>, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::product*
+1.11.0 (const: unstable)
+
+fn product<P>(self) -> Pwhere Self: Sized, P: Product<Self::Item>, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::cmp*
+1.5.0 (const: unstable)
+
+fn cmp<I>(self, other: I) -> Orderingwhere I: IntoIterator<Item = Self::Item>, Self::Item: Ord, Self: Sized, ~
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandEnvs::cmp_by*
+fn cmp_by<I, F>(self, other: I, cmp: F) -> Orderingwhere Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> Ordering, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandEnvs::partial_cmp*
+1.5.0 (const: unstable)
+
+fn partial_cmp<I>(self, other: I) -> Option<Ordering>where I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Lexicographically
+
+PartialOrd
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandEnvs::partial_cmp_by*
+fn partial_cmp_by<I, F>(self, other: I, partial_cmp: F) -> Option<Ordering>where Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> Option<Ordering>, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandEnvs::eq*
+1.5.0 (const: unstable)
+
+fn eq<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialEq<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandEnvs::eq_by*
+fn eq_by<I, F>(self, other: I, eq: F) -> boolwhere Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandEnvs::ne*
+1.5.0 (const: unstable)
+
+fn ne<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialEq<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandEnvs::lt*
+1.5.0 (const: unstable)
+
+fn lt<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-std::process::CommandEnvs::le*
+1.5.0 (const: unstable)
+
+fn le<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-std::process::CommandEnvs::gt*
+1.5.0 (const: unstable)
+
+fn gt<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-std::process::CommandEnvs::ge*
+1.5.0 (const: unstable)
+
+fn ge<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-std::process::CommandEnvs::is_sorted*
+1.82.0 (const: unstable)
+
+fn is_sorted(self) -> boolwhere Self: Sized, Self::Item: PartialOrd, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::is_sorted_by*
+1.82.0 (const: unstable)
+
+fn is_sorted_by<F>(self, compare: F) -> boolwhere Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandEnvs::is_sorted_by_key*
+1.82.0 (const: unstable)
+
+fn is_sorted_by_key<F, K>(self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> K, K: PartialOrd, ~
+
+Read more
+
+============================================================================
+*rust-api-std::process::CommandResolvedEnvs*
+std::process::CommandResolvedEnvs
+
+Итератор по полностью разрешенным переменным среды.
+
+>
+    pub struct CommandResolvedEnvs { /* private fields */ }
+<
+
+ ⁇  Это ночной эксперимент API. (команда_resolved_envs # 149070)
+
+🔬This is a nightly-only experimental API. (command_resolved_envs #149070)
+
+An iterator over the fully resolved environment variables.
+
+This struct is created by Command::get_resolved_envs. See its documentation
+for more.
+
+|rust-api-std::process::Command::get_resolved_envs|
+
+Реализации трейтов ~
+
+impl Debug for CommandResolvedEnvs ~
+
+*rust-api-std::process::CommandResolvedEnvs::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl Iterator for CommandResolvedEnvs ~
+
+*rust-api-std::process::CommandResolvedEnvs::Item*
+type Item = (OsString, OsString) ~
+
+*rust-api-std::process::CommandResolvedEnvs::next*
+fn next(&mut self) -> Option<Self::Item> ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::size_hint*
+fn size_hint(&self) -> (usize, Option<usize>) ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::next_chunk*
+fn next_chunk<const N: usize>( &mut self, ) -> Result<[Self::Item; N], IntoIter<Self::Item, N>>where Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_next_chunk # 98326)
+
+🔬This is a nightly-only experimental API. (iter_next_chunk #98326)
+
+N
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::count*
+1.0.0 (const: unstable)
+
+fn count(self) -> usizewhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::last*
+1.0.0 (const: unstable)
+
+fn last(self) -> Option<Self::Item>where Self: Sized, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::advance_by*
+fn advance_by(&mut self, n: usize) -> Result<(), NonZero<usize>> ~
+
+ ⁇  Это ночной эксперимент API. (iter_advance_by # 77404)
+
+🔬This is a nightly-only experimental API. (iter_advance_by #77404)
+
+n
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::nth*
+1.0.0 (const: unstable)
+
+fn nth(&mut self, n: usize) -> Option<Self::Item> ~
+
+n
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::step_by*
+1.28.0 (const: unstable)
+
+fn step_by(self, step: usize) -> StepBy<Self> ⓘwhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::chain*
+1.0.0 (const: unstable)
+
+fn chain<U>(self, other: U) -> Chain<Self, <U as IntoIterator>::IntoIter> ⓘwhere Self: Sized, U: IntoIterator<Item = Self::Item>, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::zip*
+1.0.0 (const: unstable)
+
+fn zip<U>(self, other: U) -> Zip<Self, <U as IntoIterator>::IntoIter> ⓘwhere Self: Sized, U: IntoIterator, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::intersperse*
+fn intersperse(self, separator: Self::Item) -> Intersperse<Self> ⓘwhere Self: Sized, Self::Item: Clone, ~
+
+ ⁇  Это ночной эксперимент API. (iter_intersperse # 79524)
+
+🔬This is a nightly-only experimental API. (iter_intersperse #79524)
+
+separator
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::intersperse_with*
+fn intersperse_with<G>(self, separator: G) -> IntersperseWith<Self, G> ⓘwhere Self: Sized, G: FnMut() -> Self::Item, ~
+
+ ⁇  Это ночной эксперимент API. (iter_intersperse # 79524)
+
+🔬This is a nightly-only experimental API. (iter_intersperse #79524)
+
+separator
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::map*
+1.0.0 (const: unstable)
+
+fn map<B, F>(self, f: F) -> Map<Self, F> ⓘwhere Self: Sized, F: FnMut(Self::Item) -> B, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::for_each*
+1.21.0 (const: unstable)
+
+fn for_each<F>(self, f: F)where Self: Sized, F: FnMut(Self::Item), ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::filter*
+1.0.0 (const: unstable)
+
+fn filter<P>(self, predicate: P) -> Filter<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::filter_map*
+1.0.0 (const: unstable)
+
+fn filter_map<B, F>(self, f: F) -> FilterMap<Self, F> ⓘwhere Self: Sized, F: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::enumerate*
+1.0.0 (const: unstable)
+
+fn enumerate(self) -> Enumerate<Self> ⓘwhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::peekable*
+1.0.0 (const: unstable)
+
+fn peekable(self) -> Peekable<Self> ⓘwhere Self: Sized, ~
+
+peek
+
+peek_mut
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::skip_while*
+1.0.0 (const: unstable)
+
+fn skip_while<P>(self, predicate: P) -> SkipWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+skip
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::take_while*
+1.0.0 (const: unstable)
+
+fn take_while<P>(self, predicate: P) -> TakeWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::map_while*
+1.57.0 (const: unstable)
+
+fn map_while<B, P>(self, predicate: P) -> MapWhile<Self, P> ⓘwhere Self: Sized, P: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::skip*
+1.0.0 (const: unstable)
+
+fn skip(self, n: usize) -> Skip<Self> ⓘwhere Self: Sized, ~
+
+n
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::take*
+1.0.0 (const: unstable)
+
+fn take(self, n: usize) -> Take<Self> ⓘwhere Self: Sized, ~
+
+n
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::scan*
+1.0.0 (const: unstable)
+
+fn scan<St, B, F>(self, initial_state: St, f: F) -> Scan<Self, St, F> ⓘwhere Self: Sized, F: FnMut(&mut St, Self::Item) -> Option<B>, ~
+
+fold
+
+fold
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::flat_map*
+1.0.0 (const: unstable)
+
+fn flat_map<U, F>(self, f: F) -> FlatMap<Self, U, F> ⓘwhere Self: Sized, U: IntoIterator, F: FnMut(Self::Item) -> U, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::flatten*
+1.29.0 (const: unstable)
+
+fn flatten(self) -> Flatten<Self> ⓘwhere Self: Sized, Self::Item: IntoIterator, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::map_windows*
+fn map_windows<F, R, const N: usize>(self, f: F) -> MapWindows<Self, F, N> ⓘwhere Self: Sized, F: FnMut(&[Self::Item; N]) -> R, ~
+
+ ⁇  Это ночной эксперимент API. (iter_map_windows # 87155)
+
+🔬This is a nightly-only experimental API. (iter_map_windows #87155)
+
+f
+
+N
+
+self
+
+f
+
+slice::windows()
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::fuse*
+1.0.0 (const: unstable)
+
+fn fuse(self) -> Fuse<Self> ⓘwhere Self: Sized, ~
+
+None
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::inspect*
+1.0.0 (const: unstable)
+
+fn inspect<F>(self, f: F) -> Inspect<Self, F> ⓘwhere Self: Sized, F: FnMut(&Self::Item), ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::by_ref*
+1.0.0 (const: unstable)
+
+fn by_ref(&mut self) -> &mut Selfwhere Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::collect*
+1.0.0 (const: unstable)
+
+fn collect<B>(self) -> Bwhere B: FromIterator<Self::Item>, Self: Sized, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::try_collect*
+fn try_collect<B>( &mut self, ) -> <<Self::Item as Try>::Residual as Residual<B>>::TryTypewhere Self: Sized, Self::Item: Try, <Self::Item as Try>::Residual: Residual<B>, B: FromIterator<<Self::Item as Try>::Output>, ~
+
+ ⁇  Это ночной эксперимент API. (iterator_try_collect # 94047)
+
+🔬This is a nightly-only experimental API. (iterator_try_collect #94047)
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::collect_into*
+fn collect_into<E>(self, collection: &mut E) -> &mut Ewhere E: Extend<Self::Item>, Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_collect_into # 94780)
+
+🔬This is a nightly-only experimental API. (iter_collect_into #94780)
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::partition*
+1.0.0 (const: unstable)
+
+fn partition<B, F>(self, f: F) -> (B, B)where Self: Sized, B: Default + Extend<Self::Item>, F: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::is_partitioned*
+fn is_partitioned<P>(self, predicate: P) -> boolwhere Self: Sized, P: FnMut(Self::Item) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_is_partitioned # 62544)
+
+🔬This is a nightly-only experimental API. (iter_is_partitioned #62544)
+
+true
+
+false
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::try_fold*
+1.27.0 (const: unstable)
+
+fn try_fold<B, F, R>(&mut self, init: B, f: F) -> Rwhere Self: Sized, F: FnMut(B, Self::Item) -> R, R: Try<Output = B>, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::try_for_each*
+1.27.0 (const: unstable)
+
+fn try_for_each<F, R>(&mut self, f: F) -> Rwhere Self: Sized, F: FnMut(Self::Item) -> R, R: Try<Output = ()>, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::fold*
+1.0.0 (const: unstable)
+
+fn fold<B, F>(self, init: B, f: F) -> Bwhere Self: Sized, F: FnMut(B, Self::Item) -> B, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::reduce*
+1.51.0 (const: unstable)
+
+fn reduce<F>(self, f: F) -> Option<Self::Item>where Self: Sized, F: FnMut(Self::Item, Self::Item) -> Self::Item, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::try_reduce*
+fn try_reduce<R>( &mut self, f: impl FnMut(Self::Item, Self::Item) -> R, ) -> <<R as Try>::Residual as Residual<Option<<R as Try>::Output>>>::TryTypewhere Self: Sized, R: Try<Output = Self::Item>, <R as Try>::Residual: Residual<Option<Self::Item>>, ~
+
+ ⁇  Это ночной эксперимент API. (iterator_try_reduce # 87053)
+
+🔬This is a nightly-only experimental API. (iterator_try_reduce #87053)
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::all*
+1.0.0 (const: unstable)
+
+fn all<F>(&mut self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::any*
+1.0.0 (const: unstable)
+
+fn any<F>(&mut self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::find*
+1.0.0 (const: unstable)
+
+fn find<P>(&mut self, predicate: P) -> Option<Self::Item>where Self: Sized, P: FnMut(&Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::find_map*
+1.30.0 (const: unstable)
+
+fn find_map<B, F>(&mut self, f: F) -> Option<B>where Self: Sized, F: FnMut(Self::Item) -> Option<B>, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::try_find*
+fn try_find<R>( &mut self, f: impl FnMut(&Self::Item) -> R, ) -> <<R as Try>::Residual as Residual<Option<Self::Item>>>::TryTypewhere Self: Sized, R: Try<Output = bool>, <R as Try>::Residual: Residual<Option<Self::Item>>, ~
+
+ ⁇  Это ночной эксперимент API. (try_find # 63178)
+
+🔬This is a nightly-only experimental API. (try_find #63178)
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::position*
+1.0.0 (const: unstable)
+
+fn position<P>(&mut self, predicate: P) -> Option<usize>where Self: Sized, P: FnMut(Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::max*
+1.0.0 (const: unstable)
+
+fn max(self) -> Option<Self::Item>where Self: Sized, Self::Item: Ord, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::min*
+1.0.0 (const: unstable)
+
+fn min(self) -> Option<Self::Item>where Self: Sized, Self::Item: Ord, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::max_by_key*
+1.6.0 (const: unstable)
+
+fn max_by_key<B, F>(self, f: F) -> Option<Self::Item>where B: Ord, Self: Sized, F: FnMut(&Self::Item) -> B, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::max_by*
+1.15.0 (const: unstable)
+
+fn max_by<F>(self, compare: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> Ordering, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::min_by_key*
+1.6.0 (const: unstable)
+
+fn min_by_key<B, F>(self, f: F) -> Option<Self::Item>where B: Ord, Self: Sized, F: FnMut(&Self::Item) -> B, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::min_by*
+1.15.0 (const: unstable)
+
+fn min_by<F>(self, compare: F) -> Option<Self::Item>where Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> Ordering, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::unzip*
+1.0.0 (const: unstable)
+
+fn unzip<A, B, FromA, FromB>(self) -> (FromA, FromB)where FromA: Default + Extend<A>, FromB: Default + Extend<B>, Self: Sized + Iterator<Item = (A, B)>, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::copied*
+1.36.0 (const: unstable)
+
+fn copied<'a, T>(self) -> Copied<Self> ⓘwhere T: Copy + 'a, Self: Sized + Iterator<Item = &'a T>, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::cloned*
+1.0.0 (const: unstable)
+
+fn cloned<'a, T>(self) -> Cloned<Self> ⓘwhere T: Clone + 'a, Self: Sized + Iterator<Item = &'a T>, ~
+
+clone
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::array_chunks*
+fn array_chunks<const N: usize>(self) -> ArrayChunks<Self, N> ⓘwhere Self: Sized, ~
+
+ ⁇  Это ночной эксперимент API. (iter_array_chunks # 100450)
+
+🔬This is a nightly-only experimental API. (iter_array_chunks #100450)
+
+N
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::sum*
+1.11.0 (const: unstable)
+
+fn sum<S>(self) -> Swhere Self: Sized, S: Sum<Self::Item>, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::product*
+1.11.0 (const: unstable)
+
+fn product<P>(self) -> Pwhere Self: Sized, P: Product<Self::Item>, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::cmp*
+1.5.0 (const: unstable)
+
+fn cmp<I>(self, other: I) -> Orderingwhere I: IntoIterator<Item = Self::Item>, Self::Item: Ord, Self: Sized, ~
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::cmp_by*
+fn cmp_by<I, F>(self, other: I, cmp: F) -> Orderingwhere Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> Ordering, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::partial_cmp*
+1.5.0 (const: unstable)
+
+fn partial_cmp<I>(self, other: I) -> Option<Ordering>where I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Lexicographically
+
+PartialOrd
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::partial_cmp_by*
+fn partial_cmp_by<I, F>(self, other: I, partial_cmp: F) -> Option<Ordering>where Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> Option<Ordering>, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Lexicographically
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::eq*
+1.5.0 (const: unstable)
+
+fn eq<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialEq<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::eq_by*
+fn eq_by<I, F>(self, other: I, eq: F) -> boolwhere Self: Sized, I: IntoIterator, F: FnMut(Self::Item, <I as IntoIterator>::Item) -> bool, ~
+
+ ⁇  Это ночной эксперимент API. (iter_order_by # 64295)
+
+🔬This is a nightly-only experimental API. (iter_order_by #64295)
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::ne*
+1.5.0 (const: unstable)
+
+fn ne<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialEq<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::lt*
+1.5.0 (const: unstable)
+
+fn lt<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::le*
+1.5.0 (const: unstable)
+
+fn le<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::gt*
+1.5.0 (const: unstable)
+
+fn gt<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::ge*
+1.5.0 (const: unstable)
+
+fn ge<I>(self, other: I) -> boolwhere I: IntoIterator, Self::Item: PartialOrd<<I as IntoIterator>::Item>, Self: Sized, ~
+
+Iterator
+
+lexicographically
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::is_sorted*
+1.82.0 (const: unstable)
+
+fn is_sorted(self) -> boolwhere Self: Sized, Self::Item: PartialOrd, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::is_sorted_by*
+1.82.0 (const: unstable)
+
+fn is_sorted_by<F>(self, compare: F) -> boolwhere Self: Sized, F: FnMut(&Self::Item, &Self::Item) -> bool, ~
+
+Read more
+
+*rust-api-std::process::CommandResolvedEnvs::is_sorted_by_key*
+1.82.0 (const: unstable)
+
+fn is_sorted_by_key<F, K>(self, f: F) -> boolwhere Self: Sized, F: FnMut(Self::Item) -> K, K: PartialOrd, ~
+
+Read more
+
+============================================================================
+*rust-api-std::process::ExitCode*
+std::process::ExitCode
+
+Этот тип представляет собой код состояния, который текущий процесс может
+вернуться к своему родителю при нормальном прекращении.
+
+Связанные элементы ~
+
+|rust-api-std::process::ExitCode::FAILURE|
+|rust-api-std::process::ExitCode::SUCCESS|
+|rust-api-std::process::ExitCode::exit_process|
+
+>
+    pub struct ExitCode(/* private fields */);
+<
+
+This type represents the status code the current process can return to its
+parent under normal termination.
+
+ExitCode is intended to be consumed only by the standard library (via
+Termination::report()). For forwards compatibility with potentially unusual
+targets, this type currently does not provide Eq, Hash, or access to the raw
+value. This type does provide PartialEq for comparison, but note that there
+may potentially be multiple failure codes, some of which will not compare
+equal to ExitCode::FAILURE. The standard library provides the canonical
+SUCCESS and FAILURE exit codes as well as From<u8> for ExitCode for
+constructing other arbitrary exit codes.
+
+|rust-api-std::process::Termination::report|
+
+Portability ~
+
+Numeric values used in this type don’t have portable meanings, and different
+platforms may mask different amounts of them.
+
+For the platform’s canonical successful and unsuccessful codes, see the
+SUCCESS and FAILURE associated items.
+
+Differences from ExitStatus ~
+
+ExitCode is intended for terminating the currently running process, via the
+Termination trait, in contrast to ExitStatus, which represents the
+termination of a child process. These APIs are separate due to platform
+compatibility differences and their expected usage; it is not generally
+possible to exactly reproduce an ExitStatus from a child for the current
+process after the fact.
+
+|rust-api-std::process::ExitStatus|
+
+Примеры ~
+
+ExitCode can be returned from the main function of a crate, as it implements
+Termination:
+
+|rust-api-std::process::Termination|
+
+>
+    use std::process::ExitCode;
+    
+    fn main() -> ExitCode {
+        if !check_foo() {
+            return ExitCode::from(42);
+        }
+    
+        ExitCode::SUCCESS
+    }
+<
+
+Реализации ~
+
+1.61.0
+
+impl ExitCode ~
+
+*rust-api-std::process::ExitCode::SUCCESS*
+1.61.0
+
+pub const SUCCESS: ExitCode ~
+
+Канонический ExitCode для успешного завершения на этой платформе.
+
+The canonical ExitCode for successful termination on this platform.
+
+Note that a ()-returning main implicitly results in a successful
+termination, so there’s no need to return this from main unless you’re also
+returning other possible codes.
+
+*rust-api-std::process::ExitCode::FAILURE*
+1.61.0
+
+pub const FAILURE: ExitCode ~
+
+Канонический ExitCode для неудачного завершения на этой платформе.
+
+The canonical ExitCode for unsuccessful termination on this platform.
+
+If you’re only returning this and SUCCESS from main, consider instead
+returning Err(_) and Ok(()) respectively, which will return the same codes
+(but will also eprintln! the error).
+
+*rust-api-std::process::ExitCode::exit_process*
+pub fn exit_process(self) -> ! ~
+
+ ⁇  Это ночной эксперимент API. (exitcode_exit_method # 97100)
+
+🔬This is a nightly-only experimental API. (exitcode_exit_method #97100)
+
+Exit the current process with the given ExitCode.
+
+Note that this has the same caveats as process::exit(), namely that this
+function terminates the process immediately, so no destructors on the
+current stack or any other thread’s stack will be run. Also see those docs
+for some important notes on interop with C code. If a clean shutdown is
+needed, it is recommended to simply return this ExitCode from the main
+function, as demonstrated in the type documentation.
+
+|rust-api-std::process::exit|
+
+Differences from process::exit() ~
+
+process::exit() accepts any i32 value as the exit code for the process;
+however, there are platforms that only use a subset of that value (see
+process::exit platform-specific behavior). ExitCode exists because of this;
+only ExitCodes that are supported by a majority of our platforms can be
+created, so those problems don’t exist (as much) with this method.
+
+|rust-api-std::process::exit|
+
+Примеры ~
+
+>
+    #![feature(exitcode_exit_method)]
+    // there's no way to gracefully recover from an UhOhError, so we just
+    // print a message and exit
+    fn handle_unrecoverable_error(err: UhOhError) -> ! {
+        eprintln!("UH OH! {err}");
+        let code = match err {
+            UhOhError::GenericProblem => ExitCode::FAILURE,
+            UhOhError::Specific => ExitCode::from(3),
+            UhOhError::WithCode { exit_code, .. } => exit_code,
+        };
+        code.exit_process()
+    }
+<
+
+Реализации трейтов ~
+
+1.61.0
+
+impl Clone for ExitCode ~
+
+*rust-api-std::process::ExitCode::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-std::process::ExitCode::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self) ~
+
+source
+
+Read more
+
+1.61.0
+
+impl Copy for ExitCode ~
+
+1.61.0
+
+impl Debug for ExitCode ~
+
+*rust-api-std::process::ExitCode::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.75.0
+
+impl Default for ExitCode ~
+
+The default value is ExitCode::SUCCESS
+
+*rust-api-std::process::ExitCode::default*
+fn default() -> Self ~
+
+Read more
+
+impl ExitCodeExt for ExitCode ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+*rust-api-std::process::ExitCode::from_raw*
+fn from_raw(raw: u32) -> Self ~
+
+ ⁇  Это ночной эксперимент API. (windows_process_exit_code_ from # 111688)
+
+🔬This is a nightly-only experimental API. (windows_process_exit_code_from
+#111688)
+
+ExitCode
+
+u32
+
+Read more
+
+1.61.0
+
+impl From<u8> for ExitCode ~
+
+*rust-api-std::process::ExitCode::from*
+fn from(code: u8) -> Self ~
+
+Построение ExitCode из произвольного значения u8.
+
+Constructs an ExitCode from an arbitrary u8 value.
+
+1.61.0
+
+impl PartialEq for ExitCode ~
+
+*rust-api-std::process::ExitCode::eq*
+fn eq(&self, other: &Self) -> bool ~
+
+==
+
+Read more
+
+*rust-api-std::process::ExitCode::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.61.0
+
+impl StructuralPartialEq for ExitCode ~
+
+1.61.0
+
+impl Termination for ExitCode ~
+
+*rust-api-std::process::ExitCode::report*
+fn report(self) -> ExitCode ~
+
+============================================================================
+*rust-api-std::process::ExitStatus*
+std::process::ExitStatus
+
+Описывает результат процесса после его окончания.
+
+Связанные элементы ~
+
+|rust-api-std::process::ExitStatus::code|
+|rust-api-std::process::ExitStatus::exit_ok|
+|rust-api-std::process::ExitStatus::success|
+
+>
+    pub struct ExitStatus(/* private fields */);
+<
+
+Describes the result of a process after it has terminated.
+
+This struct is used to represent the exit status or other termination of a
+child process. Child processes are created via the Command struct and their
+exit status is exposed through the status method, or the wait method of a
+Child process.
+
+|rust-api-std::process::Command|  |rust-api-std::process::Command::status|
+|rust-api-std::process::Child::wait|  |rust-api-std::process::Child|
+
+An ExitStatus represents every possible disposition of a process. On Unix
+this is the wait status. It is not simply an exit status (a value passed to
+exit).
+
+For proper error reporting of failed processes, print the value of
+ExitStatus or ExitStatusError using their implementations of Display.
+
+|rust-api-std::fmt::Display|
+
+Differences from ExitCode ~
+
+ExitCode is intended for terminating the currently running process, via the
+Termination trait, in contrast to ExitStatus, which represents the
+termination of a child process. These APIs are separate due to platform
+compatibility differences and their expected usage; it is not generally
+possible to exactly reproduce an ExitStatus from a child for the current
+process after the fact.
+
+|rust-api-std::process::ExitCode|
+
+Реализации ~
+
+impl ExitStatus ~
+
+*rust-api-std::process::ExitStatus::exit_ok*
+pub fn exit_ok(&self) -> Result<(), ExitStatusError> ~
+
+Это ночной эксперимент API. (exit_status_error # 84908)
+
+🔬This is a nightly-only experimental API. (exit_status_error #84908)
+
+Was termination successful? Returns a Result.
+
+Примеры ~
+
+>
+    #![feature(exit_status_error)]
+    use std::process::Command;
+    
+    let status = Command::new("ls")
+        .arg("/dev/nonexistent")
+        .status()
+        .expect("ls command should execute successfully");
+    
+    println!("ls: {status}");
+    status.exit_ok().expect_err("/dev/nonexistent could be listed!");
+<
+
+*rust-api-std::process::ExitStatus::success*
+1.0.0
+
+pub fn success(&self) -> bool ~
+
+Успешно ли было прекращение? Сигнальное прекращение не считается успехом, а
+успех определяется как нулевой статус выхода.
+
+Was termination successful? Signal termination is not considered a success,
+and success is defined as a zero exit status.
+
+Примеры ~
+
+>
+    use std::process::Command;
+    
+    let status = Command::new("mkdir")
+        .arg("projects")
+        .status()
+        .expect("mkdir command should execute successfully");
+    
+    if status.success() {
+        println!("'projects/' directory created");
+    } else {
+        println!("failed to create 'projects/' directory: {status}");
+    }
+<
+
+*rust-api-std::process::ExitStatus::code*
+1.0.0
+
+pub fn code(&self) -> Option<i32> ~
+
+Возвращает код выхода процесса, если таковой имеется.
+
+Returns the exit code of the process, if any.
+
+In Unix terms the return value is the exit status: the value passed to exit,
+if the process finished by calling exit. Note that on Unix the exit status
+is truncated to 8 bits, and that values that didn’t come from a program’s
+call to exit may be invented by the runtime system (often, for example, 255,
+254, 127 or 126).
+
+On Unix, this will return None if the process was terminated by a signal.
+ExitStatusExt is an extension trait for extracting any such signal, and
+other details, from the ExitStatus.
+
+|rust-api-std::os::unix::process::ExitStatusExt|
+
+Примеры ~
+
+>
+    use std::process::Command;
+    
+    let status = Command::new("mkdir")
+        .arg("projects")
+        .status()
+        .expect("mkdir command should execute successfully");
+    
+    match status.code() {
+        Some(code) => println!("Exited with status code: {code}"),
+        None => println!("Process terminated by signal")
+    }
+<
+
+Реализации трейтов ~
+
+1.0.0
+
+impl Clone for ExitStatus ~
+
+*rust-api-std::process::ExitStatus::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-std::process::ExitStatus::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self) ~
+
+source
+
+Read more
+
+1.0.0
+
+impl Copy for ExitStatus ~
+
+1.0.0
+
+impl Debug for ExitStatus ~
+
+*rust-api-std::process::ExitStatus::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.73.0
+
+impl Default for ExitStatus ~
+
+The default value is one which indicates successful completion.
+
+*rust-api-std::process::ExitStatus::default*
+fn default() -> Self ~
+
+Read more
+
+1.0.0
+
+impl Display for ExitStatus ~
+
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.0.0
+
+impl Eq for ExitStatus ~
+
+1.0.0
+
+impl ExitStatusExt for ExitStatus ~
+
+Available on Unix only.
+
+*rust-api-std::process::ExitStatus::from_raw*
+fn from_raw(raw: i32) -> Self ~
+
+ExitStatus
+
+ExitStatusError
+
+wait
+
+Read more
+
+*rust-api-std::process::ExitStatus::signal*
+fn signal(&self) -> Option<i32> ~
+
+Read more
+
+*rust-api-std::process::ExitStatus::core_dumped*
+fn core_dumped(&self) -> bool ~
+
+*rust-api-std::process::ExitStatus::stopped_signal*
+fn stopped_signal(&self) -> Option<i32> ~
+
+Read more
+
+*rust-api-std::process::ExitStatus::continued*
+fn continued(&self) -> bool ~
+
+Read more
+
+*rust-api-std::process::ExitStatus::into_raw*
+fn into_raw(self) -> i32 ~
+
+wait
+
+Read more
+
+1.12.0
+
+impl ExitStatusExt for ExitStatus ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+fn from_raw(raw: u32) -> Self ~
+
+ExitStatus
+
+u32
+
+impl From<ExitStatusError> for ExitStatus ~
+
+*rust-api-std::process::ExitStatus::from*
+fn from(error: ExitStatusError) -> Self ~
+
+1.0.0
+
+impl PartialEq for ExitStatus ~
+
+*rust-api-std::process::ExitStatus::eq*
+fn eq(&self, other: &Self) -> bool ~
+
+==
+
+Read more
+
+*rust-api-std::process::ExitStatus::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.0.0
+
+impl StructuralPartialEq for ExitStatus ~
+
+============================================================================
+*rust-api-std::process::ExitStatusError*
+std::process::ExitStatusError
+
+Описывает результат процесса после его неудачи
+
+Связанные элементы ~
+
+|rust-api-std::process::ExitStatusError::code|
+|rust-api-std::process::ExitStatusError::code_nonzero|
+|rust-api-std::process::ExitStatusError::into_status|
+
+>
+    pub struct ExitStatusError(/* private fields */);
+<
+
+Это ночной эксперимент API. (exit_status_error # 84908)
+
+🔬This is a nightly-only experimental API. (exit_status_error #84908)
+
+Describes the result of a process after it has failed
+
+Produced by the .exit_ok method on ExitStatus.
+
+|rust-api-std::process::ExitStatus::exit_ok|
+|rust-api-std::process::ExitStatus|
+
+Примеры ~
+
+>
+    #![feature(exit_status_error)]
+    use std::process::{Command, ExitStatusError};
+    
+    fn run(cmd: &str) -> Result<(), ExitStatusError> {
+        Command::new(cmd).status().unwrap().exit_ok()?;
+        Ok(())
+    }
+    
+    run("true").unwrap();
+    run("false").unwrap_err();
+<
+
+Реализации ~
+
+impl ExitStatusError ~
+
+*rust-api-std::process::ExitStatusError::code*
+pub fn code(&self) -> Option<i32> ~
+
+Это ночной эксперимент API. (exit_status_error # 84908)
+
+🔬This is a nightly-only experimental API. (exit_status_error #84908)
+
+Reports the exit code, if applicable, from an ExitStatusError.
+
+In Unix terms the return value is the exit status: the value passed to exit,
+if the process finished by calling exit. Note that on Unix the exit status
+is truncated to 8 bits, and that values that didn’t come from a program’s
+call to exit may be invented by the runtime system (often, for example, 255,
+254, 127 or 126).
+
+On Unix, this will return None if the process was terminated by a signal. If
+you want to handle such situations specially, consider using methods from
+ExitStatusExt.
+
+|rust-api-std::os::unix::process::ExitStatusExt|
+
+If the process finished by calling exit with a nonzero value, this will
+return that exit status.
+
+If the error was something else, it will return None.
+
+If the process exited successfully (ie, by calling exit(0)), there is no
+ExitStatusError. So the return value from ExitStatusError::code() is always
+nonzero.
+
+Примеры ~
+
+>
+    #![feature(exit_status_error)]
+    use std::process::Command;
+    
+    let bad = Command::new("false").status().unwrap().exit_ok().unwrap_err();
+    assert_eq!(bad.code(), Some(1));
+<
+
+*rust-api-std::process::ExitStatusError::code_nonzero*
+pub fn code_nonzero(&self) -> Option<NonZero<i32>> ~
+
+Это ночной эксперимент API. (exit_status_error # 84908)
+
+🔬This is a nightly-only experimental API. (exit_status_error #84908)
+
+Reports the exit code, if applicable, from an ExitStatusError, as a NonZero.
+
+|rust-api-std::num::NonZero|
+
+This is exactly like code(), except that it returns a NonZero<i32>.
+
+|rust-api-std::num::NonZero|  |rust-api-std::i32|
+
+Plain code, returning a plain integer, is provided because it is often more
+convenient. The returned value from code() is indeed also nonzero; use
+code_nonzero() when you want a type-level guarantee of nonzeroness.
+
+Примеры ~
+
+>
+    #![feature(exit_status_error)]
+    
+    use std::num::NonZero;
+    use std::process::Command;
+    
+    let bad = Command::new("false").status().unwrap().exit_ok().unwrap_err();
+    assert_eq!(bad.code_nonzero().unwrap(), NonZero::new(1).unwrap());
+<
+
+*rust-api-std::process::ExitStatusError::into_status*
+pub fn into_status(&self) -> ExitStatus ~
+
+Это ночной эксперимент API. (exit_status_error # 84908)
+
+🔬This is a nightly-only experimental API. (exit_status_error #84908)
+
+Converts an ExitStatusError (back) to an ExitStatus.
+
+Реализации трейтов ~
+
+impl Clone for ExitStatusError ~
+
+*rust-api-std::process::ExitStatusError::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-std::process::ExitStatusError::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self) ~
+
+source
+
+Read more
+
+impl Copy for ExitStatusError ~
+
+impl Debug for ExitStatusError ~
+
+*rust-api-std::process::ExitStatusError::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl Display for ExitStatusError ~
+
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl Eq for ExitStatusError ~
+
+impl Error for ExitStatusError ~
+
+*rust-api-std::process::ExitStatusError::source*
+1.30.0
+
+fn source(&self) -> Option<&(dyn Error + 'static)> ~
+
+Read more
+
+*rust-api-std::process::ExitStatusError::description*
+1.0.0
+
+fn description(&self) -> &str ~
+
+ ⁇  Преобразовано с 1. 42 .0: используйте Display impl или to_string()
+
+👎Deprecated since 1.42.0: use the Display impl or to_string()
+
+Read more
+
+*rust-api-std::process::ExitStatusError::cause*
+1.0.0
+
+fn cause(&self) -> Option<&dyn Error> ~
+
+Устаревший с 1. 33 .0: заменен Error::source, который может поддерживать
+нисходящее течение
+
+👎Deprecated since 1.33.0: replaced by Error::source, which can support
+downcasting
+
+*rust-api-std::process::ExitStatusError::provide*
+fn provide<'a>(&'a self, request: &mut Request<'a>) ~
+
+ ⁇  Это ночной эксперимент API. (ошибка_generic_member_access # 99301)
+
+🔬This is a nightly-only experimental API. (error_generic_member_access
+#99301)
+
+Read more
+
+impl ExitStatusExt for ExitStatusError ~
+
+Available on Unix only.
+
+*rust-api-std::process::ExitStatusError::from_raw*
+fn from_raw(raw: i32) -> Self ~
+
+ExitStatus
+
+ExitStatusError
+
+wait
+
+Read more
+
+*rust-api-std::process::ExitStatusError::signal*
+fn signal(&self) -> Option<i32> ~
+
+Read more
+
+*rust-api-std::process::ExitStatusError::core_dumped*
+fn core_dumped(&self) -> bool ~
+
+*rust-api-std::process::ExitStatusError::stopped_signal*
+fn stopped_signal(&self) -> Option<i32> ~
+
+Read more
+
+*rust-api-std::process::ExitStatusError::continued*
+fn continued(&self) -> bool ~
+
+Read more
+
+*rust-api-std::process::ExitStatusError::into_raw*
+fn into_raw(self) -> i32 ~
+
+wait
+
+Read more
+
+impl From<ExitStatusError> for ExitStatus ~
+
+*rust-api-std::process::ExitStatusError::from*
+fn from(error: ExitStatusError) -> Self ~
+
+impl PartialEq for ExitStatusError ~
+
+*rust-api-std::process::ExitStatusError::eq*
+fn eq(&self, other: &Self) -> bool ~
+
+==
+
+Read more
+
+*rust-api-std::process::ExitStatusError::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+impl StructuralPartialEq for ExitStatusError ~
+
+============================================================================
+*rust-api-std::process::Output*
+std::process::Output
+
+Результатом законченного процесса.
+
+Связанные элементы ~
+
+|rust-api-std::process::Output::status|
+|rust-api-std::process::Output::stderr|
+|rust-api-std::process::Output::stdout|
+|rust-api-std::process::Output::exit_ok|
+
+>
+    pub struct Output {
+        pub status: ExitStatus,
+        pub stdout: Vec<u8>,
+        pub stderr: Vec<u8>,
+    }
+<
+
+The output of a finished process.
+
+This is returned in a Result by either the output method of a Command, or
+the wait_with_output method of a Child process.
+
+|rust-api-std::process::Command::output|  |rust-api-std::process::Command|
+|rust-api-std::process::Child::wait_with_output|
+|rust-api-std::process::Child|
+
+Поля ~
+
+*rust-api-std::process::Output::status*
+ExitStatus
+
+The status (exit code) of the process.
+
+*rust-api-std::process::Output::stdout*
+Vec
+
+u8
+
+The data that the process wrote to stdout.
+
+*rust-api-std::process::Output::stderr*
+Vec
+
+u8
+
+The data that the process wrote to stderr.
+
+Реализации ~
+
+impl Output ~
+
+*rust-api-std::process::Output::exit_ok*
+pub fn exit_ok(self) -> Result<Self, ExitStatusError> ~
+
+Это ночной эксперимент API. (exit_status_error # 84908)
+
+🔬This is a nightly-only experimental API. (exit_status_error #84908)
+
+Returns an error if a nonzero exit status was received.
+
+If the Command exited successfully, self is returned.
+
+|rust-api-std::process::Command|
+
+This is equivalent to calling exit_ok on Output.status.
+
+|rust-api-std::process::ExitStatus::exit_ok|
+
+Note that this will throw away the Output::stderr field in the error case.
+If the child process outputs useful informantion to stderr, you can:
+
+• Use cmd.stderr(Stdio::inherit()) to forward the stderr child process to
+the parent’s stderr, usually printing it to console where the user can see
+it. This is usually correct for command-line applications.
+
+• Capture stderr using a custom error type. This is usually correct for
+libraries.
+
+Примеры ~
+
+>
+    #![feature(exit_status_error)]
+    use std::process::Command;
+    assert!(Command::new("false").output().unwrap().exit_ok().is_err());
+<
+
+Реализации трейтов ~
+
+1.0.0
+
+impl Clone for Output ~
+
+*rust-api-std::process::Output::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-std::process::Output::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self) ~
+
+source
+
+Read more
+
+1.7.0
+
+impl Debug for Output ~
+
+*rust-api-std::process::Output::fmt*
+fn fmt(&self, fmt: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.0.0
+
+impl Eq for Output ~
+
+1.0.0
+
+impl PartialEq for Output ~
+
+*rust-api-std::process::Output::eq*
+fn eq(&self, other: &Self) -> bool ~
+
+==
+
+Read more
+
+*rust-api-std::process::Output::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.0.0
+
+impl StructuralPartialEq for Output ~
+
+============================================================================
+*rust-api-std::process::Stdio*
+std::process::Stdio
+
+Описывает, что делать со стандартным потоком ввода/вывода для процесса
+ребенка при переходе на методы `stdin`, `stdout` и `stderr` `Command`.
+
+Связанные элементы ~
+
+|rust-api-std::process::Stdio::piped|
+|rust-api-std::process::Stdio::inherit|
+|rust-api-std::process::Stdio::null|
+|rust-api-std::process::Stdio::makes_pipe|
+
+>
+    pub struct Stdio(/* private fields */);
+<
+
+Describes what to do with a standard I/O stream for a child process when
+passed to the stdin, stdout, and stderr methods of Command.
+
+|rust-api-std::process::Command::stdin|
+|rust-api-std::process::Command::stdout|
+|rust-api-std::process::Command::stderr|  |rust-api-std::process::Command|
+
+Реализации ~
+
+impl Stdio ~
+
+*rust-api-std::process::Stdio::piped*
+1.0.0
+
+pub fn piped() -> Stdio ~
+
+Для подключения родительских и детских процессов должна быть организована
+новая труба.
+
+A new pipe should be arranged to connect the parent and child processes.
+
+Примеры ~
+
+With stdout:
+
+>
+    use std::process::{Command, Stdio};
+    
+    let output = Command::new("echo")
+        .arg("Hello, world!")
+        .stdout(Stdio::piped())
+        .output()
+        .expect("process should execute successfully");
+    
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "Hello, world!\n");
+    // Nothing echoed to console
+<
+
+With stdin:
+
+>
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    
+    let mut child = Command::new("rev")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("rev command should start");
+    
+    let mut stdin = child.stdin.take().expect("child stdin should be retrievable");
+    std::thread::spawn(move || {
+        stdin.write_all("Hello, world!".as_bytes()).expect("writing to child stdin should succeed");
+    });
+    
+    let output = child.wait_with_output().expect("child stdout should be able to be read");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "!dlrow ,olleH");
+<
+
+Writing more than a pipe buffer’s worth of input to stdin without also
+reading stdout and stderr at the same time may cause a deadlock. This is an
+issue when running any program that doesn’t guarantee that it reads its
+entire stdin before writing more than a pipe buffer’s worth of output. The
+size of a pipe buffer varies on different targets.
+
+*rust-api-std::process::Stdio::inherit*
+1.0.0
+
+pub fn inherit() -> Stdio ~
+
+Ребенок наследует от соответствующего родителя дескриптор.
+
+The child inherits from the corresponding parent descriptor.
+
+Примеры ~
+
+With stdout:
+
+>
+    use std::process::{Command, Stdio};
+    
+    let output = Command::new("echo")
+        .arg("Hello, world!")
+        .stdout(Stdio::inherit())
+        .output()
+        .expect("process should execute successfully");
+    
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "");
+    // "Hello, world!" echoed to console
+<
+
+With stdin:
+
+>
+    use std::process::{Command, Stdio};
+    use std::io::{self, Write};
+    
+    let output = Command::new("rev")
+        .stdin(Stdio::inherit())
+        .stdout(Stdio::piped())
+        .output()?;
+    
+    print!("You piped in the reverse of: ");
+    io::stdout().write_all(&output.stdout)?;
+<
+
+*rust-api-std::process::Stdio::null*
+1.0.0
+
+pub fn null() -> Stdio ~
+
+Этот поток будет проигнорирован. Это эквивалентно прикреплению потока к
+/dev/null.
+
+This stream will be ignored. This is the equivalent of attaching the stream
+to /dev/null.
+
+Примеры ~
+
+With stdout:
+
+>
+    use std::process::{Command, Stdio};
+    
+    let output = Command::new("echo")
+        .arg("Hello, world!")
+        .stdout(Stdio::null())
+        .output()
+        .expect("process should execute successfully");
+    
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "");
+    // Nothing echoed to console
+<
+
+With stdin:
+
+>
+    use std::process::{Command, Stdio};
+    
+    let output = Command::new("rev")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .output()
+        .expect("process should execute successfully");
+    
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "");
+    // Ignores any piped-in input
+<
+
+*rust-api-std::process::Stdio::makes_pipe*
+pub fn makes_pipe(&self) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (stdio_makes_pipe # 98288)
+
+🔬This is a nightly-only experimental API. (stdio_makes_pipe #98288)
+
+Returns true if this requires Command to create a new pipe.
+
+|rust-api-std::process::Command|
+
+Example ~
+
+>
+    #![feature(stdio_makes_pipe)]
+    use std::process::Stdio;
+    
+    let io = Stdio::piped();
+    assert_eq!(io.makes_pipe(), true);
+<
+
+Реализации трейтов ~
+
+1.16.0
+
+impl Debug for Stdio ~
+
+*rust-api-std::process::Stdio::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.20.0
+
+impl From<ChildStderr> for Stdio ~
+
+*rust-api-std::process::Stdio::from*
+fn from(child: ChildStderr) -> Stdio ~
+
+Преобразует ChildStderr в Stdio.
+
+Converts a ChildStderr into a Stdio.
+
+|rust-api-std::process::ChildStderr|
+
+Примеры ~
+
+>
+    use std::process::{Command, Stdio};
+    
+    let reverse = Command::new("rev")
+        .arg("non_existing_file.txt")
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("rev command should start");
+    
+    let cat = Command::new("cat")
+        .arg("-")
+        .stdin(reverse.stderr.unwrap()) // Converted into a Stdio here
+        .output()
+        .expect("cat command should execute successfully");
+    
+    assert_eq!(
+        String::from_utf8_lossy(&cat.stdout),
+        "rev: cannot open non_existing_file.txt: No such file or directory\n"
+    );
+<
+
+1.20.0
+
+impl From<ChildStdin> for Stdio ~
+
+fn from(child: ChildStdin) -> Stdio ~
+
+Converts a ChildStdin into a Stdio.
+
+|rust-api-std::process::ChildStdin|
+
+Примеры ~
+
+ChildStdin will be converted to Stdio using Stdio::from under the hood.
+
+>
+    use std::process::{Command, Stdio};
+    
+    let reverse = Command::new("rev")
+        .stdin(Stdio::piped())
+        .spawn()
+        .expect("rev command should start");
+    
+    let _echo = Command::new("echo")
+        .arg("Hello, world!")
+        .stdout(reverse.stdin.unwrap()) // Converted into a Stdio here
+        .output()
+        .expect("echo command should execute successfully");
+    
+    // "!dlrow ,olleH" echoed to console
+<
+
+1.20.0
+
+impl From<ChildStdout> for Stdio ~
+
+fn from(child: ChildStdout) -> Stdio ~
+
+Converts a ChildStdout into a Stdio.
+
+|rust-api-std::process::ChildStdout|
+
+Примеры ~
+
+ChildStdout will be converted to Stdio using Stdio::from under the hood.
+
+>
+    use std::process::{Command, Stdio};
+    
+    let hello = Command::new("echo")
+        .arg("Hello, world!")
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("echo command should start");
+    
+    let reverse = Command::new("rev")
+        .stdin(hello.stdout.unwrap())  // Converted into a Stdio here
+        .output()
+        .expect("rev command should execute successfully");
+    
+    assert_eq!(reverse.stdout, b"!dlrow ,olleH\n");
+<
+
+1.20.0
+
+impl From<File> for Stdio ~
+
+fn from(file: File) -> Stdio ~
+
+Converts a File into a Stdio.
+
+|rust-api-std::fs::File|
+
+Примеры ~
+
+File will be converted to Stdio using Stdio::from under the hood.
+
+>
+    use std::fs::File;
+    use std::process::Command;
+    
+    // With the `foo.txt` file containing "Hello, world!"
+    let file = File::open("foo.txt")?;
+    
+    let reverse = Command::new("rev")
+        .stdin(file)  // Implicit File conversion into a Stdio
+        .output()?;
+    
+    assert_eq!(reverse.stdout, b"!dlrow ,olleH");
+<
+
+1.63.0
+
+impl From<OwnedFd> for Stdio ~
+
+Available on Unix only.
+
+fn from(fd: OwnedFd) -> Stdio ~
+
+Takes ownership of a file descriptor and returns a Stdio that can attach a
+stream to it.
+
+1.63.0
+
+impl From<OwnedHandle> for Stdio ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+fn from(handle: OwnedHandle) -> Stdio ~
+
+Takes ownership of a handle and returns a Stdio that can attach a stream to
+it.
+
+1.87.0
+
+impl From<PipeReader> for Stdio ~
+
+fn from(pipe: PipeReader) -> Self ~
+
+1.87.0
+
+impl From<PipeWriter> for Stdio ~
+
+fn from(pipe: PipeWriter) -> Self ~
+
+1.74.0
+
+impl From<Stderr> for Stdio ~
+
+fn from(inherit: Stderr) -> Stdio ~
+
+Перенаправить команду stdout/stderr на наш stderr
+
+Redirect command stdout/stderr to our stderr
+
+Примеры ~
+
+>
+    #![feature(exit_status_error)]
+    use std::io;
+    use std::process::Command;
+    
+    let output = Command::new("whoami")
+        .stdout(io::stderr())
+        .output()?;
+    output.status.exit_ok()?;
+    assert!(output.stdout.is_empty());
+<
+
+1.74.0
+
+impl From<Stdout> for Stdio ~
+
+fn from(inherit: Stdout) -> Stdio ~
+
+Перенаправить команду stdout/stderr в нашу команду stdout
+
+Redirect command stdout/stderr to our stdout
+
+Примеры ~
+
+>
+    #![feature(exit_status_error)]
+    use std::io;
+    use std::process::Command;
+    
+    let output = Command::new("whoami")
+        .stdout(io::stdout())
+        .output()?;
+    output.status.exit_ok()?;
+    assert!(output.stdout.is_empty());
+<
+
+1.2.0
+
+impl FromRawFd for Stdio ~
+
+Available on Unix only.
+
+*rust-api-std::process::Stdio::from_raw_fd*
+unsafe fn from_raw_fd(fd: RawFd) -> Stdio ~
+
+Доступен только для Hermit или Motor OS или Trusty или Unix или WASI.
+
+Available on Hermit or Motor OS or Trusty or Unix or WASI only.
+
+Self
+
+Read more
+
+1.2.0
+
+impl FromRawHandle for Stdio ~
+
+Доступен только в Windows.
+
+Available on Windows only.
+
+*rust-api-std::process::Stdio::from_raw_handle*
+unsafe fn from_raw_handle(handle: RawHandle) -> Stdio ~
+
+Read more
+
+============================================================================
+*rust-api-std::process::Termination*
+std::process::Termination
+
+Характер для реализации произвольных типов возврата в функции `main`.
+
+Связанные элементы ~
+
+|rust-api-std::process::Termination::report|
+
+>
+    pub trait Termination {
+        // Required method
+        fn report(self) -> ExitCode;
+    }
+<
+
+A trait for implementing arbitrary return types in the main function.
+
+The C-main function only supports returning integers. So, every type
+implementing the Termination trait has to be converted to an integer.
+
+The default implementations are returning libc::EXIT_SUCCESS to indicate a
+successful execution. In case of a failure, libc::EXIT_FAILURE is returned.
+
+Because different runtimes have different specifications on the return value
+of the main function, this trait is likely to be available only on standard
+library’s runtime for convenience. Other runtimes are not required to
+provide similar functionality.
+
+Обязательные методы ~
+
+*rust-api-std::process::Termination::report*
+1.61.0
+
+fn report(self) -> ExitCode ~
+
+Для получения представления значения в качестве кода состояния, этот код
+состояния возвращается в операционную систему.
+
+Is called to get the representation of the value as status code. This status
+code is returned to the operating system.
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+vim:tw=78:ft=help:norl:

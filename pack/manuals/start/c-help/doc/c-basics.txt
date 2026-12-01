@@ -1,0 +1,391 @@
+ТИПЫ И ПРЕОБРАЗОВАНИЯ                                *c-types* *c-типы*
+
+  char, short, int, long, long long — целые разных рангов.
+  unsigned — беззнаковый вариант. sizeof(char) всегда равен 1.
+  float, double, long double — вещественные типы.
+  size_t — беззнаковый тип результата sizeof. Формат printf — %zu.
+  int32_t — ровно 32 бита, если такой тип предоставляет реализация.
+  enum — именованные целые константы. struct и union описаны ниже.
+
+Сохраните любой блок с main как отдельный файл .c и соберите командой
+из |c-build|. Пример показывает «42 42» и 4 для int32_t при CHAR_BIT=8.
+>
+    #include <inttypes.h>
+    #include <stdint.h>
+    #include <stdio.h>
+
+    int main(void)
+    {
+        int32_t n = INT32_C(42);
+        double d = (double)n;
+        printf("%" PRId32 " %.0f %zu\n", n, d, sizeof n);
+        return 0;
+    }
+<
+Ширина int и long зависит от реализации. Некоторые операции над
+малыми целыми сначала приводят их к int или unsigned int. Беззнаковая
+арифметика идёт по модулю. Знаковое переполнение даёт неопределённое
+поведение. Для проверки сложения в C23 см. |c-api-ckd_add|.
+См. |c-api-module-stdint.h|, |c-api-module-inttypes.h| и |c-operators|.
+
+УКАЗАТЕЛИ, МАССИВЫ И ДЛИНА                      *c-pointers* *c-указатели*
+                                                              *c-массивы*
+
+  int a[3] = {…} — три соседних элемента.
+  &a[i] — адрес элемента. *p — доступ по адресу.
+  a + n — смещение на n элементов. Допустим адрес сразу за массивом
+      для сравнения, но его нельзя разыменовывать.
+  void * — обобщённый указатель на объект.
+  function(array, length) — передать явную длину вместе с адресом.
+
+Программа выводит 42. Длина вычисляется в области самого массива.
+>
+    #include <stddef.h>
+    #include <stdio.h>
+
+    static int sum(const int *items, size_t length)
+    {
+        int result = 0;
+        for (size_t i = 0; i < length; i++)
+            result += items[i];
+        return result;
+    }
+
+    int main(void)
+    {
+        int values[] = {10, 12, 20};
+        printf("%d\n", sum(values, sizeof values / sizeof values[0]));
+        return 0;
+    }
+<
+Параметр int items[] эквивалентен int *items. sizeof внутри вызова
+измерит указатель. NULL и nullptr не указывают на объект. Используйте
+const T * для чтения и T * для изменения доступной памяти.
+См. |c-keyword-sizeof|, |c-keyword-nullptr| и |c-memory|.
+
+СТРОКИ И БАЙТЫ                                          *c-strings* *c-строки*
+
+  strlen(text) — байты до завершающего '\0'.
+  strcmp(a, b) — отрицательное, ноль или положительное значение.
+  snprintf(buf, capacity, format, ...) — запись с учётом ёмкости.
+      При успехе возвращает длину, которая потребовалась бы без '\0'.
+  memcpy(dst, src, n) — копирование n байтов без перекрытия.
+  memmove(dst, src, n) — копирование с допустимым перекрытием.
+
+Вывод — «число=42». sizeof(buf) задаёт ёмкость вместе с '\0'.
+>
+    #include <stdio.h>
+
+    int main(void)
+    {
+        char buf[32];
+        int length = snprintf(buf, sizeof buf, "число=%d", 42);
+        if (length < 0 || (size_t)length >= sizeof buf)
+            return 1;
+        puts(buf);
+        return 0;
+    }
+<
+Литерал строки нельзя менять. Для редактирования сделайте массив
+char text[] = "abc". strlen требует доступный нулевой байт. В UTF-8
+байтовая длина может превышать число символов. Для байтов, которые
+могут содержать нули, храните размер отдельно.
+См. |c-api-strlen|, |c-api-snprintf|, |c-api-memcpy|, |c-api-memmove|.
+
+СТРУКТУРЫ, UNION И ENUM                          *c-structs* *c-структуры*
+                                                    *c-перечисления*
+
+  struct Point { int x, y; } — тип с двумя полями.
+  struct Point p = {.x = 20, .y = 22} — именованные инициализаторы.
+  p.x и ptr->x — доступ к полю через объект и указатель.
+  union — поля имеют пересекающееся размещение.
+  enum — набор именованных целочисленных значений.
+
+Вывод — «42». Метка kind определяет, какая часть union записана.
+>
+    #include <stdio.h>
+
+    enum Kind { NUMBER, TEXT };
+
+    struct Value {
+        enum Kind kind;
+        union {
+            int number;
+            const char *text;
+        } data;
+    };
+
+    int main(void)
+    {
+        const struct Value item = {.kind = NUMBER, .data.number = 42};
+        const struct Value *p = &item;
+        if (p->kind == NUMBER)
+            printf("%d\n", p->data.number);
+        return 0;
+    }
+<
+Выравнивание может добавлять промежутки между полями. Для формата файла
+или сети определите точное представление полей, порядок байтов и длины.
+См. |c-keyword-struct|, |c-keyword-union| и |c-file-binary|.
+
+ФУНКЦИИ И CALLBACKS                               *c-functions* *c-функции*
+
+  int f(int x) — объявление функции и тип параметра.
+  int (*handler)(int) — указатель на функцию с одним int.
+  void f(void) — функция без параметров и возвращаемого значения.
+  static на уровне файла ограничивает видимость имени этой единицей
+      трансляции. extern связывает объявление с внешним определением.
+
+Вывод — «1 2 3». qsort принимает callback с универсальными указателями.
+>
+    #include <stddef.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    static int ascending(const void *left, const void *right)
+    {
+        int a = *(const int *)left;
+        int b = *(const int *)right;
+        return (a > b) - (a < b);
+    }
+
+    int main(void)
+    {
+        int a[] = {3, 1, 2};
+        qsort(a, sizeof a / sizeof a[0], sizeof a[0], ascending);
+        printf("%d %d %d\n", a[0], a[1], a[2]);
+        return 0;
+    }
+<
+В компараторе используйте сравнения, чтобы не переполнить int при
+вычитании. В C23 f() объявляет функцию без параметров. В старых редакциях
+для того же контракта явно пишите f(void).
+См. |c-api-qsort| и |c-link|.
+
+ПАМЯТЬ И ВЛАДЕНИЕ                                     *c-memory* *c-память*
+
+  malloc(size) — выделить size байтов. При ошибке возвращает NULL.
+  calloc(count, size) — выделить память и заполнить её нулевыми битами.
+  realloc(ptr, size) — изменить блок. При неудаче с ненулевым size
+      исходный указатель остаётся действительным.
+  free(ptr) — освободить ранее выделенный блок. free(NULL) допустим.
+
+Пример проверяет вычисление размера, выделяет четыре int и выводит 42.
+>
+    #include <stdint.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    int main(void)
+    {
+        size_t count = 4;
+        int *items;
+        if (count > SIZE_MAX / sizeof *items)
+            return EXIT_FAILURE;
+        items = calloc(count, sizeof *items);
+        if (items == NULL)
+            return EXIT_FAILURE;
+        items[1] = 42;
+        printf("%d\n", items[1]);
+        free(items);
+        return EXIT_SUCCESS;
+    }
+<
+Для realloc сохраняйте результат во временный указатель. После успеха
+старый указатель и его псевдонимы больше не используйте. Нулевой запрошенный
+размер для realloc избегайте. В C23 realloc с ненулевым ptr и нулевым size
+даёт неопределённое поведение. Обращение к освобождённой памяти и повторный
+free тоже недопустимы. Сборщика мусора в ISO C нет.
+См. |c-api-malloc|, |c-api-calloc|, |c-api-realloc|, |c-api-free|.
+
+ЗАГОЛОВКИ И МАКРОСЫ                             *c-preprocessor* *c-макросы*
+
+  #include <name.h> — подключить содержимое заголовка.
+  #ifndef NAME / #define NAME / #endif — защита повторного включения.
+  #define MACRO(x) — подстановка токенов. Скобки сохраняют группировку.
+  #param превращает аргумент в строку, a ## b склеивает токены.
+  __VA_ARGS__ — вариативные аргументы. В C23 __VA_OPT__(tokens)
+      добавляет tokens при непустой вариативной части.
+
+Вывод — «answer=42», затем «готово».
+>
+    #include <stdio.h>
+
+    #define NAME(a, b) a ## b
+    #define SHOW(x) printf("%s=%d\n", #x, (x))
+    #define LOG(fmt, ...) printf(fmt __VA_OPT__(,) __VA_ARGS__)
+
+    int main(void)
+    {
+        int NAME(an, swer) = 42;
+        SHOW(answer);
+        LOG("готово\n");
+        return 0;
+    }
+<
+Макрос может вычислить аргумент повторно. Для вычислений с побочными
+эффектами предпочтительнее функция. #if и #elif проверяют выражение
+препроцессора, defined(NAME) проверяет определение имени. -DNAME=1
+передаёт определение из командной строки. См. |c-stages|.
+
+ДИРЕКТИВЫ И ПРОВЕРКИ ПРЕПРОЦЕССОРА                   *c-embed* *c-директивы*
+
+  #if / #ifdef / #ifndef — начать условное включение.
+  #elif / #elifdef / #elifndef — проверить следующее условие.
+  #else / #endif — ветка по умолчанию и конец группы.
+  #include — включить заголовок или исходный текст.
+  #define / #undef — определить или снять макрос.
+  #line — задать номер и имя для диагностик, __FILE__ и __LINE__.
+  #error / #warning — вывести диагностику при препроцессинге.
+  #pragma — передать директиву реализации.
+  # — пустая директива, если после # нет токенов.
+  _Pragma("...") — вариант pragma, который можно получить из макроса.
+
+defined проверяет наличие определения внутри #if и #elif.
+__has_include проверяет доступность заголовка, __has_c_attribute —
+поддержку атрибута, __has_embed — доступность ресурса для #embed.
+_Pragma выполняется на стадии препроцессора. # и ## в теле макроса
+применяются к токенам, а не к значениям вычисленных выражений.
+
+#embed в C23 вставляет ресурс как список чисел, разделённых запятыми.
+Сохраните пример как resource.c. Создайте data.bin с байтами A и B:
+>
+    printf AB > data.bin
+    clang -std=c23 resource.c -o resource
+    ./resource
+<
+Вывод — «65 2» в ASCII-совместимой системе. limit ограничивает число
+байтов. prefix и suffix вставляют токены вокруг непустых данных.
+if_empty даёт токены для пустого ресурса.
+>
+    #include <stdio.h>
+
+    static const unsigned char bytes[] = {
+    #embed "data.bin" limit(2) if_empty(0)
+    };
+
+    int main(void)
+    {
+        printf("%u %zu\n", (unsigned)bytes[0], sizeof bytes);
+    }
+<
+См. |c-preprocessor| и |c-operators|.
+
+АРГУМЕНТЫ И ОШИБКИ                             *c-errors* *c-ошибки*
+                                                        *c-аргументы*
+
+main(int argc, char **argv) получает аргументы. argv[argc] — нулевой
+указатель. strtol(text, &end, base) сообщает позицию первого
+непрочитанного символа. Перед вызовом установите errno = 0. Проверяйте
+отсутствие цифр, остаток строки и ошибку диапазона.
+
+После сборки ./app 42 выводит 42. ./app nope сообщает об ошибке в stderr.
+>
+    #include <errno.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    int main(int argc, char **argv)
+    {
+        if (argc != 2) {
+            fputs("нужно одно число\n", stderr);
+            return EXIT_FAILURE;
+        }
+        char *end = NULL;
+        errno = 0;
+        long value = strtol(argv[1], &end, 10);
+        if (end == argv[1] || *end != '\0' || errno == ERANGE) {
+            fputs("неверное число\n", stderr);
+            return EXIT_FAILURE;
+        }
+        printf("%ld\n", value);
+        return EXIT_SUCCESS;
+    }
+<
+Проверяйте значение возврата функции до чтения errno. strerror
+преобразует номер ошибки в текст, perror печатает диагностику в stderr.
+При очистке ресурсов сохраняйте исходную ошибку, если её требуется
+сообщить после очистки. См. |c-api-strtol|, |c-api-errno|, |c-api-perror|.
+
+ОТДЕЛЬНЫЕ НОВШЕСТВА C23                                             *c-c23*
+
+  bool, true и false — ключевые слова.
+  nullptr — нулевая константа указателя; nullptr_t задан в <stddef.h>.
+  auto x = expression — вывод типа инициализируемого объекта.
+  constexpr — объект с константным значением для константных выражений.
+  typeof(expression), typeof_unqual(expression) — получить тип в объявлении.
+  _BitInt(N) — целый тип с заданной разрядностью.
+  0b… и разделитель ' — запись двоичного литерала и групп цифр.
+
+Вывод — «42 2». static_assert вычисляется во время трансляции.
+>
+    #include <stdio.h>
+
+    int main(void)
+    {
+        constexpr int n = 0b10'1010;
+        auto value = n;
+        typeof(value) copy = value;
+        static_assert(n == 42, "двоичное число");
+        static_assert(sizeof value == sizeof(int));
+        unsigned _BitInt(5) bits = 2;
+        printf("%d %u\n", copy, (unsigned)bits);
+        return 0;
+    }
+<
+В Clang проверьте printf '__STDC_VERSION__\n' | clang -std=c23 -E -P -x c -.
+Значение 202311L обозначает редакцию C23. Для доступности библиотечных
+новшеств смотрите SDK. См. |c-keywords|, |c-api-module-stdckdint.h| и
+|c-api-module-stdbit.h|.
+
+СТАНДАРТНЫЕ АТРИБУТЫ C23                               *c-attributes*
+
+Атрибуты записываются в [[…]]. Место записи определяет, к чему
+относится атрибут. Эти имена имеют специальный смысл внутри атрибутов.
+
+  [[nodiscard]] — полезен для результата, который следует проверить.
+      Игнорирование результата может вызвать диагностику. Можно
+      указать причину строкой в скобках.
+  [[maybe_unused]] — помечает заведомо допустимое неиспользование имени.
+  [[deprecated]] — помечает устаревший интерфейс. Необязательная строка
+      объясняет, чем заменить его.
+  [[fallthrough]]; — помечает намеренный переход к следующей метке
+      case или default в switch.
+  [[noreturn]] — обещает, что вызов не вернётся обычным способом.
+      Подходит для функции, завершающей процесс через exit.
+  [[reproducible]] — повторный вызов сразу после первого с теми же
+      аргументами сохраняет результат и наблюдаемое состояние. Есть
+      ограничения на доступ к изменяемым объектам. [[unsequenced]]
+      добавляет ограничения на чтение общего состояния и локальные
+      объекты со статической или потоковой длительностью хранения.
+      Оба атрибута ставятся после списка параметров. Пример записи:
+      int twice(int value) [[unsequenced]];
+
+Проверяйте поддержку через __has_c_attribute. Если атрибут влияет
+на оптимизацию, применяйте его только при выполнении контракта.
+Пример использует результат read_code и печатает 42.
+>
+    #include <stdio.h>
+
+    [[nodiscard("проверьте код")]]
+    static int read_code(void)
+    {
+        return 42;
+    }
+
+    int main(void)
+    {
+        [[maybe_unused]] int reserved = 0;
+        int code = read_code();
+        switch (code) {
+        case 42:
+            puts("42");
+            [[fallthrough]];
+        default:
+            break;
+        }
+    }
+<
+См. |c-embed|, |c-keyword-_Noreturn| и |c-keyword-switch|.
+
+vim:tw=78:ft=help:norl:

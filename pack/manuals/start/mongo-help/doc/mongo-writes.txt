@@ -1,0 +1,100 @@
+ЗАПИСЬ И УДАЛЕНИЕ                           *mongo-write* *mongo-crud*
+
+insertOne(document, options) добавляет документ и возвращает
+acknowledged и insertedId. insertMany принимает непустой массив.
+Упорядоченный пакет обычно останавливается на первой ошибке, поэтому
+предыдущие вставки могут уже существовать. Единичная запись атомарна
+на уровне документа.
+
+База. Этот пример создаёт отдельный заказ, меняет его и удаляет.
+Числа на выходе — 105, 1, 1.
+>
+    {
+      const inserted = db.orders.insertOne({
+        _id: 105, customerId: 3, total: 900, status: "open",
+        tags: ["web"], items: [{ sku: "pen", qty: 1, price: 900 }],
+        createdAt: ISODate("2026-11-04T10:00:00Z")
+      });
+      print(inserted.insertedId);
+
+      const updated = db.orders.updateOne(
+        { _id: 105 }, { $set: { status: "paid" } }
+      );
+      print(updated.modifiedCount);
+
+      print(db.orders.deleteOne({ _id: 105 }).deletedCount);
+    }
+<
+updateOne(filter, update, options) возвращает matchedCount и
+modifiedCount. Если совпавшее значение уже равно новому, счётчики
+могут различаться. updateMany применяет изменение ко всем найденным.
+Вызов replaceOne меняет весь документ, сохраняя неизменяемый _id.
+При updateOne в 9.0 можно задать sort, если нужно выбрать одну из
+нескольких строк. Для повторяемого выбора используйте уникальный критерий.
+
+Перед массовыми изменениями просмотрите выборку по тому же фильтру.
+deleteMany({}) удаляет все документы коллекции, оставляя её и индексы.
+Массив стадий вместо документа обновления включает конвейер и отдельный
+набор разрешённых стадий. См. |mongo-update-index| и |mongo-transactions|.
+
+ОБНОВЛЕНИЕ МАССИВОВ                                     *mongo-array-update*
+
+База. arrayFilters выбирает элементы массива для $[name]. Пример
+ставит флаг checked только у строки book, вывод — true:
+>
+    db.orders.updateOne(
+      { _id: 104 },
+      { $set: { "items.$[line].checked": true } },
+      { arrayFilters: [{ "line.sku": "book" }] }
+    );
+    print(db.orders.findOne({ _id: 104 }).items[0].checked);
+<
+$[] применяет обновление ко всем элементам указанного массива.
+Позиционный $ меняет первый подходящий элемент по фильтру запроса и
+имеет ограничения для вложенных массивов. $push добавляет значение,
+$addToSet проверяет отсутствие равного, $pull удаляет совпадающие.
+$each используется с $push и $addToSet для нескольких значений.
+См. |mongo-update-index| и |mongo-filtering|.
+
+UPSERT И ПАКЕТНАЯ ЗАПИСЬ                                     *mongo-upsert*
+
+upsert: true вставляет документ, если подходящего нет. $setOnInsert
+выполняется лишь при вставке. Для идентичности по прикладному полю
+создайте подходящий unique-индекс, чтобы конкурентные запросы не
+создали дубликаты.
+
+Запустите в учебной базе. У первого запроса в пустой notes номер
+upsertedId равен "n-1". После второго запроса views равно 2:
+>
+    {
+      const filter = { _id: "n-1" };
+      const change = { $inc: { views: 1 }, $setOnInsert: { name: "Старт" } };
+      db.notes.updateOne(filter, change, { upsert: true });
+      db.notes.updateOne(filter, change, { upsert: true });
+      print(db.notes.findOne(filter).views);
+    }
+<
+С последующими запусками число растёт. Если операция должна
+повторяться без дополнительных изменений, подберите идемпотентные
+операторы и идентификатор запроса. $inc сам по себе изменяет состояние
+при каждом отдельном вызове.
+
+collection.bulkWrite(operations, options) отправляет список операций
+в одну коллекцию. В пустой notes_batch следующий код распечатает
+[1, 1] и затем число 42:
+>
+    {
+      const r = db.notes_batch.bulkWrite([
+        { insertOne: { document: { _id: 900, score: 40 } } },
+        { updateOne: { filter: { _id: 900 }, update: { $inc: { score: 2 } } } }
+      ]);
+      printjson([r.insertedCount, r.modifiedCount]);
+      print(db.notes_batch.findOne({ _id: 900 }).score);
+    }
+<
+При ordered: true порядок сохраняется, при ошибке возможны уже
+применённые записи. ordered: false позволяет продолжить независимые
+операции после ошибки. Если требуется атомарность группы, используйте
+транзакцию в поддерживающей топологии. См. |mongo-api-bulkWrite|.
+
+vim:tw=78:ft=help:norl:

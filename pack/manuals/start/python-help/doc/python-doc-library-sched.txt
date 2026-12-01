@@ -1,0 +1,154 @@
+*python-doc-library-sched*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-sched*
+Перечень элементов: |python-members-api-module-sched|
+
+sched - Планировщик событий
+
+Источник: Lib/sched.py
+
+Модуль sched определяет класс, который реализует планировщик событий общего
+назначения:
+
+*python-api-sched.scheduler*
+Перечень элементов: |python-members-api-sched.scheduler|
+
+class sched.scheduler(timefunc=time.monotonic, delayfunc=time.sleep)
+
+Класс scheduler определяет общий интерфейс для планирования событий. Ему нужны
+две функции, чтобы фактически иметь дело с «внешним миром» — timefunc должен
+быть вызоваем без аргументов и возвращать число (время, в любых единицах).
+Функция delayfunc должна вызываться с одним аргументом, совместимым с выводом
+timefunc, и должна задерживать это многократное количество единиц времени.
+delayfunc также будет вызываться с аргументом 0 после каждого запуска события,
+чтобы позволить другим потокам возможность запуска в многопоточных
+приложениях.
+
+Изменено в версии 3.3: Параметры timefunc и delayfunc являются
+необязательными.
+
+Изменено в версии 3.3: Класс scheduler можно безопасно использовать в
+многопоточной среде.
+
+Пример:
+
+>
+    >>> import sched, time
+    >>> s = sched.scheduler(time.time, time.sleep)
+    >>> def print_time(a='default'):
+    ...     print("From print_time", time.time(), a)
+    ...
+    >>> def print_some_times():
+    ...     print(time.time())
+    ...     s.enter(10, 1, print_time)
+    ...     s.enter(5, 2, print_time, argument=('positional',))
+    ...     # despite having higher priority, 'keyword' runs after 'positional' as enter() is relative
+    ...     s.enter(5, 1, print_time, kwargs={'a': 'keyword'})
+    ...     s.enterabs(1_650_000_000, 10, print_time, argument=("first enterabs",))
+    ...     s.enterabs(1_650_000_000, 5, print_time, argument=("second enterabs",))
+    ...     s.run()
+    ...     print(time.time())
+    ...
+    >>> print_some_times()
+    1652342830.3640375
+    From print_time 1652342830.3642538 second enterabs
+    From print_time 1652342830.3643398 first enterabs
+    From print_time 1652342835.3694863 positional
+    From print_time 1652342835.3696074 keyword
+    From print_time 1652342840.369612 default
+    1652342840.3697174
+<
+
+*python-doc-library-sched--scheduler-objects*
+
+Объекты спланировки
+
+scheduler экземпляры имеют следующие методы и атрибуты:
+|python-api-sched.scheduler|
+
+*python-api-sched.scheduler.enterabs*
+
+scheduler.enterabs(time, priority, action, argument=(), kwargs={})
+
+Аргумент time должен быть числового типа, совместимого с обратным значением
+функции timefunc, переданной конструктору. События, запланированные для того
+же time, будут выполняться в порядке их priority. Более низкое число
+представляет собой более высокий приоритет.
+
+Выполнение события означает выполнение action(*argument, **kwargs). argument -
+последовательность, удерживающая позиционные аргументы для action. kwargs -
+это словарь, содержащий аргументы ключевых слов для action.
+
+Возвратное значение - это событие, которое может быть использовано для
+последующего аннулирования события (см. cancel()).
+|python-api-sched.scheduler.cancel|
+
+Изменено в версии 3.3: Параметр argument является необязательным.
+
+Изменено в версии 3.3: Добавлен параметр kwargs.
+
+*python-api-sched.scheduler.enter*
+
+scheduler.enter(delay, priority, action, argument=(), kwargs={})
+
+Запланируйте событие для delay больше единиц времени. Кроме относительного
+времени, другие аргументы, эффект и значение возврата такие же, как и для
+enterabs().
+|python-api-sched.scheduler.enterabs|
+
+Изменено в версии 3.3: Параметр argument является необязательным.
+
+Изменено в версии 3.3: Добавлен параметр kwargs.
+
+*python-api-sched.scheduler.cancel*
+
+scheduler.cancel(event)
+
+Если event не является событием, находящимся в настоящее время в очереди, этот
+метод поднимет ValueError.
+|python-api-ValueError|
+
+*python-api-sched.scheduler.empty*
+
+scheduler.empty()
+
+Возврат True, если очередь на мероприятие пуста.
+
+*python-api-sched.scheduler.run*
+
+scheduler.run(blocking=True)
+
+Этот метод будет ждать (используя функцию delayfunc, переданную конструктору)
+следующего события, затем выполнять его и так далее, пока не будет больше
+запланированных событий.
+
+Если blocking является ложным, немедленно выполняет все события в очереди,
+которые имеют временное значение меньше или равно текущему timefunc значение
+(если оно есть) и возвращает разницу между текущим timefunc значение и
+временная стоимость следующего запланированного события в очереди событий
+планировщика. Если очередь пуста, возвращается None.
+
+Либо action, либо delayfunc могут поднять исключение. В любом случае
+планировщик будет поддерживать последовательное состояние и распространять
+исключение. Если исключение поднято action, событие не будет предпринято в
+будущих вызовах run().
+
+Если последовательность событий занимает больше времени, чем время, доступное
+до следующего события, планировщик просто отстает. Никакие события не будут
+отброшены; вызывающий код отвечает за отмену событий, которые больше не
+являются уместными.
+
+Изменено в версии 3.3: Добавлен параметр blocking.
+
+*python-api-sched.scheduler.queue*
+
+scheduler.queue
+
+Только для чтения атрибут возвращает список предстоящих событий в том порядке,
+в котором они будут запущены. Каждое событие показано как названный тротуар со
+следующими полями: время, приоритет, действие, аргумент, кварги.
+
+
+vim:tw=78:ts=8:ft=help:norl:

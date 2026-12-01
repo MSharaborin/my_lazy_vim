@@ -1,0 +1,111 @@
+CLI, ПАКЕТ И ТЕСТЫ                                *javascript-project* *javascript-тесты*
+                                               *javascript-аргументы* *javascript-отладка*
+
+  process.argv.slice(2) — пользовательские аргументы Node.js.
+  process.exitCode = 1 — выставить статус, сохранив штатное завершение.
+  npm init -y — создать package.json. Для .mjs type не обязателен.
+  node --test — запустить тесты. node inspect main.mjs — начать отладку.
+
+Сохраните как main.mjs. node main.mjs 21 выводит 42.
+>
+    const n = Number(process.argv[2]);
+    if (!Number.isFinite(n)) {
+      console.error("ожидалось число");
+      process.exitCode = 2;
+    } else {
+      console.log(n * 2);
+    }
+<
+Сохраните следующий пример как sum.test.mjs. node --test sum.test.mjs
+выводит TAP и сообщает об одном прошедшем тесте.
+>
+    import assert from "node:assert/strict";
+    import test from "node:test";
+
+    test("сумма", () => {
+      assert.equal([20, 22].reduce((a, b) => a + b, 0), 42);
+    });
+<
+В node inspect доступны команды next, step, cont и repl. Для браузера
+используйте точки остановки в DevTools. Исключение с cause помогает
+сохранить цепочку ошибок. См. |javascript-errors|,
+|javascript-api-module-node:test|, |javascript-api-module-node:process|.
+
+ПРОЦЕССЫ И РАБОЧИЕ ПОТОКИ                        *javascript-process* *javascript-процессы*
+
+  spawn(command, args) — запустить процесс и получить его потоки.
+  execFile(file, args, callback) — запустить без shell, собрать вывод.
+  Worker из node:worker_threads — запустить JavaScript в другом потоке.
+  postMessage передаёт данные через структурное клонирование.
+
+Следующий код запускает текущий Node.js, читает его stdout и выводит 42.
+>
+    import { execFile } from "node:child_process";
+    import { promisify } from "node:util";
+
+    const run = promisify(execFile);
+    const { stdout } = await run(process.execPath, ["-e", "console.log(6 * 7)"],
+      { timeout: 3000 });
+    console.log(stdout.trim());
+<
+Для большого stdout пройдите поток spawn. Горутины Go и async JavaScript
+имеют разные модели. В JavaScript Promise может ждать I/O, а Worker
+позволяет вынести вычисления с потока приложения.
+См. |javascript-api-module-node:child_process|,
+|javascript-api-module-node:worker_threads|.
+
+ПАМЯТЬ                                             *javascript-memory* *javascript-память*
+
+Сборщик освобождает недостижимые объекты. Замыкание, подписка, таймер
+и кеш могут удерживать достижимую ссылку. Исключайте бесконечный рост
+кеша, снимайте подписки и закрывайте ресурсы.
+>
+    const handlers = new Map();
+    const state = { count: 42 };
+    handlers.set("read", () => state.count);
+    console.log(handlers.get("read")()); // 42
+    handlers.delete("read");
+    console.log(handlers.size);         // 0
+<
+WeakMap подходит для метаданных по ключу-объекту без удержания ключа.
+WeakRef и FinalizationRegistry не гарантируют конкретный момент очистки.
+См. |javascript-api-WeakMap|, |javascript-api-FinalizationRegistry|.
+
+БАЗЫ ДАННЫХ                                         *javascript-data* *javascript-базы*
+
+  SQLite: node:sqlite, DatabaseSync, prepare, run, get.
+  PostgreSQL: пакет pg, Client, query(text, values).
+  MongoDB: пакет mongodb, MongoClient, collection.findOne(filter).
+  Elasticsearch: поиск HTTP и разбор JSON, см. |javascript-http|.
+
+SQLite в Node.js 26.13.0 может выводить предупреждение о статусе API.
+Пример хранит таблицу в памяти и выводит «привет».
+>
+    import { DatabaseSync } from "node:sqlite";
+
+    const db = new DatabaseSync(":memory:");
+    try {
+      db.exec("CREATE TABLE notes (body TEXT NOT NULL)");
+      db.prepare("INSERT INTO notes VALUES (?)").run("привет");
+      console.log(db.prepare("SELECT body FROM notes").get().body);
+    } finally {
+      db.close();
+    }
+<
+Параметризуйте запросы. Синхронная операция DatabaseSync блокирует
+поток до завершения. Для внешнего драйвера нужны его зависимости
+и отдельный сервер. См. |javascript-api-module-node:sqlite|.
+
+TEMPORAL В СРЕДЕ NODE                                *javascript-api-Temporal.PlainDate*
+
+Набор Temporal отсутствует в зафиксированном тексте ECMA-262 17-го
+издания, но доступен в Node.js 26.13.0. PlainDate хранит календарную
+дату без времени и часового пояса. Используйте from(text) для разбора,
+add({ days: n }) для календарного смещения и toString для ISO-записи.
+При неверной дате from вызывает RangeError.
+>
+    console.log(Temporal.PlainDate.from("2024-02-28").add({ days: 2 }).toString());
+<
+Вывод — 2024-03-01. См. |javascript-dates|.
+
+vim:tw=78:ft=help:norl:

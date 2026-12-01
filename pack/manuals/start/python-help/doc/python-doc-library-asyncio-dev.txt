@@ -1,0 +1,519 @@
+*python-doc-library-asyncio-dev*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-library-asyncio-dev--developing-with-asyncio*
+
+Развивайте с помощью Asyncio
+
+Асинхронное программирование отличается от классического «последовательного»
+программирования.
+
+На этой странице перечислены распространенные ошибки и ловушки и объясняется,
+как их избежать.
+
+*python-doc-library-asyncio-dev--debug-mode*
+
+Режим отладки
+
+По умолчанию асинсио работает в режиме производства. Для того, чтобы облегчить
+разработку, асинсио имеет режим отладки.
+
+Существует несколько способов включить режим асинхронной отладки:
+
+Установка переменной среды PYTHONASYNCIODEBUG на 1.
+
+Используя Режим разработки Python.
+|python-doc-library-devmode|
+
+Передача debug=True на asyncio.run().
+|python-api-asyncio.run|
+
+Звони loop.set_debug().
+|python-api-asyncio.loop.set_debug|
+
+Помимо включения режима отладки, рассмотрите также:
+
+Установив уровень журнала Асинджи Логгер на logging.DEBUG, например, при
+запуске приложения можно запустить следующий фрагмент кода:
+|python-doc-library-asyncio-dev| |python-api-logging.DEBUG|
+
+>
+    logging.basicConfig(level=logging.DEBUG)
+<
+
+Настройка модуля warnings для отображения предупреждений ResourceWarning. Один
+из способов сделать это - использовать опцию командной строки -W default.
+|python-api-module-warnings| |python-api-ResourceWarning|
+
+Когда включен режим отладки:
+
+Многие непоточные API-интерфейсы (такие как методы loop.call_soon() и
+loop.call_at()) вызывают исключение, если они вызваны из неправильной нити.
+|python-api-asyncio.loop.call_soon| |python-api-asyncio.loop.call_at|
+
+Время выполнения селектора ввода/вывода регистрируется, если выполнение
+операции ввода/вывода занимает слишком много времени.
+
+Зарегистрированы обратные вызовы продолжительностью более 100 миллисекунд.
+Атрибут loop.slow_callback_duration может использоваться для установки
+минимальной продолжительности исполнения в секундах, которая считается
+«медленной».
+|python-api-asyncio.loop.slow_callback_duration|
+
+*python-doc-library-asyncio-dev--concurrency-and-multithreading*
+
+Конкурентность и многопоточность
+
+В потоке (обычно основной поток) запускается цикл событий и выполняется все
+обратные вызовы и задачи в его потоке. В то время как в цикле событий
+запускается задача, никакие другие задачи не могут запускаться в этом же
+потоке. Когда задача выполняет выражение await, запущенная задача
+приостанавливается, а цикл событий выполняет следующую задачу.
+
+Для планирования callback из другого потока ОС следует использовать метод
+loop.call_soon_threadsafe(). Пример:
+|python-api-asyncio.loop.call_soon_threadsafe|
+
+>
+    loop.call_soon_threadsafe(callback, *args)
+<
+
+Почти все объекты асинхронизации не являются безопасными для потоков, что
+обычно не является проблемой, если нет кода, который работает с ними вне
+Задачи или обратного вызова. Если есть необходимость в таком коде для вызова
+API асинхронизации низкого уровня, следует использовать метод
+loop.call_soon_threadsafe(), например:
+|python-api-asyncio.loop.call_soon_threadsafe|
+
+>
+    loop.call_soon_threadsafe(fut.cancel)
+<
+
+Для планирования корутинного объекта из другого потока ОС следует использовать
+функцию run_coroutine_threadsafe(). Она возвращает concurrent.futures.Future
+для доступа к результату:
+|python-api-asyncio.run_coroutine_threadsafe|
+|python-api-concurrent.futures.Future|
+
+>
+    async def coro_func():
+         return await asyncio.sleep(1, 42)
+
+    # Later in another OS thread:
+
+    future = asyncio.run_coroutine_threadsafe(coro_func(), loop)
+    # Wait for the result:
+    result = future.result()
+<
+
+Для обработки сигналов цикл событий должен быть запущен в основной поток.
+
+Метод loop.run_in_executor() может быть использован с
+concurrent.futures.ThreadPoolExecutor или InterpreterPoolExecutor для
+выполнения блокирующего кода в другом потоке ОС без блокировки потока ОС, в
+котором запускается цикл событий.
+|python-api-asyncio.loop.run_in_executor|
+|python-api-concurrent.futures.ThreadPoolExecutor|
+|python-api-concurrent.futures.InterpreterPoolExecutor|
+
+В настоящее время нет способа запланировать корутины или обратные вызовы
+непосредственно из другого процесса (например, один начался с
+multiprocessing). В разделе Методы петли событий перечислены API, которые
+могут читать из труб и смотреть дескрипторы файлов, не блокируя цикл событий.
+Кроме того, API Subprocess от Asyncio обеспечивают способ запуска процесса и
+связи с ним из цикла событий. Наконец, вышеупомянутый метод
+loop.run_in_executor() также может использоваться с
+concurrent.futures.ProcessPoolExecutor для выполнения кода в другом процессе.
+|python-api-module-multiprocessing| |python-doc-library-asyncio-eventloop|
+|python-doc-library-asyncio-subprocess|
+|python-api-asyncio.loop.run_in_executor|
+|python-api-concurrent.futures.ProcessPoolExecutor|
+
+*python-doc-library-asyncio-dev--running-blocking-code*
+
+Блокировка кода
+
+Например, если функция выполняет CPU-интенсивный расчет в течение 1 секунды,
+все параллельные задачи асинхронизации и операции ввода-вывода будут отложены
+на 1 секунду.
+
+Исполнитель может использоваться для выполнения задачи в другом потоке, в том
+числе в другом интерпретаторе, или даже в другом процессе, чтобы избежать
+блокировки потока ОС с циклом событий. loop.run_in_executor() Метод для более
+подробной информации.
+|python-api-asyncio.loop.run_in_executor|
+
+*python-doc-library-asyncio-dev--logging*
+
+лесозаготовка
+
+Asyncio использует модуль logging, и все логгеры выполняются через регистратор
+"asyncio".
+|python-api-module-logging|
+
+Уровень журнала по умолчанию logging.INFO, который можно легко отрегулировать:
+|python-api-logging.INFO|
+
+>
+    logging.getLogger("asyncio").setLevel(logging.WARNING)
+<
+
+Сетевой журнал может блокировать цикл событий. Рекомендуется использовать
+отдельный поток для обработки журналов или использовать неблокирующий IO.
+Например, см. Работа с обработчиками, которые блокируют.
+
+*python-doc-library-asyncio-dev--detect-never-awaited-coroutines*
+
+Обнаружение нежданных корутин
+
+Когда функция корутина называется, но не ожидается (например, coro() вместо
+await coro()), или корутина не запланирована с asyncio.create_task(), асинцио
+излучает RuntimeWarning:
+|python-api-asyncio.create_task| |python-api-RuntimeWarning|
+
+>
+    import asyncio
+
+    async def test():
+        print("never scheduled")
+
+    async def main():
+        test()
+
+    asyncio.run(main())
+<
+
+Результат:
+
+>
+    test.py:7: RuntimeWarning: coroutine 'test' was never awaited
+      test()
+<
+
+Выход в режиме отладки:
+
+>
+    test.py:7: RuntimeWarning: coroutine 'test' was never awaited
+    Coroutine created at (most recent call last)
+      File "../t.py", line 9, in <module>
+        asyncio.run(main(), debug=True)
+
+      < .. >
+
+      File "../t.py", line 7, in main
+        test()
+      test()
+<
+
+Обычное решение состоит в том, чтобы либо дождаться корутин, либо позвонить в
+службу asyncio.create_task():
+|python-api-asyncio.create_task|
+
+>
+    async def main():
+        await test()
+<
+
+*python-doc-library-asyncio-dev--detect-never-retrieved-exceptions*
+
+Обнаружение невозвращенных исключений
+
+Если Future.set_exception() называется, но объект Будущего не ожидается,
+исключение никогда не будет распространяться на код пользователя.В этом случае
+Asyncio будет излучать лог-сообщение, когда объект Будущего будет собран
+мусор.
+|python-api-asyncio.Future.set_exception|
+
+Пример необработанного исключения:
+
+>
+    import asyncio
+
+    async def bug():
+        raise Exception("not consumed")
+
+    async def main():
+        asyncio.create_task(bug())
+
+    asyncio.run(main())
+<
+
+Результат:
+
+>
+    Task exception was never retrieved
+    future: <Task finished coro=<bug() done, defined at test.py:3>
+      exception=Exception('not consumed')>
+
+    Traceback (most recent call last):
+      File "test.py", line 4, in bug
+        raise Exception("not consumed")
+    Exception: not consumed
+<
+
+Включить режим отладки для получения трассировки, где была создана задача:
+|python-doc-library-asyncio-dev|
+
+>
+    asyncio.run(main(), debug=True)
+<
+
+Выход в режиме отладки:
+
+>
+    Task exception was never retrieved
+    future: <Task finished coro=<bug() done, defined at test.py:3>
+        exception=Exception('not consumed') created at asyncio/tasks.py:321>
+
+    source_traceback: Object created at (most recent call last):
+      File "../t.py", line 9, in <module>
+        asyncio.run(main(), debug=True)
+
+    < .. >
+
+    Traceback (most recent call last):
+      File "../t.py", line 4, in bug
+        raise Exception("not consumed")
+    Exception: not consumed
+<
+
+*python-doc-library-asyncio-dev--asynchronous-generators-best-practices*
+
+Асинхронные генераторы лучшие практики
+
+Написание правильного и эффективного кода асинчо требует осознания
+определенных подводных камней. В этом разделе излагаются основные лучшие
+практики, которые могут сэкономить вам часы отладки.
+
+*python-doc-library-asyncio-dev--close-asynchronous-generators-explicitly*
+
+Закрыть асинхронные генераторы явно
+
+Рекомендуется вручную закрывать асинхронный генератор. Если генератор выходит
+рано — например, из-за исключения, поднятого в корпусе петли async for, — его
+асинхронный код очистки может работать в неожиданном контексте. Это может
+произойти после того, как задачи, от которых он зависит, завершены, или во
+время отключения петли событий, когда называется крюк сбора мусора
+асинхронного генератора.
+
+Чтобы избежать этого, закройте генератор, назвав его методом aclose() или
+используйте контекстный менеджер contextlib.aclosing():
+|python-api-agen.aclose| |python-api-contextlib.aclosing|
+
+>
+    import asyncio
+    import contextlib
+
+    async def gen():
+      yield 1
+      yield 2
+
+    async def func():
+      async with contextlib.aclosing(gen()) as g:
+        async for x in g:
+          break  # Don't iterate until the end
+
+    asyncio.run(func())
+<
+
+Как отмечалось выше, код очистки для этих асинхронных генераторов
+откладывается. Следующий пример показывает, что завершение работы асинхронного
+генератора может происходить в неожиданном порядке:
+
+>
+    import asyncio
+    work_done = False
+
+    async def cursor():
+        try:
+            yield 1
+        finally:
+            assert work_done
+
+    async def rows():
+        global work_done
+        try:
+            yield 2
+        finally:
+            await asyncio.sleep(0.1) # imitate some async work
+            work_done = True
+
+
+    async def main():
+        async for c in cursor():
+            async for r in rows():
+                break
+            break
+
+    asyncio.run(main())
+<
+
+В этом примере мы получаем следующий результат:
+
+>
+    unhandled exception during asyncio.run() shutdown
+    task: <Task finished name='Task-3' coro=<<async_generator_athrow without __name__>()> exception=AssertionError()>
+    Traceback (most recent call last):
+      File "example.py", line 6, in cursor
+        yield 1
+    asyncio.exceptions.CancelledError
+
+    During handling of the above exception, another exception occurred:
+
+    Traceback (most recent call last):
+      File "example.py", line 8, in cursor
+        assert work_done
+               ^^^^^^^^^
+    AssertionError
+<
+
+Асинхронный генератор cursor() был доработан до генератора rows — неожиданное
+поведение.
+
+Пример можно исправить, закрыв асинхронизаторы cursor и rows:
+
+>
+    async def main():
+        async with contextlib.aclosing(cursor()) as cursor_gen:
+            async for c in cursor_gen:
+                async with contextlib.aclosing(rows()) as rows_gen:
+                    async for r in rows_gen:
+                        break
+                break
+<
+
+*python-doc-library-asyncio-dev--create-asynchronous-generators-only-when-the-event-loop-is-running*
+
+Создавать асинхронные генераторы только тогда, когда цикл событий запущен.
+
+Создавать асинхронные генераторы рекомендуется только после создания цикла
+событий.
+
+Чтобы обеспечить надежное закрытие асинхронных генераторов, цикл событий
+использует функцию sys.set_asyncgen_hooks() для регистрации функций обратного
+вызова. Эти обратные вызовы обновляют список запущенных асинхронных
+генераторов, чтобы поддерживать его в согласованном состоянии.
+|python-api-sys.set_asyncgen_hooks|
+
+Когда функция loop.shutdown_asyncgens() называется, работающие генераторы
+грациозно останавливаются и список очищается.
+|python-api-asyncio.loop.shutdown_asyncgens|
+
+Асинхронный генератор вызывает соответствующий системный крюк во время его
+первой итерации.При этом генератор записывает, что крючок был вызван, и не
+вызывает его снова.
+
+Поэтому, если итерация начинается до создания цикла событий, цикл событий не
+сможет добавить генератор в свой список активных генераторов, потому что
+крючки устанавливаются после того, как генератор пытается их вызвать.
+
+Рассмотрим следующий пример:
+
+>
+    import asyncio
+
+    async def agenfn():
+        try:
+            yield 10
+        finally:
+            await asyncio.sleep(0)
+
+
+    with asyncio.Runner() as runner:
+        agen = agenfn()
+        print(runner.run(anext(agen)))
+        del agen
+<
+
+Результат:
+
+>
+    10
+    Exception ignored while closing generator <async_generator object agenfn at 0x000002F71CD10D70>:
+    Traceback (most recent call last):
+      File "example.py", line 13, in <module>
+        del agen
+            ^^^^
+    RuntimeError: async generator ignored GeneratorExit
+<
+
+Этот пример можно зафиксировать следующим образом:
+
+>
+    import asyncio
+
+    async def agenfn():
+        try:
+            yield 10
+        finally:
+            await asyncio.sleep(0)
+
+    async def main():
+        agen = agenfn()
+        print(await anext(agen))
+        del agen
+
+    asyncio.run(main())
+<
+
+*python-doc-library-asyncio-dev--avoid-concurrent-iteration-and-closure-of-the-same-generator*
+
+Избегайте одновременной итерации и закрытия одного и того же генератора.
+
+Генераторы асинхронизации могут быть повторно введены, в то время как другой
+вызов __anext__() / athrow() / aclose() находится в процессе выполнения. Это
+может привести к непоследовательному состоянию генератора асинхронизации и
+может вызвать ошибки.
+|python-api-agen.__anext__| |python-api-agen.athrow| |python-api-agen.aclose|
+
+Рассмотрим следующий пример:
+
+>
+    import asyncio
+
+    async def consumer():
+        for idx in range(100):
+            await asyncio.sleep(0)
+            message = yield idx
+            print('received', message)
+
+    async def amain():
+        agenerator = consumer()
+        await agenerator.asend(None)
+
+        fa = asyncio.create_task(agenerator.asend('A'))
+        fb = asyncio.create_task(agenerator.asend('B'))
+        await fa
+        await fb
+
+    asyncio.run(amain())
+<
+
+Результат:
+
+>
+    received A
+    Traceback (most recent call last):
+      File "test.py", line 38, in <module>
+        asyncio.run(amain())
+        ~~~~~~~~~~~^^^^^^^^^
+      File "Lib/asyncio/runners.py", line 204, in run
+        return runner.run(main)
+               ~~~~~~~~~~^^^^^^
+      File "Lib/asyncio/runners.py", line 127, in run
+        return self._loop.run_until_complete(task)
+               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+      File "Lib/asyncio/base_events.py", line 719, in run_until_complete
+        return future.result()
+               ~~~~~~~~~~~~~^^
+      File "test.py", line 36, in amain
+        await fb
+    RuntimeError: anext(): asynchronous generator is already running
+<
+
+Поэтому рекомендуется избегать использования асинхронных генераторов в
+параллельных задачах или в нескольких циклах событий.
+
+
+vim:tw=78:ts=8:ft=help:norl:

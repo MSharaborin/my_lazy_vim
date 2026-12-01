@@ -1,0 +1,110 @@
+СОКЕТЫ И СЕТИ                                      *rust-network* *rust-сокеты*
+                                                     *rust-сети* *rust-tcp*
+
+TCP: отправить строку и прочитать данные до EOF ~
+
+  TcpListener::bind(addr) -> io::Result<TcpListener>
+      Создать слушающий сокет. Порт 0 поручает ОС выбрать свободный порт.
+  listener.accept() -> io::Result<(TcpStream, SocketAddr)>
+      Принять соединение и узнать адрес клиента. По умолчанию ждёт клиента.
+  TcpStream::connect(addr) -> io::Result<TcpStream>
+      Подключиться. Для адреса и явного тайм-аута есть connect_timeout.
+  stream.read(&mut buf) -> io::Result<usize>
+      Получить часть потока. TCP сохраняет порядок байтов. При ненулевом
+      буфере полученное 0 обычно означает EOF. Пустой буфер тоже даёт 0.
+  stream.shutdown(Shutdown::Write) -> io::Result<()>
+      Завершить отправку, сохраняя возможность читать ответ.
+
+Обе стороны работают в одной программе через loopback. Границы write_all()
+в TCP при чтении не видны. Сервер читает порциями до 3 байтов и декодирует
+UTF-8 после сборки сообщения. Протокол этого примера использует EOF как
+конец сообщения. Результат — «привет».
+>
+    use std::io::{self, Read, Write};
+    use std::net::{Shutdown, TcpListener, TcpStream};
+    use std::time::Duration;
+
+    fn main() -> io::Result<()> {
+        let listener = TcpListener::bind(("127.0.0.1", 0))?;
+        let timeout = Duration::from_secs(3);
+        let mut client = TcpStream::connect_timeout(&listener.local_addr()?, timeout)?;
+        let (mut connection, _) = listener.accept()?;
+        client.set_write_timeout(Some(timeout))?;
+        connection.set_read_timeout(Some(timeout))?;
+
+        client.write_all("привет".as_bytes())?;
+        client.shutdown(Shutdown::Write)?;
+        let mut bytes = Vec::new();
+        let mut buffer = [0; 3];
+        loop {
+            let n = connection.read(&mut buffer)?;
+            if n == 0 { break; }
+            bytes.extend_from_slice(&buffer[..n]);
+        }
+        let message = String::from_utf8(bytes)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        println!("{message}");
+        Ok(())
+    }
+<
+Типичные ошибки: AddrInUse при bind, ConnectionRefused при connect.
+Тайм-аут чтения может вернуться как WouldBlock на Unix и TimedOut
+на Windows. Для соединений с несколькими сообщениями задайте границы
+протокола, например длину сообщения отдельным полем.
+
+См. |rust-api-std::net::TcpListener|, |rust-api-std::net::TcpStream|,
+|rust-api-std::io::Read::read| и |rust-api-std::net::Shutdown|.
+
+ДАТАГРАММЫ UDP                                                *rust-udp*
+
+  UdpSocket::bind(addr) -> io::Result<UdpSocket>
+      Привязать локальный адрес для отправки и приёма.
+  send_to(buf, addr) -> io::Result<usize> — отправить одну датаграмму.
+  recv_from(&mut buf) -> io::Result<(usize, SocketAddr)>
+      Получить длину и адрес отправителя. Если датаграмма больше буфера,
+      часть данных может быть отброшена. Пустая датаграмма допустима.
+      UDP может терять, дублировать или менять порядок сообщений.
+
+Сервер возвращает ответ на адрес отправителя. Результат — «PING».
+>
+    use std::io;
+    use std::net::UdpSocket;
+    use std::time::Duration;
+
+    fn main() -> io::Result<()> {
+        let server = UdpSocket::bind(("127.0.0.1", 0))?;
+        let client = UdpSocket::bind(("127.0.0.1", 0))?;
+        for socket in [&server, &client] {
+            socket.set_read_timeout(Some(Duration::from_secs(3)))?;
+        }
+
+        client.send_to(b"ping", server.local_addr()?)?;
+        let mut buffer = [0; 128];
+        let (n, from) = server.recv_from(&mut buffer)?;
+        buffer[..n].make_ascii_uppercase();
+        server.send_to(&buffer[..n], from)?;
+        let (n, _) = client.recv_from(&mut buffer)?;
+        println!("{}", String::from_utf8_lossy(&buffer[..n]));
+        Ok(())
+    }
+<
+См. |rust-api-std::net::UdpSocket|, |rust-api-std::net::UdpSocket::recv_from|.
+
+IP-АДРЕС И ПОРТ                                         *rust-ip* *rust-адрес*
+
+  text.parse::<IpAddr>() -> Result<IpAddr, AddrParseError>
+      Разобрать строку IPv4 или IPv6. SocketAddr хранит также порт.
+      Пишите IPv6 с портом как [::1]:8080.
+>
+    use std::net::{IpAddr, SocketAddr};
+
+    fn main() -> Result<(), Box<dyn std::error::Error>> {
+        let ip: IpAddr = "::1".parse()?;
+        let socket = SocketAddr::new(ip, 8080);
+        println!("{socket} {}", ip.is_loopback()); // [::1]:8080 true
+        Ok(())
+    }
+<
+См. |rust-api-std::net::IpAddr|, |rust-api-std::net::SocketAddr|.
+
+vim:tw=78:ft=help:norl:

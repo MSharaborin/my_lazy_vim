@@ -1,0 +1,3855 @@
+Rust 1.100.0  |rust-help|  |rust-coverage|
+
+============================================================================
+*rust-api-module-core::cell*
+core::cell
+
+Общие мутабельные контейнеры.
+
+Содержимое модуля ~
+
+Shareable mutable containers.
+
+Rust memory safety is based on this rule: Given an object T, it is only
+possible to have one of the following:
+
+• Several immutable references (&T) to the object (also known as aliasing).
+
+• One mutable reference (&mut T) to the object (also known as mutability).
+
+This is enforced by the Rust compiler. However, there are situations where
+this rule is not flexible enough. Sometimes it is required to have multiple
+references to an object and yet mutate it.
+
+Shareable mutable containers exist to permit mutability in a controlled
+manner, even in the presence of aliasing. Cell<T>, RefCell<T>, and
+OnceCell<T> allow doing this in a single-threaded way—they do not implement
+Sync. (If you need to do aliasing and mutation among multiple threads,
+Mutex<T>, RwLock<T>, OnceLock<T> or atomic types are the correct data
+structures to do so).
+
+|rust-api-core::cell::Cell|  |rust-api-core::cell::RefCell|
+|rust-api-core::cell::OnceCell|  |rust-api-std::marker::Sync|
+|rust-api-std::sync::Mutex|  |rust-api-std::sync::RwLock|
+|rust-api-std::sync::OnceLock|  |rust-api-module-core::sync::atomic|
+
+Values of the Cell<T>, RefCell<T>, and OnceCell<T> types may be mutated
+through shared references (i.e. the common &T type), whereas most Rust types
+can only be mutated through unique (&mut T) references. We say these cell
+types provide ‘interior mutability’ (mutable via &T), in contrast with
+typical Rust types that exhibit ‘inherited mutability’ (mutable only via
+&mut T).
+
+Cell types come in four flavors: Cell<T>, RefCell<T>, OnceCell<T>, and
+LazyCell<T>. Each provides a different way of providing safe interior
+mutability.
+
+Cell<T> ~
+
+Cell<T> implements interior mutability by moving values in and out of the
+cell. That is, a &T to the inner value can never be obtained, and the value
+itself cannot be directly obtained without replacing it with something else.
+This type provides the following methods:
+
+|rust-api-core::cell::Cell|
+
+• For types that implement Copy, the get method retrieves the current
+interior value by duplicating it.
+
+|rust-api-core::marker::Copy.trait|  |rust-api-core::cell::Cell::get|
+
+• For types that implement Default, the take method replaces the current
+interior value with Default::default() and returns the replaced value.
+
+|rust-api-core::default::Default.trait|  |rust-api-core::cell::Cell::take|
+|rust-api-core::default::Default.trait::default|
+
+• All types have: replace: replaces the current interior value and returns
+the replaced value. into_inner: this method consumes the Cell<T> and returns
+the interior value. set: this method replaces the interior value, dropping
+the replaced value.
+
+|rust-api-core::cell::Cell::replace|
+|rust-api-core::cell::Cell::into_inner|  |rust-api-core::cell::Cell::set|
+
+Cell<T> is typically used for more simple types where copying or moving
+values isn’t too resource intensive (e.g. numbers), and should usually be
+preferred over other cell types when possible. For larger and non-copy
+types, RefCell provides some advantages.
+
+RefCell<T> ~
+
+RefCell<T> uses Rust’s lifetimes to implement “dynamic borrowing”, a process
+whereby one can claim temporary, exclusive, mutable access to the inner
+value. Borrows for RefCell<T>s are tracked at runtime, unlike Rust’s native
+reference types which are entirely tracked statically, at compile time.
+
+|rust-api-core::cell::RefCell|
+
+An immutable reference to a RefCell’s inner value (&T) can be obtained with
+borrow, and a mutable borrow (&mut T) can be obtained with borrow_mut. When
+these functions are called, they first verify that Rust’s borrow rules will
+be satisfied: any number of immutable borrows are allowed or a single
+mutable borrow is allowed, but never both. If a borrow is attempted that
+would violate these rules, the thread will panic.
+
+|rust-api-core::cell::RefCell::borrow|
+|rust-api-core::cell::RefCell::borrow_mut|
+
+The corresponding Sync version of RefCell<T> is RwLock<T>.
+
+|rust-api-std::marker::Sync|  |rust-api-std::sync::RwLock|
+
+OnceCell<T> ~
+
+OnceCell<T> is somewhat of a hybrid of Cell and RefCell that works for
+values that typically only need to be set once. This means that a reference
+&T can be obtained without moving or copying the inner value (unlike Cell)
+but also without runtime checks (unlike RefCell). However, once set, its
+value cannot be updated unless you have a mutable reference to the OnceCell.
+
+|rust-api-core::cell::OnceCell|
+
+OnceCell provides the following methods:
+
+• get: obtain a reference to the inner value
+
+|rust-api-core::cell::OnceCell::get|
+
+• set: set the inner value if it is unset (returns a Result)
+
+|rust-api-core::cell::OnceCell::set|
+
+• get_or_init: return the inner value, initializing it if needed
+
+|rust-api-core::cell::OnceCell::get_or_init|
+
+• get_mut: provide a mutable reference to the inner value, only available if
+you have a mutable reference to the cell itself.
+
+|rust-api-core::cell::OnceCell::get_mut|
+
+The corresponding Sync version of OnceCell<T> is OnceLock<T>.
+
+|rust-api-std::marker::Sync|  |rust-api-std::sync::OnceLock|
+
+LazyCell<T, F> ~
+
+A common pattern with OnceCell is, for a given OnceCell, to use the same
+function on every call to OnceCell::get_or_init with that cell. This is what
+is offered by LazyCell, which pairs cells of T with functions of F, and
+always calls F before it yields &T. This happens implicitly by simply
+attempting to dereference the LazyCell to get its contents, so its use is
+much more transparent with a place which has been initialized by a constant.
+
+|rust-api-core::cell::OnceCell::get_or_init|
+|rust-api-core::cell::LazyCell|
+
+More complicated patterns that don’t fit this description can be built on
+OnceCell<T> instead.
+
+LazyCell works by providing an implementation of impl Deref that calls the
+function, so you can just use it by dereference (e.g. *lazy_cell or
+lazy_cell.deref()).
+
+The corresponding Sync version of LazyCell<T, F> is LazyLock<T, F>.
+
+|rust-api-std::marker::Sync|  |rust-api-std::sync::LazyLock|
+
+When to choose interior mutability ~
+
+The more common inherited mutability, where one must have unique access to
+mutate a value, is one of the key language elements that enables Rust to
+reason strongly about pointer aliasing, statically preventing crash bugs.
+Because of that, inherited mutability is preferred, and interior mutability
+is something of a last resort. Since cell types enable mutation where it
+would otherwise be disallowed though, there are occasions when interior
+mutability might be appropriate, or even must be used, e.g.
+
+• Introducing mutability ‘inside’ of something immutable
+
+• Implementation details of logically-immutable methods.
+
+• Mutating implementations of Clone.
+
+|rust-api-core::clone::Clone.trait|
+
+Introducing mutability ‘inside’ of something immutable ~
+
+Many shared smart pointer types, including Rc<T> and Arc<T>, provide
+containers that can be cloned and shared between multiple parties. Because
+the contained values may be multiply-aliased, they can only be borrowed with
+&, not &mut. Without cells it would be impossible to mutate data inside of
+these smart pointers at all.
+
+|rust-api-std::rc::Rc|  |rust-api-std::sync::Arc|
+
+It’s very common then to put a RefCell<T> inside shared pointer types to
+reintroduce mutability:
+
+>
+    use std::cell::{RefCell, RefMut};
+    use std::collections::HashMap;
+    use std::rc::Rc;
+    
+    fn main() {
+        let shared_map: Rc<RefCell<_>> = Rc::new(RefCell::new(HashMap::new()));
+        // Create a new block to limit the scope of the dynamic borrow
+        {
+            let mut map: RefMut<'_, _> = shared_map.borrow_mut();
+            map.insert("africa", 92388);
+            map.insert("kyoto", 11837);
+            map.insert("piccadilly", 11826);
+            map.insert("marbles", 38);
+        }
+    
+        // Note that if we had not let the previous borrow of the cache fall out
+        // of scope then the subsequent borrow would cause a dynamic thread panic.
+        // This is the major hazard of using `RefCell`.
+        let total: i32 = shared_map.borrow().values().sum();
+        println!("{total}");
+    }
+<
+
+Note that this example uses Rc<T> and not Arc<T>. RefCell<T>s are for
+single-threaded scenarios. Consider using RwLock<T> or Mutex<T> if you need
+shared mutability in a multi-threaded situation.
+
+|rust-api-std::sync::RwLock|  |rust-api-std::sync::Mutex|
+
+Implementation details of logically-immutable methods ~
+
+Occasionally it may be desirable not to expose in an API that there is
+mutation happening “under the hood”. This may be because logically the
+operation is immutable, but e.g., caching forces the implementation to
+perform mutation; or because you must employ mutation to implement a trait
+method that was originally defined to take &self.
+
+>
+    use std::cell::OnceCell;
+    
+    struct Graph {
+        edges: Vec<(i32, i32)>,
+        span_tree_cache: OnceCell<Vec<(i32, i32)>>
+    }
+    
+    impl Graph {
+        fn minimum_spanning_tree(&self) -> Vec<(i32, i32)> {
+            self.span_tree_cache
+                .get_or_init(|| self.calc_span_tree())
+                .clone()
+        }
+    
+        fn calc_span_tree(&self) -> Vec<(i32, i32)> {
+            // Expensive computation goes here
+            vec![]
+        }
+    }
+<
+
+Mutating implementations of Clone ~
+
+This is simply a special - but common - case of the previous: hiding
+mutability for operations that appear to be immutable. The clone method is
+expected to not change the source value, and is declared to take &self, not
+&mut self. Therefore, any mutation that happens in the clone method must use
+cell types. For example, Rc<T> maintains its reference counts within a
+Cell<T>.
+
+|rust-api-core::clone::Clone.trait::clone|  |rust-api-std::rc::Rc|
+
+>
+    use std::cell::Cell;
+    use std::ptr::NonNull;
+    use std::process::abort;
+    use std::marker::PhantomData;
+    
+    struct Rc<T: ?Sized> {
+        ptr: NonNull<RcInner<T>>,
+        phantom: PhantomData<RcInner<T>>,
+    }
+    
+    struct RcInner<T: ?Sized> {
+        strong: Cell<usize>,
+        refcount: Cell<usize>,
+        value: T,
+    }
+    
+    impl<T: ?Sized> Clone for Rc<T> {
+        fn clone(&self) -> Rc<T> {
+            self.inc_strong();
+            Rc {
+                ptr: self.ptr,
+                phantom: PhantomData,
+            }
+        }
+    }
+    
+    trait RcInnerPtr<T: ?Sized> {
+    
+        fn inner(&self) -> &RcInner<T>;
+    
+        fn strong(&self) -> usize {
+            self.inner().strong.get()
+        }
+    
+        fn inc_strong(&self) {
+            self.inner()
+                .strong
+                .set(self.strong()
+                         .checked_add(1)
+                         .unwrap_or_else(|| abort() ));
+        }
+    }
+    
+    impl<T: ?Sized> RcInnerPtr<T> for Rc<T> {
+       fn inner(&self) -> &RcInner<T> {
+           unsafe {
+               self.ptr.as_ref()
+           }
+       }
+    }
+<
+
+Структуры ~
+
+|rust-api-core::cell::BorrowError|
+
+An error returned by RefCell::try_borrow.
+
+|rust-api-core::cell::RefCell::try_borrow|
+
+|rust-api-core::cell::BorrowMutError|
+
+An error returned by RefCell::try_borrow_mut.
+
+|rust-api-core::cell::RefCell::try_borrow_mut|
+
+|rust-api-core::cell::Cell|
+
+Неподвижное место памяти.
+
+A mutable memory location.
+
+|rust-api-core::cell::LazyCell|
+
+Значение, которое инициализируется при первом доступе.
+
+A value which is initialized on the first access.
+
+|rust-api-core::cell::OnceCell|
+
+Ячейка, которая может быть записана только один раз.
+
+A cell which can nominally be written to only once.
+
+|rust-api-core::cell::Ref|
+
+Wraps a borrowed reference to a value in a RefCell box. A wrapper type for
+an immutably borrowed value from a RefCell<T>.
+
+|rust-api-core::cell::RefCell|
+
+Изменяемое местоположение памяти с динамически проверенными правилами
+заимствования
+
+A mutable memory location with dynamically checked borrow rules
+
+|rust-api-core::cell::RefMut|
+
+A wrapper type for a mutably borrowed value from a RefCell<T>.
+
+|rust-api-core::cell::UnsafeCell|
+
+Ядро примитивное для внутренней изменчивости в ржавчине.
+
+The core primitive for interior mutability in Rust.
+
+|rust-api-core::cell::CovariantUnsafeCell|
+
+Covariant version of UnsafeCell.
+
+|rust-api-core::cell::UnsafeCell|
+
+|rust-api-core::cell::SyncUnsafeCell|
+
+UnsafeCell, but Sync.
+
+|rust-api-core::cell::UnsafeCell|  |rust-api-core::marker::Sync|
+
+Трейты ~
+
+|rust-api-core::cell::CloneFromCell|
+
+Types for which cloning Cell<Self> is sound.
+
+============================================================================
+*rust-api-core::cell::BorrowError*
+core::cell::BorrowError
+
+Ошибка, которую удалось исправить `RefCell::try_borrow`.
+
+>
+    #[non_exhaustive]pub struct BorrowError {}
+<
+
+An error returned by RefCell::try_borrow.
+
+|rust-api-core::cell::RefCell::try_borrow|
+
+Реализации трейтов ~
+
+1.13.0
+
+impl Debug for BorrowError ~
+
+*rust-api-core::cell::BorrowError::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.13.0
+
+impl Display for BorrowError ~
+
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.13.0
+
+impl Error for BorrowError ~
+
+*rust-api-core::cell::BorrowError::source*
+1.30.0
+
+fn source(&self) -> Option<&(dyn Error + 'static)> ~
+
+Read more
+
+*rust-api-core::cell::BorrowError::description*
+1.0.0
+
+fn description(&self) -> &str ~
+
+ ⁇  Преобразовано с 1. 42 .0: используйте Display impl или to_string()
+
+👎Deprecated since 1.42.0: use the Display impl or to_string()
+
+Read more
+
+*rust-api-core::cell::BorrowError::cause*
+1.0.0
+
+fn cause(&self) -> Option<&dyn Error> ~
+
+Устаревший с 1. 33 .0: заменен Error::source, который может поддерживать
+нисходящее течение
+
+👎Deprecated since 1.33.0: replaced by Error::source, which can support
+downcasting
+
+*rust-api-core::cell::BorrowError::provide*
+fn provide<'a>(&'a self, request: &mut Request<'a>) ~
+
+ ⁇  Это ночной эксперимент API. (ошибка_generic_member_access # 99301)
+
+🔬This is a nightly-only experimental API. (error_generic_member_access
+#99301)
+
+Read more
+
+============================================================================
+*rust-api-core::cell::BorrowMutError*
+core::cell::BorrowMutError
+
+Ошибка, которую удалось исправить `RefCell::try_borrow_mut`.
+
+>
+    #[non_exhaustive]pub struct BorrowMutError {}
+<
+
+An error returned by RefCell::try_borrow_mut.
+
+|rust-api-core::cell::RefCell::try_borrow_mut|
+
+Реализации трейтов ~
+
+1.13.0
+
+impl Debug for BorrowMutError ~
+
+*rust-api-core::cell::BorrowMutError::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.13.0
+
+impl Display for BorrowMutError ~
+
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.13.0
+
+impl Error for BorrowMutError ~
+
+*rust-api-core::cell::BorrowMutError::source*
+1.30.0
+
+fn source(&self) -> Option<&(dyn Error + 'static)> ~
+
+Read more
+
+*rust-api-core::cell::BorrowMutError::description*
+1.0.0
+
+fn description(&self) -> &str ~
+
+ ⁇  Преобразовано с 1. 42 .0: используйте Display impl или to_string()
+
+👎Deprecated since 1.42.0: use the Display impl or to_string()
+
+Read more
+
+*rust-api-core::cell::BorrowMutError::cause*
+1.0.0
+
+fn cause(&self) -> Option<&dyn Error> ~
+
+Устаревший с 1. 33 .0: заменен Error::source, который может поддерживать
+нисходящее течение
+
+👎Deprecated since 1.33.0: replaced by Error::source, which can support
+downcasting
+
+*rust-api-core::cell::BorrowMutError::provide*
+fn provide<'a>(&'a self, request: &mut Request<'a>) ~
+
+ ⁇  Это ночной эксперимент API. (ошибка_generic_member_access # 99301)
+
+🔬This is a nightly-only experimental API. (error_generic_member_access
+#99301)
+
+Read more
+
+============================================================================
+*rust-api-core::cell::Cell*
+core::cell::Cell
+
+Неподвижное место памяти.
+
+Связанные элементы ~
+
+|rust-api-core::cell::Cell::new|  |rust-api-core::cell::Cell::from_mut|
+|rust-api-core::cell::Cell::as_array_of_cells|
+|rust-api-core::cell::Cell::as_ptr|
+|rust-api-core::cell::Cell::as_slice_of_cells|
+|rust-api-core::cell::Cell::get|  |rust-api-core::cell::Cell::get_cloned|
+|rust-api-core::cell::Cell::get_mut|
+|rust-api-core::cell::Cell::into_inner|
+|rust-api-core::cell::Cell::replace|  |rust-api-core::cell::Cell::set|
+|rust-api-core::cell::Cell::swap|  |rust-api-core::cell::Cell::take|
+|rust-api-core::cell::Cell::update|
+
+>
+    #[repr(transparent)]pub struct Cell<T: ?Sized> { /* private fields */ }
+<
+
+A mutable memory location.
+
+Memory layout ~
+
+Cell<T> has the same memory layout and caveats as UnsafeCell<T>. In
+particular, this means that Cell<T> has the same in-memory representation as
+its inner type T.
+
+|rust-api-core::cell::UnsafeCell|
+
+Примеры ~
+
+In this example, you can see that Cell<T> enables mutation inside an
+immutable struct. In other words, it enables “interior mutability”.
+
+>
+    use std::cell::Cell;
+    
+    struct SomeStruct {
+        regular_field: u8,
+        special_field: Cell<u8>,
+    }
+    
+    let my_struct = SomeStruct {
+        regular_field: 0,
+        special_field: Cell::new(1),
+    };
+    
+    let new_value = 100;
+    
+    // ERROR: `my_struct` is immutable
+    // my_struct.regular_field = new_value;
+    
+    // WORKS: although `my_struct` is immutable, `special_field` is a `Cell`,
+    // which can always be mutated
+    my_struct.special_field.set(new_value);
+    assert_eq!(my_struct.special_field.get(), new_value);
+<
+
+See the module-level documentation for more.
+
+|rust-api-module-core::cell|
+
+Реализации ~
+
+impl<T> Cell<T> ~
+
+*rust-api-core::cell::Cell::new*
+1.0.0 (const: 1.24.0)
+
+pub const fn new(value: T) -> Cell<T> ~
+
+Создает новую ячейку, содержащую заданное значение.
+
+Creates a new Cell containing the given value.
+
+Примеры ~
+
+>
+    use std::cell::Cell;
+    
+    let c = Cell::new(5);
+<
+
+*rust-api-core::cell::Cell::set*
+1.0.0 (const: unstable)
+
+pub fn set(&self, val: T)where T:, ~
+
+Устанавливает содержащуюся ценность.
+
+Sets the contained value.
+
+Примеры ~
+
+>
+    use std::cell::Cell;
+    
+    let c = Cell::new(5);
+    
+    c.set(10);
+<
+
+*rust-api-core::cell::Cell::swap*
+1.17.0
+
+pub fn swap(&self, other: &Self) ~
+
+Изменяет значения двух клеток.
+
+Swaps the values of two Cells.
+
+The difference with std::mem::swap is that this function doesn’t require a
+&mut reference.
+
+Паники ~
+
+This function will panic if self and other are different Cells that
+partially overlap. (Using just standard library methods, it is impossible to
+create such partially overlapping Cells. However, unsafe code is allowed to
+e.g. create two &Cell<[i32; 2]> that partially overlap.)
+
+Примеры ~
+
+>
+    use std::cell::Cell;
+    
+    let c1 = Cell::new(5i32);
+    let c2 = Cell::new(10i32);
+    c1.swap(&c2);
+    assert_eq!(10, c1.get());
+    assert_eq!(5, c2.get());
+<
+
+*rust-api-core::cell::Cell::replace*
+1.17.0 (const: 1.88.0)
+
+pub const fn replace(&self, val: T) -> T ~
+
+Заменяет содержащуюся стоимость на вал и возвращает старую содержащуюся
+стоимость.
+
+Replaces the contained value with val, and returns the old contained value.
+
+Примеры ~
+
+>
+    use std::cell::Cell;
+    
+    let cell = Cell::new(5);
+    assert_eq!(cell.get(), 5);
+    assert_eq!(cell.replace(10), 5);
+    assert_eq!(cell.get(), 10);
+<
+
+*rust-api-core::cell::Cell::into_inner*
+1.17.0 (const: 1.83.0)
+
+pub const fn into_inner(self) -> T ~
+
+Разворачивает значение, потребляя клетку.
+
+Unwraps the value, consuming the cell.
+
+Примеры ~
+
+>
+    use std::cell::Cell;
+    
+    let c = Cell::new(5);
+    let five = c.into_inner();
+    
+    assert_eq!(five, 5);
+<
+
+impl<T: Copy> Cell<T> ~
+
+*rust-api-core::cell::Cell::get*
+1.0.0 (const: 1.88.0)
+
+pub const fn get(&self) -> T ~
+
+Возвращает копию содержащегося значения.
+
+Returns a copy of the contained value.
+
+Примеры ~
+
+>
+    use std::cell::Cell;
+    
+    let c = Cell::new(5);
+    
+    let five = c.get();
+<
+
+*rust-api-core::cell::Cell::update*
+1.88.0 (const: unstable)
+
+pub fn update(&self, f: impl FnOnce(T) -> T)where T:, ~
+
+Обновляет содержащееся значение с помощью функции.
+
+Updates the contained value using a function.
+
+Примеры ~
+
+>
+    use std::cell::Cell;
+    
+    let c = Cell::new(5);
+    c.update(|x| x + 1);
+    assert_eq!(c.get(), 6);
+<
+
+impl<T: ?Sized> Cell<T> ~
+
+*rust-api-core::cell::Cell::as_ptr*
+1.12.0 (const: 1.32.0)
+
+pub const fn as_ptr(&self) -> *mut T ~
+
+Возвращает необработанный указатель на основные данные в этой ячейке.
+
+Returns a raw pointer to the underlying data in this cell.
+
+Примеры ~
+
+>
+    use std::cell::Cell;
+    
+    let c = Cell::new(5);
+    
+    let ptr = c.as_ptr();
+<
+
+*rust-api-core::cell::Cell::get_mut*
+1.11.0 (const: 1.88.0)
+
+pub const fn get_mut(&mut self) -> &mut T ~
+
+Возвращает изменчивую ссылку на основные данные.
+
+Returns a mutable reference to the underlying data.
+
+This call borrows Cell mutably (at compile-time) which guarantees that we
+possess the only reference.
+
+However be cautious: this method expects self to be mutable, which is
+generally not the case when using a Cell. If you require interior mutability
+by reference, consider using RefCell which provides run-time checked mutable
+borrows through its borrow_mut method.
+
+|rust-api-core::cell::RefCell::borrow_mut|
+
+Примеры ~
+
+>
+    use std::cell::Cell;
+    
+    let mut c = Cell::new(5);
+    *c.get_mut() += 1;
+    
+    assert_eq!(c.get(), 6);
+<
+
+*rust-api-core::cell::Cell::from_mut*
+1.37.0 (const: 1.88.0)
+
+pub const fn from_mut(t: &mut T) -> &Cell<T> ~
+
+Возврат a &Cell<T> из a &mut T
+
+Returns a &Cell<T> from a &mut T
+
+Примеры ~
+
+>
+    use std::cell::Cell;
+    
+    let slice: &mut [i32] = &mut [1, 2, 3];
+    let cell_slice: &Cell<[i32]> = Cell::from_mut(slice);
+    let slice_cell: &[Cell<i32>] = cell_slice.as_slice_of_cells();
+    
+    assert_eq!(slice_cell.len(), 3);
+<
+
+impl<T: Default> Cell<T> ~
+
+*rust-api-core::cell::Cell::take*
+1.17.0 (const: unstable)
+
+pub fn take(&self) -> Twhere T: Default, ~
+
+Взяв значение ячейки, оставляя Default::default () на ее месте.
+
+Takes the value of the cell, leaving Default::default() in its place.
+
+Примеры ~
+
+>
+    use std::cell::Cell;
+    
+    let c = Cell::new(5);
+    let five = c.take();
+    
+    assert_eq!(five, 5);
+    assert_eq!(c.into_inner(), 0);
+<
+
+impl<T> Cell<[T]> ~
+
+*rust-api-core::cell::Cell::as_slice_of_cells*
+1.37.0 (const: 1.88.0)
+
+pub const fn as_slice_of_cells(&self) -> &[Cell<T>] ~
+
+Возвращает a&[Cell<T>] из a&Cell<[T]>
+
+Returns a &[Cell<T>] from a &Cell<[T]>
+
+Примеры ~
+
+>
+    use std::cell::Cell;
+    
+    let slice: &mut [i32] = &mut [1, 2, 3];
+    let cell_slice: &Cell<[i32]> = Cell::from_mut(slice);
+    let slice_cell: &[Cell<i32>] = cell_slice.as_slice_of_cells();
+    
+    assert_eq!(slice_cell.len(), 3);
+<
+
+impl<T, const N: usize> Cell<[T; N]> ~
+
+*rust-api-core::cell::Cell::as_array_of_cells*
+1.91.0 (const: 1.91.0)
+
+pub const fn as_array_of_cells(&self) -> &[Cell<T>; N] ~
+
+Возвращает a &[Cell<T>; N] из a &Cell<[T; N]>
+
+Returns a &[Cell<T>; N] from a &Cell<[T; N]>
+
+Примеры ~
+
+>
+    use std::cell::Cell;
+    
+    let mut array: [i32; 3] = [1, 2, 3];
+    let cell_array: &Cell<[i32; 3]> = Cell::from_mut(&mut array);
+    let array_cell: &[Cell<i32>; 3] = cell_array.as_array_of_cells();
+<
+
+impl<T: CloneFromCell> Cell<T> ~
+
+*rust-api-core::cell::Cell::get_cloned*
+pub fn get_cloned(&self) -> Self ~
+
+ ⁇  Это ночной эксперимент API. (cell_get_cloned # 145329)
+
+🔬This is a nightly-only experimental API. (cell_get_cloned #145329)
+
+Get a clone of the Cell that contains a copy of the original value.
+
+This allows a cheaply Clone-able type like an Rc to be stored in a Cell,
+exposing the cheaper clone() method.
+
+Примеры ~
+
+>
+    #![feature(cell_get_cloned)]
+    
+    use core::cell::Cell;
+    use std::rc::Rc;
+    
+    let rc = Rc::new(1usize);
+    let c1 = Cell::new(rc);
+    let c2 = c1.get_cloned();
+    assert_eq!(*c2.into_inner(), 1);
+<
+
+Реализации трейтов ~
+
+1.0.0
+
+impl<T: ?Sized> !Sync for Cell<T> ~
+
+1.95.0
+
+impl<T, const N: usize> AsRef<[Cell<T>; N]> for Cell<[T; N]> ~
+
+*rust-api-core::cell::Cell::as_ref*
+fn as_ref(&self) -> &[Cell<T>; N] ~
+
+1.95.0
+
+impl<T, const N: usize> AsRef<[Cell<T>]> for Cell<[T; N]> ~
+
+fn as_ref(&self) -> &[Cell<T>] ~
+
+1.95.0
+
+impl<T> AsRef<[Cell<T>]> for Cell<[T]> ~
+
+fn as_ref(&self) -> &[Cell<T>] ~
+
+1.0.0
+
+impl<T: Copy> Clone for Cell<T> ~
+
+*rust-api-core::cell::Cell::clone*
+fn clone(&self) -> Cell<T> ~
+
+Read more
+
+*rust-api-core::cell::Cell::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self)where Self:, ~
+
+source
+
+Read more
+
+impl<T: CoerceUnsized<U>, U> CoerceUnsized<Cell<U>> for Cell<T> ~
+
+1.0.0
+
+impl<T: Copy + Debug> Debug for Cell<T> ~
+
+*rust-api-core::cell::Cell::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.0.0 (const: unstable)
+
+impl<T: Default> Default for Cell<T> ~
+
+*rust-api-core::cell::Cell::default*
+fn default() -> Cell<T> ~
+
+Создает ячейку <T>, с значением по умолчанию для T.
+
+Creates a Cell<T>, with the Default value for T.
+
+impl<T: DispatchFromDyn<U>, U> DispatchFromDyn<Cell<U>> for Cell<T> ~
+
+1.2.0
+
+impl<T: Eq + Copy> Eq for Cell<T> ~
+
+1.12.0 (const: unstable)
+
+impl<T> From<T> for Cell<T> ~
+
+*rust-api-core::cell::Cell::from*
+fn from(t: T) -> Cell<T> ~
+
+Создает новую ячейку <T>, содержащую заданное значение.
+
+Creates a new Cell<T> containing the given value.
+
+1.10.0
+
+impl<T: Ord + Copy> Ord for Cell<T> ~
+
+*rust-api-core::cell::Cell::cmp*
+fn cmp(&self, other: &Cell<T>) -> Ordering ~
+
+Ordering
+
+self
+
+other
+
+Read more
+
+*rust-api-core::cell::Cell::max*
+1.21.0 (const: unstable)
+
+fn max(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::cell::Cell::min*
+1.21.0 (const: unstable)
+
+fn min(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::cell::Cell::clamp*
+1.50.0 (const: unstable)
+
+fn clamp(self, min: Self, max: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::cell::Cell::clamp_to*
+fn clamp_to<R>(self, range: R) -> Selfwhere Self: Sized, R: ClampBounds<Self>, ~
+
+ ⁇  Это ночной эксперимент API. (зажим_to # 147781)
+
+🔬This is a nightly-only experimental API. (clamp_to #147781)
+
+Read more
+
+1.0.0
+
+impl<T: PartialEq + Copy> PartialEq for Cell<T> ~
+
+*rust-api-core::cell::Cell::eq*
+fn eq(&self, other: &Cell<T>) -> bool ~
+
+==
+
+Read more
+
+*rust-api-core::cell::Cell::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.10.0
+
+impl<T: PartialOrd + Copy> PartialOrd for Cell<T> ~
+
+*rust-api-core::cell::Cell::partial_cmp*
+fn partial_cmp(&self, other: &Cell<T>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+*rust-api-core::cell::Cell::lt*
+fn lt(&self, other: &Cell<T>) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+*rust-api-core::cell::Cell::le*
+fn le(&self, other: &Cell<T>) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+*rust-api-core::cell::Cell::gt*
+fn gt(&self, other: &Cell<T>) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+*rust-api-core::cell::Cell::ge*
+fn ge(&self, other: &Cell<T>) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.0.0
+
+impl<T> Send for Cell<T>where T: Send + ?Sized, ~
+
+============================================================================
+*rust-api-core::cell::CovariantUnsafeCell*
+core::cell::CovariantUnsafeCell
+
+Ковариантная версия `UnsafeCell`.
+
+Связанные элементы ~
+
+|rust-api-core::cell::CovariantUnsafeCell::new|
+|rust-api-core::cell::CovariantUnsafeCell::raw_get|
+|rust-api-core::cell::CovariantUnsafeCell::get|
+|rust-api-core::cell::CovariantUnsafeCell::get_mut|
+|rust-api-core::cell::CovariantUnsafeCell::into_inner|
+
+>
+    #[repr(transparent)]pub struct CovariantUnsafeCell<T: ?Sized>(/* private fields */);
+<
+
+ ⁇  Это ночной эксперимент API. (ковариант_unsafe_cell # 159735)
+
+🔬This is a nightly-only experimental API. (covariant_unsafe_cell #159735)
+
+Covariant version of UnsafeCell.
+
+|rust-api-core::cell::UnsafeCell|
+
+Реализации ~
+
+impl<T> CovariantUnsafeCell<T> ~
+
+*rust-api-core::cell::CovariantUnsafeCell::new*
+pub const fn new(value: T) -> CovariantUnsafeCell<T> ~
+
+ ⁇  Это ночной эксперимент API. (ковариант_unsafe_cell # 159735)
+
+🔬This is a nightly-only experimental API. (covariant_unsafe_cell #159735)
+
+Constructs a new instance of CovariantUnsafeCell which will wrap the
+specified value.
+
+All access to the inner value through &CovariantUnsafeCell<T> requires
+unsafe code.
+
+Примеры ~
+
+>
+    #![feature(covariant_unsafe_cell)]
+    use std::cell::CovariantUnsafeCell;
+    
+    let uc = CovariantUnsafeCell::new(5);
+<
+
+*rust-api-core::cell::CovariantUnsafeCell::into_inner*
+pub const fn into_inner(self) -> T ~
+
+ ⁇  Это ночной эксперимент API. (ковариант_unsafe_cell # 159735)
+
+🔬This is a nightly-only experimental API. (covariant_unsafe_cell #159735)
+
+Разворачивает значение, потребляя клетку.
+
+Unwraps the value, consuming the cell.
+
+Примеры ~
+
+>
+    #![feature(covariant_unsafe_cell)]
+    use std::cell::CovariantUnsafeCell;
+    
+    let uc = CovariantUnsafeCell::new(5);
+    
+    let five = uc.into_inner();
+<
+
+impl<T: ?Sized> CovariantUnsafeCell<T> ~
+
+*rust-api-core::cell::CovariantUnsafeCell::get*
+pub const fn get(&self) -> NonNull<T> ~
+
+ ⁇  Это ночной эксперимент API. (ковариант_unsafe_cell # 159735)
+
+🔬This is a nightly-only experimental API. (covariant_unsafe_cell #159735)
+
+Gets a mutable non-null pointer to the wrapped value.
+
+This can be cast to a pointer of any kind. When creating (shared or mutable)
+references, you must uphold the aliasing rules; see the UnsafeCell
+type-level docs for more discussion and caveats.
+
+|rust-api-core::cell::UnsafeCell|
+
+Примеры ~
+
+>
+    #![feature(covariant_unsafe_cell)]
+    use std::cell::CovariantUnsafeCell;
+    use std::ptr::NonNull;
+    
+    let uc = CovariantUnsafeCell::new(5);
+    
+    let ptr: NonNull<i32> = uc.get();
+<
+
+*rust-api-core::cell::CovariantUnsafeCell::get_mut*
+pub const fn get_mut(&mut self) -> &mut T ~
+
+ ⁇  Это ночной эксперимент API. (ковариант_unsafe_cell # 159735)
+
+🔬This is a nightly-only experimental API. (covariant_unsafe_cell #159735)
+
+Возвращает изменчивую ссылку на основные данные.
+
+Returns a mutable reference to the underlying data.
+
+This call borrows the CovariantUnsafeCell mutably (at compile-time) which
+guarantees that we possess the only reference.
+
+Примеры ~
+
+>
+    #![feature(covariant_unsafe_cell)]
+    use std::cell::CovariantUnsafeCell;
+    
+    let mut c = CovariantUnsafeCell::new(5);
+    *c.get_mut() += 1;
+    
+    assert_eq!(*c.get_mut(), 6);
+<
+
+*rust-api-core::cell::CovariantUnsafeCell::raw_get*
+pub const fn raw_get(this: *const Self) -> *mut T ~
+
+ ⁇  Это ночной эксперимент API. (ковариант_unsafe_cell # 159735)
+
+🔬This is a nightly-only experimental API. (covariant_unsafe_cell #159735)
+
+Получает изменяемый указатель на обернутое значение. Отличие от получения в
+том, что эта функция принимает сырой указатель, что полезно для избежания
+создания временных ссылок.
+
+Gets a mutable pointer to the wrapped value. The difference from get is that
+this function accepts a raw pointer, which is useful to avoid the creation
+of temporary references.
+
+This can be cast to a pointer of any kind. When creating (shared or mutable)
+references, you must uphold the aliasing rules; see [the UnsafeCell
+type-level docs] for more discussion and caveats.
+
+Примеры ~
+
+Gradual initialization of an CovariantUnsafeCell requires raw_get, as
+calling get would require creating a reference to uninitialized data:
+
+>
+    #![feature(covariant_unsafe_cell)]
+    use std::cell::CovariantUnsafeCell;
+    use std::mem::MaybeUninit;
+    
+    let m = MaybeUninit::<CovariantUnsafeCell<i32>>::uninit();
+    unsafe { CovariantUnsafeCell::raw_get(m.as_ptr()).write(5); }
+    // avoid below which references to uninitialized data
+    // unsafe { CovariantUnsafeCell::get(&*m.as_ptr()).write(5); }
+    let uc = unsafe { m.assume_init() };
+    
+    assert_eq!(uc.into_inner(), 5);
+<
+
+Реализации трейтов ~
+
+impl<T: ?Sized> !Sync for CovariantUnsafeCell<T> ~
+
+impl<T: CoerceUnsized<U>, U> CoerceUnsized<CovariantUnsafeCell<U>> for CovariantUnsafeCell<T> ~
+
+impl<T: ?Sized> Debug for CovariantUnsafeCell<T> ~
+
+*rust-api-core::cell::CovariantUnsafeCell::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+============================================================================
+*rust-api-core::cell::LazyCell*
+core::cell::LazyCell
+
+Значение, которое инициализируется при первом доступе.
+
+Связанные элементы ~
+
+|rust-api-core::cell::LazyCell::new|
+|rust-api-core::cell::LazyCell::into_inner|
+|rust-api-core::cell::LazyCell::force|
+|rust-api-core::cell::LazyCell::force_mut|
+|rust-api-core::cell::LazyCell::get_mut|
+|rust-api-core::cell::LazyCell::get|
+
+>
+    pub struct LazyCell<T, F = fn() -> T> { /* private fields */ }
+<
+
+A value which is initialized on the first access.
+
+For a thread-safe version of this struct, see std::sync::LazyLock.
+
+|rust-api-std::sync::LazyLock|
+
+Poisoning ~
+
+If the initialization closure passed to LazyCell::new panics, the cell will
+be poisoned. Once the cell is poisoned, any threads that attempt to access
+this cell (via a dereference or via an explicit call to force()) will panic.
+
+This concept is similar to that of poisoning in the std::sync::poison
+module. A key difference, however, is that poisoning in LazyCell is
+unrecoverable. All future accesses of the cell from other threads will
+panic, whereas a type in std::sync::poison like std::sync::poison::Mutex
+allows recovery via PoisonError::into_inner().
+
+|rust-api-module-std::sync::poison|  |rust-api-std::sync::poison::Mutex|
+|rust-api-std::sync::poison::PoisonError::into_inner|
+
+Примеры ~
+
+>
+    use std::cell::LazyCell;
+    
+    let lazy: LazyCell<i32> = LazyCell::new(|| {
+        println!("initializing");
+        92
+    });
+    println!("ready");
+    println!("{}", *lazy);
+    println!("{}", *lazy);
+    
+    // Prints:
+    //   ready
+    //   initializing
+    //   92
+    //   92
+<
+
+Реализации ~
+
+impl<T, F: FnOnce() -> T> LazyCell<T, F> ~
+
+*rust-api-core::cell::LazyCell::new*
+1.80.0 (const: 1.80.0)
+
+pub const fn new(f: F) -> LazyCell<T, F> ~
+
+Создает новое ленивое значение с заданной инициализацией функции.
+
+Creates a new lazy value with the given initializing function.
+
+Примеры ~
+
+>
+    use std::cell::LazyCell;
+    
+    let hello = "Hello, World!".to_string();
+    
+    let lazy = LazyCell::new(|| hello.to_uppercase());
+    
+    assert_eq!(&*lazy, "HELLO, WORLD!");
+<
+
+*rust-api-core::cell::LazyCell::into_inner*
+pub const fn into_inner(this: Self) -> Result<T, F> ~
+
+ ⁇  Это ночной эксперимент API. (lazy_cell_into_inner # 125623)
+
+🔬This is a nightly-only experimental API. (lazy_cell_into_inner #125623)
+
+Consumes this LazyCell returning the stored value.
+
+Returns Ok(value) if Lazy is initialized and Err(f) otherwise.
+
+Паники ~
+
+Panics if the cell is poisoned.
+
+Примеры ~
+
+>
+    #![feature(lazy_cell_into_inner)]
+    
+    use std::cell::LazyCell;
+    
+    let hello = "Hello, World!".to_string();
+    
+    let lazy = LazyCell::new(|| hello.to_uppercase());
+    
+    assert_eq!(&*lazy, "HELLO, WORLD!");
+    assert_eq!(LazyCell::into_inner(lazy).ok(), Some("HELLO, WORLD!".to_string()));
+<
+
+*rust-api-core::cell::LazyCell::force*
+1.80.0
+
+pub fn force(this: &LazyCell<T, F>) -> &T ~
+
+Вынуждает оценивать это ленивое значение и возвращает ссылку на результат.
+
+Forces the evaluation of this lazy value and returns a reference to the
+result.
+
+This is equivalent to the Deref impl, but is explicit.
+
+Паники ~
+
+Если инициализация замыкания паникует (тот, который передается новому()
+методу), паника распространяется на абонента, и клетка становится
+отравленной. Это вызовет все будущие доступы к клетке (через силу() или
+отступление) к панике.
+
+If the initialization closure panics (the one that is passed to the new()
+method), the panic is propagated to the caller, and the cell becomes
+poisoned. This will cause all future accesses of the cell (via force() or a
+dereference) to panic.
+
+Примеры ~
+
+>
+    use std::cell::LazyCell;
+    
+    let lazy = LazyCell::new(|| 92);
+    
+    assert_eq!(LazyCell::force(&lazy), &92);
+    assert_eq!(&*lazy, &92);
+<
+
+*rust-api-core::cell::LazyCell::force_mut*
+1.94.0
+
+pub fn force_mut(this: &mut LazyCell<T, F>) -> &mut T ~
+
+Вынуждает оценивать эту ленивую ценность и возвращает изменчивую ссылку на
+результат.
+
+Forces the evaluation of this lazy value and returns a mutable reference to
+the result.
+
+Паники ~
+
+Если инициализация замыкания паникует (тот, который передается новому()
+методу), паника распространяется на абонента, и клетка становится
+отравленной. Это вызовет все будущие доступы к клетке (через силу() или
+отступление) к панике.
+
+If the initialization closure panics (the one that is passed to the new()
+method), the panic is propagated to the caller, and the cell becomes
+poisoned. This will cause all future accesses of the cell (via force() or a
+dereference) to panic.
+
+Примеры ~
+
+>
+    use std::cell::LazyCell;
+    
+    let mut lazy = LazyCell::new(|| 92);
+    
+    let p = LazyCell::force_mut(&mut lazy);
+    assert_eq!(*p, 92);
+    *p = 44;
+    assert_eq!(*lazy, 44);
+<
+
+impl<T, F> LazyCell<T, F> ~
+
+*rust-api-core::cell::LazyCell::get_mut*
+1.94.0
+
+pub fn get_mut(this: &mut LazyCell<T, F>) -> Option<&mut T> ~
+
+Возвращает изменяемую ссылку на значение, если оно инициализировано.В
+противном случае (если оно неинициализировано или отравлено) возвращает
+значение None.
+
+Returns a mutable reference to the value if initialized. Otherwise (if
+uninitialized or poisoned), returns None.
+
+Примеры ~
+
+>
+    use std::cell::LazyCell;
+    
+    let mut lazy = LazyCell::new(|| 92);
+    
+    assert_eq!(LazyCell::get_mut(&mut lazy), None);
+    let _ = LazyCell::force(&lazy);
+    *LazyCell::get_mut(&mut lazy).unwrap() = 44;
+    assert_eq!(*lazy, 44);
+<
+
+*rust-api-core::cell::LazyCell::get*
+1.94.0
+
+pub fn get(this: &LazyCell<T, F>) -> Option<&T> ~
+
+Возвращает ссылку на значение, если оно инициализировано.В противном случае
+(если оно неинициализировано или отравлено) возвращает значение None.
+
+Returns a reference to the value if initialized. Otherwise (if uninitialized
+or poisoned), returns None.
+
+Примеры ~
+
+>
+    use std::cell::LazyCell;
+    
+    let lazy = LazyCell::new(|| 92);
+    
+    assert_eq!(LazyCell::get(&lazy), None);
+    let _ = LazyCell::force(&lazy);
+    assert_eq!(LazyCell::get(&lazy), Some(&92));
+<
+
+Реализации трейтов ~
+
+1.80.0
+
+impl<T: Debug, F> Debug for LazyCell<T, F> ~
+
+*rust-api-core::cell::LazyCell::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.80.0 (const: unstable)
+
+impl<T: Default> Default for LazyCell<T> ~
+
+*rust-api-core::cell::LazyCell::default*
+fn default() -> LazyCell<T> ~
+
+Создает новое ленивое значение, используя Дефолт в качестве инициализации.
+
+Creates a new lazy value using Default as the initializing function.
+
+1.80.0
+
+impl<T, F: FnOnce() -> T> Deref for LazyCell<T, F> ~
+
+*rust-api-core::cell::LazyCell::deref*
+fn deref(&self) -> &T ~
+
+Паники ~
+
+Если инициализация замыкания паникует (тот, который передается новому()
+методу), паника распространяется на абонента, и клетка становится
+отравленной. Это вызовет все будущие доступы к клетке (через силу() или
+отступление) к панике.
+
+If the initialization closure panics (the one that is passed to the new()
+method), the panic is propagated to the caller, and the cell becomes
+poisoned. This will cause all future accesses of the cell (via force() or a
+dereference) to panic.
+
+*rust-api-core::cell::LazyCell::Target*
+type Target = T ~
+
+1.89.0
+
+impl<T, F: FnOnce() -> T> DerefMut for LazyCell<T, F> ~
+
+*rust-api-core::cell::LazyCell::deref_mut*
+fn deref_mut(&mut self) -> &mut T ~
+
+Паники ~
+
+Если инициализация замыкания паникует (тот, который передается новому()
+методу), паника распространяется на абонента, и клетка становится
+отравленной. Это вызовет все будущие доступы к клетке (через силу() или
+отступление) к панике.
+
+If the initialization closure panics (the one that is passed to the new()
+method), the panic is propagated to the caller, and the cell becomes
+poisoned. This will cause all future accesses of the cell (via force() or a
+dereference) to panic.
+
+1.96.0
+
+impl<T, F> From<T> for LazyCell<T, F> ~
+
+*rust-api-core::cell::LazyCell::from*
+fn from(value: T) -> Self ~
+
+Построение LazyCell, который начинается с уже инициализированного значения.
+
+Constructs a LazyCell that starts already initialized with the provided
+value.
+
+============================================================================
+*rust-api-core::cell::OnceCell*
+core::cell::OnceCell
+
+Ячейка, которая может быть записана только один раз.
+
+Связанные элементы ~
+
+|rust-api-core::cell::OnceCell::new|
+|rust-api-core::cell::OnceCell::new_init|
+|rust-api-core::cell::OnceCell::get|
+|rust-api-core::cell::OnceCell::get_mut|
+|rust-api-core::cell::OnceCell::get_mut_or_init|
+|rust-api-core::cell::OnceCell::get_mut_or_try_init|
+|rust-api-core::cell::OnceCell::get_or_init|
+|rust-api-core::cell::OnceCell::get_or_try_init|
+|rust-api-core::cell::OnceCell::into_inner|
+|rust-api-core::cell::OnceCell::set|  |rust-api-core::cell::OnceCell::take|
+|rust-api-core::cell::OnceCell::try_insert|
+
+>
+    pub struct OnceCell<T> { /* private fields */ }
+<
+
+A cell which can nominally be written to only once.
+
+This allows obtaining a shared &T reference to its inner value without
+copying or replacing it (unlike Cell), and without runtime borrow checks
+(unlike RefCell). However, only immutable references can be obtained unless
+one has a mutable reference to the cell itself. In the same vein, the cell
+can only be re-initialized with such a mutable reference.
+
+|rust-api-core::cell::Cell|  |rust-api-core::cell::RefCell|
+
+A OnceCell can be thought of as a safe abstraction over uninitialized data
+that becomes initialized once written.
+
+For a thread-safe version of this struct, see std::sync::OnceLock.
+
+|rust-api-std::sync::OnceLock|
+
+Примеры ~
+
+>
+    use std::cell::OnceCell;
+    
+    let cell = OnceCell::new();
+    assert!(cell.get().is_none());
+    
+    let value: &String = cell.get_or_init(|| {
+        "Hello, World!".to_string()
+    });
+    assert_eq!(value, "Hello, World!");
+    assert!(cell.get().is_some());
+<
+
+Реализации ~
+
+impl<T> OnceCell<T> ~
+
+*rust-api-core::cell::OnceCell::new*
+1.70.0 (const: 1.70.0)
+
+pub const fn new() -> OnceCell<T> ~
+
+Создает новую неинициализированную клетку.
+
+Creates a new uninitialized cell.
+
+*rust-api-core::cell::OnceCell::new_init*
+pub const fn new_init(init_value: T) -> OnceCell<T> ~
+
+ ⁇  Это ночной эксперимент API. (once_cell_new_init # 159859)
+
+🔬This is a nightly-only experimental API. (once_cell_new_init #159859)
+
+Creates a new initialized cell.
+
+This is equivalent to OnceCell::from(value), but can be used in const
+contexts, unlike the From implementation.
+
+Примеры ~
+
+>
+    #![feature(once_cell_new_init)]
+    use std::cell::OnceCell;
+    
+    const CELL: OnceCell<i32> = OnceCell::new_init(1);
+    assert_eq!(CELL.get(), Some(&1));
+    
+    let cell = OnceCell::new_init(String::from("kitty"));
+    assert_eq!(cell.set(String::from("puppy")), Err(String::from("puppy")));
+    assert_eq!(cell.get(), Some(&"kitty".to_string()));
+<
+
+*rust-api-core::cell::OnceCell::get*
+1.70.0
+
+pub fn get(&self) -> Option<&T> ~
+
+Получает ссылку на базовую ценность.
+
+Gets the reference to the underlying value.
+
+Returns None if the cell is uninitialized.
+
+*rust-api-core::cell::OnceCell::get_mut*
+1.70.0
+
+pub fn get_mut(&mut self) -> Option<&mut T> ~
+
+Получает изменчивую ссылку на базовую ценность.
+
+Gets the mutable reference to the underlying value.
+
+Returns None if the cell is uninitialized.
+
+*rust-api-core::cell::OnceCell::set*
+1.70.0
+
+pub fn set(&self, value: T) -> Result<(), T> ~
+
+Инициализирует содержимое ячейки к значению.
+
+Initializes the contents of the cell to value.
+
+Ошибки ~
+
+This method returns Ok(()) if the cell was uninitialized and Err(value) if
+it was already initialized.
+
+Примеры ~
+
+>
+    use std::cell::OnceCell;
+    
+    let cell = OnceCell::new();
+    assert!(cell.get().is_none());
+    
+    assert_eq!(cell.set(92), Ok(()));
+    assert_eq!(cell.set(62), Err(62));
+    
+    assert!(cell.get().is_some());
+<
+
+*rust-api-core::cell::OnceCell::try_insert*
+pub fn try_insert(&self, value: T) -> Result<&T, (&T, T)> ~
+
+ ⁇  Это ночной эксперимент API. (once_cell_try_insert # 116693)
+
+🔬This is a nightly-only experimental API. (once_cell_try_insert #116693)
+
+Initializes the contents of the cell to value if the cell was uninitialized,
+then returns a reference to it.
+
+Ошибки ~
+
+This method returns Ok(&value) if the cell was uninitialized and
+Err((&current_value, value)) if it was already initialized.
+
+Примеры ~
+
+>
+    #![feature(once_cell_try_insert)]
+    
+    use std::cell::OnceCell;
+    
+    let cell = OnceCell::new();
+    assert!(cell.get().is_none());
+    
+    assert_eq!(cell.try_insert(92), Ok(&92));
+    assert_eq!(cell.try_insert(62), Err((&92, 62)));
+    
+    assert!(cell.get().is_some());
+<
+
+*rust-api-core::cell::OnceCell::get_or_init*
+1.70.0
+
+pub fn get_or_init<F>(&self, f: F) -> &Twhere F: FnOnce() -> T, ~
+
+Получает содержимое клетки, инициализируя его до f(), если клетка была
+неинициализирована.
+
+Gets the contents of the cell, initializing it to f() if the cell was
+uninitialized.
+
+Паники ~
+
+If f() panics, the panic is propagated to the caller, and the cell remains
+uninitialized.
+
+It is an error to reentrantly initialize the cell from f. Doing so results
+in a panic.
+
+Примеры ~
+
+>
+    use std::cell::OnceCell;
+    
+    let cell = OnceCell::new();
+    let value = cell.get_or_init(|| 92);
+    assert_eq!(value, &92);
+    let value = cell.get_or_init(|| unreachable!());
+    assert_eq!(value, &92);
+<
+
+*rust-api-core::cell::OnceCell::get_mut_or_init*
+pub fn get_mut_or_init<F>(&mut self, f: F) -> &mut Twhere F: FnOnce() -> T, ~
+
+ ⁇  Это ночной эксперимент API. (once_cell_get_mut # 121641)
+
+🔬This is a nightly-only experimental API. (once_cell_get_mut #121641)
+
+Gets the mutable reference of the contents of the cell, initializing it to
+f() if the cell was uninitialized.
+
+Паники ~
+
+If f() panics, the panic is propagated to the caller, and the cell remains
+uninitialized.
+
+Примеры ~
+
+>
+    #![feature(once_cell_get_mut)]
+    
+    use std::cell::OnceCell;
+    
+    let mut cell = OnceCell::new();
+    let value = cell.get_mut_or_init(|| 92);
+    assert_eq!(*value, 92);
+    
+    *value += 2;
+    assert_eq!(*value, 94);
+    
+    let value = cell.get_mut_or_init(|| unreachable!());
+    assert_eq!(*value, 94);
+<
+
+*rust-api-core::cell::OnceCell::get_or_try_init*
+pub fn get_or_try_init<F, E>(&self, f: F) -> Result<&T, E>where F: FnOnce() -> Result<T, E>, ~
+
+ ⁇  Это ночной эксперимент API. (once_cell_try # 109737)
+
+🔬This is a nightly-only experimental API. (once_cell_try #109737)
+
+Gets the contents of the cell, initializing it to f() if the cell was
+uninitialized. If the cell was uninitialized and f() failed, an error is
+returned.
+
+Паники ~
+
+If f() panics, the panic is propagated to the caller, and the cell remains
+uninitialized.
+
+It is an error to reentrantly initialize the cell from f. Doing so results
+in a panic.
+
+Примеры ~
+
+>
+    #![feature(once_cell_try)]
+    
+    use std::cell::OnceCell;
+    
+    let cell = OnceCell::new();
+    assert_eq!(cell.get_or_try_init(|| Err(())), Err(()));
+    assert!(cell.get().is_none());
+    let value = cell.get_or_try_init(|| -> Result<i32, ()> {
+        Ok(92)
+    });
+    assert_eq!(value, Ok(&92));
+    assert_eq!(cell.get(), Some(&92))
+<
+
+*rust-api-core::cell::OnceCell::get_mut_or_try_init*
+pub fn get_mut_or_try_init<F, E>(&mut self, f: F) -> Result<&mut T, E>where F: FnOnce() -> Result<T, E>, ~
+
+ ⁇  Это ночной эксперимент API. (once_cell_get_mut # 121641)
+
+🔬This is a nightly-only experimental API. (once_cell_get_mut #121641)
+
+Gets the mutable reference of the contents of the cell, initializing it to
+f() if the cell was uninitialized. If the cell was uninitialized and f()
+failed, an error is returned.
+
+Паники ~
+
+If f() panics, the panic is propagated to the caller, and the cell remains
+uninitialized.
+
+Примеры ~
+
+>
+    #![feature(once_cell_get_mut)]
+    
+    use std::cell::OnceCell;
+    
+    let mut cell: OnceCell<u32> = OnceCell::new();
+    
+    // Failed attempts to initialize the cell do not change its contents
+    assert!(cell.get_mut_or_try_init(|| "not a number!".parse()).is_err());
+    assert!(cell.get().is_none());
+    
+    let value = cell.get_mut_or_try_init(|| "1234".parse());
+    assert_eq!(value, Ok(&mut 1234));
+    
+    let Ok(value) = value else { return; };
+    *value += 2;
+    assert_eq!(cell.get(), Some(&1236))
+<
+
+*rust-api-core::cell::OnceCell::into_inner*
+1.70.0 (const: 1.83.0)
+
+pub const fn into_inner(self) -> Option<T> ~
+
+Потребляет ячейку, возвращая завернутое значение.
+
+Consumes the cell, returning the wrapped value.
+
+Returns None if the cell was uninitialized.
+
+Примеры ~
+
+>
+    use std::cell::OnceCell;
+    
+    let cell: OnceCell<String> = OnceCell::new();
+    assert_eq!(cell.into_inner(), None);
+    
+    let cell = OnceCell::new();
+    let _ = cell.set("hello".to_owned());
+    assert_eq!(cell.into_inner(), Some("hello".to_owned()));
+<
+
+*rust-api-core::cell::OnceCell::take*
+1.70.0
+
+pub fn take(&mut self) -> Option<T> ~
+
+Вынимает значение из этого OnceCell, перемещая его обратно в
+неинициализированное состояние.
+
+Takes the value out of this OnceCell, moving it back to an uninitialized
+state.
+
+Has no effect and returns None if the OnceCell is uninitialized.
+
+Safety is guaranteed by requiring a mutable reference.
+
+Примеры ~
+
+>
+    use std::cell::OnceCell;
+    
+    let mut cell: OnceCell<String> = OnceCell::new();
+    assert_eq!(cell.take(), None);
+    
+    let mut cell = OnceCell::new();
+    let _ = cell.set("hello".to_owned());
+    assert_eq!(cell.take(), Some("hello".to_owned()));
+    assert_eq!(cell.get(), None);
+<
+
+Реализации трейтов ~
+
+1.70.0
+
+impl<T> !Sync for OnceCell<T> ~
+
+1.70.0
+
+impl<T: Clone> Clone for OnceCell<T> ~
+
+*rust-api-core::cell::OnceCell::clone*
+fn clone(&self) -> OnceCell<T> ~
+
+Read more
+
+*rust-api-core::cell::OnceCell::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self)where Self:, ~
+
+source
+
+Read more
+
+1.70.0
+
+impl<T: Debug> Debug for OnceCell<T> ~
+
+*rust-api-core::cell::OnceCell::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.70.0 (const: unstable)
+
+impl<T> Default for OnceCell<T> ~
+
+*rust-api-core::cell::OnceCell::default*
+fn default() -> Self ~
+
+Read more
+
+1.70.0
+
+impl<T: Eq> Eq for OnceCell<T> ~
+
+1.70.0 (const: unstable)
+
+impl<T> From<T> for OnceCell<T> ~
+
+*rust-api-core::cell::OnceCell::from*
+fn from(value: T) -> Self ~
+
+Создает новый OnceCell <T>, который уже содержит заданное значение.
+
+Creates a new OnceCell<T> which already contains the given value.
+
+1.70.0
+
+impl<T: PartialEq> PartialEq for OnceCell<T> ~
+
+*rust-api-core::cell::OnceCell::eq*
+fn eq(&self, other: &Self) -> bool ~
+
+==
+
+Read more
+
+*rust-api-core::cell::OnceCell::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+============================================================================
+*rust-api-core::cell::Ref*
+core::cell::Ref
+
+Заимствованная ссылка на значение в коробке `RefCell`. Тип обертки для
+неизменно заимствованной стоимости из `RefCell<T>`.
+
+Связанные элементы ~
+
+|rust-api-core::cell::Ref::clone|  |rust-api-core::cell::Ref::map|
+|rust-api-core::cell::Ref::filter_map|  |rust-api-core::cell::Ref::try_map|
+|rust-api-core::cell::Ref::map_split|  |rust-api-core::cell::Ref::leak|
+
+>
+    pub struct Ref<'b, T: ?Sized + 'b> { /* private fields */ }
+<
+
+Wraps a borrowed reference to a value in a RefCell box. A wrapper type for
+an immutably borrowed value from a RefCell<T>.
+
+See the module-level documentation for more.
+
+|rust-api-module-core::cell|
+
+Реализации ~
+
+impl<'b, T: ?Sized> Ref<'b, T> ~
+
+*rust-api-core::cell::Ref::clone*
+1.15.0 (const: unstable)
+
+pub fn clone(orig: &Ref<'b, T>) -> Ref<'b, T> ~
+
+Копии a Ref.
+
+Copies a Ref.
+
+The RefCell is already immutably borrowed, so this cannot fail.
+
+This is an associated function that needs to be used as Ref::clone(...). A
+Clone implementation or a method would interfere with the widespread use of
+r.borrow().clone() to clone the contents of a RefCell.
+
+*rust-api-core::cell::Ref::map*
+1.8.0
+
+pub fn map<U: ?Sized, F>(orig: Ref<'b, T>, f: F) -> Ref<'b, U>where F: FnOnce(&T) -> &U, ~
+
+Создает новый Ref для компонента заемных данных.
+
+Makes a new Ref for a component of the borrowed data.
+
+The RefCell is already immutably borrowed, so this cannot fail.
+
+This is an associated function that needs to be used as Ref::map(...). A
+method would interfere with methods of the same name on the contents of a
+RefCell used through Deref.
+
+Примеры ~
+
+>
+    use std::cell::{RefCell, Ref};
+    
+    let c = RefCell::new((5, 'b'));
+    let b1: Ref<'_, (u32, char)> = c.borrow();
+    let b2: Ref<'_, u32> = Ref::map(b1, |t| &t.0);
+    assert_eq!(*b2, 5)
+<
+
+*rust-api-core::cell::Ref::filter_map*
+1.63.0
+
+pub fn filter_map<U: ?Sized, F>( orig: Ref<'b, T>, f: F, ) -> Result<Ref<'b, U>, Self>where F: FnOnce(&T) -> Option<&U>, ~
+
+Составляет новый Ref для необязательного компонента заемных данных.
+Оригинальный страж возвращается в виде Err (..), если закрытие возвращает
+None.
+
+Makes a new Ref for an optional component of the borrowed data. The original
+guard is returned as an Err(..) if the closure returns None.
+
+The RefCell is already immutably borrowed, so this cannot fail.
+
+This is an associated function that needs to be used as
+Ref::filter_map(...). A method would interfere with methods of the same name
+on the contents of a RefCell used through Deref.
+
+Примеры ~
+
+>
+    use std::cell::{RefCell, Ref};
+    
+    let c = RefCell::new(vec![1, 2, 3]);
+    let b1: Ref<'_, Vec<u32>> = c.borrow();
+    let b2: Result<Ref<'_, u32>, _> = Ref::filter_map(b1, |v| v.get(1));
+    assert_eq!(*b2.unwrap(), 2);
+<
+
+*rust-api-core::cell::Ref::try_map*
+pub fn try_map<U: ?Sized, E>( orig: Ref<'b, T>, f: impl FnOnce(&T) -> Result<&U, E>, ) -> Result<Ref<'b, U>, (Self, E)> ~
+
+ ⁇  Это ночной эксперимент API. (refcell_try_map # 143801)
+
+🔬This is a nightly-only experimental API. (refcell_try_map #143801)
+
+Tries to makes a new Ref for a component of the borrowed data. On failure,
+the original guard is returned alongside with the error returned by the
+closure.
+
+The RefCell is already immutably borrowed, so this cannot fail.
+
+This is an associated function that needs to be used as Ref::try_map(...). A
+method would interfere with methods of the same name on the contents of a
+RefCell used through Deref.
+
+Примеры ~
+
+>
+    #![feature(refcell_try_map)]
+    use std::cell::{RefCell, Ref};
+    use std::str::{from_utf8, Utf8Error};
+    
+    let c = RefCell::new(vec![0xF0, 0x9F, 0xA6 ,0x80]);
+    let b1: Ref<'_, Vec<u8>> = c.borrow();
+    let b2: Result<Ref<'_, str>, _> = Ref::try_map(b1, |v| from_utf8(v));
+    assert_eq!(&*b2.unwrap(), "🦀");
+    
+    let c = RefCell::new(vec![0xF0, 0x9F, 0xA6]);
+    let b1: Ref<'_, Vec<u8>> = c.borrow();
+    let b2: Result<_, (Ref<'_, Vec<u8>>, Utf8Error)> = Ref::try_map(b1, |v| from_utf8(v));
+    let (b3, e) = b2.unwrap_err();
+    assert_eq!(*b3, vec![0xF0, 0x9F, 0xA6]);
+    assert_eq!(e.valid_up_to(), 0);
+<
+
+*rust-api-core::cell::Ref::map_split*
+1.35.0
+
+pub fn map_split<U: ?Sized, V: ?Sized, F>( orig: Ref<'b, T>, f: F, ) -> (Ref<'b, U>, Ref<'b, V>)where F: FnOnce(&T) -> (&U, &V), ~
+
+Разделяет Ref на несколько Ref для различных компонентов заемных данных.
+
+Splits a Ref into multiple Refs for different components of the borrowed
+data.
+
+The RefCell is already immutably borrowed, so this cannot fail.
+
+This is an associated function that needs to be used as Ref::map_split(...).
+A method would interfere with methods of the same name on the contents of a
+RefCell used through Deref.
+
+Примеры ~
+
+>
+    use std::cell::{Ref, RefCell};
+    
+    let cell = RefCell::new([1, 2, 3, 4]);
+    let borrow = cell.borrow();
+    let (begin, end) = Ref::map_split(borrow, |slice| slice.split_at(2));
+    assert_eq!(*begin, [1, 2]);
+    assert_eq!(*end, [3, 4]);
+<
+
+*rust-api-core::cell::Ref::leak*
+pub const fn leak(orig: Ref<'b, T>) -> &'b T ~
+
+ ⁇  Это ночной эксперимент API. (cell_leak # 69099)
+
+🔬This is a nightly-only experimental API. (cell_leak #69099)
+
+Converts into a reference to the underlying data.
+
+The underlying RefCell can never be mutably borrowed from again and will
+always appear already immutably borrowed. It is not a good idea to leak more
+than a constant number of references. The RefCell can be immutably borrowed
+again if only a smaller number of leaks have occurred in total.
+
+This is an associated function that needs to be used as Ref::leak(...). A
+method would interfere with methods of the same name on the contents of a
+RefCell used through Deref.
+
+Примеры ~
+
+>
+    #![feature(cell_leak)]
+    use std::cell::{RefCell, Ref};
+    let cell = RefCell::new(0);
+    
+    let value = Ref::leak(cell.borrow());
+    assert_eq!(*value, 0);
+    
+    assert!(cell.try_borrow().is_ok());
+    assert!(cell.try_borrow_mut().is_err());
+<
+
+Реализации трейтов ~
+
+impl<'b, T: ?Sized + Unsize<U>, U: ?Sized> CoerceUnsized<Ref<'b, U>> for Ref<'b, T> ~
+
+1.0.0
+
+impl<T: ?Sized + Debug> Debug for Ref<'_, T> ~
+
+*rust-api-core::cell::Ref::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.0.0 (const: unstable)
+
+impl<T: ?Sized> Deref for Ref<'_, T> ~
+
+*rust-api-core::cell::Ref::Target*
+type Target = T ~
+
+*rust-api-core::cell::Ref::deref*
+fn deref(&self) -> &T ~
+
+impl<T: ?Sized> DerefPure for Ref<'_, T> ~
+
+1.20.0
+
+impl<T: ?Sized + Display> Display for Ref<'_, T> ~
+
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<'b, T: ?Sized> PinSafePointer for Ref<'b, T> ~
+
+============================================================================
+*rust-api-core::cell::RefCell*
+core::cell::RefCell
+
+Изменяемое местоположение памяти с динамически проверенными правилами
+заимствования
+
+Связанные элементы ~
+
+|rust-api-core::cell::RefCell::new|  |rust-api-core::cell::RefCell::as_ptr|
+|rust-api-core::cell::RefCell::borrow|
+|rust-api-core::cell::RefCell::borrow_mut|
+|rust-api-core::cell::RefCell::get_mut|
+|rust-api-core::cell::RefCell::into_inner|
+|rust-api-core::cell::RefCell::replace|
+|rust-api-core::cell::RefCell::replace_with|
+|rust-api-core::cell::RefCell::swap|  |rust-api-core::cell::RefCell::take|
+|rust-api-core::cell::RefCell::try_borrow|
+|rust-api-core::cell::RefCell::try_borrow_mut|
+|rust-api-core::cell::RefCell::try_borrow_unguarded|
+|rust-api-core::cell::RefCell::undo_leak|
+
+>
+    pub struct RefCell<T: ?Sized> { /* private fields */ }
+<
+
+A mutable memory location with dynamically checked borrow rules
+
+See the module-level documentation for more.
+
+|rust-api-module-core::cell|
+
+Реализации ~
+
+impl<T> RefCell<T> ~
+
+*rust-api-core::cell::RefCell::new*
+1.0.0 (const: 1.24.0)
+
+pub const fn new(value: T) -> RefCell<T> ~
+
+Создает новый RefCell, содержащий значение.
+
+Creates a new RefCell containing value.
+
+Примеры ~
+
+>
+    use std::cell::RefCell;
+    
+    let c = RefCell::new(5);
+<
+
+*rust-api-core::cell::RefCell::into_inner*
+1.0.0 (const: 1.83.0)
+
+pub const fn into_inner(self) -> T ~
+
+Потребляет RefCell, возвращая завернутое значение.
+
+Consumes the RefCell, returning the wrapped value.
+
+Примеры ~
+
+>
+    use std::cell::RefCell;
+    
+    let c = RefCell::new(5);
+    
+    let five = c.into_inner();
+<
+
+*rust-api-core::cell::RefCell::replace*
+1.24.0 (const: unstable)
+
+pub fn replace(&self, t: T) -> T ~
+
+Заменяет обернутое значение новым, возвращая старое, не деинициализируя ни
+того, ни другого.
+
+Replaces the wrapped value with a new one, returning the old value, without
+deinitializing either one.
+
+This function corresponds to std::mem::replace.
+
+|rust-api-core::mem::replace|
+
+Паники ~
+
+Panics if the value is currently borrowed.
+
+Примеры ~
+
+>
+    use std::cell::RefCell;
+    let cell = RefCell::new(5);
+    let old_value = cell.replace(6);
+    assert_eq!(old_value, 5);
+    assert_eq!(cell, RefCell::new(6));
+<
+
+*rust-api-core::cell::RefCell::replace_with*
+1.35.0
+
+pub fn replace_with<F: FnOnce(&mut T) -> T>(&self, f: F) -> T ~
+
+Заменяет обернутое значение новым, вычисленным из f, возвращая старое
+значение, не деинициализируя ни одно из них.
+
+Replaces the wrapped value with a new one computed from f, returning the old
+value, without deinitializing either one.
+
+Паники ~
+
+Panics if the value is currently borrowed.
+
+Примеры ~
+
+>
+    use std::cell::RefCell;
+    let cell = RefCell::new(5);
+    let old_value = cell.replace_with(|&mut old| old + 1);
+    assert_eq!(old_value, 5);
+    assert_eq!(cell, RefCell::new(6));
+<
+
+*rust-api-core::cell::RefCell::swap*
+1.24.0 (const: unstable)
+
+pub fn swap(&self, other: &Self) ~
+
+Обмотывает завернутое значение self с завернутым значением другого, не
+деинициализируя ни одного из них.
+
+Swaps the wrapped value of self with the wrapped value of other, without
+deinitializing either one.
+
+This function corresponds to std::mem::swap.
+
+|rust-api-core::mem::swap|
+
+Паники ~
+
+Panics if the value in either RefCell is currently borrowed, or if self and
+other point to the same RefCell.
+
+Примеры ~
+
+>
+    use std::cell::RefCell;
+    let c = RefCell::new(5);
+    let d = RefCell::new(6);
+    c.swap(&d);
+    assert_eq!(c, RefCell::new(6));
+    assert_eq!(d, RefCell::new(5));
+<
+
+impl<T: ?Sized> RefCell<T> ~
+
+*rust-api-core::cell::RefCell::borrow*
+1.0.0 (const: unstable)
+
+pub fn borrow(&self) -> Ref<'_, T> ~
+
+Неизменно заимствует обернутую стоимость.
+
+Immutably borrows the wrapped value.
+
+The borrow lasts until the returned Ref exits scope. Multiple immutable
+borrows can be taken out at the same time.
+
+Паники ~
+
+Panics if the value is currently mutably borrowed. For a non-panicking
+variant, use try_borrow.
+
+Примеры ~
+
+>
+    use std::cell::RefCell;
+    
+    let c = RefCell::new(5);
+    
+    let borrowed_five = c.borrow();
+    let borrowed_five2 = c.borrow();
+<
+
+An example of panic:
+
+ⓘ
+
+>
+    use std::cell::RefCell;
+    
+    let c = RefCell::new(5);
+    
+    let m = c.borrow_mut();
+    let b = c.borrow(); // this causes a panic
+<
+
+*rust-api-core::cell::RefCell::try_borrow*
+1.13.0 (const: unstable)
+
+pub fn try_borrow(&self) -> Result<Ref<'_, T>, BorrowError> ~
+
+Неизменно заимствует обернутое значение, возвращая ошибку, если значение в
+настоящее время является мутабельным.
+
+Immutably borrows the wrapped value, returning an error if the value is
+currently mutably borrowed.
+
+The borrow lasts until the returned Ref exits scope. Multiple immutable
+borrows can be taken out at the same time.
+
+This is the non-panicking variant of borrow.
+
+Примеры ~
+
+>
+    use std::cell::RefCell;
+    
+    let c = RefCell::new(5);
+    
+    {
+        let m = c.borrow_mut();
+        assert!(c.try_borrow().is_err());
+    }
+    
+    {
+        let m = c.borrow();
+        assert!(c.try_borrow().is_ok());
+    }
+<
+
+*rust-api-core::cell::RefCell::borrow_mut*
+1.0.0 (const: unstable)
+
+pub fn borrow_mut(&self) -> RefMut<'_, T> ~
+
+Непоколебимо заимствует обернутую стоимость.
+
+Mutably borrows the wrapped value.
+
+The borrow lasts until the returned RefMut or all RefMuts derived from it
+exit scope. The value cannot be borrowed while this borrow is active.
+
+Паники ~
+
+Panics if the value is currently borrowed. For a non-panicking variant, use
+try_borrow_mut.
+
+Примеры ~
+
+>
+    use std::cell::RefCell;
+    
+    let c = RefCell::new("hello".to_owned());
+    
+    *c.borrow_mut() = "bonjour".to_owned();
+    
+    assert_eq!(&*c.borrow(), "bonjour");
+<
+
+An example of panic:
+
+ⓘ
+
+>
+    use std::cell::RefCell;
+    
+    let c = RefCell::new(5);
+    let m = c.borrow();
+    
+    let b = c.borrow_mut(); // this causes a panic
+<
+
+*rust-api-core::cell::RefCell::try_borrow_mut*
+1.13.0 (const: unstable)
+
+pub fn try_borrow_mut(&self) -> Result<RefMut<'_, T>, BorrowMutError> ~
+
+Взаимно заимствует обернутое значение, возвращая ошибку, если значение в
+настоящее время заимствовано.
+
+Mutably borrows the wrapped value, returning an error if the value is
+currently borrowed.
+
+The borrow lasts until the returned RefMut or all RefMuts derived from it
+exit scope. The value cannot be borrowed while this borrow is active.
+
+This is the non-panicking variant of borrow_mut.
+
+Примеры ~
+
+>
+    use std::cell::RefCell;
+    
+    let c = RefCell::new(5);
+    
+    {
+        let m = c.borrow();
+        assert!(c.try_borrow_mut().is_err());
+    }
+    
+    assert!(c.try_borrow_mut().is_ok());
+<
+
+*rust-api-core::cell::RefCell::as_ptr*
+1.12.0 (const: unstable)
+
+pub fn as_ptr(&self) -> *mut T ~
+
+Возвращает необработанный указатель на основные данные в этой ячейке.
+
+Returns a raw pointer to the underlying data in this cell.
+
+Примеры ~
+
+>
+    use std::cell::RefCell;
+    
+    let c = RefCell::new(5);
+    
+    let ptr = c.as_ptr();
+<
+
+*rust-api-core::cell::RefCell::get_mut*
+1.11.0 (const: unstable)
+
+pub fn get_mut(&mut self) -> &mut T ~
+
+Возвращает изменчивую ссылку на основные данные.
+
+Returns a mutable reference to the underlying data.
+
+Since this method borrows RefCell mutably, it is statically guaranteed that
+no borrows to the underlying data exist. The dynamic checks inherent in
+borrow_mut and most other methods of RefCell are therefore unnecessary. Note
+that this method does not reset the borrowing state if borrows were
+previously leaked (e.g., via forget() on a Ref or RefMut). For that purpose,
+consider using the unstable undo_leak method.
+
+|rust-api-core::mem::forget|  |rust-api-core::cell::Ref|
+|rust-api-core::cell::RefMut|
+
+This method can only be called if RefCell can be mutably borrowed, which in
+general is only the case directly after the RefCell has been created. In
+these situations, skipping the aforementioned dynamic borrowing checks may
+yield better ergonomics and runtime-performance.
+
+In most situations where RefCell is used, it can’t be borrowed mutably. Use
+borrow_mut to get mutable access to the underlying data then.
+
+Примеры ~
+
+>
+    use std::cell::RefCell;
+    
+    let mut c = RefCell::new(5);
+    *c.get_mut() += 1;
+    
+    assert_eq!(c, RefCell::new(6));
+<
+
+*rust-api-core::cell::RefCell::undo_leak*
+pub const fn undo_leak(&mut self) -> &mut T ~
+
+ ⁇  Это ночной эксперимент API. (cell_leak # 69099)
+
+🔬This is a nightly-only experimental API. (cell_leak #69099)
+
+Undo the effect of leaked guards on the borrow state of the RefCell.
+
+This call is similar to get_mut but more specialized. It borrows RefCell
+mutably to ensure no borrows exist and then resets the state tracking shared
+borrows. This is relevant if some Ref or RefMut borrows have been leaked.
+
+Примеры ~
+
+>
+    #![feature(cell_leak)]
+    use std::cell::RefCell;
+    
+    let mut c = RefCell::new(0);
+    std::mem::forget(c.borrow_mut());
+    
+    assert!(c.try_borrow().is_err());
+    c.undo_leak();
+    assert!(c.try_borrow().is_ok());
+<
+
+*rust-api-core::cell::RefCell::try_borrow_unguarded*
+1.37.0 (const: unstable)
+
+pub unsafe fn try_borrow_unguarded(&self) -> Result<&T, BorrowError> ~
+
+Неизменно заимствует обернутое значение, возвращая ошибку, если значение в
+настоящее время является мутабельным.
+
+Immutably borrows the wrapped value, returning an error if the value is
+currently mutably borrowed.
+
+Условия безопасности ~
+
+Unlike RefCell::borrow, this method is unsafe because it does not return a
+Ref, thus leaving the borrow flag untouched. Mutably borrowing the RefCell
+while the reference returned by this method is alive is undefined behavior.
+
+Примеры ~
+
+>
+    use std::cell::RefCell;
+    
+    let c = RefCell::new(5);
+    
+    {
+        let m = c.borrow_mut();
+        assert!(unsafe { c.try_borrow_unguarded() }.is_err());
+    }
+    
+    {
+        let m = c.borrow();
+        assert!(unsafe { c.try_borrow_unguarded() }.is_ok());
+    }
+<
+
+impl<T: Default> RefCell<T> ~
+
+*rust-api-core::cell::RefCell::take*
+1.50.0
+
+pub fn take(&self) -> T ~
+
+Забирает обернутое значение, оставляя Default::default () на своем месте.
+
+Takes the wrapped value, leaving Default::default() in its place.
+
+Паники ~
+
+Panics if the value is currently borrowed.
+
+Примеры ~
+
+>
+    use std::cell::RefCell;
+    
+    let c = RefCell::new(5);
+    let five = c.take();
+    
+    assert_eq!(five, 5);
+    assert_eq!(c.into_inner(), 0);
+<
+
+Реализации трейтов ~
+
+1.0.0
+
+impl<T: ?Sized> !Sync for RefCell<T> ~
+
+1.0.0
+
+impl<T: Clone> Clone for RefCell<T> ~
+
+*rust-api-core::cell::RefCell::clone*
+fn clone(&self) -> RefCell<T> ~
+
+Паники ~
+
+Паника, если стоимость в настоящее время мутно заимствована.
+
+Panics if the value is currently mutably borrowed.
+
+*rust-api-core::cell::RefCell::clone_from*
+fn clone_from(&mut self, source: &Self) ~
+
+Паники ~
+
+Паника, если источник в настоящее время мутно заимствован.
+
+Panics if source is currently mutably borrowed.
+
+impl<T: CoerceUnsized<U>, U> CoerceUnsized<RefCell<U>> for RefCell<T> ~
+
+1.0.0
+
+impl<T: ?Sized + Debug> Debug for RefCell<T> ~
+
+*rust-api-core::cell::RefCell::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.0.0 (const: unstable)
+
+impl<T: Default> Default for RefCell<T> ~
+
+*rust-api-core::cell::RefCell::default*
+fn default() -> RefCell<T> ~
+
+Создает RefCell <T>, с значением по умолчанию для T.
+
+Creates a RefCell<T>, with the Default value for T.
+
+1.2.0
+
+impl<T: ?Sized + Eq> Eq for RefCell<T> ~
+
+1.12.0 (const: unstable)
+
+impl<T> From<T> for RefCell<T> ~
+
+*rust-api-core::cell::RefCell::from*
+fn from(t: T) -> RefCell<T> ~
+
+Создает новый RefCell <T>, содержащий заданное значение.
+
+Creates a new RefCell<T> containing the given value.
+
+1.10.0
+
+impl<T: ?Sized + Ord> Ord for RefCell<T> ~
+
+*rust-api-core::cell::RefCell::cmp*
+fn cmp(&self, other: &RefCell<T>) -> Ordering ~
+
+Паники ~
+
+Паника, если стоимость в любом из RefCell в настоящее время мутативно
+заимствована.
+
+Panics if the value in either RefCell is currently mutably borrowed.
+
+*rust-api-core::cell::RefCell::max*
+1.21.0 (const: unstable)
+
+fn max(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::cell::RefCell::min*
+1.21.0 (const: unstable)
+
+fn min(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::cell::RefCell::clamp*
+1.50.0 (const: unstable)
+
+fn clamp(self, min: Self, max: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::cell::RefCell::clamp_to*
+fn clamp_to<R>(self, range: R) -> Selfwhere Self: Sized, R: ClampBounds<Self>, ~
+
+ ⁇  Это ночной эксперимент API. (зажим_to # 147781)
+
+🔬This is a nightly-only experimental API. (clamp_to #147781)
+
+Read more
+
+1.0.0
+
+impl<T: ?Sized + PartialEq> PartialEq for RefCell<T> ~
+
+*rust-api-core::cell::RefCell::eq*
+fn eq(&self, other: &RefCell<T>) -> bool ~
+
+Паники ~
+
+Паника, если стоимость в любом из RefCell в настоящее время мутативно
+заимствована.
+
+Panics if the value in either RefCell is currently mutably borrowed.
+
+*rust-api-core::cell::RefCell::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.10.0
+
+impl<T: ?Sized + PartialOrd> PartialOrd for RefCell<T> ~
+
+*rust-api-core::cell::RefCell::partial_cmp*
+fn partial_cmp(&self, other: &RefCell<T>) -> Option<Ordering> ~
+
+Паники ~
+
+Паника, если стоимость в любом из RefCell в настоящее время мутативно
+заимствована.
+
+Panics if the value in either RefCell is currently mutably borrowed.
+
+*rust-api-core::cell::RefCell::lt*
+fn lt(&self, other: &RefCell<T>) -> bool ~
+
+Паники ~
+
+Паника, если стоимость в любом из RefCell в настоящее время мутативно
+заимствована.
+
+Panics if the value in either RefCell is currently mutably borrowed.
+
+*rust-api-core::cell::RefCell::le*
+fn le(&self, other: &RefCell<T>) -> bool ~
+
+Паники ~
+
+Паника, если стоимость в любом из RefCell в настоящее время мутативно
+заимствована.
+
+Panics if the value in either RefCell is currently mutably borrowed.
+
+*rust-api-core::cell::RefCell::gt*
+fn gt(&self, other: &RefCell<T>) -> bool ~
+
+Паники ~
+
+Паника, если стоимость в любом из RefCell в настоящее время мутативно
+заимствована.
+
+Panics if the value in either RefCell is currently mutably borrowed.
+
+*rust-api-core::cell::RefCell::ge*
+fn ge(&self, other: &RefCell<T>) -> bool ~
+
+Паники ~
+
+Паника, если стоимость в любом из RefCell в настоящее время мутативно
+заимствована.
+
+Panics if the value in either RefCell is currently mutably borrowed.
+
+1.0.0
+
+impl<T> Send for RefCell<T>where T: Send + ?Sized, ~
+
+============================================================================
+*rust-api-core::cell::RefMut*
+core::cell::RefMut
+
+Тип обертки для мутативно заимствованной стоимости от `RefCell<T>`.
+
+Связанные элементы ~
+
+|rust-api-core::cell::RefMut::map|
+|rust-api-core::cell::RefMut::filter_map|
+|rust-api-core::cell::RefMut::try_map|
+|rust-api-core::cell::RefMut::map_split|
+|rust-api-core::cell::RefMut::leak|
+
+>
+    pub struct RefMut<'b, T: ?Sized + 'b> { /* private fields */ }
+<
+
+A wrapper type for a mutably borrowed value from a RefCell<T>.
+
+See the module-level documentation for more.
+
+|rust-api-module-core::cell|
+
+Реализации ~
+
+impl<'b, T: ?Sized> RefMut<'b, T> ~
+
+*rust-api-core::cell::RefMut::map*
+1.8.0
+
+pub fn map<U: ?Sized, F>(orig: RefMut<'b, T>, f: F) -> RefMut<'b, U>where F: FnOnce(&mut T) -> &mut U, ~
+
+Создает новый RefMut для компонента заимствуемых данных, например, варианта
+энума.
+
+Makes a new RefMut for a component of the borrowed data, e.g., an enum
+variant.
+
+The RefCell is already mutably borrowed, so this cannot fail.
+
+This is an associated function that needs to be used as RefMut::map(...). A
+method would interfere with methods of the same name on the contents of a
+RefCell used through Deref.
+
+Примеры ~
+
+>
+    use std::cell::{RefCell, RefMut};
+    
+    let c = RefCell::new((5, 'b'));
+    {
+        let b1: RefMut<'_, (u32, char)> = c.borrow_mut();
+        let mut b2: RefMut<'_, u32> = RefMut::map(b1, |t| &mut t.0);
+        assert_eq!(*b2, 5);
+        *b2 = 42;
+    }
+    assert_eq!(*c.borrow(), (42, 'b'));
+<
+
+*rust-api-core::cell::RefMut::filter_map*
+1.63.0
+
+pub fn filter_map<U: ?Sized, F>( orig: RefMut<'b, T>, f: F, ) -> Result<RefMut<'b, U>, Self>where F: FnOnce(&mut T) -> Option<&mut U>, ~
+
+Составляет новый RefMut для необязательного компонента заемных
+данных.Оригинальный щит возвращается в виде Err (..), если закрытие
+возвращает None.
+
+Makes a new RefMut for an optional component of the borrowed data. The
+original guard is returned as an Err(..) if the closure returns None.
+
+The RefCell is already mutably borrowed, so this cannot fail.
+
+This is an associated function that needs to be used as
+RefMut::filter_map(...). A method would interfere with methods of the same
+name on the contents of a RefCell used through Deref.
+
+Примеры ~
+
+>
+    use std::cell::{RefCell, RefMut};
+    
+    let c = RefCell::new(vec![1, 2, 3]);
+    
+    {
+        let b1: RefMut<'_, Vec<u32>> = c.borrow_mut();
+        let mut b2: Result<RefMut<'_, u32>, _> = RefMut::filter_map(b1, |v| v.get_mut(1));
+    
+        if let Ok(mut b2) = b2 {
+            *b2 += 2;
+        }
+    }
+    
+    assert_eq!(*c.borrow(), vec![1, 4, 3]);
+<
+
+*rust-api-core::cell::RefMut::try_map*
+pub fn try_map<U: ?Sized, E>( orig: RefMut<'b, T>, f: impl FnOnce(&mut T) -> Result<&mut U, E>, ) -> Result<RefMut<'b, U>, (Self, E)> ~
+
+ ⁇  Это ночной эксперимент API. (refcell_try_map # 143801)
+
+🔬This is a nightly-only experimental API. (refcell_try_map #143801)
+
+Tries to makes a new RefMut for a component of the borrowed data. On
+failure, the original guard is returned alongside with the error returned by
+the closure.
+
+The RefCell is already mutably borrowed, so this cannot fail.
+
+This is an associated function that needs to be used as
+RefMut::try_map(...). A method would interfere with methods of the same name
+on the contents of a RefCell used through Deref.
+
+Примеры ~
+
+>
+    #![feature(refcell_try_map)]
+    use std::cell::{RefCell, RefMut};
+    use std::str::{from_utf8_mut, Utf8Error};
+    
+    let c = RefCell::new(vec![0x68, 0x65, 0x6C, 0x6C, 0x6F]);
+    {
+        let b1: RefMut<'_, Vec<u8>> = c.borrow_mut();
+        let b2: Result<RefMut<'_, str>, _> = RefMut::try_map(b1, |v| from_utf8_mut(v));
+        let mut b2 = b2.unwrap();
+        assert_eq!(&*b2, "hello");
+        b2.make_ascii_uppercase();
+    }
+    assert_eq!(*c.borrow(), "HELLO".as_bytes());
+    
+    let c = RefCell::new(vec![0xFF]);
+    let b1: RefMut<'_, Vec<u8>> = c.borrow_mut();
+    let b2: Result<_, (RefMut<'_, Vec<u8>>, Utf8Error)> = RefMut::try_map(b1, |v| from_utf8_mut(v));
+    let (b3, e) = b2.unwrap_err();
+    assert_eq!(*b3, vec![0xFF]);
+    assert_eq!(e.valid_up_to(), 0);
+<
+
+*rust-api-core::cell::RefMut::map_split*
+1.35.0
+
+pub fn map_split<U: ?Sized, V: ?Sized, F>( orig: RefMut<'b, T>, f: F, ) -> (RefMut<'b, U>, RefMut<'b, V>)where F: FnOnce(&mut T) -> (&mut U, &mut V), ~
+
+Разделяет RefMut на несколько RefMuts для различных компонентов заемных
+данных.
+
+Splits a RefMut into multiple RefMuts for different components of the
+borrowed data.
+
+The underlying RefCell will remain mutably borrowed until both returned
+RefMuts go out of scope.
+
+The RefCell is already mutably borrowed, so this cannot fail.
+
+This is an associated function that needs to be used as
+RefMut::map_split(...). A method would interfere with methods of the same
+name on the contents of a RefCell used through Deref.
+
+Примеры ~
+
+>
+    use std::cell::{RefCell, RefMut};
+    
+    let cell = RefCell::new([1, 2, 3, 4]);
+    let borrow = cell.borrow_mut();
+    let (mut begin, mut end) = RefMut::map_split(borrow, |slice| slice.split_at_mut(2));
+    assert_eq!(*begin, [1, 2]);
+    assert_eq!(*end, [3, 4]);
+    begin.copy_from_slice(&[4, 3]);
+    end.copy_from_slice(&[2, 1]);
+<
+
+*rust-api-core::cell::RefMut::leak*
+pub const fn leak(orig: RefMut<'b, T>) -> &'b mut T ~
+
+ ⁇  Это ночной эксперимент API. (cell_leak # 69099)
+
+🔬This is a nightly-only experimental API. (cell_leak #69099)
+
+Converts into a mutable reference to the underlying data.
+
+The underlying RefCell can not be borrowed from again and will always appear
+already mutably borrowed, making the returned reference the only to the
+interior.
+
+This is an associated function that needs to be used as RefMut::leak(...). A
+method would interfere with methods of the same name on the contents of a
+RefCell used through Deref.
+
+Примеры ~
+
+>
+    #![feature(cell_leak)]
+    use std::cell::{RefCell, RefMut};
+    let cell = RefCell::new(0);
+    
+    let value = RefMut::leak(cell.borrow_mut());
+    assert_eq!(*value, 0);
+    *value = 1;
+    
+    assert!(cell.try_borrow_mut().is_err());
+<
+
+Реализации трейтов ~
+
+impl<'b, T: ?Sized + Unsize<U>, U: ?Sized> CoerceUnsized<RefMut<'b, U>> for RefMut<'b, T> ~
+
+1.0.0
+
+impl<T: ?Sized + Debug> Debug for RefMut<'_, T> ~
+
+*rust-api-core::cell::RefMut::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.0.0 (const: unstable)
+
+impl<T: ?Sized> Deref for RefMut<'_, T> ~
+
+*rust-api-core::cell::RefMut::Target*
+type Target = T ~
+
+*rust-api-core::cell::RefMut::deref*
+fn deref(&self) -> &T ~
+
+1.0.0 (const: unstable)
+
+impl<T: ?Sized> DerefMut for RefMut<'_, T> ~
+
+*rust-api-core::cell::RefMut::deref_mut*
+fn deref_mut(&mut self) -> &mut T ~
+
+impl<T: ?Sized> DerefPure for RefMut<'_, T> ~
+
+1.20.0
+
+impl<T: ?Sized + Display> Display for RefMut<'_, T> ~
+
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<'b, T: ?Sized> PinSafePointer for RefMut<'b, T> ~
+
+============================================================================
+*rust-api-core::cell::SyncUnsafeCell*
+core::cell::SyncUnsafeCell
+
+`UnsafeCell`, но `Sync`.
+
+Связанные элементы ~
+
+|rust-api-core::cell::SyncUnsafeCell::new|
+|rust-api-core::cell::SyncUnsafeCell::raw_get|
+|rust-api-core::cell::SyncUnsafeCell::get|
+|rust-api-core::cell::SyncUnsafeCell::get_mut|
+|rust-api-core::cell::SyncUnsafeCell::into_inner|
+
+>
+    #[repr(transparent)]pub struct SyncUnsafeCell<T: ?Sized> { /* private fields */ }
+<
+
+ ⁇  Это ночной эксперимент API. (sync_unsafe_cell # 95439)
+
+🔬This is a nightly-only experimental API. (sync_unsafe_cell #95439)
+
+UnsafeCell, but Sync.
+
+|rust-api-core::cell::UnsafeCell|  |rust-api-core::marker::Sync|
+
+This is just an UnsafeCell, except it implements Sync if T implements Sync.
+
+UnsafeCell doesn’t implement Sync, to prevent accidental mis-use. You can
+use SyncUnsafeCell instead of UnsafeCell to allow it to be shared between
+threads, if that’s intentional. Providing proper synchronization is still
+the task of the user, making this type just as unsafe to use.
+
+See UnsafeCell for details.
+
+|rust-api-core::cell::UnsafeCell|
+
+Реализации ~
+
+impl<T> SyncUnsafeCell<T> ~
+
+*rust-api-core::cell::SyncUnsafeCell::new*
+pub const fn new(value: T) -> Self ~
+
+ ⁇  Это ночной эксперимент API. (sync_unsafe_cell # 95439)
+
+🔬This is a nightly-only experimental API. (sync_unsafe_cell #95439)
+
+Constructs a new instance of SyncUnsafeCell which will wrap the specified
+value.
+
+*rust-api-core::cell::SyncUnsafeCell::into_inner*
+pub const fn into_inner(self) -> T ~
+
+ ⁇  Это ночной эксперимент API. (sync_unsafe_cell # 95439)
+
+🔬This is a nightly-only experimental API. (sync_unsafe_cell #95439)
+
+Разворачивает значение, потребляя клетку.
+
+Unwraps the value, consuming the cell.
+
+impl<T: ?Sized> SyncUnsafeCell<T> ~
+
+*rust-api-core::cell::SyncUnsafeCell::get*
+pub const fn get(&self) -> *mut T ~
+
+ ⁇  Это ночной эксперимент API. (sync_unsafe_cell # 95439)
+
+🔬This is a nightly-only experimental API. (sync_unsafe_cell #95439)
+
+Получает изменяемый указатель на завернутое значение.
+
+Gets a mutable pointer to the wrapped value.
+
+This can be cast to a pointer of any kind. Ensure that the access is unique
+(no active references, mutable or not) when casting to &mut T, and ensure
+that there are no mutations or mutable aliases going on when casting to &T
+
+*rust-api-core::cell::SyncUnsafeCell::get_mut*
+pub const fn get_mut(&mut self) -> &mut T ~
+
+ ⁇  Это ночной эксперимент API. (sync_unsafe_cell # 95439)
+
+🔬This is a nightly-only experimental API. (sync_unsafe_cell #95439)
+
+Возвращает изменчивую ссылку на основные данные.
+
+Returns a mutable reference to the underlying data.
+
+This call borrows the SyncUnsafeCell mutably (at compile-time) which
+guarantees that we possess the only reference.
+
+*rust-api-core::cell::SyncUnsafeCell::raw_get*
+pub const fn raw_get(this: *const Self) -> *mut T ~
+
+ ⁇  Это ночной эксперимент API. (sync_unsafe_cell # 95439)
+
+🔬This is a nightly-only experimental API. (sync_unsafe_cell #95439)
+
+Получает изменяемый указатель на завернутое значение.
+
+Gets a mutable pointer to the wrapped value.
+
+See UnsafeCell::get for details.
+
+|rust-api-core::cell::UnsafeCell::get|
+
+Реализации трейтов ~
+
+impl<T: CoerceUnsized<U>, U> CoerceUnsized<SyncUnsafeCell<U>> for SyncUnsafeCell<T> ~
+
+impl<T: ?Sized> Debug for SyncUnsafeCell<T> ~
+
+*rust-api-core::cell::SyncUnsafeCell::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+impl<T: Default> Default for SyncUnsafeCell<T> ~
+
+*rust-api-core::cell::SyncUnsafeCell::default*
+fn default() -> SyncUnsafeCell<T> ~
+
+Создает SyncUnsafeCell, с значением по умолчанию для T.
+
+Creates an SyncUnsafeCell, with the Default value for T.
+
+impl<T: DispatchFromDyn<U>, U> DispatchFromDyn<SyncUnsafeCell<U>> for SyncUnsafeCell<T> ~
+
+impl<T> From<T> for SyncUnsafeCell<T> ~
+
+*rust-api-core::cell::SyncUnsafeCell::from*
+fn from(t: T) -> SyncUnsafeCell<T> ~
+
+Создает новый SyncUnsafeCell <T>, содержащий заданное значение.
+
+Creates a new SyncUnsafeCell<T> containing the given value.
+
+impl<T: ?Sized + Sync> Sync for SyncUnsafeCell<T> ~
+
+============================================================================
+*rust-api-core::cell::UnsafeCell*
+core::cell::UnsafeCell
+
+Ядро примитивное для внутренней изменчивости в ржавчине.
+
+Связанные элементы ~
+
+|rust-api-core::cell::UnsafeCell::new|
+|rust-api-core::cell::UnsafeCell::from_mut|
+|rust-api-core::cell::UnsafeCell::raw_get|
+|rust-api-core::cell::UnsafeCell::as_mut_unchecked|
+|rust-api-core::cell::UnsafeCell::as_ref_unchecked|
+|rust-api-core::cell::UnsafeCell::get|
+|rust-api-core::cell::UnsafeCell::get_mut|
+|rust-api-core::cell::UnsafeCell::into_inner|
+|rust-api-core::cell::UnsafeCell::replace|
+
+>
+    #[repr(transparent)]pub struct UnsafeCell<T: ?Sized> { /* private fields */ }
+<
+
+The core primitive for interior mutability in Rust.
+
+If you have a reference &T, then normally in Rust the compiler performs
+optimizations based on the knowledge that &T points to immutable data.
+Mutating that data, for example through an alias or by transmuting a &T into
+a &mut T, is considered undefined behavior. UnsafeCell<T> opts-out of the
+immutability guarantee for &T: a shared reference &UnsafeCell<T> may point
+to data that is being mutated. This is called “interior mutability”.
+
+All other types that allow internal mutability, such as Cell<T> and
+RefCell<T>, internally use UnsafeCell to wrap their data.
+
+|rust-api-core::cell::Cell|  |rust-api-core::cell::RefCell|
+
+Note that only the immutability guarantee for shared references is affected
+by UnsafeCell. The uniqueness guarantee for mutable references is
+unaffected. As explained below, for the duration of the lifetime of an &mut,
+no other reference may exist and no pointer may be used to access that
+memory; this applies even with UnsafeCell<T>.
+
+UnsafeCell does nothing to avoid data races; they are still undefined
+behavior. If multiple threads have access to the same UnsafeCell, they must
+follow the usual rules of the concurrent memory model: conflicting
+non-synchronized accesses must be done via the APIs in core::sync::atomic.
+
+|rust-api-module-core::sync::atomic|
+
+The UnsafeCell API itself is technically very simple: .get() gives you a raw
+pointer *mut T to its contents. It is up to you as the abstraction designer
+to use that raw pointer correctly.
+
+Aliasing rules ~
+
+The precise Rust aliasing rules are somewhat in flux, but the main points
+are not contentious:
+
+• If you create a safe reference with lifetime 'a (either a &T or &mut T
+reference), then you must not access the data in any way that contradicts
+that reference for the remainder of 'a, and you must not create any
+contradicting references. For example, this means that if you take the *mut
+T from an UnsafeCell<T> and cast it to a &T, then the data in T must remain
+immutable (modulo any UnsafeCell data found within T, of course) until that
+reference’s lifetime expires, and no &mut reference to this data may be
+created. Similarly, if you create a &mut T reference, then you must not
+access the data within the UnsafeCell with any other pointer/reference until
+that reference expires, and no reference of any kind may be created.
+
+• For both &T without UnsafeCell<_> and &mut T, you must also not deallocate
+the data until the reference expires. As a special exception, given a &T,
+any part of it that is inside an UnsafeCell<_> may be deallocated during the
+lifetime of the reference, after the last time the reference is used
+(dereferenced or reborrowed). Since you cannot deallocate a part of what a
+reference points to, this means the memory a &T points to can be deallocated
+only if every part of it (including padding) is inside an UnsafeCell.
+
+However, whenever a &UnsafeCell<T> is constructed or dereferenced, it must
+still point to live memory and the compiler is allowed to insert spurious
+reads if it can prove that this memory has not yet been deallocated.
+
+To assist with proper design, the following scenarios are explicitly
+declared legal for single-threaded code:
+
+• A &T reference can be released to safe code and there it can co-exist with
+other &T references, but not with a &mut T
+
+• A &mut T reference may be released to safe code provided neither other
+&mut T nor &T co-exist with it. A &mut T must always be unique.
+
+Note that whilst mutating the contents of a &UnsafeCell<T> (even while other
+&UnsafeCell<T> references alias the cell) is ok (provided you enforce the
+above invariants some other way), it is still undefined behavior to have
+aliasing &mut UnsafeCell<T> (or aliasing &mut of any type). That is,
+UnsafeCell is a wrapper designed to have a special interaction with shared
+accesses (i.e., through an &UnsafeCell<_> reference); there is no magic
+whatsoever when dealing with exclusive accesses (e.g., through a &mut
+UnsafeCell<_>): neither the cell nor the wrapped value may be aliased for
+the duration of that &mut borrow. This is showcased by the .get_mut()
+accessor, which is a safe getter that yields a &mut T.
+
+Memory layout ~
+
+UnsafeCell<T> has the same in-memory representation as its inner type T. A
+consequence of this guarantee is that it is possible to convert between T
+and UnsafeCell<T>. Special care has to be taken when converting a nested T
+inside of an Outer<T> type to an Outer<UnsafeCell<T>> type: this is not
+sound when the Outer<T> type enables niche optimizations. For example, the
+type Option<NonNull<u8>> is typically 8 bytes large on 64-bit platforms, but
+the type Option<UnsafeCell<NonNull<u8>>> takes up 16 bytes of space.
+Therefore this is not a valid conversion, despite NonNull<u8> and
+UnsafeCell<NonNull<u8>>> having the same memory layout. This is because
+UnsafeCell disables niche optimizations in order to avoid its interior
+mutability property from spreading from T into the Outer type, thus this can
+cause distortions in the type size in these cases.
+
+The following examples make use of this guarantee:
+
+>
+    /// # Safety
+    /// The caller must not call `get_mut_unchecked` again (on any alias of `ptr`) for the duration
+    /// of the lifetime of the returned reference.
+    unsafe fn get_mut_unchecked<T>(ptr: &UnsafeCell<T>) -> &mut T {
+      let t = ptr as *const UnsafeCell<T> as *mut T;
+      unsafe { &mut *t }
+    }
+<
+
+>
+    fn get_shared<T>(ptr: &mut T) -> &UnsafeCell<T> {
+      let t = ptr as *mut T as *const UnsafeCell<T>;
+      // SAFETY: `T` and `UnsafeCell<T>` have the same memory layout
+      unsafe { &*t }
+    }
+<
+
+Примеры ~
+
+Here is an example showcasing how to soundly mutate the contents of an
+UnsafeCell<_> despite there being multiple references aliasing the cell:
+
+>
+    use std::cell::UnsafeCell;
+    
+    let x: UnsafeCell<i32> = 42.into();
+    // Get multiple / concurrent / shared references to the same `x`.
+    let (p1, p2): (&UnsafeCell<i32>, &UnsafeCell<i32>) = (&x, &x);
+    
+    unsafe {
+        // SAFETY: within this scope there are no other references to `x`'s contents,
+        // so ours is effectively unique.
+        let p1_exclusive: &mut i32 = &mut *p1.get(); // -- borrow --+
+        *p1_exclusive += 27; //                                     |
+    } // <---------- cannot go beyond this point -------------------+
+    
+    unsafe {
+        // SAFETY: within this scope nobody expects to have exclusive access to `x`'s contents,
+        // so we can have multiple shared accesses concurrently.
+        let p2_shared: &i32 = &*p2.get();
+        assert_eq!(*p2_shared, 42 + 27);
+        let p1_shared: &i32 = &*p1.get();
+        assert_eq!(*p1_shared, *p2_shared);
+    }
+<
+
+The following example showcases the fact that exclusive access to an
+UnsafeCell<T> implies exclusive access to its T:
+
+>
+    #![forbid(unsafe_code)]
+    // with exclusive accesses, `UnsafeCell` is a transparent no-op wrapper, so no need for
+    // `unsafe` here.
+    use std::cell::UnsafeCell;
+    
+    let mut x: UnsafeCell<i32> = 42.into();
+    
+    // Get a compile-time-checked unique reference to `x`.
+    let p_unique: &mut UnsafeCell<i32> = &mut x;
+    // With an exclusive reference, we can mutate the contents for free.
+    *p_unique.get_mut() = 0;
+    // Or, equivalently:
+    x = UnsafeCell::new(0);
+    
+    // When we own the value, we can extract the contents for free.
+    let contents: i32 = x.into_inner();
+    assert_eq!(contents, 0);
+<
+
+Реализации ~
+
+impl<T> UnsafeCell<T> ~
+
+*rust-api-core::cell::UnsafeCell::new*
+1.0.0 (const: 1.32.0)
+
+pub const fn new(value: T) -> UnsafeCell<T> ~
+
+Построен новый экземпляр UnsafeCell, который будет обертывать указанное
+значение.
+
+Constructs a new instance of UnsafeCell which will wrap the specified value.
+
+All access to the inner value through &UnsafeCell<T> requires unsafe code.
+
+Примеры ~
+
+>
+    use std::cell::UnsafeCell;
+    
+    let uc = UnsafeCell::new(5);
+<
+
+*rust-api-core::cell::UnsafeCell::into_inner*
+1.0.0 (const: 1.83.0)
+
+pub const fn into_inner(self) -> T ~
+
+Разворачивает значение, потребляя клетку.
+
+Unwraps the value, consuming the cell.
+
+Примеры ~
+
+>
+    use std::cell::UnsafeCell;
+    
+    let uc = UnsafeCell::new(5);
+    
+    let five = uc.into_inner();
+<
+
+*rust-api-core::cell::UnsafeCell::replace*
+1.100.0 (const: 1.100.0)
+
+pub const unsafe fn replace(&self, value: T) -> T ~
+
+Замените значение в этом UnsafeCell и верните старое значение.
+
+Replace the value in this UnsafeCell and return the old value.
+
+Условия безопасности ~
+
+The caller must take care to avoid aliasing and data races.
+
+• It is Undefined Behavior to allow calls to race with any other access to
+the wrapped value.
+
+• It is Undefined Behavior to call this while any other reference(s) to the
+wrapped value are alive.
+
+Примеры ~
+
+>
+    use std::cell::UnsafeCell;
+    
+    let uc = UnsafeCell::new(5);
+    
+    let old = unsafe { uc.replace(10) };
+    assert_eq!(old, 5);
+<
+
+impl<T: ?Sized> UnsafeCell<T> ~
+
+*rust-api-core::cell::UnsafeCell::from_mut*
+1.84.0 (const: 1.84.0)
+
+pub const fn from_mut(value: &mut T) -> &mut UnsafeCell<T> ~
+
+Преобразуется из &mut T в &mut UnsafeCell <T>.
+
+Converts from &mut T to &mut UnsafeCell<T>.
+
+Примеры ~
+
+>
+    use std::cell::UnsafeCell;
+    
+    let mut val = 42;
+    let uc = UnsafeCell::from_mut(&mut val);
+    
+    *uc.get_mut() -= 1;
+    assert_eq!(*uc.get_mut(), 41);
+<
+
+*rust-api-core::cell::UnsafeCell::get*
+1.0.0 (const: 1.32.0)
+
+pub const fn get(&self) -> *mut T ~
+
+Получает изменяемый указатель на завернутое значение.
+
+Gets a mutable pointer to the wrapped value.
+
+This can be cast to a pointer of any kind. When creating (shared or mutable)
+references, you must uphold the aliasing rules; see the type-level docs for
+more discussion and caveats.
+
+This is equivalent to casting self to a raw pointer and then casting that
+raw pointer to *mut T.
+
+Примеры ~
+
+>
+    use std::cell::UnsafeCell;
+    
+    let uc = UnsafeCell::new(5);
+    
+    let five = uc.get();
+<
+
+*rust-api-core::cell::UnsafeCell::get_mut*
+1.50.0 (const: 1.83.0)
+
+pub const fn get_mut(&mut self) -> &mut T ~
+
+Возвращает изменчивую ссылку на основные данные.
+
+Returns a mutable reference to the underlying data.
+
+This call borrows the UnsafeCell mutably (at compile-time) which guarantees
+that we possess the only reference.
+
+Примеры ~
+
+>
+    use std::cell::UnsafeCell;
+    
+    let mut c = UnsafeCell::new(5);
+    *c.get_mut() += 1;
+    
+    assert_eq!(*c.get_mut(), 6);
+<
+
+*rust-api-core::cell::UnsafeCell::raw_get*
+1.56.0 (const: 1.56.0)
+
+pub const fn raw_get(this: *const Self) -> *mut T ~
+
+Получает изменяемый указатель на обернутое значение. Отличие от получения в
+том, что эта функция принимает сырой указатель, что полезно для избежания
+создания временных ссылок.
+
+Gets a mutable pointer to the wrapped value. The difference from get is that
+this function accepts a raw pointer, which is useful to avoid the creation
+of temporary references.
+
+This can be cast to a pointer of any kind. When creating (shared or mutable)
+references, you must uphold the aliasing rules; see the type-level docs for
+more discussion and caveats.
+
+This is equivalent to casting this to *mut T.
+
+Примеры ~
+
+Gradual initialization of an UnsafeCell requires raw_get, as calling get
+would require creating a reference to uninitialized data:
+
+>
+    use std::cell::UnsafeCell;
+    use std::mem::MaybeUninit;
+    
+    let m = MaybeUninit::<UnsafeCell<i32>>::uninit();
+    unsafe { UnsafeCell::raw_get(m.as_ptr()).write(5); }
+    // avoid below which references to uninitialized data
+    // unsafe { UnsafeCell::get(&*m.as_ptr()).write(5); }
+    let uc = unsafe { m.assume_init() };
+    
+    assert_eq!(uc.into_inner(), 5);
+<
+
+*rust-api-core::cell::UnsafeCell::as_ref_unchecked*
+1.100.0 (const: 1.100.0)
+
+pub const unsafe fn as_ref_unchecked(&self) -> &T ~
+
+Получите общую ссылку на значение в UnsafeCell.
+
+Get a shared reference to the value within the UnsafeCell.
+
+Условия безопасности ~
+
+• It is Undefined Behavior to call this while any mutable reference to the
+wrapped value is alive.
+
+• Mutating the wrapped value while the returned reference is alive is
+Undefined Behavior.
+
+Примеры ~
+
+>
+    use std::cell::UnsafeCell;
+    
+    let uc = UnsafeCell::new(5);
+    
+    let val = unsafe { uc.as_ref_unchecked() };
+    assert_eq!(val, &5);
+<
+
+*rust-api-core::cell::UnsafeCell::as_mut_unchecked*
+1.100.0 (const: 1.100.0)
+
+pub const unsafe fn as_mut_unchecked(&self) -> &mut T ~
+
+Получите эксклюзивную ссылку на значение в UnsafeCell.
+
+Get an exclusive reference to the value within the UnsafeCell.
+
+Условия безопасности ~
+
+• It is Undefined Behavior to call this while any other reference(s) to the
+wrapped value are alive.
+
+• Mutating the wrapped value through other means while the returned
+reference is alive is Undefined Behavior.
+
+Примеры ~
+
+>
+    use std::cell::UnsafeCell;
+    
+    let uc = UnsafeCell::new(5);
+    
+    unsafe { *uc.as_mut_unchecked() += 1; }
+    assert_eq!(uc.into_inner(), 6);
+<
+
+Реализации трейтов ~
+
+impl<T: PointeeSized> !Freeze for UnsafeCell<T> ~
+
+1.9.0
+
+impl<T: ?Sized> !RefUnwindSafe for UnsafeCell<T> ~
+
+1.0.0
+
+impl<T: ?Sized> !Sync for UnsafeCell<T> ~
+
+impl<T: CoerceUnsized<U>, U> CoerceUnsized<UnsafeCell<U>> for UnsafeCell<T> ~
+
+1.9.0
+
+impl<T: ?Sized> Debug for UnsafeCell<T> ~
+
+*rust-api-core::cell::UnsafeCell::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.10.0 (const: unstable)
+
+impl<T: Default> Default for UnsafeCell<T> ~
+
+*rust-api-core::cell::UnsafeCell::default*
+fn default() -> UnsafeCell<T> ~
+
+Создает UnsafeCell, с значением по умолчанию для T.
+
+Creates an UnsafeCell, with the Default value for T.
+
+impl<T: DispatchFromDyn<U>, U> DispatchFromDyn<UnsafeCell<U>> for UnsafeCell<T> ~
+
+1.12.0 (const: unstable)
+
+impl<T> From<T> for UnsafeCell<T> ~
+
+*rust-api-core::cell::UnsafeCell::from*
+fn from(t: T) -> UnsafeCell<T> ~
+
+Создает новый UnsafeCell <T>, содержащий заданное значение.
+
+Creates a new UnsafeCell<T> containing the given value.
+
+============================================================================
+*rust-api-core::cell::CloneFromCell*
+core::cell::CloneFromCell
+
+Типы, для которых клонирование `Cell<Self>` является звуковым.
+
+>
+    pub unsafe trait CloneFromCell: Clone { }
+<
+
+ ⁇  Это ночной эксперимент API. (cell_get_cloned # 145329)
+
+🔬This is a nightly-only experimental API. (cell_get_cloned #145329)
+
+Types for which cloning Cell<Self> is sound.
+
+Условия безопасности ~
+
+Implementing this trait for a type is sound if and only if the following
+code is sound for T = that type.
+
+>
+    #![feature(cell_get_cloned)]
+    fn clone_from_cell<T: CloneFromCell>(cell: &Cell<T>) -> T {
+        unsafe { T::clone(&*cell.as_ptr()) }
+    }
+<
+
+Importantly, you can’t just implement CloneFromCell for any arbitrary Copy
+type, e.g. the following is unsound:
+
+>
+    #[derive(Copy, Debug)]
+    pub struct Bad<'a>(Option<&'a Cell<Bad<'a>>>, u8);
+    
+    impl Clone for Bad<'_> {
+        fn clone(&self) -> Self {
+            let a: &u8 = &self.1;
+            // when self.0 points to self, we write to self.1 while we have a live `&u8` pointing to
+            // it -- this is UB
+            self.0.unwrap().set(Self(None, 1));
+            dbg!((a, self));
+            Self(None, 0)
+        }
+    }
+    
+    // this is not sound
+    // unsafe impl CloneFromCell for Bad<'_> {}
+<
+
+Dyn Compatibility ~
+
+This trait is not dyn compatible.In older versions of Rust, dyn
+compatibility was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+vim:tw=78:ft=help:norl:

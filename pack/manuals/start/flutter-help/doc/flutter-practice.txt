@@ -1,0 +1,355 @@
+АСИНХРОННЫЙ ИНТЕРФЕЙС                            *flutter-async* *flutter-данные*
+
+FutureBuilder строит интерфейс по состоянию Future. Создайте Future
+в initState, обновите при явном действии или изменении аргументов.
+Если создавать Future в build, rebuild может запустить работу снова.
+StreamBuilder слушает последовательность событий с тем же принципом
+жизненного цикла. Снимок описывает доступные данные на момент сборки.
+>
+    import 'package:flutter/material.dart';
+
+    void main() => runApp(const MaterialApp(home: DataPage()));
+
+    class DataPage extends StatefulWidget {
+      const DataPage({super.key});
+
+      @override
+      State<DataPage> createState() => _DataPageState();
+    }
+
+    class _DataPageState extends State<DataPage> {
+      late Future<String> result;
+
+      Future<String> load() async {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        return 'Заказы получены';
+      }
+
+      @override
+      void initState() {
+        super.initState();
+        result = load();
+      }
+
+      @override
+      Widget build(BuildContext context) => Scaffold(
+        body: Center(
+          child: FutureBuilder<String>(
+            future: result,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const CircularProgressIndicator();
+              }
+              if (snapshot.hasError) return const Text('Ошибка загрузки');
+              return Text(snapshot.data ?? 'Пусто');
+            },
+          ),
+        ),
+        floatingActionButton: FloatingActionButton(
+          onPressed: () {
+            final next = load();
+            setState(() {
+              result = next;
+            });
+          },
+          tooltip: 'Повторить',
+          child: const Icon(Icons.refresh),
+        ),
+      );
+    }
+<
+Сначала виден индикатор, затем «Заказы получены». Замените load
+на метод репозитория, который разбирает ответ JSON и возвращает тип.
+На Web учитывайте CORS. На Android проверьте разрешение INTERNET
+в манифесте релиза. Используйте HTTPS для внешних запросов. Для
+длительной работы отменяйте подписки, таймеры и доступные запросы в
+dispose. Во Flutter compute подходит для тяжёлой чистой функции.
+На нативных целях она запускается в другом isolate, на Web выполняется
+в текущем цикле событий. См. |dart-async|, |dart-network|,
+|flutter-api-FutureBuilder| и |flutter-api-compute|.
+
+ЖЕСТЫ И АНИМАЦИИ                             *flutter-animation* *flutter-анимация*
+
+GestureDetector распознаёт нажатия, свайпы и масштабирование.
+Простую смену свойств можно анимировать через TweenAnimationBuilder,
+AnimatedContainer или AnimatedOpacity. Явный AnimationController нужен
+для паузы, повтора или управления направлением и временем.
+Сохраните как lib/main.dart. Тап увеличивает квадрат с 60 до 120
+логических пикселей за 250 мс, повторный тап уменьшает его.
+>
+    import 'package:flutter/widgets.dart';
+
+    void main() => runApp(const Directionality(
+      textDirection: TextDirection.ltr,
+      child: ColoredBox(color: Color(0xFFFFFFFF), child: Center(child: Motion())),
+    ));
+
+    class Motion extends StatefulWidget {
+      const Motion({super.key});
+
+      @override
+      State<Motion> createState() => _MotionState();
+    }
+
+    class _MotionState extends State<Motion> with SingleTickerProviderStateMixin {
+      late final controller = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 250),
+      );
+      var expanded = false;
+
+      void toggle() {
+        expanded = !expanded;
+        if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
+          controller.value = expanded ? 1 : 0;
+        } else if (expanded) {
+          controller.forward();
+        } else {
+          controller.reverse();
+        }
+      }
+
+      @override
+      Widget build(BuildContext context) => Semantics(
+        label: 'Изменить размер',
+        button: true,
+        child: GestureDetector(
+          onTap: toggle,
+          child: AnimatedBuilder(
+            animation: controller,
+            child: const ColoredBox(color: Color(0xFF00695C)),
+            builder: (context, child) => SizedBox.square(
+              dimension: 60 + 60 * controller.value,
+              child: child,
+            ),
+          ),
+        ),
+      );
+
+      @override
+      void dispose() {
+        controller.dispose();
+        super.dispose();
+      }
+    }
+<
+vsync связывает контроллер с Ticker виджета. AnimatedBuilder строит
+только меняющуюся часть кадра, постоянный ребёнок передаётся через child.
+Изменения видимости с нулевой прозрачностью сами по себе не отключают
+жесты. Учитывайте hit testing и доступность.
+См. |flutter-state| и |flutter-api-AnimationController|.
+
+РЕСУРСЫ И ТЕМЫ                                   *flutter-assets* *flutter-ресурсы*
+
+Сохраните этот файл pubspec.yaml в учебном проекте или объедините
+его поля со своим pubspec. Создайте assets/message.txt с текстом привет.
+>
+    name: flutter_demo
+    environment:
+      sdk: '>=3.14.0 <4.0.0'
+    dependencies:
+      flutter:
+        sdk: flutter
+    flutter:
+      assets:
+        - assets/message.txt
+<
+Выполните flutter pub get. Внутри виджета DefaultAssetBundle.of(context)
+даёт bundle, который может переопределить родитель или тест. Вне виджета
+доступен rootBundle из package:flutter/services.dart. Отсутствующий
+ресурс вызывает ошибку при загрузке. Изменив список ресурсов, перезапустите
+сборку. Для растрового изображения используйте Image.asset, указывая
+его путь в разделе assets. Для шрифтов есть отдельный раздел fonts.
+>
+    import 'package:flutter/services.dart';
+    import 'package:flutter/widgets.dart';
+
+    Future<void> main() async {
+      WidgetsFlutterBinding.ensureInitialized();
+      final text = await rootBundle.loadString('assets/message.txt');
+      runApp(Directionality(
+        textDirection: TextDirection.ltr,
+        child: ColoredBox(
+          color: const Color(0xFFFFFFFF),
+          child: Center(child: Text(text.trim())),
+        ),
+      ));
+    }
+<
+Приложение читает assets/message.txt и отображает «привет». Для темы
+Material задайте ThemeData и ColorScheme в MaterialApp. Theme.of(context)
+видит ближайшую Theme над данным context. У старых приложений применяйте
+эти API из package:flutter/material.dart, у мигрировавших — из
+package:material_ui/material_ui.dart. См. |flutter-start| и |flutter-a11y|.
+
+ЛОКАЛИЗАЦИЯ И ДОСТУПНОСТЬ                       *flutter-a11y* *flutter-доступность*
+
+Строки приложения переносите в ARB. В pubspec включите flutter.generate
+и настройте flutter_localizations как SDK-зависимость по выбранной
+схеме дизайна. Создайте lib/l10n/app_en.arb и lib/l10n/app_ru.arb с одним
+ключом hello. Выполните flutter gen-l10n. Подключите сгенерированный
+AppLocalizations, AppLocalizations.localizationsDelegates и
+AppLocalizations.supportedLocales в MaterialApp или WidgetsApp.
+Здесь «подключите» означает передать делегаты и список локалей в параметры
+localizationsDelegates и supportedLocales. Текст читайте через
+AppLocalizations.of(context)!.hello внутри дерева приложения.
+
+В Flutter 3.50 gen-l10n ещё использует делегаты из
+flutter_localizations. При переходе на standalone Material или Cupertino
+сверьте делегаты и отфильтруйте дубли через import show/hide.
+Наличие одного набора делегатов не обеспечивает оба дизайна.
+Даты и числа форматируйте под локаль, а направление берите из контекста.
+
+Смысловые кнопки должны иметь текстовые подписи. Для Image и Icon задайте
+semanticLabel, если рисунок передаёт смысл. Семантику можно проверить
+деревом Semantics и экранным диктором. Логические размеры, большие шрифты,
+клавиатурный фокус и достаточный контраст проверяйте на целевых устройствах.
+>
+    import 'package:flutter/widgets.dart';
+
+    void main() => runApp(Directionality(
+      textDirection: TextDirection.ltr,
+      child: Center(
+        child: Semantics(
+          label: 'Заказы загружены',
+          liveRegion: true,
+          excludeSemantics: true,
+          child: const Text('Готово'),
+        ),
+      ),
+    ));
+<
+Экран показывает «Готово». Семантическое дерево содержит «Заказы
+загружены». Проверяйте поведение live region целевым диктором.
+См. |flutter-api-Semantics| и |flutter-tests|.
+
+ТЕСТЫ И ОТЛАДКА                                    *flutter-tests* *flutter-тесты*
+
+Для чистых функций Dart применяйте unit-тесты. testWidgets создаёт
+тестовое дерево и управляет временем. pumpWidget монтирует виджет,
+pump пропускает кадр, pumpAndSettle ждёт прекращения запланированных
+кадров. Непрерывная анимация может привести к timeout у pumpAndSettle.
+
+Сохраните пример счётчика из |flutter-state| в lib/main.dart. Для
+проекта flutter_demo добавьте dev_dependencies.flutter_test с
+sdk: flutter. Сохраните файл ниже в test/counter_test.dart и запустите
+flutter test test/counter_test.dart. Ожидается один успешный тест.
+>
+    import 'package:flutter_test/flutter_test.dart';
+    import 'package:flutter_demo/main.dart' as app;
+
+    void main() {
+      testWidgets('счётчик повышает значение', (tester) async {
+        app.main();
+        await tester.pump();
+        expect(find.text('0'), findsOneWidget);
+        await tester.tap(find.byTooltip('Добавить'));
+        await tester.pump();
+        expect(find.text('1'), findsOneWidget);
+      });
+    }
+<
+Вместо app.main можно использовать tester.pumpWidget с корневым виджетом.
+Для integration_test нужен тестовый SDK-пакет и целевое устройство,
+например flutter test integration_test/app_test.dart -d DEVICE_ID.
+Интеграционный тест проходит сценарий с платформой, widget test проверяет
+дерево в тестовом движке. Golden-тесты сравнивают отрисовку. Фиксируйте
+шрифты, масштабы и окружение для воспроизводимости.
+
+flutter run в debug-режиме даёт hot reload клавишей r. Он сохраняет
+состояние и заново строит дерево. R делает hot restart, который
+запускает main и состояние с начала. Изменения платформенного кода,
+зависимостей и ресурсов могут потребовать полной пересборки.
+Flutter Inspector показывает дерево и ограничения. Performance
+в DevTools надёжнее оценивать в profile на целевом устройстве.
+Пишите breakpoints в коде приложения, смотрите stack trace, network
+и memory. См. |flutter-api-testWidgets| и |flutter-api-WidgetTester.pump|.
+
+СБОРКА И ПЛАТФОРМЫ                                 *flutter-build* *flutter-сборка*
+
+  flutter doctor -v         Проверить SDK и инструменты платформы
+  flutter devices           Получить идентификаторы целей
+  flutter run -d DEVICE_ID  Запустить debug на выбранной цели
+  flutter analyze           Проверить код и lints
+  flutter test              Запустить тесты
+  flutter run --profile -d DEVICE_ID   Профилировать на подходящей цели
+
+Команды выпуска доступны по платформам. Запускайте из корня проекта.
+Для устройств нужны соответствующие SDK и настройка подписи.
+>
+    flutter build appbundle --release
+    flutter build ipa --release
+    flutter build macos --release
+    flutter build web --release
+    flutter build web --wasm
+<
+appbundle нужен для Android, ipa собирается на macOS с Xcode, web
+даёт каталог build/web. Сборка --wasm применяет дополнительные
+ограничения браузера, зависимостей и JS interop. Для работы в браузере
+проверьте сетевые заголовки, обработку URL и поддержку WebAssembly.
+Задачи flutter build windows и flutter build linux выполняют на
+соответствующих ОС. Подпись release настраивается для выбранной цели.
+
+В lib/ удобно держать UI, модели и репозиторий отдельно. Android,
+iOS, macOS, Windows, Linux и web имеют собственные каталоги запуска.
+Тесты лежат в test/ и integration_test/. Конфигурацию приложения
+можно передать через --dart-define и прочитать String.fromEnvironment.
+Значения входят в сборку, поэтому секреты храните на сервере. См.
+|flutter-platform| и |dart-tooling|.
+
+КАНАЛЫ ПЛАТФОРМЫ                             *flutter-platform* *flutter-платформы*
+
+MethodChannel связывает Dart и реализацию хоста по имени канала.
+invokeMethod<T>(method, arguments) возвращает Future<T?>. По умолчанию
+StandardMethodCodec кодирует поддерживаемые значения Dart, числа,
+строки, типизированные массивы, списки и карты. Хост может вернуть
+результат, PlatformException либо ответ о неподдержанном методе.
+Отсутствующая реализация даёт MissingPluginException. Для платформенных
+событий есть EventChannel, для двунаправленных сообщений — BasicMessageChannel.
+
+Dart-часть канала. Вызов внутри тестового binding ниже даёт 42.
+>
+    import 'package:flutter/services.dart';
+    import 'package:flutter_test/flutter_test.dart';
+
+    const channel = MethodChannel('example/counter');
+
+    void main() {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      test('получает значение платформы', () async {
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          expect(call.method, 'read');
+          expect(call.arguments, {'key': 'counter'});
+          return 42;
+        });
+        try {
+          final n = await channel.invokeMethod<int>('read', {'key': 'counter'});
+          expect(n, 42);
+        } finally {
+          messenger.setMockMethodCallHandler(channel, null);
+        }
+      });
+    }
+<
+Сохраните как test/channel_test.dart. Для реального хоста Android
+зарегистрируйте MethodChannel с тем же именем на
+flutterEngine.dartExecutor.binaryMessenger в configureFlutterEngine.
+Ниже тело метода MainActivity на Kotlin, после вызова super.
+>
+    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "example/counter")
+        .setMethodCallHandler { call, result ->
+            if (call.method == "read") result.success(42)
+            else result.notImplemented()
+        }
+<
+Импорт Kotlin — io.flutter.plugin.common.MethodChannel. Аналогично
+на iOS используйте FlutterMethodChannel и binaryMessenger вашего
+движка. Для встраивания и регистрации используйте lifecycle вашего
+шаблона, включая UIScene для новых приложений. Pigeon генерирует
+типизированный контракт. Dart FFI предназначен для C ABI и для
+поддерживаемых нативных целей. Web-интеграция использует dart:js_interop.
+См. |flutter-api-MethodChannel.invokeMethod| и |dart-api-index|.
+
+vim:tw=78:ft=help:norl:

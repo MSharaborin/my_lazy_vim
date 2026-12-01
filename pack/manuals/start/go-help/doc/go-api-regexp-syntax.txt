@@ -1,0 +1,1783 @@
+*go-api-module-regexp/syntax*
+Пакет regexp/syntax · Go 1.27.4
+
+|go-help|  |go-api-index|
+
+Синтаксис пакета анализирует регулярные выражения на деревьях и компилирует
+деревья на программы.Большинство клиентов регулярных выражений будут
+использовать возможности пакета regexp (например, regexp.Compile и
+regexp.Match) вместо этого пакета.
+
+Package syntax parses regular expressions into parse trees and compiles
+parse trees into programs. Most clients of regular expressions will use the
+facilities of package regexp (such as regexp.Compile and regexp.Match)
+instead of this package.
+
+|go-api-module-regexp|  |go-api-regexp.Compile|  |go-api-regexp.Match|
+
+# Syntax
+
+The regular expression syntax understood by this package when parsing with
+the Perl flag is as follows. Parts of the syntax can be disabled by passing
+alternate flags to Parse.
+
+|go-api-regexp/syntax.Perl|  |go-api-regexp/syntax.Parse|
+
+Single characters:
+
+>
+    .              any character, possibly including newline (flag s=true)
+    [xyz]          character class
+    [^xyz]         negated character class
+    \d             Perl character class
+    \D             negated Perl character class
+    [[:alpha:]]    ASCII character class
+    [[:^alpha:]]   negated ASCII character class
+    \pN            Unicode character class (one-letter name)
+    \p{Greek}      Unicode character class
+    \PN            negated Unicode character class (one-letter name)
+    \P{Greek}      negated Unicode character class
+<
+
+Composites:
+
+>
+    xy             x followed by y
+    x|y            x or y (prefer x)
+<
+
+Repetitions:
+
+>
+    x*             zero or more x, prefer more
+    x+             one or more x, prefer more
+    x?             zero or one x, prefer one
+    x{n,m}         n or n+1 or ... or m x, prefer more
+    x{n,}          n or more x, prefer more
+    x{n}           exactly n x
+    x*?            zero or more x, prefer fewer
+    x+?            one or more x, prefer fewer
+    x??            zero or one x, prefer zero
+    x{n,m}?        n or n+1 or ... or m x, prefer fewer
+    x{n,}?         n or more x, prefer fewer
+    x{n}?          exactly n x
+<
+
+Implementation restriction: The counting forms x{n,m}, x{n,}, and x{n}
+reject forms that create a minimum or maximum repetition count above 1000.
+Unlimited repetitions are not subject to this restriction.
+
+Grouping:
+
+>
+    (re)           numbered capturing group (submatch)
+    (?P<name>re)   named & numbered capturing group (submatch)
+    (?<name>re)    named & numbered capturing group (submatch)
+    (?:re)         non-capturing group
+    (?flags)       set flags within current group; non-capturing
+    (?flags:re)    set flags during re; non-capturing
+<
+
+>
+    Flag syntax is xyz (set) or -xyz (clear) or xy-z (set xy, clear z). The flags are:
+<
+
+>
+    i              case-insensitive (default false)
+    m              multi-line mode: ^ and $ match begin/end line in addition to begin/end text (default false)
+    s              let . match \n (default false)
+    U              ungreedy: swap meaning of x* and x*?, x+ and x+?, etc (default false)
+<
+
+Empty strings:
+
+>
+    ^              at beginning of text or line (flag m=true)
+    $              at end of text (like \z not \Z) or line (flag m=true)
+    \A             at beginning of text
+    \b             at ASCII word boundary (\w on one side and \W, \A, or \z on the other)
+    \B             not at ASCII word boundary
+    \z             at end of text
+<
+
+Escape sequences:
+
+>
+    \a             bell (== \007)
+    \f             form feed (== \014)
+    \t             horizontal tab (== \011)
+    \n             newline (== \012)
+    \r             carriage return (== \015)
+    \v             vertical tab character (== \013)
+    \*             literal *, for any punctuation character *
+    \123           octal character code (up to three digits)
+    \x7F           hex character code (exactly two digits)
+    \x{10FFFF}     hex character code
+    \Q...\E        literal text ... even if ... has punctuation
+<
+
+Character class elements:
+
+>
+    x              single character
+    A-Z            character range (inclusive)
+    \d             Perl character class
+    [:foo:]        ASCII character class foo
+    \p{Foo}        Unicode character class Foo
+    \pF            Unicode character class F (one-letter name)
+<
+
+Named character classes as character class elements:
+
+>
+    [\d]           digits (== \d)
+    [^\d]          not digits (== \D)
+    [\D]           not digits (== \D)
+    [^\D]          not not digits (== \d)
+    [[:name:]]     named ASCII class inside character class (== [:name:])
+    [^[:name:]]    named ASCII class inside negated character class (== [:^name:])
+    [\p{Name}]     named Unicode property inside character class (== \p{Name})
+    [^\p{Name}]    named Unicode property inside negated character class (== \P{Name})
+<
+
+Perl character classes (all ASCII-only):
+
+>
+    \d             digits (== [0-9])
+    \D             not digits (== [^0-9])
+    \s             whitespace (== [\t\n\f\r ])
+    \S             not whitespace (== [^\t\n\f\r ])
+    \w             word characters (== [0-9A-Za-z_])
+    \W             not word characters (== [^0-9A-Za-z_])
+<
+
+ASCII character classes:
+
+>
+    [[:alnum:]]    alphanumeric (== [0-9A-Za-z])
+    [[:alpha:]]    alphabetic (== [A-Za-z])
+    [[:ascii:]]    ASCII (== [\x00-\x7F])
+    [[:blank:]]    blank (== [\t ])
+    [[:cntrl:]]    control (== [\x00-\x1F\x7F])
+    [[:digit:]]    digits (== [0-9])
+    [[:graph:]]    graphical (== [!-~] == [A-Za-z0-9!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])
+    [[:lower:]]    lower case (== [a-z])
+    [[:print:]]    printable (== [ -~] == [ [:graph:]])
+    [[:punct:]]    punctuation (== [!-/:-@[-`{-~])
+    [[:space:]]    whitespace (== [\t\n\v\f\r ])
+    [[:upper:]]    upper case (== [A-Z])
+    [[:word:]]     word characters (== [0-9A-Za-z_])
+    [[:xdigit:]]   hex digit (== [0-9A-Fa-f])
+<
+
+Unicode character classes are those in unicode.Categories,
+unicode.CategoryAliases, and unicode.Scripts.
+
+|go-api-unicode.Categories|  |go-api-unicode.CategoryAliases|
+|go-api-unicode.Scripts|
+
+СОСТАВ ПАКЕТА ~
+
+  |go-api-regexp/syntax.ClassNL|  константа
+  |go-api-regexp/syntax.Compile|  функция
+  |go-api-regexp/syntax.DotNL|  константа
+  |go-api-regexp/syntax.EmptyBeginLine|  константа
+  |go-api-regexp/syntax.EmptyBeginText|  константа
+  |go-api-regexp/syntax.EmptyEndLine|  константа
+  |go-api-regexp/syntax.EmptyEndText|  константа
+  |go-api-regexp/syntax.EmptyNoWordBoundary|  константа
+  |go-api-regexp/syntax.EmptyOp|  тип
+  |go-api-regexp/syntax.EmptyOpContext|  функция
+  |go-api-regexp/syntax.EmptyWordBoundary|  константа
+  |go-api-regexp/syntax.ErrInternalError|  константа
+  |go-api-regexp/syntax.ErrInvalidCharClass|  константа
+  |go-api-regexp/syntax.ErrInvalidCharRange|  константа
+  |go-api-regexp/syntax.ErrInvalidEscape|  константа
+  |go-api-regexp/syntax.ErrInvalidNamedCapture|  константа
+  |go-api-regexp/syntax.ErrInvalidPerlOp|  константа
+  |go-api-regexp/syntax.ErrInvalidRepeatOp|  константа
+  |go-api-regexp/syntax.ErrInvalidRepeatSize|  константа
+  |go-api-regexp/syntax.ErrInvalidUTF8|  константа
+  |go-api-regexp/syntax.ErrLarge|  константа
+  |go-api-regexp/syntax.ErrMissingBracket|  константа
+  |go-api-regexp/syntax.ErrMissingParen|  константа
+  |go-api-regexp/syntax.ErrMissingRepeatArgument|  константа
+  |go-api-regexp/syntax.ErrNestingDepth|  константа
+  |go-api-regexp/syntax.ErrTrailingBackslash|  константа
+  |go-api-regexp/syntax.ErrUnexpectedParen|  константа
+  |go-api-regexp/syntax.Error|  тип
+  |go-api-regexp/syntax.ErrorCode|  тип
+  |go-api-regexp/syntax.Flags|  тип
+  |go-api-regexp/syntax.FoldCase|  константа
+  |go-api-regexp/syntax.Inst|  тип
+  |go-api-regexp/syntax.InstAlt|  константа
+  |go-api-regexp/syntax.InstAltMatch|  константа
+  |go-api-regexp/syntax.InstCapture|  константа
+  |go-api-regexp/syntax.InstEmptyWidth|  константа
+  |go-api-regexp/syntax.InstFail|  константа
+  |go-api-regexp/syntax.InstMatch|  константа
+  |go-api-regexp/syntax.InstNop|  константа
+  |go-api-regexp/syntax.InstOp|  тип
+  |go-api-regexp/syntax.InstRune|  константа
+  |go-api-regexp/syntax.InstRune1|  константа
+  |go-api-regexp/syntax.InstRuneAny|  константа
+  |go-api-regexp/syntax.InstRuneAnyNotNL|  константа
+  |go-api-regexp/syntax.IsWordChar|  функция
+  |go-api-regexp/syntax.Literal|  константа
+  |go-api-regexp/syntax.MatchNL|  константа
+  |go-api-regexp/syntax.NonGreedy|  константа
+  |go-api-regexp/syntax.OneLine|  константа
+  |go-api-regexp/syntax.Op|  тип
+  |go-api-regexp/syntax.OpAlternate|  константа
+  |go-api-regexp/syntax.OpAnyChar|  константа
+  |go-api-regexp/syntax.OpAnyCharNotNL|  константа
+  |go-api-regexp/syntax.OpBeginLine|  константа
+  |go-api-regexp/syntax.OpBeginText|  константа
+  |go-api-regexp/syntax.OpCapture|  константа
+  |go-api-regexp/syntax.OpCharClass|  константа
+  |go-api-regexp/syntax.OpConcat|  константа
+  |go-api-regexp/syntax.OpEmptyMatch|  константа
+  |go-api-regexp/syntax.OpEndLine|  константа
+  |go-api-regexp/syntax.OpEndText|  константа
+  |go-api-regexp/syntax.OpLiteral|  константа
+  |go-api-regexp/syntax.OpNoMatch|  константа
+  |go-api-regexp/syntax.OpNoWordBoundary|  константа
+  |go-api-regexp/syntax.OpPlus|  константа
+  |go-api-regexp/syntax.OpQuest|  константа
+  |go-api-regexp/syntax.OpRepeat|  константа
+  |go-api-regexp/syntax.OpStar|  константа
+  |go-api-regexp/syntax.OpWordBoundary|  константа
+  |go-api-regexp/syntax.POSIX|  константа
+  |go-api-regexp/syntax.Parse|  функция
+  |go-api-regexp/syntax.Perl|  константа
+  |go-api-regexp/syntax.PerlX|  константа
+  |go-api-regexp/syntax.Prog|  тип
+  |go-api-regexp/syntax.Regexp|  тип
+  |go-api-regexp/syntax.Simple|  константа
+  |go-api-regexp/syntax.UnicodeGroups|  константа
+  |go-api-regexp/syntax.WasDollar|  константа
+
+============================================================================
+*go-api-regexp/syntax.ClassNL*
+regexp/syntax.ClassNL
+
+>
+    const ClassNL
+<
+
+Позволяет классам персонажей, таким как [^a-z] и [[:space:]],
+соответствовать новой линии
+
+allow character classes like [^a-z] and [[:space:]] to match newline
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.Compile*
+regexp/syntax.Compile
+
+>
+    func Compile(re *Regexp) (*Prog, error)
+<
+
+Компиляция компилирует regexp в программу, которая должна быть
+выполнена.Regexp должен был быть уже упрощен (возвращен из re.Simplify).
+
+Compile compiles the regexp into a program to be executed. The regexp should
+have been simplified already (returned from re.Simplify).
+
+Исходник: src/regexp/syntax/compile.go
+
+============================================================================
+*go-api-regexp/syntax.DotNL*
+regexp/syntax.DotNL
+
+>
+    const DotNL
+<
+
+Позволяет. соответствовать Новой Линии
+
+allow . to match newline
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.EmptyBeginLine*
+regexp/syntax.EmptyBeginLine
+
+>
+    const EmptyBeginLine EmptyOp = 1 << iota
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.EmptyBeginText*
+regexp/syntax.EmptyBeginText
+
+>
+    const EmptyBeginText
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.EmptyEndLine*
+regexp/syntax.EmptyEndLine
+
+>
+    const EmptyEndLine
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.EmptyEndText*
+regexp/syntax.EmptyEndText
+
+>
+    const EmptyEndText
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.EmptyNoWordBoundary*
+regexp/syntax.EmptyNoWordBoundary
+
+>
+    const EmptyNoWordBoundary
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.EmptyOp*
+regexp/syntax.EmptyOp
+
+>
+    type EmptyOp uint8
+<
+
+EmptyOp определяет вид или смесь утверждений с нулевой шириной.
+
+An EmptyOp specifies a kind or mixture of zero-width assertions.
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.EmptyOpContext*
+regexp/syntax.EmptyOpContext
+
+>
+    func EmptyOpContext(r1, r2 rune) EmptyOp
+<
+
+EmptyOpContext возвращает утверждения нулевой ширины, удовлетворяемые в
+положении между рунами r1 и r2. Прохождение r1 == -1 указывает на то, что
+положение находится в начале текста. Прохождение r2 == -1 указывает на то,
+что положение находится в конце текста.
+
+EmptyOpContext returns the zero-width assertions satisfied at the position
+between the runes r1 and r2. Passing r1 == -1 indicates that the position is
+at the beginning of the text. Passing r2 == -1 indicates that the position
+is at the end of the text.
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.EmptyWordBoundary*
+regexp/syntax.EmptyWordBoundary
+
+>
+    const EmptyWordBoundary
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.ErrInternalError*
+regexp/syntax.ErrInternalError
+
+>
+    const ErrInternalError ErrorCode = "regexp/syntax: internal error"
+<
+
+Unexpected error
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.ErrInvalidCharClass*
+regexp/syntax.ErrInvalidCharClass
+
+>
+    const ErrInvalidCharClass ErrorCode = "invalid character class"
+<
+
+Parse errors
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.ErrInvalidCharRange*
+regexp/syntax.ErrInvalidCharRange
+
+>
+    const ErrInvalidCharRange ErrorCode = "invalid character class range"
+<
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.ErrInvalidEscape*
+regexp/syntax.ErrInvalidEscape
+
+>
+    const ErrInvalidEscape ErrorCode = "invalid escape sequence"
+<
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.ErrInvalidNamedCapture*
+regexp/syntax.ErrInvalidNamedCapture
+
+>
+    const ErrInvalidNamedCapture ErrorCode = "invalid named capture"
+<
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.ErrInvalidPerlOp*
+regexp/syntax.ErrInvalidPerlOp
+
+>
+    const ErrInvalidPerlOp ErrorCode = "invalid or unsupported Perl syntax"
+<
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.ErrInvalidRepeatOp*
+regexp/syntax.ErrInvalidRepeatOp
+
+>
+    const ErrInvalidRepeatOp ErrorCode = "invalid nested repetition operator"
+<
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.ErrInvalidRepeatSize*
+regexp/syntax.ErrInvalidRepeatSize
+
+>
+    const ErrInvalidRepeatSize ErrorCode = "invalid repeat count"
+<
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.ErrInvalidUTF8*
+regexp/syntax.ErrInvalidUTF8
+
+>
+    const ErrInvalidUTF8 ErrorCode = "invalid UTF-8"
+<
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.ErrLarge*
+regexp/syntax.ErrLarge
+
+В перечне API с Go 1.20.
+
+>
+    const ErrLarge ErrorCode = "expression too large"
+<
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.ErrMissingBracket*
+regexp/syntax.ErrMissingBracket
+
+>
+    const ErrMissingBracket ErrorCode = "missing closing ]"
+<
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.ErrMissingParen*
+regexp/syntax.ErrMissingParen
+
+>
+    const ErrMissingParen ErrorCode = "missing closing )"
+<
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.ErrMissingRepeatArgument*
+regexp/syntax.ErrMissingRepeatArgument
+
+>
+    const ErrMissingRepeatArgument ErrorCode = "missing argument to repetition operator"
+<
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.ErrNestingDepth*
+regexp/syntax.ErrNestingDepth
+
+В перечне API с Go 1.19.
+
+>
+    const ErrNestingDepth ErrorCode = "expression nests too deeply"
+<
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.ErrTrailingBackslash*
+regexp/syntax.ErrTrailingBackslash
+
+>
+    const ErrTrailingBackslash ErrorCode = "trailing backslash at end of expression"
+<
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.ErrUnexpectedParen*
+regexp/syntax.ErrUnexpectedParen
+
+В перечне API с Go 1.1.
+
+>
+    const ErrUnexpectedParen ErrorCode = "unexpected )"
+<
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.Error*
+regexp/syntax.Error
+
+Поля и методы ~
+
+|go-api-regexp/syntax.Error.Code|  |go-api-regexp/syntax.Error.Error|
+|go-api-regexp/syntax.Error.Expr|
+
+>
+    type Error struct {
+        Code ErrorCode
+        Expr string
+    }
+<
+
+Ошибка описывает неспособность разобрать регулярное выражение и дает
+оскорбительное выражение.
+
+An Error describes a failure to parse a regular expression and gives the
+offending expression.
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.Error.Code*
+regexp/syntax.Error.Code
+
+>
+    Code ErrorCode
+<
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.Error.Error*
+regexp/syntax.Error.Error
+
+>
+    func (e *Error) Error() string
+<
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.Error.Expr*
+regexp/syntax.Error.Expr
+
+>
+    Expr string
+<
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.ErrorCode*
+regexp/syntax.ErrorCode
+
+Поля и методы ~
+
+|go-api-regexp/syntax.ErrorCode.String|
+
+>
+    type ErrorCode string
+<
+
+ErrorCode описывает неспособность разобрать регулярное выражение.
+
+An ErrorCode describes a failure to parse a regular expression.
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.ErrorCode.String*
+regexp/syntax.ErrorCode.String
+
+>
+    func (e ErrorCode) String() string
+<
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.Flags*
+regexp/syntax.Flags
+
+>
+    type Flags uint16
+<
+
+Флаги контролируют поведение парсера и записывают информацию о
+регэксп-контексте.
+
+Flags control the behavior of the parser and record information about regexp
+context.
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.FoldCase*
+regexp/syntax.FoldCase
+
+>
+    const FoldCase Flags = 1 << iota
+<
+
+case-insensitive match
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.Inst*
+regexp/syntax.Inst
+
+Поля и методы ~
+
+|go-api-regexp/syntax.Inst.Arg|  |go-api-regexp/syntax.Inst.MatchEmptyWidth|
+|go-api-regexp/syntax.Inst.MatchRune|
+|go-api-regexp/syntax.Inst.MatchRunePos|  |go-api-regexp/syntax.Inst.Op|
+|go-api-regexp/syntax.Inst.Out|  |go-api-regexp/syntax.Inst.Rune|
+|go-api-regexp/syntax.Inst.String|
+
+>
+    type Inst struct {
+        Op   InstOp
+        Out  uint32
+        Arg  uint32
+        Rune []rune
+    }
+<
+
+Inst - это одна инструкция в программе регулярного выражения.
+
+An Inst is a single instruction in a regular expression program.
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.Inst.Arg*
+regexp/syntax.Inst.Arg
+
+>
+    Arg uint32
+<
+
+InstAlt, InstAltMatch, InstCapture, InstEmptyWidth
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.Inst.MatchEmptyWidth*
+regexp/syntax.Inst.MatchEmptyWidth
+
+>
+    func (i *Inst) MatchEmptyWidth(before rune, after rune) bool
+<
+
+MatchEmptyWidth сообщает, соответствует ли инструкция пустой строке между
+рунами до и после.Называть ее следует только тогда, когда i.Op ==
+InstEmptyWidth.
+
+MatchEmptyWidth reports whether the instruction matches an empty string
+between the runes before and after. It should only be called when i.Op ==
+InstEmptyWidth.
+
+|go-api-regexp/syntax.InstEmptyWidth|
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.Inst.MatchRune*
+regexp/syntax.Inst.MatchRune
+
+>
+    func (i *Inst) MatchRune(r rune) bool
+<
+
+MatchRune сообщает, соответствует ли инструкция (и потребляет) r. Называть
+ее следует только тогда, когда i.Op == InstRune.
+
+MatchRune reports whether the instruction matches (and consumes) r. It
+should only be called when i.Op == InstRune.
+
+|go-api-regexp/syntax.InstRune|
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.Inst.MatchRunePos*
+regexp/syntax.Inst.MatchRunePos
+
+В перечне API с Go 1.3.
+
+>
+    func (i *Inst) MatchRunePos(r rune) int
+<
+
+MatchRunePos проверяет, соответствует ли инструкция (и потребляет) r. Если
+да, MatchRunePos возвращает индекс совпадающей пары рун (или, когда len(
+i.Rune) == 1, одиночный рун. Если нет, MatchRunePos возвращает -1.
+MatchRunePos следует называть только тогда, когда i.Op == InstRune ).
+
+MatchRunePos checks whether the instruction matches (and consumes) r. If so,
+MatchRunePos returns the index of the matching rune pair (or, when
+len(i.Rune) == 1, rune singleton). If not, MatchRunePos returns -1.
+MatchRunePos should only be called when i.Op == InstRune.
+
+|go-api-regexp/syntax.InstRune|
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.Inst.Op*
+regexp/syntax.Inst.Op
+
+>
+    Op InstOp
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.Inst.Out*
+regexp/syntax.Inst.Out
+
+>
+    Out uint32
+<
+
+Все, кроме InstMatch, InstFail
+
+all but InstMatch, InstFail
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.Inst.Rune*
+regexp/syntax.Inst.Rune
+
+>
+    Rune []rune
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.Inst.String*
+regexp/syntax.Inst.String
+
+>
+    func (i *Inst) String() string
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.InstAlt*
+regexp/syntax.InstAlt
+
+>
+    const InstAlt InstOp = iota
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.InstAltMatch*
+regexp/syntax.InstAltMatch
+
+>
+    const InstAltMatch
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.InstCapture*
+regexp/syntax.InstCapture
+
+>
+    const InstCapture
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.InstEmptyWidth*
+regexp/syntax.InstEmptyWidth
+
+>
+    const InstEmptyWidth
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.InstFail*
+regexp/syntax.InstFail
+
+>
+    const InstFail
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.InstMatch*
+regexp/syntax.InstMatch
+
+>
+    const InstMatch
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.InstNop*
+regexp/syntax.InstNop
+
+>
+    const InstNop
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.InstOp*
+regexp/syntax.InstOp
+
+Поля и методы ~
+
+|go-api-regexp/syntax.InstOp.String|
+
+>
+    type InstOp uint8
+<
+
+InstOp — это код командной операции.
+
+An InstOp is an instruction opcode.
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.InstOp.String*
+regexp/syntax.InstOp.String
+
+В перечне API с Go 1.3.
+
+>
+    func (i InstOp) String() string
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.InstRune*
+regexp/syntax.InstRune
+
+>
+    const InstRune
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.InstRune1*
+regexp/syntax.InstRune1
+
+>
+    const InstRune1
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.InstRuneAny*
+regexp/syntax.InstRuneAny
+
+>
+    const InstRuneAny
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.InstRuneAnyNotNL*
+regexp/syntax.InstRuneAnyNotNL
+
+>
+    const InstRuneAnyNotNL
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.IsWordChar*
+regexp/syntax.IsWordChar
+
+>
+    func IsWordChar(r rune) bool
+<
+
+IsWordChar сообщает, считается ли r «символом слова» при оценке утверждений
+\b и \B с нулевой шириной.Эти утверждения являются ASCII — только: символы
+слова [A-Za-z0- 9_].
+
+IsWordChar reports whether r is considered a “word character” during the
+evaluation of the \b and \B zero-width assertions. These assertions are
+ASCII-only: the word characters are [A-Za-z0-9_].
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.Literal*
+regexp/syntax.Literal
+
+>
+    const Literal
+<
+
+Обработка рисунка как буквальная строка
+
+treat pattern as literal string
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.MatchNL*
+regexp/syntax.MatchNL
+
+>
+    const MatchNL = ClassNL | DotNL
+<
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.NonGreedy*
+regexp/syntax.NonGreedy
+
+>
+    const NonGreedy
+<
+
+сделать операторы повторения по умолчанию нежадными
+
+make repetition operators default to non-greedy
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.OneLine*
+regexp/syntax.OneLine
+
+>
+    const OneLine
+<
+
+рассматривать ^ и $ как совпадающие только в начале и конце текста
+
+treat ^ and $ as only matching at beginning and end of text
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.Op*
+regexp/syntax.Op
+
+Поля и методы ~
+
+|go-api-regexp/syntax.Op.String|
+
+>
+    type Op uint8
+<
+
+Op — это единый оператор регулярных выражений.
+
+An Op is a single regular expression operator.
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.Op.String*
+regexp/syntax.Op.String
+
+В перечне API с Go 1.11.
+
+>
+    func (i Op) String() string
+<
+
+Исходник: src/regexp/syntax/op_string.go
+
+============================================================================
+*go-api-regexp/syntax.OpAlternate*
+regexp/syntax.OpAlternate
+
+>
+    const OpAlternate
+<
+
+Совместная игра Subs
+
+matches alternation of Subs
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.OpAnyChar*
+regexp/syntax.OpAnyChar
+
+>
+    const OpAnyChar
+<
+
+Соответствует любому персонажу
+
+matches any character
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.OpAnyCharNotNL*
+regexp/syntax.OpAnyCharNotNL
+
+>
+    const OpAnyCharNotNL
+<
+
+Совпадает с любым персонажем, кроме новичка
+
+matches any character except newline
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.OpBeginLine*
+regexp/syntax.OpBeginLine
+
+>
+    const OpBeginLine
+<
+
+Совпадение пустой строки в начале строки
+
+matches empty string at beginning of line
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.OpBeginText*
+regexp/syntax.OpBeginText
+
+>
+    const OpBeginText
+<
+
+Совпадение пустой строки в начале текста
+
+matches empty string at beginning of text
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.OpCapture*
+regexp/syntax.OpCapture
+
+>
+    const OpCapture
+<
+
+захват субэкспрессии с индексом Cap, факультативное имя Name
+
+capturing subexpression with index Cap, optional name Name
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.OpCharClass*
+regexp/syntax.OpCharClass
+
+>
+    const OpCharClass
+<
+
+матчи Руны интерпретируются как список пар диапазона
+
+matches Runes interpreted as range pair list
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.OpConcat*
+regexp/syntax.OpConcat
+
+>
+    const OpConcat
+<
+
+Совместная игра Subs
+
+matches concatenation of Subs
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.OpEmptyMatch*
+regexp/syntax.OpEmptyMatch
+
+>
+    const OpEmptyMatch
+<
+
+Совпадение с пустыми строками
+
+matches empty string
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.OpEndLine*
+regexp/syntax.OpEndLine
+
+>
+    const OpEndLine
+<
+
+Спички с пустыми строками в конце строки
+
+matches empty string at end of line
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.OpEndText*
+regexp/syntax.OpEndText
+
+>
+    const OpEndText
+<
+
+Совпадение пустой строки в конце текста
+
+matches empty string at end of text
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.OpLiteral*
+regexp/syntax.OpLiteral
+
+>
+    const OpLiteral
+<
+
+Последовательность Рун
+
+matches Runes sequence
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.OpNoMatch*
+regexp/syntax.OpNoMatch
+
+>
+    const OpNoMatch Op = 1 + iota
+<
+
+Не подходит ни к одной нитке
+
+matches no strings
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.OpNoWordBoundary*
+regexp/syntax.OpNoWordBoundary
+
+>
+    const OpNoWordBoundary
+<
+
+Слово неграничный `\B`
+
+matches word non-boundary `\B`
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.OpPlus*
+regexp/syntax.OpPlus
+
+>
+    const OpPlus
+<
+
+Соответствует Sub[0] один или несколько раз
+
+matches Sub[0] one or more times
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.OpQuest*
+regexp/syntax.OpQuest
+
+>
+    const OpQuest
+<
+
+Соответствует нолю или один раз
+
+matches Sub[0] zero or one times
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.OpRepeat*
+regexp/syntax.OpRepeat
+
+>
+    const OpRepeat
+<
+
+Соответствует Sub[0] по крайней мере Мину раз, максимум Максу (Max == -1 не
+предел)
+
+matches Sub[0] at least Min times, at most Max (Max == -1 is no limit)
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.OpStar*
+regexp/syntax.OpStar
+
+>
+    const OpStar
+<
+
+Соответствует нолю или более раз
+
+matches Sub[0] zero or more times
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.OpWordBoundary*
+regexp/syntax.OpWordBoundary
+
+>
+    const OpWordBoundary
+<
+
+Скриншоты из игры `\b`
+
+matches word boundary `\b`
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.POSIX*
+regexp/syntax.POSIX
+
+>
+    const POSIX Flags = 0
+<
+
+POSIX syntax
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.Parse*
+regexp/syntax.Parse
+
+>
+    func Parse(s string, flags Flags) (*Regexp, error)
+<
+
+Парс анализирует строку регулярного выражения s, контролируемую указанными
+Флагами, и возвращает дерево регулярного экспрессионного разбора. Синтаксис
+описан в комментарии верхнего уровня.
+
+Parse parses a regular expression string s, controlled by the specified
+Flags, and returns a regular expression parse tree. The syntax is described
+in the top-level comment.
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.Perl*
+regexp/syntax.Perl
+
+>
+    const Perl = ClassNL | OneLine | PerlX | UnicodeGroups
+<
+
+максимально близко к перлю
+
+as close to Perl as possible
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.PerlX*
+regexp/syntax.PerlX
+
+>
+    const PerlX
+<
+
+Разрешить расширение Perl
+
+allow Perl extensions
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.Prog*
+regexp/syntax.Prog
+
+Поля и методы ~
+
+|go-api-regexp/syntax.Prog.Inst|  |go-api-regexp/syntax.Prog.NumCap|
+|go-api-regexp/syntax.Prog.Prefix|  |go-api-regexp/syntax.Prog.Start|
+|go-api-regexp/syntax.Prog.StartCond|  |go-api-regexp/syntax.Prog.String|
+
+>
+    type Prog struct {
+        Inst   []Inst
+        Start  int
+        NumCap int
+    }
+<
+
+Прог — это составленная программа регулярного выражения.
+
+A Prog is a compiled regular expression program.
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.Prog.Inst*
+regexp/syntax.Prog.Inst
+
+>
+    Inst []Inst
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.Prog.NumCap*
+regexp/syntax.Prog.NumCap
+
+>
+    NumCap int
+<
+
+Количество InstCapture insts in re
+
+number of InstCapture insts in re
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.Prog.Prefix*
+regexp/syntax.Prog.Prefix
+
+>
+    func (p *Prog) Prefix() (prefix string, complete bool)
+<
+
+Префикс возвращает буквальную строку, с которой должны начинаться все матчи
+для regexp. Complete — true, если префикс — весь матч.
+
+Prefix returns a literal string that all matches for the regexp must start
+with. Complete is true if the prefix is the entire match.
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.Prog.Start*
+regexp/syntax.Prog.Start
+
+>
+    Start int
+<
+
+Индекс начальной инструкции
+
+index of start instruction
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.Prog.StartCond*
+regexp/syntax.Prog.StartCond
+
+>
+    func (p *Prog) StartCond() EmptyOp
+<
+
+StartCond возвращает ведущие условия пустой ширины, которые должны быть true
+в любом матче. Он возвращает ^ EmptyOp (0), если нет возможности провести
+матчи.
+
+StartCond returns the leading empty-width conditions that must be true in
+any match. It returns ^EmptyOp(0) if no matches are possible.
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.Prog.String*
+regexp/syntax.Prog.String
+
+>
+    func (p *Prog) String() string
+<
+
+Исходник: src/regexp/syntax/prog.go
+
+============================================================================
+*go-api-regexp/syntax.Regexp*
+regexp/syntax.Regexp
+
+Поля и методы ~
+
+|go-api-regexp/syntax.Regexp.Cap|  |go-api-regexp/syntax.Regexp.CapNames|
+|go-api-regexp/syntax.Regexp.Equal|  |go-api-regexp/syntax.Regexp.Flags|
+|go-api-regexp/syntax.Regexp.Max|  |go-api-regexp/syntax.Regexp.MaxCap|
+|go-api-regexp/syntax.Regexp.Min|  |go-api-regexp/syntax.Regexp.Name|
+|go-api-regexp/syntax.Regexp.Op|  |go-api-regexp/syntax.Regexp.Rune|
+|go-api-regexp/syntax.Regexp.Rune0|  |go-api-regexp/syntax.Regexp.Simplify|
+|go-api-regexp/syntax.Regexp.String|  |go-api-regexp/syntax.Regexp.Sub|
+|go-api-regexp/syntax.Regexp.Sub0|
+
+>
+    type Regexp struct {
+        Op       Op
+        Flags    Flags
+        Sub      []*Regexp
+        Sub0     [1]*Regexp
+        Rune     []rune
+        Rune0    [2]rune
+        Min, Max int
+        Cap      int
+        Name     string
+    }
+<
+
+Regexp — это узел в синтаксисном дереве регулярных выражений.
+
+A Regexp is a node in a regular expression syntax tree.
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.Regexp.Cap*
+regexp/syntax.Regexp.Cap
+
+>
+    Cap int
+<
+
+Индекс захвата для OpCapture
+
+capturing index, for OpCapture
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.Regexp.CapNames*
+regexp/syntax.Regexp.CapNames
+
+>
+    func (re *Regexp) CapNames() []string
+<
+
+CapNames ходит по регэкспу, чтобы найти названия групп захвата.
+
+CapNames walks the regexp to find the names of capturing groups.
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.Regexp.Equal*
+regexp/syntax.Regexp.Equal
+
+>
+    func (x *Regexp) Equal(y *Regexp) bool
+<
+
+Равные отчеты о том, имеют ли x и y одинаковую структуру.
+
+Equal reports whether x and y have identical structure.
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.Regexp.Flags*
+regexp/syntax.Regexp.Flags
+
+>
+    Flags Flags
+<
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.Regexp.Max*
+regexp/syntax.Regexp.Max
+
+>
+    Max int
+<
+
+max для OpRepeat
+
+min, max for OpRepeat
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.Regexp.MaxCap*
+regexp/syntax.Regexp.MaxCap
+
+>
+    func (re *Regexp) MaxCap() int
+<
+
+MaxCap идет по регэксу, чтобы найти максимальный индекс захвата.
+
+MaxCap walks the regexp to find the maximum capture index.
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.Regexp.Min*
+regexp/syntax.Regexp.Min
+
+>
+    Min int
+<
+
+max для OpRepeat
+
+min, max for OpRepeat
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.Regexp.Name*
+regexp/syntax.Regexp.Name
+
+>
+    Name string
+<
+
+Название: OpCapture
+
+capturing name, for OpCapture
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.Regexp.Op*
+regexp/syntax.Regexp.Op
+
+>
+    Op Op
+<
+
+operator
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.Regexp.Rune*
+regexp/syntax.Regexp.Rune
+
+>
+    Rune []rune
+<
+
+Руны для OpLiteral, OpCharClass
+
+matched runes, for OpLiteral, OpCharClass
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.Regexp.Rune0*
+regexp/syntax.Regexp.Rune0
+
+>
+    Rune0 [2]rune
+<
+
+Хранение для короткой руны
+
+storage for short Rune
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.Regexp.Simplify*
+regexp/syntax.Regexp.Simplify
+
+>
+    func (re *Regexp) Simplify() *Regexp
+<
+
+Упрощение возвращает эквивалент regexp без подсчёта повторений и с
+различными другими упрощениями, такими как переписывание /(?:a+)+/ в /a+/.
+Полученный regexp будет выполняться правильно, но его представление строки
+не будет производить одно и то же дерево разбора, потому что захват скобок
+может быть дублирован или удален. Например, упрощенная форма для /(x){1,2}/
+является /(x)(x)?/, но оба скобки захватывают как $1. Возвращенный regexp
+может иметь общую структуру с оригиналом или быть им.
+
+Simplify returns a regexp equivalent to re but without counted repetitions
+and with various other simplifications, such as rewriting /(?:a+)+/ to /a+/.
+The resulting regexp will execute correctly but its string representation
+will not produce the same parse tree, because capturing parentheses may have
+been duplicated or removed. For example, the simplified form for /(x){1,2}/
+is /(x)(x)?/ but both parentheses capture as $1. The returned regexp may
+share structure with or be the original.
+
+Исходник: src/regexp/syntax/simplify.go
+
+============================================================================
+*go-api-regexp/syntax.Regexp.String*
+regexp/syntax.Regexp.String
+
+>
+    func (re *Regexp) String() string
+<
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.Regexp.Sub*
+regexp/syntax.Regexp.Sub
+
+>
+    Sub []*Regexp
+<
+
+субэкспрессии, если таковые имеются
+
+subexpressions, if any
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.Regexp.Sub0*
+regexp/syntax.Regexp.Sub0
+
+>
+    Sub0 [1]*Regexp
+<
+
+Короткое хранение Sub
+
+storage for short Sub
+
+Исходник: src/regexp/syntax/regexp.go
+
+============================================================================
+*go-api-regexp/syntax.Simple*
+regexp/syntax.Simple
+
+>
+    const Simple
+<
+
+Regexp не содержит повторения
+
+regexp contains no counted repetition
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.UnicodeGroups*
+regexp/syntax.UnicodeGroups
+
+>
+    const UnicodeGroups
+<
+
+\p{Han}, \P{Han} для группы Unicode и отрицания
+
+allow \p{Han}, \P{Han} for Unicode group and negation
+
+Исходник: src/regexp/syntax/parse.go
+
+============================================================================
+*go-api-regexp/syntax.WasDollar*
+regexp/syntax.WasDollar
+
+>
+    const WasDollar
+<
+
+Regexp OpEndText — $, а не \z
+
+regexp OpEndText was $, not \z
+
+Исходник: src/regexp/syntax/parse.go
+
+vim:tw=78:ft=help:norl:

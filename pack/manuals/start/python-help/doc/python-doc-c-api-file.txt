@@ -1,0 +1,226 @@
+*python-doc-c-api-file*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-c-api-file--file-objects*
+
+Файлы объектов
+
+Эти API представляют собой минимальную эмуляцию Python 2 C API для встроенных
+файловых объектов, которые раньше полагались на буферизованную поддержку
+ввода/вывода (FILE *) из стандартной библиотеки C. В Python 3 файлы и потоки
+используют новый модуль io, который определяет несколько слоев по
+низкоуровневому небуферизованному вводу/выводу операционной системы. Описанные
+ниже функции являются удобными обертками C по этим новым API и предназначены в
+основном для внутренней отчетности об ошибках в интерпретаторе; стороннему
+коду рекомендуется вместо этого получить доступ к API io.
+|python-api-module-io|
+
+*python-capi-PyFile_FromFd*
+
+PyObject *PyFile_FromFd(int fd, const char *name, const char *mode, int
+buffering, const char *encoding, const char *errors, const char *newline, int
+closefd)
+Возвращаемое значение: Новая ссылка.
+Часть
+Стабильный ABI
+.
+
+Создать объект файла Python из файлового дескриптора уже открытого файла fd.
+Аргументы name, encoding, errors и newline могут быть NULL для использования
+по умолчанию; buffering может быть -1 для использования по умолчанию. name
+игнорируется и сохраняется для обратной совместимости. Возвращение NULL при
+отказе. Для более полного описания аргументов, пожалуйста, обратитесь к
+функциональной документации io.open().
+|python-api-io.open|
+
+Предупреждение
+
+Поскольку потоки Python имеют свой собственный буферный слой, их смешивание с
+дескрипторами файлов на уровне ОС может вызвать различные проблемы (например,
+неожиданный порядок данных).
+
+Изменено в версии 3.2: Игнорируйте атрибут name.
+
+*python-capi-PyObject_AsFileDescriptor*
+
+int PyObject_AsFileDescriptor(PyObject *p)
+Часть
+Стабильный ABI
+.
+
+Возврат дескриптора файла, связанного с p как int. Если объект является целым
+числом, его значение возвращается. Если нет, то метод fileno() объекта
+называется, если он существует; метод должен вернуть целое число, которое
+возвращается как значение дескриптора файла. Устанавливает исключение и
+возвращает -1 при отказе.
+|python-api-io.IOBase.fileno|
+
+*python-capi-PyFile_GetLine*
+
+PyObject *PyFile_GetLine(PyObject *p, int n)
+Возвращаемое значение: Новая ссылка.
+Часть
+Стабильный ABI
+.
+
+Эквивалент p.readline([n]), эта функция читает одну строку с объекта p. p
+может быть файловым объектом или любым объектом с методом readline(). Если n —
+0, то читается ровно одна строка, независимо от длины строки. Если n больше 0,
+то из файла будет считываться не более n байтов; в обоих случаях может быть
+возвращена частичная строка, если конец файла достигнут немедленно. Если n
+меньше 0, однако одна строка считывается независимо от длины, но EOFError
+поднимается, если конец файла достигнут немедленно.
+|python-api-io.IOBase.readline| |python-api-EOFError|
+
+*python-capi-Py_UniversalNewlineFgets*
+
+char *Py_UniversalNewlineFgets(char *buf, int n, FILE *stream, PyObject *fobj)
+
+Прочитайте строку из потока C stream в буфер buf, как и функцию стандартной
+библиотеки C fgets(), но рассматривая все \n, \r и \r\n как окончания строк
+(см. Универсальные линии). Любой \r или \r\n, прочитанный из потока, хранится
+в buf как один \n.
+
+При этом большинство символов n - 1 хранятся в buf; чтение прекращается после
+того, как новая строка была сохранена или когда конец файла достигнут.
+Результат всегда нулевой. stream должен быть открыт в двоичном режиме, чтобы
+библиотека C не выполняла собственный перевод новой строки.
+
+Возвращение buf на успех. Возвращение NULL, если никакие символы не могли быть
+прочитаны, потому что stream находится в конце файла, ошибка чтения произошла,
+или n меньше 2. Как и fgets(), эта функция не различает конец файла и ошибку
+чтения, и она не устанавливает исключение.
+
+fobj существует только для обратной совместимости и должен быть NULL.
+
+*python-capi-PyFile_SetOpenCodeHook*
+
+int PyFile_SetOpenCodeHook(Py_OpenCodeHookFunction handler)
+
+Переопределяет нормальное поведение io.open_code() для прохождения его
+параметра через предоставленный обработчик.
+|python-api-io.open_code|
+
+handler является функцией типа:
+
+*python-capi-Py_OpenCodeHookFunction*
+
+typedef PyObject *(*Py_OpenCodeHookFunction)(PyObject*, void*)
+
+Эквивалент PyObject * ( *) ( PyObject * path, void * userData), где path
+гарантированно будет PyUnicodeObject.
+|python-capi-PyObject| |python-capi-PyUnicodeObject|
+
+Указатель userData передается в функцию крючка.Так как функции крюка могут
+вызываться из разных сред выполнения, этот указатель не должен ссылаться
+непосредственно на состояние Python.
+
+Поскольку этот крючок намеренно используется во время импорта, избегайте
+импорта новых модулей во время его выполнения, если они не заморожены или не
+доступны в sys.modules.
+
+После установки крючка его нельзя удалить или заменить, а позже вызовы на
+PyFile_SetOpenCodeHook() потерпят неудачу.При отказе функция возвращает -1 и
+устанавливает исключение, если интерпретатор был инициализирован.
+|python-capi-PyFile_SetOpenCodeHook|
+
+Эту функцию можно безопасно вызвать до Py_Initialize().
+|python-capi-Py_Initialize|
+
+Поднимет событие аудита setopencodehook без аргументов.
+|python-doc-library-sys|
+
+Добавлено в версии 3.8.
+
+*python-capi-PyFile_OpenCodeObject*
+
+PyObject *PyFile_OpenCodeObject(PyObject *path)
+
+Открытый path с режимом 'rb'. path должен быть объектом Python str. Поведение
+этой функции может быть переопределено PyFile_SetOpenCodeHook(), чтобы
+обеспечить некоторую предварительную обработку текста.
+|python-api-str| |python-capi-PyFile_SetOpenCodeHook|
+
+Это аналогично io.open_code() в Python.
+|python-api-io.open_code|
+
+При успехе эта функция возвращает сильная ссылка объекту файла Python, при
+неудаче эта функция возвращает NULL с набором исключений.
+
+Добавлено в версии 3.8.
+
+*python-capi-PyFile_OpenCode*
+
+PyObject *PyFile_OpenCode(const char *path)
+
+Похож на PyFile_OpenCodeObject(), но path — это UTF-8, закодированный const
+char *.
+|python-capi-PyFile_OpenCodeObject|
+
+Добавлено в версии 3.8.
+
+*python-capi-PyFile_WriteObject*
+
+int PyFile_WriteObject(PyObject *obj, PyObject *p, int flags)
+Часть
+Стабильный ABI
+.
+
+Запишите объект obj для файла объекта p.Единственный поддерживаемый флаг для
+flags - Py_PRINT_RAW; если дано, str() объекта пишется вместо repr().
+|python-capi-Py_PRINT_RAW| |python-api-str| |python-api-repr|
+
+Если obj — NULL, запишите строку "<NULL>".
+
+Возврат 0 на успех или -1 на неудачу; будет установлено соответствующее
+исключение.
+
+*python-capi-PyFile_WriteString*
+
+int PyFile_WriteString(const char *s, PyObject *p)
+Часть
+Стабильный ABI
+.
+
+Напишите строку s для файла объекта p. Возврат 0 на успех или -1 на неудачу;
+будет установлено соответствующее исключение.
+
+*python-doc-c-api-file--soft-deprecated-api*
+
+Мягко-депрецированное API
+
+Это API, которые были включены в C API Python по ошибке. Они документируются
+исключительно для полноты; вместо этого используйте другие API PyFile*.
+
+*python-capi-PyFile_NewStdPrinter*
+
+PyObject *PyFile_NewStdPrinter(int fd)
+
+Используйте PyFile_FromFd() с по умолчанию (fd, NULL, "w", -1, NULL, NULL,
+NULL, 0).
+|python-capi-PyFile_FromFd|
+
+Слегка устарело с версии 3.15.
+
+*python-capi-PyStdPrinter_Type*
+
+PyTypeObject PyStdPrinter_Type
+
+Тип файловых объектов, используемых внутри Python, когда io еще не доступен.
+Используйте Python open() или PyFile_FromFd() для создания файловых объектов.
+|python-api-module-io| |python-api-open| |python-capi-PyFile_FromFd|
+
+Слегка устарело с версии 3.15.
+
+*python-capi-PY_STDIOTEXTMODE*
+
+PY_STDIOTEXTMODE
+
+Струнный буквальный "b", используемый для открытия файлов в двоичном режиме.
+Экспонируется только для обратной совместимости.
+
+Слегка устарело с версии 3.15.2.
+
+
+vim:tw=78:ts=8:ft=help:norl:

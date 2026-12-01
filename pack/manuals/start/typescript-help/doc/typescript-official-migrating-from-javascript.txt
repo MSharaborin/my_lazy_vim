@@ -1,0 +1,735 @@
+*typescript-doc-migrating-from-javascript*
+Migrating from JavaScript
+
+TypeScript Handbook. © Microsoft и авторы документации.
+Адаптация в формате Neovim help. См. |typescript-coverage|.
+
+|typescript-help|  |typescript-doc-index|
+
+TypeScript не существует в вакууме. Он был построен с учетом экосистемы
+JavaScript, и сегодня существует много JavaScript. Преобразование кодовой
+базы JavaScript в TypeScript, хотя и немного утомительно, обычно не сложно.
+В этом руководстве мы рассмотрим, как вы можете начать. Мы предполагаем, что
+вы прочитали достаточно справочника, чтобы написать новый код TypeScript.
+
+TypeScript doesn't exist in a vacuum. It was built with the JavaScript
+ecosystem in mind, and a lot of JavaScript exists today. Converting a
+JavaScript codebase over to TypeScript is, while somewhat tedious, usually
+not challenging. In this tutorial, we're going to look at how you might
+start out. We assume you've read enough of the handbook to write new
+TypeScript code.
+
+Если вы хотите преобразовать проект React, мы рекомендуем сначала посмотреть
+руководство по преобразованию React.
+
+If you're looking to convert a React project, we recommend looking at the
+React Conversion Guide first.
+
+Setting up your Directories ~
+
+Если вы пишете в простом JavaScript, вполне вероятно, что вы запускаете свой
+JavaScript напрямую, где ваши файлы `.js` находятся в каталоге `src`, `lib`
+или `dist`, а затем запускаются по желанию.
+
+If you're writing in plain JavaScript, it's likely that you're running your
+JavaScript directly, where your `.js` files are in a `src`, `lib`, or `dist`
+directory, and then run as desired.
+
+Если это так, то файлы, которые вы написали, будут использоваться в качестве
+входов в TypeScript, и вы будете запускать выходы, которые он производит. Во
+время миграции JS в TS нам нужно будет отделить наши входные файлы, чтобы
+предотвратить перезапись TypeScript. Если ваши выходные файлы должны
+находиться в определенном каталоге, то это будет ваш выходной каталог.
+
+If that's the case, the files that you've written are going to be used as
+inputs to TypeScript, and you'll run the outputs it produces. During our JS
+to TS migration, we'll need to separate our input files to prevent
+TypeScript from overwriting them. If your output files need to reside in a
+specific directory, then that will be your output directory.
+
+Вы также можете выполнять некоторые промежуточные шаги на вашем JavaScript,
+такие как объединение или использование другого транспилера, такого как
+Babel.
+
+You might also be running some intermediate steps on your JavaScript, such
+as bundling or using another transpiler like Babel. In this case, you might
+already have a folder structure like this set up.
+
+С этого момента мы будем считать, что ваш каталог настроен примерно так:
+
+From this point on, we're going to assume that your directory is set up
+something like this:
+
+>
+    projectRoot
+    ├── src
+    │   ├── file1.js
+    │   └── file2.js
+    ├── built
+    └── tsconfig.json
+<
+
+Если у вас есть папка `tests` за пределами каталога `src`, у вас может быть
+одна `tsconfig.json` в `src` и одна в `tests`.
+
+If you have a `tests` folder outside of your `src` directory, you might have
+one `tsconfig.json` in `src`, and one in `tests` as well.
+
+Writing a Configuration File ~
+
+TypeScript использует файл под названием `tsconfig.json` для управления
+параметрами вашего проекта, например, какие файлы вы хотите включить и какую
+проверку вы хотите выполнить.
+
+TypeScript uses a file called `tsconfig.json` for managing your project's
+options, such as which files you want to include, and what sorts of checking
+you want to perform. Let's create a bare-bones one for our project:
+
+>
+    {
+      "compilerOptions": {
+        "outDir": "./built",
+        "allowJs": true,
+        "target": "es5"
+      },
+      "include": ["./src/**/*"]
+    }
+<
+
+Вот несколько примеров, которые мы можем предложить TypeScript:
+
+Here we're specifying a few things to TypeScript:
+
+1. Прочитайте в любых файлах, которые он понимает в каталоге `src` (с
+`include`). 2. Примите файлы JavaScript в качестве входов (с `allowJs`). 3.
+Измените все выходные файлы в `built` (с `outDir`). 4. Переведите более
+новые конструкции JavaScript до более старой версии, такой как ECMAScript 5
+(с использованием `target`).
+
+1. Read in any files it understands in the `src` directory (with `include`).
+2. Accept JavaScript files as inputs (with `allowJs`). 3. Emit all of the
+output files in `built` (with `outDir`). 4. Translate newer JavaScript
+constructs down to an older version like ECMAScript 5 (using `target`).
+
+На этом этапе, если вы попытаетесь запустить `tsc` в корне вашего проекта,
+вы должны увидеть выходные файлы в каталоге `built`. Макет файлов в `built`
+должен выглядеть идентично макету `src`. Теперь вы должны иметь TypeScript,
+работающий с вашим проектом.
+
+At this point, if you try running `tsc` at the root of your project, you
+should see output files in the `built` directory. The layout of files in
+`built` should look identical to the layout of `src`. You should now have
+TypeScript working with your project.
+
+Early Benefits ~
+
+Даже в этот момент вы можете получить некоторые большие преимущества от
+TypeScript понимания вашего проекта. Если вы откроете редактор, как VS Code
+или Visual Studio, вы увидите, что вы часто можете получить некоторую
+поддержку инструментов, как завершение. Вы также можете поймать некоторые
+ошибки с такими опциями, как:
+
+Even at this point you can get some great benefits from TypeScript
+understanding your project. If you open up an editor like VS Code or Visual
+Studio, you'll see that you can often get some tooling support like
+completion. You can also catch certain bugs with options like:
+
+`noImplicitReturns`, который не позволяет вам забыть вернуться в конце
+функции. - `noFallthroughCasesInSwitch`, который полезен, если вы никогда не
+хотите забывать утверждение `break` между `case` в блоке `switch`.
+
+- `noImplicitReturns` which prevents you from forgetting to return at the
+end of a function. - `noFallthroughCasesInSwitch` which is helpful if you
+never want to forget a `break` statement between `case`s in a `switch`
+block.
+
+TypeScript также предупреждает о недостижимых кодах и метках, которые можно
+отключить с помощью `allowUnreachableCode` и `allowUnusedLabels`
+соответственно.
+
+TypeScript will also warn about unreachable code and labels, which you can
+disable with `allowUnreachableCode` and `allowUnusedLabels` respectively.
+
+Integrating with Build Tools ~
+
+Возможно, у вас есть еще несколько шагов по сборке в вашем конвейере.
+Возможно, вы что-то связываете с каждым из ваших файлов. Каждый инструмент
+сборки отличается, но мы сделаем все возможное, чтобы раскрыть суть вещей.
+
+You might have some more build steps in your pipeline. Perhaps you
+concatenate something to each of your files. Each build tool is different,
+but we'll do our best to cover the gist of things.
+
+Gulp ~
+
+Если вы используете Gulp каким-то образом, у нас есть руководство по
+использованию Gulp с TypeScript и интеграции с общими инструментами сборки,
+такими как Browserify, Babelify и Uglify.
+
+If you're using Gulp in some fashion, we have a tutorial on using Gulp with
+TypeScript, and integrating with common build tools like Browserify,
+Babelify, and Uglify. You can read more there.
+
+|typescript-doc-gulp|
+
+Webpack ~
+
+Интеграция с Webpack довольно проста. Вы можете использовать `ts-loader`,
+загрузчик TypeScript в сочетании с `source-map-loader` для более простой
+отладки.
+
+Webpack integration is pretty simple. You can use `ts-loader`, a TypeScript
+loader, combined with `source-map-loader` for easier debugging. Simply run
+
+>
+    npm install ts-loader source-map-loader
+<
+
+и объединить в свой файл `webpack.config.js` опции из следующего:
+
+and merge in options from the following into your `webpack.config.js` file:
+
+>
+    module.exports = {
+      entry: "./src/index.ts",
+      output: {
+        filename: "./dist/bundle.js",
+      },
+    
+      // Enable sourcemaps for debugging webpack's output.
+      devtool: "source-map",
+    
+      resolve: {
+        // Add '.ts' and '.tsx' as resolvable extensions.
+        extensions: ["", ".webpack.js", ".web.js", ".ts", ".tsx", ".js"],
+      },
+    
+      module: {
+        rules: [
+          // All files with a '.ts' or '.tsx' extension will be handled by 'ts-loader'.
+          { test: /\.tsx?$/, loader: "ts-loader" },
+    
+          // All output '.js' files will have any sourcemaps re-processed by 'source-map-loader'.
+          { test: /\.js$/, loader: "source-map-loader" },
+        ],
+      },
+    
+      // Other options...
+    };
+<
+
+Важно отметить, что ts-loader должен работать перед любым другим
+загрузчиком, который имеет дело с файлами `.js`.
+
+It's important to note that ts-loader will need to run before any other
+loader that deals with `.js` files.
+
+Пример использования Webpack вы можете увидеть в нашем руководстве по React
+и Webpack.
+
+You can see an example of using Webpack in our tutorial on React and
+Webpack.
+
+Moving to TypeScript Files ~
+
+На этом этапе вы, вероятно, готовы начать использовать файлы TypeScript.
+Первым шагом является переименование одного из ваших файлов `.js` в `.ts`.
+Если ваш файл использует JSX, вам нужно будет переименовать его в `.tsx`.
+
+At this point, you're probably ready to start using TypeScript files. The
+first step is to rename one of your `.js` files to `.ts`. If your file uses
+JSX, you'll need to rename it to `.tsx`.
+
+Завершил этот шаг? Отлично! Вы успешно перенесли файл с JavaScript на
+TypeScript!
+
+Finished with that step? Great! You've successfully migrated a file from
+JavaScript to TypeScript!
+
+Конечно, это может показаться неправильным. Если вы откроете этот файл в
+редакторе с поддержкой TypeScript (или если вы запустите `tsc --pretty`), вы
+можете увидеть красные завихрения в определенных строках. Вы должны думать
+об этом так же, как вы думаете о красных завихрениях в редакторе, таком как
+Microsoft Word. TypeScript все равно будет переводить ваш код, так же, как
+Word все равно позволит вам печатать ваши документы.
+
+Of course, that might not feel right. If you open that file in an editor
+with TypeScript support (or if you run `tsc --pretty`), you might see red
+squiggles on certain lines. You should think of these the same way you'd
+think of red squiggles in an editor like Microsoft Word. TypeScript will
+still translate your code, just like Word will still let you print your
+documents.
+
+Если это звучит слишком небрежно для вас, вы можете затянуть это поведение.
+Если, например, вы не хотите, чтобы TypeScript компилировался в JavaScript
+перед лицом ошибок, вы можете использовать опцию `noEmitOnError`. В этом
+смысле TypeScript имеет циферблат на своей строгости, и вы можете повернуть
+эту ручку вверх так высоко, как вы хотите.
+
+If that sounds too lax for you, you can tighten that behavior up. If, for
+instance, you _don't_ want TypeScript to compile to JavaScript in the face
+of errors, you can use the `noEmitOnError` option. In that sense, TypeScript
+has a dial on its strictness, and you can turn that knob up as high as you
+want.
+
+Если вы планируете использовать более строгие настройки, которые доступны,
+лучше всего включить их сейчас (см. Получение более строгих проверок ниже).
+Например, если вы никогда не хотите, чтобы TypeScript молчаливо выводил
+`any` для типа, не говоря об этом явно, вы можете использовать
+`noImplicitAny`, прежде чем начать изменять свои файлы.
+
+If you plan on using the stricter settings that are available, it's best to
+turn them on now (see Getting Stricter Checks below). For instance, if you
+never want TypeScript to silently infer `any` for a type without you
+explicitly saying so, you can use `noImplicitAny` before you start modifying
+your files. While it might feel somewhat overwhelming, the long-term gains
+become apparent much more quickly.
+
+Weeding out Errors ~
+
+Как мы уже упоминали, не удивительно получать сообщения об ошибках после
+конверсии. Важно на самом деле пройти один за другим через них и решить, как
+бороться с ошибками. Часто это будут законные ошибки, но иногда вам придется
+объяснять, что вы пытаетесь сделать немного лучше для TypeScript.
+
+Like we mentioned, it's not unexpected to get error messages after
+conversion. The important thing is to actually go one by one through these
+and decide how to deal with the errors. Often these will be legitimate bugs,
+but sometimes you'll have to explain what you're trying to do a little
+better to TypeScript.
+
+Importing from Modules ~
+
+Вы можете начать с кучки ошибок, таких как `Cannot find name 'require'.` и
+`Cannot find name 'define'.`. В этих случаях, вероятно, вы используете
+модули. Хотя вы можете просто убедить TypeScript, что они существуют,
+записав
+
+You might start out getting a bunch of errors like `Cannot find name
+'require'.`, and `Cannot find name 'define'.`. In these cases, it's likely
+that you're using modules. While you can just convince TypeScript that these
+exist by writing out
+
+>
+    // For Node/CommonJS
+    declare function require(path: string): any;
+<
+
+or
+
+>
+    // For RequireJS/AMD
+    declare function define(...args: any[]): any;
+<
+
+Лучше избавиться от этих звонков и использовать синтаксис TypeScript для
+импорта.
+
+it's better to get rid of those calls and use TypeScript syntax for imports.
+
+Во-первых, вам нужно включить некоторую систему модулей, установив опцию
+`module` TypeScript TypeScript. Действительными опциями являются `commonjs`,
+`amd`, `system` и `umd`.
+
+First, you'll need to enable some module system by setting TypeScript's
+`module` option. Valid options are `commonjs`, `amd`, `system`, and `umd`.
+
+Если у вас есть код Node/CommonJS:
+
+If you had the following Node/CommonJS code:
+
+>
+    var foo = require("foo");
+    
+    foo.doStuff();
+<
+
+или следующий код RequireJS/AMD:
+
+or the following RequireJS/AMD code:
+
+>
+    define(["foo"], function (foo) {
+      foo.doStuff();
+    });
+<
+
+Вы можете написать следующий код TypeScript:
+
+then you would write the following TypeScript code:
+
+>
+    import foo = require("foo");
+    
+    foo.doStuff();
+<
+
+Getting Declaration Files ~
+
+Если вы начали конвертировать в импорт TypeScript, вы, вероятно, столкнетесь
+с ошибками, такими как `Cannot find module 'foo'.`. Проблема здесь в том,
+что у вас, вероятно, нет файлов _declaration_ для описания вашей библиотеки.
+К счастью, это довольно легко. Если TypeScript жалуется на пакет, такой как
+`lodash`, вы можете просто написать
+
+If you started converting over to TypeScript imports, you'll probably run
+into errors like `Cannot find module 'foo'.`. The issue here is that you
+likely don't have _declaration files_ to describe your library. Luckily this
+is pretty easy. If TypeScript complains about a package like `lodash`, you
+can just write
+
+>
+    npm install -S @types/lodash
+<
+
+Если вы используете модуль, отличный от `commonjs`, вам нужно установить
+опцию `moduleResolution` на `node`.
+
+If you're using a module option other than `commonjs`, you'll need to set
+your `moduleResolution` option to `node`.
+
+После этого вы сможете импортировать лодаш без проблем и получать точные
+комплектации.
+
+After that, you'll be able to import lodash with no issues, and get accurate
+completions.
+
+Exporting from Modules ~
+
+Обычно экспорт из модуля включает добавление свойств к такому значению, как
+`exports` или `module.exports`. TypeScript позволяет использовать экспортные
+выписки верхнего уровня. Например, если вы экспортировали функцию, подобную
+этой:
+
+Typically, exporting from a module involves adding properties to a value
+like `exports` or `module.exports`. TypeScript allows you to use top-level
+export statements. For instance, if you exported a function like so:
+
+>
+    module.exports.feedPets = function (pets) {
+      // ...
+    };
+<
+
+Вы можете написать это как следующее:
+
+you could write that out as the following:
+
+>
+    export function feedPets(pets) {
+      // ...
+    }
+<
+
+Иногда вы полностью перезаписываете объект экспорта. Это обычная схема,
+которую люди используют, чтобы сделать свои модули немедленно вызывающими,
+как в этом фрагменте:
+
+Sometimes you'll entirely overwrite the exports object. This is a common
+pattern people use to make their modules immediately callable like in this
+snippet:
+
+>
+    var express = require("express");
+    var app = express();
+<
+
+Возможно, вы уже писали об этом так:
+
+You might have previously written that like so:
+
+>
+    function foo() {
+      // ...
+    }
+    module.exports = foo;
+<
+
+В TypeScript вы можете смоделировать это с помощью конструкции `export =`.
+
+In TypeScript, you can model this with the `export =` construct.
+
+>
+    function foo() {
+      // ...
+    }
+    export = foo;
+<
+
+Too many/too few arguments ~
+
+Обычно это ошибка, но в некоторых случаях вы могли бы объявить функцию,
+которая использует объект `arguments` вместо того, чтобы записывать любые
+параметры:
+
+You'll sometimes find yourself calling a function with too many/few
+arguments. Typically, this is a bug, but in some cases, you might have
+declared a function that uses the `arguments` object instead of writing out
+any parameters:
+
+>
+    function myCoolFunction() {
+      if (arguments.length == 2 && !Array.isArray(arguments[1])) {
+        var f = arguments[0];
+        var arr = arguments[1];
+        // ...
+      }
+      // ...
+    }
+    
+    myCoolFunction(
+      function (x) {
+        console.log(x);
+      },
+      [1, 2, 3, 4]
+    );
+    myCoolFunction(
+      function (x) {
+        console.log(x);
+      },
+      1,
+      2,
+      3,
+      4
+    );
+<
+
+В этом случае нам нужно использовать TypeScript, чтобы рассказать любому из
+наших абонентов о том, как `myCoolFunction` можно вызвать с помощью
+перегрузок функций.
+
+In this case, we need to use TypeScript to tell any of our callers about the
+ways `myCoolFunction` can be called using function overloads.
+
+>
+    function myCoolFunction(f: (x: number) => void, nums: number[]): void;
+    function myCoolFunction(f: (x: number) => void, ...nums: number[]): void;
+    function myCoolFunction() {
+      if (arguments.length == 2 && !Array.isArray(arguments[1])) {
+        var f = arguments[0];
+        var arr = arguments[1];
+        // ...
+      }
+      // ...
+    }
+<
+
+Мы добавили две подписи перегрузки в `myCoolFunction`. Первая проверка
+гласит, что `myCoolFunction` берет функцию (которая берет `number`), а затем
+список `number`s. Вторая говорит, что она также возьмет функцию, а затем
+использует параметр покоя ( `...nums`) для того, чтобы заявить, что любое
+количество аргументов после этого должно быть `number`s.
+
+We added two overload signatures to `myCoolFunction`. The first checks
+states that `myCoolFunction` takes a function (which takes a `number`), and
+then a list of `number`s. The second one says that it will take a function
+as well, and then uses a rest parameter (`...nums`) to state that any number
+of arguments after that need to be `number`s.
+
+Sequentially Added Properties ~
+
+Некоторые люди считают более эстетически приятным создавать объект и
+добавлять свойства сразу после этого:
+
+Some people find it more aesthetically pleasing to create an object and add
+properties immediately after like so:
+
+>
+    var options = {};
+    options.color = "red";
+    options.volume = 11;
+<
+
+TypeScript скажет, что нельзя назначать `color` и `volume`, потому что
+сначала он определил тип `options` как `{}`, который не имеет никаких
+свойств. Если вы вместо этого переместили декларации в объект буквально
+сами, вы не получите ошибок:
+
+TypeScript will say that you can't assign to `color` and `volume` because it
+first figured out the type of `options` as `{}` which doesn't have any
+properties. If you instead moved the declarations into the object literal
+themselves, you'd get no errors:
+
+>
+    let options = {
+      color: "red",
+      volume: 11,
+    };
+<
+
+Вы также можете определить тип `options` и добавить утверждение типа на
+объекте в буквальном смысле.
+
+You could also define the type of `options` and add a type assertion on the
+object literal.
+
+>
+    interface Options {
+      color: string;
+      volume: number;
+    }
+    
+    let options = {} as Options;
+    options.color = "red";
+    options.volume = 11;
+<
+
+В качестве альтернативы, вы можете просто сказать, что `options` имеет тип
+`any`, который является самым простым, но который принесет вам наименьшую
+пользу.
+
+Alternatively, you can just say `options` has the type `any` which is the
+easiest thing to do, but which will benefit you the least.
+
+`any`, `Object`, and `{}` ~
+
+You might be tempted to use `Object` or `{}` to say that a value can have
+any property on it because `Object` is, for most purposes, the most general
+type. However **`any` is actually the type you want to use** in those
+situations, since it's the most _flexible_ type.
+
+For instance, if you have something that's typed as `Object` you won't be
+able to call methods like `toLowerCase()` on it. Being more general usually
+means you can do less with a type, but `any` is special in that it is the
+most general type while still allowing you to do anything with it. That
+means you can call it, construct it, access properties on it, etc. Keep in
+mind though, whenever you use `any`, you lose out on most of the error
+checking and editor support that TypeScript gives you.
+
+Если решение когда-либо сводится к `Object` и `{}`, вы должны предпочесть
+`{}`. Хотя они в основном одинаковы, технически `{}` является более общим
+типом, чем `Object` в некоторых эзотерических случаях.
+
+If a decision ever comes down to `Object` and `{}`, you should prefer `{}`.
+While they are mostly the same, technically `{}` is a more general type than
+`Object` in certain esoteric cases.
+
+Getting Stricter Checks ~
+
+TypeScript поставляется с определенными проверками, чтобы дать вам больше
+безопасности и анализа вашей программы. После того, как вы преобразовали
+свою кодовую базу в TypeScript, вы можете начать включение этих проверок для
+большей безопасности.
+
+TypeScript comes with certain checks to give you more safety and analysis of
+your program. Once you've converted your codebase to TypeScript, you can
+start enabling these checks for greater safety.
+
+No Implicit `any` ~
+
+Есть определенные случаи, когда TypeScript не может определить, какие именно
+типы должны быть. Чтобы быть максимально снисходительным, он решит
+использовать тип `any` на своем месте. Хотя это отлично подходит для
+миграции, использование `any` означает, что вы не получаете никакой
+безопасности типа, и вы не получите ту же поддержку инструментов, которую вы
+получите в другом месте. Вы можете сказать TypeScript пометить эти
+местоположения вниз и дать ошибку с опцией `noImplicitAny`.
+
+There are certain cases where TypeScript can't figure out what certain types
+should be. To be as lenient as possible, it will decide to use the type
+`any` in its place. While this is great for migration, using `any` means
+that you're not getting any type safety, and you won't get the same tooling
+support you'd get elsewhere. You can tell TypeScript to flag these locations
+down and give an error with the `noImplicitAny` option.
+
+Strict `null` & `undefined` Checks ~
+
+По умолчанию TypeScript предполагает, что `null` и `undefined` находятся в
+домене каждого типа. Это означает, что все, что заявлено с типом `number`,
+может быть `null` или `undefined`. Поскольку `null` и `undefined` являются
+таким частым источником ошибок в JavaScript и TypeScript, TypeScript имеет
+опцию `strictNullChecks`, чтобы избавить вас от стресса, связанного с
+беспокойством по поводу этих проблем.
+
+By default, TypeScript assumes that `null` and `undefined` are in the domain
+of every type. That means anything declared with the type `number` could be
+`null` or `undefined`. Since `null` and `undefined` are such a frequent
+source of bugs in JavaScript and TypeScript, TypeScript has the
+`strictNullChecks` option to spare you the stress of worrying about these
+issues.
+
+Когда `strictNullChecks` включен, `null` и `undefined` получают свои
+собственные типы, называемые `null` и `undefined` соответственно. Когда
+что-либо является _возможно_ `null`, вы можете использовать тип союза с
+исходным типом. Так, например, если что-то может быть `number` или `null`,
+вы запишете тип как `number | null`.
+
+When `strictNullChecks` is enabled, `null` and `undefined` get their own
+types called `null` and `undefined` respectively. Whenever anything is
+_possibly_ `null`, you can use a union type with the original type. So for
+instance, if something could be a `number` or `null`, you'd write the type
+out as `number | null`.
+
+Если у вас есть значение, которое, по мнению TypeScript, возможно, `null` /
+`undefined`, но вы знаете лучше, вы можете использовать оператор постфикса
+`!`, чтобы сказать ему обратное.
+
+If you ever have a value that TypeScript thinks is possibly
+`null`/`undefined`, but you know better, you can use the postfix `!`
+operator to tell it otherwise.
+
+>
+    declare var foo: string[] | null;
+    
+    foo.length; // error - 'foo' is possibly 'null'
+    
+    foo!.length; // okay - 'foo!' just has type 'string[]'
+<
+
+При использовании `strictNullChecks` ваши зависимости могут быть обновлены,
+чтобы использовать `strictNullChecks`.
+
+As a heads up, when using `strictNullChecks`, your dependencies may need to
+be updated to use `strictNullChecks` as well.
+
+No Implicit `any` for `this` ~
+
+Когда вы используете ключевое слово `this` вне классов, оно по умолчанию
+имеет тип `any`. Например, представьте класс `Point` и представьте функцию,
+которую мы хотим добавить в качестве метода:
+
+When you use the `this` keyword outside of classes, it has the type `any` by
+default. For instance, imagine a `Point` class, and imagine a function that
+we wish to add as a method:
+
+>
+    class Point {
+      constructor(public x, public y) {}
+      getDistance(p: Point) {
+        let dx = p.x - this.x;
+        let dy = p.y - this.y;
+        return Math.sqrt(dx ** 2 + dy ** 2);
+      }
+    }
+    // ...
+    
+    // Reopen the interface.
+    interface Point {
+      distanceFromOrigin(): number;
+    }
+    Point.prototype.distanceFromOrigin = function () {
+      return this.getDistance({ x: 0, y: 0 });
+    };
+<
+
+У этого есть те же проблемы, что мы упоминали выше - мы могли легко
+ошибиться `getDistance` и не получить ошибку. По этой причине TypeScript
+имеет опцию `noImplicitThis`. Когда эта опция установлена, TypeScript будет
+выдавать ошибку, когда `this` используется без явного (или предполагаемого)
+типа. Устранение заключается в использовании `this` -параметра для придания
+явного типа в интерфейсе или в самой функции:
+
+This has the same problems we mentioned above - we could easily have
+misspelled `getDistance` and not gotten an error. For this reason,
+TypeScript has the `noImplicitThis` option. When that option is set,
+TypeScript will issue an error when `this` is used without an explicit (or
+inferred) type. The fix is to use a `this`-parameter to give an explicit
+type in the interface or in the function itself:
+
+>
+    Point.prototype.distanceFromOrigin = function (this: Point) {
+      return this.getDistance({ x: 0, y: 0 });
+    };
+<
+
+vim:tw=78:ft=help:norl:

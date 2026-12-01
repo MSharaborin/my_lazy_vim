@@ -1,0 +1,179 @@
+*go-api-module-arena*
+Пакет arena · Go 1.27.4
+
+|go-help|  |go-api-index|
+
+Пакет арены обеспечивает возможность выделения памяти для сбора значений Go
+и освобождает это пространство вручную сразу, безопасно.Целью этой
+функциональности является повышение эффективности: ручное освобождение
+памяти до задержки сбора мусора, что цикл. Менее частые циклы означают, что
+CPU стоимость сборщика мусора поносится реже.
+
+The arena package provides the ability to allocate memory for a collection
+of Go values and free that space manually all at once, safely. The purpose
+of this functionality is to improve efficiency: manually freeing memory
+before a garbage collection delays that cycle. Less frequent cycles means
+the CPU cost of the garbage collector is incurred less frequently.
+
+This functionality in this package is mostly captured in the Arena type.
+Arenas allocate large chunks of memory for Go values, so they're likely to
+be inefficient for allocating only small amounts of small Go values. They're
+best used in bulk, on the order of MiB of memory allocated on each use.
+
+Note that by allowing for this limited form of manual memory allocation that
+use-after-free bugs are possible with regular Go values. This package limits
+the impact of these use-after-free bugs by preventing reuse of freed memory
+regions until the garbage collector is able to determine that it is safe.
+Typically, a use-after-free bug will result in a fault and a helpful error
+message, but this package reserves the right to not force a fault on freed
+memory. That means a valid implementation of this package is to just
+allocate all memory the way the runtime normally would, and in fact, it
+reserves the right to occasionally do so for some Go values.
+
+СОСТАВ ПАКЕТА ~
+
+  |go-api-arena.Arena|  тип
+  |go-api-arena.Clone|  функция
+  |go-api-arena.MakeSlice|  функция
+  |go-api-arena.New|  функция
+  |go-api-arena.NewArena|  функция
+
+============================================================================
+*go-api-arena.Arena*
+arena.Arena
+
+Поля и методы ~
+
+|go-api-arena.Arena.Free|
+
+>
+    type Arena struct {
+    }
+<
+
+Условия сборки: (goexperiment.arenas)
+
+Арена представляет собой набор значений Go, выделенных и освобожденных
+вместе. Арены полезны для повышения эффективности, поскольку они могут быть
+освобождены обратно во время выполнения вручную, хотя любая память,
+полученная из освобожденных арен, не должна быть доступна после того, как
+это произойдет. Арена автоматически освобождается, когда она больше не
+упоминается, поэтому она должна поддерживаться в живых (см.
+runtime.KeepAlive ), пока любая память, выделенная из нее, больше не нужна.
+
+Arena represents a collection of Go values allocated and freed together.
+Arenas are useful for improving efficiency as they may be freed back to the
+runtime manually, though any memory obtained from freed arenas must not be
+accessed once that happens. An Arena is automatically freed once it is no
+longer referenced, so it must be kept alive (see runtime.KeepAlive) until
+any memory allocated from it is no longer needed.
+
+An Arena must never be used concurrently by multiple goroutines.
+
+Исходник: src/arena/arena.go
+
+============================================================================
+*go-api-arena.Arena.Free*
+arena.Arena.Free
+
+>
+    func (a *Arena) Free()
+<
+
+Условия сборки: (goexperiment.arenas)
+
+Свободно освобождает арену (и все объекты, выделенные с арены), чтобы
+память, поддерживающая арену, могла быть использована довольно быстро без
+накладных расходов на сбор мусора.
+
+Free frees the arena (and all objects allocated from the arena) so that
+memory backing the arena can be reused fairly quickly without garbage
+collection overhead. Applications must not call any method on this arena
+after it has been freed.
+
+Исходник: src/arena/arena.go
+
+============================================================================
+*go-api-arena.Clone*
+arena.Clone
+
+>
+    func Clone[T any](s T) T
+<
+
+Условия сборки: (goexperiment.arenas)
+
+Клон делает неглубокую копию входного значения, которое больше не связано с
+какой-либо ареной, из которой он мог быть выделен, возвращая копию. Если она
+не была выделена с арены, она возвращается нетронутой. Эта функция полезна
+для того, чтобы легче позволить арене, выделенной значением, пережить свою
+арену. Т должен быть указателем, срезом или строкой, иначе эта функция будет
+паниковать.
+
+Clone makes a shallow copy of the input value that is no longer bound to any
+arena it may have been allocated from, returning the copy. If it was not
+allocated from an arena, it is returned untouched. This function is useful
+to more easily let an arena-allocated value out-live its arena. T must be a
+pointer, a slice, or a string, otherwise this function will panic.
+
+Исходник: src/arena/arena.go
+
+============================================================================
+*go-api-arena.MakeSlice*
+arena.MakeSlice
+
+>
+    func MakeSlice[T any](a *Arena, len, cap int) []T
+<
+
+Условия сборки: (goexperiment.arenas)
+
+MakeSlice создает новый []T с предоставленной емкостью и длиной. []T не
+должен использоваться после освобождения арены. Доступ к базовому хранилищу
+среза после освобождения может привести к неисправности, но эта
+неисправность также не гарантируется.
+
+MakeSlice creates a new []T with the provided capacity and length. The []T
+must not be used after the arena is freed. Accessing the underlying storage
+of the slice after free may result in a fault, but this fault is also not
+guaranteed.
+
+Исходник: src/arena/arena.go
+
+============================================================================
+*go-api-arena.New*
+arena.New
+
+>
+    func New[T any](a *Arena) *T
+<
+
+Условия сборки: (goexperiment.arenas)
+
+Новое создает новый *T на предоставленной арене. *T не должен использоваться
+после освобождения арены. Доступ к значению после освобождения может
+привести к неисправности, но эта неисправность также не гарантируется.
+
+New creates a new *T in the provided arena. The *T must not be used after
+the arena is freed. Accessing the value after free may result in a fault,
+but this fault is also not guaranteed.
+
+Исходник: src/arena/arena.go
+
+============================================================================
+*go-api-arena.NewArena*
+arena.NewArena
+
+>
+    func NewArena() *Arena
+<
+
+Условия сборки: (goexperiment.arenas)
+
+NewArena выделяет новую арену.
+
+NewArena allocates a new arena.
+
+Исходник: src/arena/arena.go
+
+vim:tw=78:ft=help:norl:

@@ -1,0 +1,1118 @@
+*python-doc-c-api-memory*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-c-api-memory--memory-management*
+
+Управление памятью
+
+*python-doc-c-api-memory--overview*
+
+Обзор
+
+Управление памятью в Python включает в себя частную кучу, содержащую все
+объекты Python и структуры данных. Управление этой частной кучой
+обеспечивается внутренне менеджером памяти Python. Менеджер памяти Python
+имеет различные компоненты, которые имеют дело с различными аспектами
+управления динамическим хранилищем, такими как совместное использование,
+сегментация, преаллокация или кэширование.
+
+На самом низком уровне, необработанный распределитель памяти гарантирует, что
+в частной куче достаточно места для хранения всех связанных с Python данных,
+взаимодействуя с менеджером памяти операционной системы. Поверх
+необработанного распределителя памяти, несколько объектно-специфических
+распределителей работают на одной куче и реализуют различные политики
+управления памятью, адаптированные к особенностям каждого типа объекта.
+Например, целые объекты управляются по-разному в пределах кучи, чем строки,
+кортежи или словари, потому что целые числа подразумевают различные требования
+к хранению и скорости/пространственные компромиссы. Менеджер памяти Python
+таким образом делегирует часть работы объектно-специфическим распределителям,
+но гарантирует, что последние работают в пределах частной кучи..
+
+Важно понимать, что управление кучей Python выполняется самим интерпретатором
+и что пользователь не имеет над ней контроля, даже если он регулярно
+манипулирует указателями объектов на блоки памяти внутри этой кучи.Выделение
+кучного пространства для объектов Python и других внутренних буферов
+выполняется по требованию менеджером памяти Python через функции API Python/C,
+перечисленные в этом документе.
+
+Чтобы избежать повреждения памяти, авторы расширений никогда не должны
+пытаться оперировать объектами Python с функциями, экспортируемыми библиотекой
+C: malloc(), calloc(), realloc() и free(). Это приведет к смешанным вызовам
+между распределителем C и менеджером памяти Python со смертельными
+последствиями, поскольку они реализуют разные алгоритмы и работают на разных
+кучах. Однако можно безопасно выделять и выпускать блоки памяти с
+распределителем библиотеки C для отдельных целей, как показано в следующем
+примере:
+
+>
+    PyObject *res;
+    char *buf = (char *) malloc(BUFSIZ); /* for I/O */
+
+    if (buf == NULL)
+        return PyErr_NoMemory();
+    ...Do some I/O operation involving buf...
+    res = PyBytes_FromString(buf);
+    free(buf); /* malloc'ed */
+    return res;
+<
+
+В этом примере запрос памяти для буфера ввода/вывода обрабатывается
+распределителем библиотеки C. Менеджер памяти Python участвует только в
+выделении байтов возвращаемого в результате объекта.
+
+Однако в большинстве ситуаций рекомендуется выделять память из кучи Python
+именно потому, что последняя находится под контролем менеджера памяти Python.
+Например, это требуется, когда интерпретатор расширен новыми типами объектов,
+написанными на C. Другой причиной использования кучи Python является желание
+inform менеджера памяти Python о потребностях модуля расширения. Даже когда
+запрашиваемая память используется исключительно для внутренних,
+высокоспецифичных целей, делегирование всех запросов памяти менеджеру памяти
+Python приводит к тому, что интерпретатор имеет более точное изображение
+своего следа памяти в целом. Следовательно, при определенных обстоятельствах
+менеджер памяти Python может или не может инициировать соответствующие
+действия, такие как сбор мусора, уплотнение памяти или другие превентивные
+процедуры. Обратите внимание, что с помощью библиотеки C все Как показано в
+предыдущем примере, выделенная память для буфера ввода/вывода полностью
+выходит из менеджера памяти Python.
+
+См. также
+
+Переменная среды PYTHONMALLOC может использоваться для настройки
+распределителей памяти, используемых Python.
+
+Переменная среды PYTHONMALLOCSTATS может использоваться для печати статистики
+Пималлоковый аллокатор памяти каждый раз, когда создается новая объектная
+арена пималлока, и при отключении.
+|python-doc-c-api-memory|
+
+*python-doc-c-api-memory--allocator-domains*
+
+Домены распределителя
+
+Все функции распределения принадлежат одному из трех различных «доменов» (см.
+также PyMemAllocatorDomain). Эти домены представляют собой различные стратегии
+распределения и оптимизированы для разных целей. Конкретные детали о том, как
+каждый домен распределяет память или какие внутренние функции каждый домен
+вызывает, считаются деталью реализации, но для целей отладки у Распределители
+памяти по умолчанию можно найти упрощенную таблицу. API, используемые для
+выделения и освобождения блока памяти, должны быть из одного и того же домена.
+Например, PyMem_Free() должен использоваться для освобождения памяти,
+выделенной с использованием PyMem_Malloc().
+|python-capi-PyMemAllocatorDomain|
+|python-doc-c-api-memory--default-memory-allocators| |python-capi-PyMem_Free|
+|python-capi-PyMem_Malloc|
+
+Три домена распределения:
+
+Сырьевая область: предназначена для выделения памяти для буферов памяти общего
+назначения, где выделение must идет в системный распределитель или где
+распределитель может работать без состояние прикрепленной нити. Память
+запрашивается непосредственно из системы. См. Интерфейс с сырой памятью.
+|python-doc-c-api-memory|
+
+Домен «Mem»: предназначен для выделения памяти для буферов Python и буферов
+памяти общего назначения, где распределение должно выполняться с помощью
+состояние прикрепленной нити. Память берется из частной кучи Python. См.
+Интерфейс памяти.
+|python-doc-c-api-memory|
+
+Объектный домен: предназначен для выделения памяти для объектов Python. Память
+взята из частной кучи Python. См. Распределители объектов.
+|python-doc-c-api-memory|
+
+Примечание
+
+Для сборки свободный требуется, чтобы с помощью домена «объект» выделялись
+только объекты Python и чтобы все объекты Python выделялись с использованием
+этого домена.Это отличается от предыдущих версий Python, где это было только
+лучшей практикой и не было жестким требованием.
+
+Например, буферы (непитонные объекты) должны быть выделены с использованием
+PyMem_Malloc(), PyMem_RawMalloc() или malloc(), но не PyObject_Malloc().
+|python-capi-PyMem_Malloc| |python-capi-PyMem_RawMalloc|
+|python-capi-PyObject_Malloc|
+
+См. API распределения памяти.
+
+*python-doc-c-api-memory--raw-memory-interface*
+
+Интерфейс с сырой памятью
+
+Следующие наборы функций являются обертками для системного распределителя. Эти
+функции являются потоково-безопасными, поэтому состояние потока не должен быть
+attached.
+
+Распределитель памяти по умолчанию использует следующие функции: malloc(),
+calloc(), realloc() и free(); вызов malloc(1) (или calloc(1, 1)) при запросе
+нулевых байтов.
+|python-doc-c-api-memory--default-memory-allocators|
+
+Добавлено в версии 3.4.
+
+*python-capi-PyMem_RawMalloc*
+
+void *PyMem_RawMalloc(size_t n)
+Часть
+Стабильный ABI
+начиная с версии 3.13.
+
+Выделяет байты n и возвращает указатель типа void* в выделенную память, или
+NULL, если запрос не выполняется.
+
+Запрос нулевых байтов возвращает отдельный указатель, не относящийся к NULL,
+если это возможно, как если бы PyMem_RawMalloc(1) был вызван вместо этого.
+
+*python-capi-PyMem_RawCalloc*
+
+void *PyMem_RawCalloc(size_t nelem, size_t elsize)
+Часть
+Стабильный ABI
+начиная с версии 3.13.
+
+Выделяет элементы nelem каждого размера elsize байт и возвращает указатель
+типа void* в выделенную память, или NULL, если запрос не срабатывает. Память
+инициализируется до нуля.
+
+Запрос нулевых элементов или элементов нулевых байтов возвращает отдельный
+указатель, не относящийся к NULL, если это возможно, как если бы вместо этого
+был назван PyMem_RawCalloc(1, 1).
+
+Добавлено в версии 3.5.
+
+*python-capi-PyMem_RawRealloc*
+
+void *PyMem_RawRealloc(void *p, size_t n)
+Часть
+Стабильный ABI
+начиная с версии 3.13.
+
+Размер блока памяти указывается на p до n байт. Содержимое будет неизменным до
+минимума старого и нового размеров.
+
+Если p - NULL, вызов эквивалентен PyMem_RawMalloc(n); если n равен нулю, блок
+памяти имеет размер, но не освобождается, а возвращенный указатель не является
+NULL.
+
+Если p не является NULL, он должен быть возвращен предыдущим звонком в
+PyMem_RawMalloc(), PyMem_RawRealloc() или PyMem_RawCalloc().
+|python-capi-PyMem_RawMalloc| |python-capi-PyMem_RawRealloc|
+|python-capi-PyMem_RawCalloc|
+
+Если запрос не выполняется, PyMem_RawRealloc() возвращает NULL и p остаются
+действительными указателями на предыдущую область памяти.
+|python-capi-PyMem_RawRealloc|
+
+*python-capi-PyMem_RawFree*
+
+void PyMem_RawFree(void *p)
+Часть
+Стабильный ABI
+начиная с версии 3.13.
+
+Освободит блок памяти, на который указывает p, который должен был быть
+возвращен предыдущим вызовом PyMem_RawMalloc(), PyMem_RawRealloc() или
+PyMem_RawCalloc(). В противном случае, или если PyMem_RawFree(p) был вызван
+ранее, происходит неопределенное поведение.
+|python-capi-PyMem_RawMalloc| |python-capi-PyMem_RawRealloc|
+|python-capi-PyMem_RawCalloc|
+
+Если p — NULL, то операция не выполняется.
+
+*python-doc-c-api-memory--memory-interface*
+
+Интерфейс памяти
+
+Следующие наборы функций, смоделированные по стандарту ANSI C, но определяющие
+поведение при запросе нулевых байтов, доступны для выделения и высвобождения
+памяти из кучи Python.
+
+В сборке с поддержкой GIL (по умолчанию) Распределитель памяти по умолчанию
+использует Пималлоковый аллокатор памяти, тогда как в свободная постройка по
+умолчанию вместо этого используется мималлок памяти аллокатор.
+|python-doc-c-api-memory--default-memory-allocators| |python-doc-c-api-memory|
+
+Предупреждение
+
+При использовании этих функций должен быть состояние прикрепленной нити.
+
+Изменено в версии 3.6: По умолчанию распределитель теперь pymalloc вместо
+системы malloc().
+
+Изменено в версии 3.13: В сборке свободный, по умолчанию распределитель теперь
+mimalloc.
+|python-doc-c-api-memory|
+
+*python-capi-PyMem_Malloc*
+
+void *PyMem_Malloc(size_t n)
+Часть
+Стабильный ABI
+.
+
+Выделяет байты n и возвращает указатель типа void* в выделенную память, или
+NULL, если запрос не выполняется.
+
+Запрос нулевых байтов возвращает отдельный указатель, не относящийся к NULL,
+если это возможно, как если бы PyMem_Malloc(1) был вызван вместо этого.
+
+*python-capi-PyMem_Calloc*
+
+void *PyMem_Calloc(size_t nelem, size_t elsize)
+Часть
+Стабильный ABI
+начиная с версии 3.7.
+
+Выделяет элементы nelem каждого размера elsize байт и возвращает указатель
+типа void* в выделенную память, или NULL, если запрос не срабатывает. Память
+инициализируется до нуля.
+
+Запрос нулевых элементов или элементов нулевых байтов возвращает отдельный
+указатель, не относящийся к NULL, если это возможно, как если бы вместо этого
+был назван PyMem_Calloc(1, 1).
+
+Добавлено в версии 3.5.
+
+*python-capi-PyMem_Realloc*
+
+void *PyMem_Realloc(void *p, size_t n)
+Часть
+Стабильный ABI
+.
+
+Размер блока памяти указывается на p до n байт. Содержимое будет неизменным до
+минимума старого и нового размеров.
+
+Если p - NULL, вызов эквивалентен PyMem_Malloc(n); если n равен нулю, блок
+памяти имеет размер, но не освобождается, а возвращенный указатель не является
+NULL.
+
+Если p не является NULL, он должен быть возвращен предыдущим звонком в
+PyMem_Malloc(), PyMem_Realloc() или PyMem_Calloc().
+|python-capi-PyMem_Malloc| |python-capi-PyMem_Realloc|
+|python-capi-PyMem_Calloc|
+
+Если запрос не выполняется, PyMem_Realloc() возвращает NULL и p остаются
+действительными указателями на предыдущую область памяти.
+|python-capi-PyMem_Realloc|
+
+*python-capi-PyMem_Free*
+
+void PyMem_Free(void *p)
+Часть
+Стабильный ABI
+.
+
+Освободит блок памяти, на который указывает p, который должен был быть
+возвращен предыдущим вызовом PyMem_Malloc(), PyMem_Realloc() или
+PyMem_Calloc(). В противном случае, или если PyMem_Free(p) был вызван ранее,
+происходит неопределенное поведение.
+|python-capi-PyMem_Malloc| |python-capi-PyMem_Realloc|
+|python-capi-PyMem_Calloc|
+
+Если p — NULL, то операция не выполняется.
+
+Для удобства предусмотрены следующие макросы, ориентированные на тип. Обратите
+внимание, что TYPE относится к любому типу C.
+
+*python-capi-PyMem_New*
+
+PyMem_New(TYPE, n)
+
+То же, что и PyMem_Malloc(), но выделяет (n * sizeof(TYPE)) байт памяти.
+Возвращает отлитый указатель в TYPE*. Память не будет инициализирована никоим
+образом.
+|python-capi-PyMem_Malloc|
+
+*python-capi-PyMem_Resize*
+
+PyMem_Resize(p, TYPE, n)
+
+Как и PyMem_Realloc(), но блок памяти имеет размер, измененный на (n *
+sizeof(TYPE)) байт. Возвращает отлитый указатель на TYPE*. По возвращении p
+будет указателем на новую область памяти, или NULL в случае сбоя.
+|python-capi-PyMem_Realloc|
+
+Это макрос препроцессора C; p всегда переназначается. Сохранить исходное
+значение p, чтобы избежать потери памяти при обработке ошибок.
+
+*python-capi-PyMem_Del*
+
+void PyMem_Del(void *p)
+
+То же самое, что и PyMem_Free().
+|python-capi-PyMem_Free|
+
+*python-doc-c-api-memory--deprecated-aliases*
+
+Устаревшие псевдонимы
+
+Это псевдонимы мягкий обесценивается для существующих функций и макросов. Они
+существуют исключительно для обратной совместимости.
+
+Устаревший псевдоним
+
+Соответствующая функция или макрос
+
+*python-capi-PyMem_MALLOC*
+
+PyMem_MALLOC(size)
+
+PyMem_Malloc()
+|python-capi-PyMem_Malloc|
+
+*python-capi-PyMem_NEW*
+
+PyMem_NEW(type, size)
+
+PyMem_New
+|python-capi-PyMem_New|
+
+*python-capi-PyMem_REALLOC*
+
+PyMem_REALLOC(ptr, size)
+
+PyMem_Realloc()
+|python-capi-PyMem_Realloc|
+
+*python-capi-PyMem_RESIZE*
+
+PyMem_RESIZE(ptr, type, size)
+
+PyMem_Resize
+|python-capi-PyMem_Resize|
+
+*python-capi-PyMem_FREE*
+
+PyMem_FREE(ptr)
+
+PyMem_Free()
+|python-capi-PyMem_Free|
+
+*python-capi-PyMem_DEL*
+
+PyMem_DEL(ptr)
+
+PyMem_Free()
+|python-capi-PyMem_Free|
+
+Изменено в версии 3.4: Макросы теперь являются псевдонимами соответствующих
+функций и макросов.Раньше их поведение было одинаковым, но их использование не
+обязательно сохраняло бинарную совместимость в версиях Python.
+
+Устарело, начиная с версии 2.0.
+
+*python-doc-c-api-memory--object-allocators*
+
+Распределители объектов
+
+Следующие наборы функций, смоделированные по стандарту ANSI C, но определяющие
+поведение при запросе нулевых байтов, доступны для выделения и высвобождения
+памяти из кучи Python.
+
+Примечание
+
+Нет никакой гарантии, что память, возвращенная этими распределителями, может
+быть успешно отлита на объект Python при перехвате функций распределения в
+этой области способами, описанными в разделе Настройка распределителей памяти.
+|python-doc-c-api-memory--customize-memory-allocators|
+
+объектный распределитель по умолчанию использует Пималлоковый аллокатор
+памяти. В сборке свободный по умолчанию вместо этого используется мималлок
+памяти аллокатор.
+|python-doc-c-api-memory--default-memory-allocators| |python-doc-c-api-memory|
+
+Предупреждение
+
+При использовании этих функций должен быть состояние прикрепленной нити.
+
+*python-capi-PyObject_Malloc*
+
+void *PyObject_Malloc(size_t n)
+Часть
+Стабильный ABI
+.
+
+Выделяет байты n и возвращает указатель типа void* в выделенную память, или
+NULL, если запрос не выполняется.
+
+Запрос нулевых байтов возвращает отдельный указатель, не относящийся к NULL,
+если это возможно, как если бы PyObject_Malloc(1) был вызван вместо этого.
+
+*python-capi-PyObject_Calloc*
+
+void *PyObject_Calloc(size_t nelem, size_t elsize)
+Часть
+Стабильный ABI
+начиная с версии 3.7.
+
+Выделяет элементы nelem каждого размера elsize байт и возвращает указатель
+типа void* в выделенную память, или NULL, если запрос не срабатывает. Память
+инициализируется до нуля.
+
+Запрос нулевых элементов или элементов нулевых байтов возвращает отдельный
+указатель, не относящийся к NULL, если это возможно, как если бы вместо этого
+был назван PyObject_Calloc(1, 1).
+
+Добавлено в версии 3.5.
+
+*python-capi-PyObject_Realloc*
+
+void *PyObject_Realloc(void *p, size_t n)
+Часть
+Стабильный ABI
+.
+
+Размер блока памяти указывается на p до n байт. Содержимое будет неизменным до
+минимума старого и нового размеров.
+
+Если p - NULL, вызов эквивалентен PyObject_Malloc(n); если n равен нулю, блок
+памяти имеет размер, но не освобождается, а возвращенный указатель не является
+NULL.
+
+Если p не является NULL, он должен быть возвращен предыдущим звонком в
+PyObject_Malloc(), PyObject_Realloc() или PyObject_Calloc().
+|python-capi-PyObject_Malloc| |python-capi-PyObject_Realloc|
+|python-capi-PyObject_Calloc|
+
+Если запрос не выполняется, PyObject_Realloc() возвращает NULL и p остаются
+действительными указателями на предыдущую область памяти.
+|python-capi-PyObject_Realloc|
+
+*python-capi-PyObject_Free*
+
+void PyObject_Free(void *p)
+Часть
+Стабильный ABI
+.
+
+Освободит блок памяти, на который указывает p, который должен был быть
+возвращен предыдущим вызовом PyObject_Malloc(), PyObject_Realloc() или
+PyObject_Calloc(). В противном случае, или если PyObject_Free(p) был вызван
+ранее, происходит неопределенное поведение.
+|python-capi-PyObject_Malloc| |python-capi-PyObject_Realloc|
+|python-capi-PyObject_Calloc|
+
+Если p — NULL, то операция не выполняется.
+
+Не звоните напрямую, чтобы освободить память объекта; вместо этого позвоните в
+слот tp_free.
+|python-capi-PyTypeObject.tp_free|
+
+Не используйте это для памяти, выделенной PyObject_GC_New или
+PyObject_GC_NewVar; используйте вместо этого PyObject_GC_Del().
+|python-capi-PyObject_GC_New| |python-capi-PyObject_GC_NewVar|
+|python-capi-PyObject_GC_Del|
+
+См. также
+
+PyObject_GC_Del() является эквивалентом этой функции для памяти, выделенной по
+типам, поддерживающим сбор мусора.
+|python-capi-PyObject_GC_Del|
+
+PyObject_Malloc()
+|python-capi-PyObject_Malloc|
+
+PyObject_Realloc()
+|python-capi-PyObject_Realloc|
+
+PyObject_Calloc()
+|python-capi-PyObject_Calloc|
+
+PyObject_New
+|python-capi-PyObject_New|
+
+PyObject_NewVar
+|python-capi-PyObject_NewVar|
+
+PyType_GenericAlloc()
+|python-capi-PyType_GenericAlloc|
+
+tp_free
+|python-capi-PyTypeObject.tp_free|
+
+*python-doc-c-api-memory--default-memory-allocators*
+
+Распределители памяти по умолчанию
+
+Распределители памяти по умолчанию:
+
+конфигурация
+
+Имя
+
+PyMem_RawMalloc
+
+PyMem_Malloc
+
+PyObject_Malloc
+
+Сборка
+
+"pymalloc"
+
+malloc
+
+pymalloc
+
+pymalloc
+
+Строить Debug
+
+"pymalloc_debug"
+
+malloc + отладка
+
+pymalloc + отладка
+
+pymalloc + отладка
+
+Сборка высвобождений без пималлока
+
+"malloc"
+
+malloc
+
+malloc
+
+malloc
+
+Строить отладочные машины без пималлока
+
+"malloc_debug"
+
+malloc + отладка
+
+malloc + отладка
+
+malloc + отладка
+
+Свободно-поточное строительство
+
+"mimalloc"
+
+mimalloc
+
+mimalloc
+
+mimalloc
+
+Бесплатная сборка отладочных устройств
+
+"mimalloc_debug"
+
+mimalloc + отладка
+
+mimalloc + отладка
+
+mimalloc + отладка
+
+Легенда:
+
+Название: значение переменной среды PYTHONMALLOC.
+
+malloc: системные распределители из стандартной библиотеки C, функции C:
+malloc(), calloc(), realloc() и free().
+
+pymalloc: Пималлоковый аллокатор памяти.
+|python-doc-c-api-memory|
+
+mimalloc: мималлок памяти аллокатор.
+|python-doc-c-api-memory|
+
+«+ отладка»: с Отладочные крюки на аллокаторах памяти Python.
+|python-doc-c-api-memory|
+
+«Debug build»: Python в режиме debug.
+|python-doc-using-configure|
+
+*python-doc-c-api-memory--customize-memory-allocators*
+
+Настройка распределителей памяти
+
+Добавлено в версии 3.4.
+
+*python-capi-PyMemAllocatorEx*
+
+type PyMemAllocatorEx
+
+Структура, используемая для описания блока памяти распределителя. Структура
+имеет следующие поля:
+
+Поле
+
+значение
+
+void *ctx
+
+Пользовательский контекст как первый аргумент
+
+void* malloc(void *ctx, size_t size)
+
+Выделите блок памяти
+
+void* calloc(void *ctx, size_t nelem, size_t elsize)
+
+Выделите блок памяти, инициализированный с нулями
+
+void* realloc(void *ctx, void *ptr, size_t new_size)
+
+Выделить или изменить размер блока памяти
+
+void free(void *ctx, void *ptr)
+
+Свободный блок памяти
+
+Изменено в версии 3.5: Структура PyMemAllocator была переименована в
+PyMemAllocatorEx, и было добавлено новое поле calloc.
+|python-capi-PyMemAllocatorEx|
+
+*python-capi-PyMemAllocatorDomain*
+
+type PyMemAllocatorDomain
+
+Enum используется для идентификации домена-алликатора.
+
+*python-capi-PYMEM_DOMAIN_RAW*
+
+PYMEM_DOMAIN_RAW
+
+Функции:
+
+PyMem_RawMalloc()
+|python-capi-PyMem_RawMalloc|
+
+PyMem_RawRealloc()
+|python-capi-PyMem_RawRealloc|
+
+PyMem_RawCalloc()
+|python-capi-PyMem_RawCalloc|
+
+PyMem_RawFree()
+|python-capi-PyMem_RawFree|
+
+*python-capi-PYMEM_DOMAIN_MEM*
+
+PYMEM_DOMAIN_MEM
+
+Функции:
+
+PyMem_Malloc(),
+|python-capi-PyMem_Malloc|
+
+PyMem_Realloc()
+|python-capi-PyMem_Realloc|
+
+PyMem_Calloc()
+|python-capi-PyMem_Calloc|
+
+PyMem_Free()
+|python-capi-PyMem_Free|
+
+*python-capi-PYMEM_DOMAIN_OBJ*
+
+PYMEM_DOMAIN_OBJ
+
+Функции:
+
+PyObject_Malloc()
+|python-capi-PyObject_Malloc|
+
+PyObject_Realloc()
+|python-capi-PyObject_Realloc|
+
+PyObject_Calloc()
+|python-capi-PyObject_Calloc|
+
+PyObject_Free()
+|python-capi-PyObject_Free|
+
+*python-capi-PyMem_GetAllocator*
+
+void PyMem_GetAllocator(PyMemAllocatorDomain domain, PyMemAllocatorEx
+*allocator)
+
+Получить блок памяти распределителя указанного домена.
+
+*python-capi-PyMem_SetAllocator*
+
+void PyMem_SetAllocator(PyMemAllocatorDomain domain, PyMemAllocatorEx
+*allocator)
+
+Установите блок-распределитель памяти указанного домена.
+
+Новый распределитель должен вернуть отдельный указатель, не относящийся к
+NULL, при запросе нулевых байтов.
+
+Для домена PYMEM_DOMAIN_RAW распределитель должен быть безвредным: а состояние
+потока не является attached, когда называется распределитель.
+|python-capi-PYMEM_DOMAIN_RAW|
+
+Для остальных доменов распределитель также должен быть безвредным:
+распределитель может быть вызван в разных интерпретаторах, которые не
+разделяют GIL.
+
+Если новый распределитель не является крюком (не вызывает предыдущий
+распределитель), функция PyMem_SetupDebugHooks() должна быть вызвана для
+переустановки отладочных крючков сверху на новый распределитель.
+|python-capi-PyMem_SetupDebugHooks|
+
+См. также PyPreConfig.allocator и Преинитиализация Python с помощью
+PyPreConfig.
+|python-capi-PyPreConfig.allocator| |python-doc-c-api-init_config|
+
+Предупреждение
+
+PyMem_SetAllocator() имеет следующий контракт:
+|python-capi-PyMem_SetAllocator|
+
+После Py_PreInitialize() и до Py_InitializeFromConfig() можно вызвать
+пользовательский распределитель памяти. На установленный распределитель нет
+никаких ограничений, кроме тех, которые накладываются доменом (например, Raw
+Domain позволяет вызывать распределитель без состояние прикрепленной нити).
+См. Раздел о доменах распределителей для получения дополнительной информации.
+|python-capi-Py_PreInitialize| |python-capi-Py_InitializeFromConfig|
+|python-doc-c-api-memory|
+
+Если вызываемый после того, как Python закончил инициализацию (после того, как
+Py_InitializeFromConfig() был назван), выделитель must обернуть существующий
+выделитель. Замена текущего выделителя на какой-либо другой произвольный не
+поддерживается.
+|python-capi-Py_InitializeFromConfig|
+
+Изменено в версии 3.12: Все распределители должны быть безвредными.
+
+*python-capi-PyMem_SetupDebugHooks*
+
+void PyMem_SetupDebugHooks(void)
+
+Настройка Отладочные крюки в аллокаторах памяти Python для обнаружения ошибок
+памяти.
+|python-doc-c-api-memory|
+
+*python-doc-c-api-memory--debug-hooks-on-the-python-memory-allocators*
+
+Отладочные крюки на аллокаторах памяти Python
+
+Когда Python встроен в режим отладки, функция PyMem_SetupDebugHooks()
+вызывается на Преинициализация Python для настройки отладочных крючков на
+аллокаторах памяти Python для обнаружения ошибок памяти.
+|python-doc-using-configure| |python-capi-PyMem_SetupDebugHooks|
+|python-doc-c-api-init_config|
+
+Переменная среды PYTHONMALLOC может использоваться для установки отладочных
+крючков на Python, скомпилированный в режиме выпуска (например:
+PYTHONMALLOC=debug).
+
+Функция PyMem_SetupDebugHooks() может быть использована для установки
+отладочных крючков после вызова PyMem_SetAllocator().
+|python-capi-PyMem_SetupDebugHooks| |python-capi-PyMem_SetAllocator|
+
+Эти отладочные крючки заполняют динамически выделенные блоки памяти
+специальными, узнаваемыми битовыми узорами. Новораспределенная память
+заполняется байтом 0xCD (PYMEM_CLEANBYTE), освобожденная память заполняется
+байтом 0xDD (PYMEM_DEADBYTE). Блоки памяти окружены «запрещенными байтами»,
+заполненными байтом 0xFD (PYMEM_FORBIDDENBYTE). Струны этих байтов вряд ли
+будут действительными адресами, поплавками или строками ASCII.
+
+Проверка времени выполнения:
+
+Обнаружить нарушения API. Например, обнаружить, вызван ли PyObject_Free() на
+блоке памяти, выделенном PyMem_Malloc().
+|python-capi-PyObject_Free| |python-capi-PyMem_Malloc|
+
+Обнаружить запись перед началом буфера (буферный поток).
+
+Обнаружить запись после окончания буфера (перелив буфера).
+
+Убедитесь, что существует состояние прикрепленной нити, когда называются
+функции распределения PYMEM_DOMAIN_OBJ (ex: PyObject_Malloc()) и
+PYMEM_DOMAIN_MEM (ex: PyMem_Malloc()).
+|python-capi-PYMEM_DOMAIN_OBJ| |python-capi-PyObject_Malloc|
+|python-capi-PYMEM_DOMAIN_MEM| |python-capi-PyMem_Malloc|
+
+По ошибке отладочные крюки используют модуль tracemalloc, чтобы получить
+трассировку, где был выделен блок памяти. Отслеживание отображается только в
+том случае, если tracemalloc отслеживает выделения памяти Python и блок памяти
+был отслежен.
+|python-api-module-tracemalloc|
+
+Пусть S = sizeof(size_t). 2*S байта добавляются на каждом конце каждого блока
+запрашиваемых N байтов. Макет памяти такой, как есть, где p представляет собой
+адрес, возвращаемый функцией, подобной malloc или realloc-like (p[i:j]
+означает срез байтов от *(p+i) включительно до *(p+j) эксклюзивной; обратите
+внимание, что обработка отрицательных индексов отличается от среза Python):
+
+p[-2*S:-S]
+
+Число байтов, которое изначально запрашивалось. Это большой эндиан (проще
+читать в свалке памяти).
+
+p[-S]
+
+Идентификатор API (символ ASCII):
+
+'r' для PYMEM_DOMAIN_RAW.
+|python-capi-PYMEM_DOMAIN_RAW|
+
+'m' для PYMEM_DOMAIN_MEM.
+|python-capi-PYMEM_DOMAIN_MEM|
+
+'o' для PYMEM_DOMAIN_OBJ.
+|python-capi-PYMEM_DOMAIN_OBJ|
+
+p[-S+1:0]
+
+Копии PYMEM_FORBIDDENBYTE. Используется для подлова под-письм и чтения.
+
+p[0:N]
+
+Запрашиваемая память, заполненная копиями PYMEM_CLEANBYTE, используется для
+улавливания ссылки на неинициализированную память. Когда реаллокоподобная
+функция называется запросом большего блока памяти, новые избыточные байты
+также заполняются PYMEM_CLEANBYTE. Когда называется свободоподобная функция,
+они перезаписываются PYMEM_DEADBYTE, чтобы улавливать ссылку на освобожденную
+память. Когда реаллокоподобная функция называется запросом меньшего блока
+памяти, избыточные старые байты также заполняются PYMEM_DEADBYTE.
+
+p[N:N+S]
+
+Копии PYMEM_FORBIDDENBYTE. Используется для перехвата переписок и чтения.
+
+p[N+S:N+2*S]
+
+Используется только в том случае, если макро PYMEM_DEBUG_SERIALNO определено
+(не определено по умолчанию).
+
+Серийный номер, увеличенный на 1 при каждом вызове на маллокоподобную или
+реаллокоподобную функцию. Big-endian size_t. Если «плохая память» обнаружена
+позже, серийный номер дает отличный способ установить точку останова на
+следующем запуске, чтобы захватить момент, в котором этот блок был выключен.
+Статическая функция bumpserialno() в obmalloc.c является единственным местом,
+где серийный номер увеличен, и существует, чтобы вы могли легко установить
+такую точку останова.
+
+Функция, похожая на перенастройку или свободная, сначала проверяет, что байты
+PYMEM_FORBIDDENBYTE на каждом конце не повреждены. Если они были изменены,
+диагностический вывод записывается на stderr, и программа прерывается через
+Py_FatalError(). Другой основной режим сбоя вызывает ошибку памяти, когда
+программа считывает один из специальных шаблонов битов и пытается использовать
+его в качестве адреса. Если вы попадете в отладчик и посмотрите на объект, вы,
+вероятно, увидите, что он полностью заполнен PYMEM_DEADBYTE (что означает, что
+используется освобожденная память) или PY. MEM_CLEANBYTE (неинициализированная
+память используется).
+
+Изменено в версии 3.6: Функция PyMem_SetupDebugHooks() теперь также работает
+на Python, скомпилированной в режиме выпуска. По ошибке отладочные крюки
+теперь используют tracemalloc, чтобы получить трассировку, где был выделен
+блок памяти. Отладочные крюки теперь также проверяют, есть ли состояние
+прикрепленной нити, когда называются функции доменов PYMEM_DOMAIN_OBJ и
+PYMEM_DOMAIN_MEM.
+|python-capi-PyMem_SetupDebugHooks| |python-api-module-tracemalloc|
+|python-capi-PYMEM_DOMAIN_OBJ| |python-capi-PYMEM_DOMAIN_MEM|
+
+Изменено в версии 3.8: Байтовые шаблоны 0xCB (PYMEM_CLEANBYTE), 0xDB
+(PYMEM_DEADBYTE) и 0xFB (PYMEM_FORBIDDENBYTE) были заменены на 0xCD, 0xDD и
+0xFD для использования тех же значений, что и отладка malloc() и free().
+
+*python-doc-c-api-memory--the-pymalloc-allocator*
+
+Пималлок аллокатор
+
+Python имеет pymalloc-распределитель, оптимизированный для небольших объектов
+(меньше или равен 512 байтам) с коротким сроком службы. Он использует карты
+памяти под названием «арены» с фиксированным размером либо 256 KiB на
+32-битных платформах, либо 1 MiB на 64-битных платформах. Когда Python
+настроен с --with-pymalloc-hugepages, размер арены на 64-битных платформах
+увеличивается до 2 MiB, чтобы соответствовать огромному размеру страницы, и
+распределение арены будет пытаться использовать огромные страницы (MAP_HUGETLB
+на Linux, MEM_LARGE_PAGES на Windows) с автоматическим резервированием на
+обычные страницы. Он возвращается к PyMem_RawMalloc() и PyMem_RawRealloc() для
+выделений больше 512 байтов.
+|python-doc-using-configure| |python-capi-PyMem_RawMalloc|
+|python-capi-PyMem_RawRealloc|
+
+pymalloc - это По умолчанию распределитель из доменов PYMEM_DOMAIN_MEM (ex:
+PyMem_Malloc()) и PYMEM_DOMAIN_OBJ (ex: PyObject_Malloc()).
+|python-doc-c-api-memory--default-memory-allocators|
+|python-capi-PYMEM_DOMAIN_MEM| |python-capi-PyMem_Malloc|
+|python-capi-PYMEM_DOMAIN_OBJ| |python-capi-PyObject_Malloc|
+
+Аллокатор арены использует следующие функции:
+
+VirtualAlloc() и VirtualFree() в Windows,
+
+mmap() и munmap(), если таковые имеются,
+
+malloc() и free() в противном случае.
+
+Этот распределитель отключен, если Python настроен с опцией
+--without-pymalloc. Он также может быть отключен во время выполнения с
+использованием переменной среды PYTHONMALLOC (например: PYTHONMALLOC=malloc).
+|python-doc-using-configure|
+
+Как правило, имеет смысл отключить pymalloc-аллокатор при создании Python с
+помощью AddressSanitizer (--with-address-sanitizer), который помогает
+обнаруживать ошибки низкого уровня в коде C.
+|python-doc-using-configure|
+
+*python-doc-c-api-memory--customize-pymalloc-arena-allocator*
+
+Настройка pymalloc Arena Allocator
+
+Добавлено в версии 3.4.
+
+*python-capi-PyObjectArenaAllocator*
+
+type PyObjectArenaAllocator
+
+Структура, используемая для описания арендатора. Структура имеет три поля:
+
+Поле
+
+значение
+
+void *ctx
+
+Пользовательский контекст как первый аргумент
+
+void* alloc(void *ctx, size_t size)
+
+Выделите арену размером байт
+
+void free(void *ctx, void *ptr, size_t size)
+
+Свободная арена
+
+*python-capi-PyObject_GetArenaAllocator*
+
+void PyObject_GetArenaAllocator(PyObjectArenaAllocator *allocator)
+
+Получите арендатора.
+
+*python-capi-PyObject_SetArenaAllocator*
+
+void PyObject_SetArenaAllocator(PyObjectArenaAllocator *allocator)
+
+Установите арену распределителя.
+
+*python-doc-c-api-memory--the-mimalloc-allocator*
+
+мималлок аллокатор
+
+Добавлено в версии 3.13.
+
+Python поддерживает mimalloc-аллокатор, когда базовая поддержка платформы
+доступна. mimalloc - это универсальный распределитель с отличными
+эксплуатационными характеристиками, первоначально разработанный Daan Leijen
+для систем выполнения языков Koka и Lean.
+
+В отличие от pymalloc, оптимизированного для небольших объектов (512 байт или
+меньше), mimalloc обрабатывает распределения любого размера.
+|python-doc-c-api-memory|
+
+В сборке свободный mimalloc является распределителем по умолчанию и required
+для доменов PYMEM_DOMAIN_MEM и PYMEM_DOMAIN_OBJ. Его нельзя отключить в
+сборках с свободной нитью. В сборке с свободной нитью используются кучи
+mimalloc на одну нить, что позволяет в большинстве случаев распределять и
+распределять без блокировки.
+|python-capi-PYMEM_DOMAIN_MEM| |python-capi-PYMEM_DOMAIN_OBJ|
+
+В сборке по умолчанию (несвободно-поточное) доступен mimalloc, но не
+распределитель по умолчанию. Его можно выбрать во время выполнения с
+использованием PYTHONMALLOC =mimalloc (или mimalloc_debug для включения
+отладочные крючки). Его можно отключить во время сборки с помощью опции
+конфигурации --without-mimalloc, но эту опцию нельзя комбинировать с
+--disable-gil.
+|python-doc-c-api-memory| |python-doc-using-configure|
+
+*python-doc-c-api-memory--tracemalloc-c-api*
+
+tracelloc C API
+
+Добавлено в версии 3.7.
+
+*python-capi-PyTraceMalloc_Track*
+
+int PyTraceMalloc_Track(unsigned int domain, uintptr_t ptr, size_t size)
+
+Отслеживайте выделенный блок памяти в модуле tracemalloc.
+|python-api-module-tracemalloc|
+
+Возврат 0 на успех, возврат -1 на ошибку (не удалось выделить память для
+хранения следа). Возвращение -2 при отключении tracemalloc.
+
+Если блок памяти уже отслеживается, обновите существующий след.
+
+*python-capi-PyTraceMalloc_Untrack*
+
+int PyTraceMalloc_Untrack(unsigned int domain, uintptr_t ptr)
+
+Отследить выделенный блок памяти в модуле tracemalloc. Ничего не делайте, если
+блок не был отслежен.
+|python-api-module-tracemalloc|
+
+Возврат -2, если tracemalloc отключен, в противном случае возврат 0.
+
+*python-doc-c-api-memory--examples*
+
+Примеры
+
+Вот пример из раздела Обзор, переписанный так, что буфер ввода/вывода
+выделяется из кучи Python с помощью первого набора функций:
+|python-doc-c-api-memory|
+
+>
+    PyObject *res;
+    char *buf = (char *) PyMem_Malloc(BUFSIZ); /* for I/O */
+
+    if (buf == NULL)
+        return PyErr_NoMemory();
+    /* ...Do some I/O operation involving buf... */
+    res = PyBytes_FromString(buf);
+    PyMem_Free(buf); /* allocated with PyMem_Malloc */
+    return res;
+<
+
+Тот же код, использующий набор функций, ориентированных на тип:
+
+>
+    PyObject *res;
+    char *buf = PyMem_New(char, BUFSIZ); /* for I/O */
+
+    if (buf == NULL)
+        return PyErr_NoMemory();
+    /* ...Do some I/O operation involving buf... */
+    res = PyBytes_FromString(buf);
+    PyMem_Free(buf); /* allocated with PyMem_New */
+    return res;
+<
+
+Отметим, что в двух примерах выше буфером всегда манипулируют функции,
+принадлежащие к одному и тому же набору. Действительно, требуется использовать
+одно и то же семейство API памяти для данного блока памяти, чтобы риск
+смешивания разных распределителей был сведен к минимуму. Следующая кодовая
+последовательность содержит две ошибки, одна из которых помечена как fatal,
+поскольку она смешивает два разных распределителя, работающих на разных кучах.
+
+>
+    char *buf1 = PyMem_New(char, BUFSIZ);
+    char *buf2 = (char *) malloc(BUFSIZ);
+    char *buf3 = (char *) PyMem_Malloc(BUFSIZ);
+    ...
+    PyMem_Del(buf3);  /* Wrong -- should be PyMem_Free() */
+    free(buf2);       /* Right -- allocated via malloc() */
+    free(buf1);       /* Fatal -- should be PyMem_Free()  */
+<
+
+В дополнение к функциям, направленным на обработку необработанных блоков
+памяти из кучи Python, объекты в Python выделяются и выпускаются с
+PyObject_New, PyObject_NewVar и PyObject_Free().
+|python-capi-PyObject_New| |python-capi-PyObject_NewVar|
+|python-capi-PyObject_Free|
+
+Эти вопросы будут разъяснены в следующей главе, посвященной определению и
+внедрению новых типов объектов в С.
+
+
+vim:tw=78:ts=8:ft=help:norl:

@@ -1,0 +1,505 @@
+*unreal-gameplay.txt*             Unreal Engine 5 — игровой код
+Оглавление |unreal-help|. Сборка и запуск |unreal-build|.
+
+==============================================================================
+ПЕРВЫЙ ACTOR НА C++                                 *unreal-start* *unreal-старт*
+
+1. В Unreal Editor создайте Games → Blank, вариант C++, имя UeHelpDemo.
+   Сохраните уровень через File → Save Current Level As, например в
+   /Game/Maps/Playground. В Project Settings → Maps & Modes выберите его
+   как Editor Startup Map и Game Default Map.
+2. Через Tools → New C++ Class добавьте класс Actor с именем HelpSpinner.
+   В созданный HelpSpinner.h поместите:
+>cpp
+    #pragma once
+    #include "CoreMinimal.h"
+    #include "GameFramework/Actor.h"
+    #include "HelpSpinner.generated.h"
+
+    class UStaticMeshComponent;
+
+    UCLASS()
+    class UEHELPDEMO_API AHelpSpinner : public AActor
+    {
+        GENERATED_BODY()
+
+    public:
+        AHelpSpinner();
+        virtual void Tick(float DeltaSeconds) override;
+
+        UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Demo")
+        TObjectPtr<UStaticMeshComponent> Mesh;
+
+        UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Demo")
+        float DegreesPerSecond = 90.f;
+
+    protected:
+        virtual void BeginPlay() override;
+    };
+<
+   В HelpSpinner.cpp замените содержимое:
+>cpp
+    #include "HelpSpinner.h"
+    #include "Components/StaticMeshComponent.h"
+
+    AHelpSpinner::AHelpSpinner()
+    {
+        PrimaryActorTick.bCanEverTick = true;
+        Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
+        Mesh->SetMobility(EComponentMobility::Movable);
+        SetRootComponent(Mesh);
+    }
+
+    void AHelpSpinner::BeginPlay()
+    {
+        Super::BeginPlay();
+        UE_LOG(LogTemp, Display, TEXT("HelpSpinner is running"));
+    }
+
+    void AHelpSpinner::Tick(float DeltaSeconds)
+    {
+        Super::Tick(DeltaSeconds);
+        AddActorLocalRotation(FRotator(0.f, DegreesPerSecond * DeltaSeconds, 0.f));
+    }
+<
+3. Закройте редактор, соберите UeHelpDemoEditor и снова откройте проект
+   по |unreal-build|. Перетащите HelpSpinner из C++ Classes на уровень.
+   В Details выберите Mesh и задайте любой Static Mesh, например Cube
+   из Engine Content (Content Browser → Settings → Show Engine Content).
+4. Нажмите Play. Куб делает четверть оборота в секунду, в Output Log
+   появляется HelpSpinner is running. Нажмите Stop и измените
+   Degrees Per Second на 180. Повторный запуск покажет удвоение скорости.
+
+.generated.h — последний #include в файле рефлексируемого класса.
+UEHELPDEMO_API — экспортный макрос для модуля UeHelpDemo.
+См. |unreal-api-AActor.BeginPlay|, |unreal-api-AActor.Tick|, |unreal-reflection|.
+
+==============================================================================
+ИГРОВАЯ МОДЕЛЬ                                 *unreal-framework* *unreal-модель*
+
+UWorld содержит уровни и Actor. В редакторе и PIE существуют разные миры.
+В игровом коде берите мир у текущего Actor через GetWorld().
+AActor размещается на уровне или создаётся во время игры.
+APawn — представление управляемого объекта. ACharacter добавляет
+капсулу, скелетный меш и UCharacterMovementComponent.
+APlayerController принимает действия игрока и управляет Pawn через
+Possess. AAIController управляет Pawn по правилам ИИ.
+AGameModeBase управляет правилами и выбором DefaultPawnClass. На сервере
+он существует для текущей карты. AGameStateBase передаёт клиентам общее
+состояние матча. APlayerState хранит реплицируемое состояние игрока.
+UGameInstance переживает смену карты в пределах одного сеанса процесса.
+UGameInstanceSubsystem удобен для сервиса на сеанс, UWorldSubsystem —
+для сервиса одного мира, ULocalPlayerSubsystem — для локального игрока.
+
+Практика выбора Pawn. Создайте BP_DemoGameMode от GameModeBase и
+BP_DemoCharacter от Character. Установите Default Pawn Class в
+BP_DemoGameMode, затем укажите его в World Settings → GameMode Override.
+Добавьте Player Start и нажмите Play. В World Outliner в мире PIE появится
+BP_DemoCharacter. Если персонаж вручную размещён на карте и ему задан
+Auto Possess Player 0, учитывайте этот второй способ выдачи Pawn.
+
+Этапы Actor: конструктор задаёт исходные компоненты и значения,
+OnConstruction применяется при установке параметров и может вызываться
+повторно в редакторе, BeginPlay запускает игровую логику, Tick вызывается
+при включённом тике, EndPlay освобождает подписки и таймеры. Причина
+EndPlay передаётся как EEndPlayReason::Type и может означать смену карты,
+удаление Actor или завершение PIE.
+
+См. |unreal-api-AActor|, |unreal-components|, |unreal-input|,
+|unreal-replication|.
+
+==============================================================================
+КОМПОНЕНТЫ И СОЗДАНИЕ ACTOR                   *unreal-components* *unreal-объекты*
+
+UActorComponent добавляет поведение. USceneComponent имеет transform и
+поддерживает иерархию. UPrimitiveComponent добавляет возможности
+отображения либо коллизии. Тип корня определяет transform Actor.
+
+В конструкторе своего ACharacter можно добавить камеру и плечо:
+>cpp
+    #include "Camera/CameraComponent.h"
+    #include "GameFramework/SpringArmComponent.h"
+
+    // Фрагмент тела конструктора существующего ACharacter.
+    auto* Arm = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraArm"));
+    Arm->SetupAttachment(GetRootComponent());
+    Arm->TargetArmLength = 350.f;
+    Arm->bUsePawnControlRotation = true;
+
+    auto* Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+    Camera->SetupAttachment(Arm, USpringArmComponent::SocketName);
+<
+Результат: камера следует за персонажем, а Spring Arm втягивается при
+столкновении по каналу Camera. Для компонента, созданного во время игры,
+используйте NewObject подходящего класса, задайте привязку, затем
+RegisterComponent. Для Actor выбирайте SpawnActor.
+
+Пример функции в приватном .cpp игрового модуля:
+>cpp
+    #include "Engine/World.h"
+    #include "GameFramework/Actor.h"
+
+    AActor* SpawnDemoActor(UWorld* World, TSubclassOf<AActor> Class,
+                          const FVector& Position)
+    {
+        if (!World || !Class)
+        {
+            return nullptr;
+        }
+
+        FActorSpawnParameters Params;
+        Params.SpawnCollisionHandlingOverride =
+            ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding;
+        return World->SpawnActor<AActor>(Class.Get(), Position,
+                                         FRotator::ZeroRotator, Params);
+    }
+<
+Передайте GetWorld() и видимый класс, например дочерний Blueprint от
+HelpSpinner, и позицию без препятствий. При успехе Actor появляется на
+уровне, при запрете коллизии результат nullptr. Удаляйте Actor через
+Destroy(), а ссылки проверяйте через IsValid или TWeakObjectPtr.
+
+См. |unreal-api-UWorld.SpawnActor|, |unreal-api-AActor.Destroy|,
+|unreal-objects|, |unreal-collision|.
+
+==============================================================================
+BLUEPRINT ПО ШАГАМ                              *unreal-blueprint* *unreal-бп*
+
+Создайте Blueprint Class → Actor → BP_HelpCounter. В My Blueprint
+добавьте переменную Count типа Integer со значением по умолчанию 0.
+В Event Graph соедините узлы:
+>
+    Event BeginPlay → Set Count → Print String
+                         ↑           ↑
+                 (Get Count + 1)  Conv_IntToString(Get Count)
+<
+Для Print String установите Print to Screen и Print to Log. Compile,
+Save, поместите экземпляр на уровень, запустите PIE. На экране и в
+Output Log появится 1. Создайте второй экземпляр и получите два вывода 1:
+у каждого Actor свой Count.
+
+Белая линия задаёт порядок выполнения. Цветные линии передают значения.
+Чистая функция (Pure) вычисляет результат по запросу выходного пина.
+В Branch условие bool выбирает True или False. Для проверяемой объектной
+ссылки используйте Is Valid. Cast To проверяет тип объекта и имеет
+ветку Cast Failed. Blueprint Interface удобен для взаимодействия
+разных классов. Event Dispatcher сообщает один факт нескольким подписчикам.
+
+Sequence запускает выходы Then в заданном порядке. Switch on Enum
+выбирает путь по значению перечисления. Do Once пропускает первый
+вызов и снова открывается через Reset. Gate управляет прохождением
+Enter к Exit через Open и Close. В For Loop First Index и Last Index
+включены, Loop Body получает Index, Completed срабатывает по окончании.
+В For Each Loop тело получает Array Element и Array Index. Для раннего
+завершения используйте вариант With Break. Полезно проверять длину
+массива через Length и индекс через Is Valid Index перед Get.
+
+В BP_HelpCounter после BeginPlay поставьте For Loop с First Index=0
+и Last Index=2. Преобразуйте Index в String и выводите из Loop Body.
+Подключите Completed к Print String со значением done. Лог покажет
+0, 1, 2, done. Длинные циклы делите на порции по кадрам или переносите
+вычисления в C++ (|unreal-async|).
+
+Практика диспетчера. Добавьте Event Dispatcher OnCountChanged с входом
+NewCount (Integer). В BP_HelpCounter после Set Count вызовите
+Call OnCountChanged и передайте Count. В другом Actor добавьте переменную
+Counter типа BP_HelpCounter Object Reference, включите Instance Editable
+и выберите экземпляр через пипетку в Details. Подпишитесь через Bind Event
+to OnCountChanged перед вызовом, например сделайте событие Increment у
+счётчика и вызывайте его из подписчика после Bind. Параметр NewCount
+в пользовательском событии подписчика содержит новое число.
+
+Compile Errors показывает узлы, требующие исправления. F9 на узле
+создаёт breakpoint. При PIE выберите экземпляр через Debug Filter,
+затем проверяйте значения пинов и стек. Узлы Delay и Async работают
+с отложенным продолжением. В обычной Blueprint Function используйте
+операции с немедленным завершением, а Delay выносите в Event Graph.
+
+См. |unreal-reflection|, |unreal-presentation|, |unreal-bp-index|,
+|unreal-bp-PrintString|, |unreal-bp-SetTimerByEvent|.
+
+==============================================================================
+РЕФЛЕКСИЯ И МАКРОСЫ                     *unreal-reflection* *unreal-рефлексия*
+
+UHT обрабатывает объявления UCLASS, USTRUCT, UENUM, UINTERFACE,
+UPROPERTY, UFUNCTION и генерирует служебный код. GENERATED_BODY()
+добавляет объявления, которые ожидает рефлексия. Обычные конструкции
+C++ остаются доступными внутри реализации. API-макрос модуля вида
+UEHELPDEMO_API управляет экспортом символов между модулями.
+
+Основные объявления и спецификаторы ~
+
+  UCLASS(Blueprintable)        разрешает создавать дочерние Blueprint
+  UCLASS(Abstract)             обозначает базовый класс для наследования
+  USTRUCT(BlueprintType)       разрешает использовать структуру как тип узла
+  UENUM(BlueprintType)          добавляет тип перечисления в Blueprint
+  UINTERFACE(BlueprintType)    публикует интерфейс; C++ методы описывает I-класс
+  UPROPERTY(EditAnywhere)      правка в defaults и в Details экземпляра
+  UPROPERTY(EditDefaultsOnly)  правка значения по умолчанию класса
+  UPROPERTY(VisibleAnywhere)   свойство видно в Details
+  BlueprintReadOnly            Blueprint может читать свойство
+  BlueprintReadWrite           Blueprint может читать и записывать
+  SaveGame                     флаг поля для архива, учитывающего ArIsSaveGame
+  Transient                    поле предназначено для временного состояния
+  ReplicatedUsing=OnRep_Health репликация с функцией уведомления на клиенте
+  UFUNCTION(BlueprintCallable) вызов из графа с пинами выполнения
+  UFUNCTION(BlueprintPure)     вызов в графе для получения значения
+  BlueprintImplementableEvent  реализация события в Blueprint
+  BlueprintNativeEvent         реализация C++ через суффикс _Implementation,
+                               доступная для переопределения в Blueprint
+  Server / Client / NetMulticast выбор получателя RPC; см. |unreal-replication|
+
+Пример фиксирует допустимый диапазон значения и сообщает результат:
+>cpp
+    // Добавьте в public секцию AHelpSpinner (HelpSpinner.h):
+    UFUNCTION(BlueprintCallable, Category="Demo")
+    void SetSpinSpeed(float RequestedSpeed);
+
+    UFUNCTION(BlueprintImplementableEvent, Category="Demo")
+    void OnSpinSpeedChanged(float NewSpeed);
+
+    // В HelpSpinner.cpp, после #include "HelpSpinner.h":
+    void AHelpSpinner::SetSpinSpeed(float RequestedSpeed)
+    {
+        DegreesPerSecond = FMath::Clamp(RequestedSpeed, 0.f, 360.f);
+        OnSpinSpeedChanged(DegreesPerSecond);
+    }
+<
+В дочернем Blueprint обработайте Event On Spin Speed Changed → Print
+String. Вызов Set Spin Speed с 450 напечатает 360. Blueprint использует
+объявление OnSpinSpeedChanged, а его тело генерирует UHT. После правок
+UCLASS/UPROPERTY/UFUNCTION выполните сборку с закрытым редактором.
+
+TEXT("строка") создаёт литерал нужного типа TCHAR. UE_LOG пишет в
+категорию лога. check проверяет инвариант с аварийным завершением в
+конфигурациях с включёнными проверками. ensure при сбое регистрирует
+диагностику и возвращает false. Обе проверки рассчитаны на ошибки
+программиста. Для ошибок ввода возвращайте bool, статус или nullptr.
+
+См. |unreal-api-UE_LOG|, |unreal-debug|, |unreal-core|, |unreal-objects|.
+
+USTRUCT, UENUM И МЕТАДАННЫЕ                     *unreal-ustruct* *unreal-uenum*
+
+Создайте Source/UeHelpDemo/Public/HelpTypes.h в кодовом проекте:
+>cpp
+    #pragma once
+    #include "CoreMinimal.h"
+    #include "HelpTypes.generated.h"
+
+    UENUM(BlueprintType)
+    enum class EHelpRank : uint8
+    {
+        Bronze UMETA(DisplayName="Bronze Rank"),
+        Silver UMETA(DisplayName="Silver Rank")
+    };
+
+    USTRUCT(BlueprintType)
+    struct FHelpScore
+    {
+        GENERATED_BODY()
+
+        UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="0"))
+        int32 Points = 0;
+
+        UPROPERTY(EditAnywhere, BlueprintReadWrite)
+        EHelpRank Rank = EHelpRank::Bronze;
+    };
+<
+После сборки добавьте в Blueprint переменную Help Score. Узлы Make
+Help Score и Break Help Score собирают и разбирают значение. При
+значениях по умолчанию Points=0 и Rank=Bronze Rank. UMETA меняет
+подпись пункта в редакторе. ClampMin ограничивает редактирование через
+интерфейс. Для данных из сети и C++ проверяйте Points в игровом коде.
+Время жизни FHelpScore определяется его владельцем как для C++ struct.
+
+UINTERFACE                                                      *unreal-uinterface*
+
+В HelpInteractable.h объявите U-класс для рефлексии и I-класс
+для вызова. Этот шаблон можно добавить в тот же кодовый проект:
+>cpp
+    #pragma once
+    #include "CoreMinimal.h"
+    #include "UObject/Interface.h"
+    #include "HelpInteractable.generated.h"
+
+    UINTERFACE(BlueprintType, Blueprintable)
+    class UHelpInteractable : public UInterface
+    {
+        GENERATED_BODY()
+    };
+
+    class IHelpInteractable
+    {
+        GENERATED_BODY()
+
+    public:
+        UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category="Demo")
+        void Interact(int32 PlayerIndex);
+    };
+<
+Добавьте HelpInteractable в Class Settings → Implemented Interfaces
+у BP_HelpCounter. Реализуйте Event Interact, подключите PlayerIndex
+к Print String через преобразование в строку. В другом Blueprint
+вызовите Interact (Message) на BP_HelpCounter с PlayerIndex=0.
+В журнале появится 0. C++ вызов для UObject* Target выглядит как
+IHelpInteractable::Execute_Interact(Target, 0) после проверки IsValid
+и Target->GetClass()->ImplementsInterface(UHelpInteractable::StaticClass()).
+Обычный Cast к I-интерфейсу не охватывает реализации только в Blueprint.
+
+==============================================================================
+ENHANCED INPUT                                    *unreal-input* *unreal-ввод*
+
+Включите Enhanced Input в Edit → Plugins. В .Build.cs добавьте
+EnhancedInput в зависимости (|unreal-layout|). В Project Settings →
+Input проверьте EnhancedPlayerInput и EnhancedInputComponent как классы
+ввода по умолчанию. Создайте Input Action IA_Move с Value Type Axis2D.
+В Input Mapping Context IMC_Demo сопоставьте D и A оси X, W и S оси Y.
+Для знака − используйте Negate, для перевода X в Y — Swizzle Input
+Axis Values (YXZ). Для A нужен Negate, W — Swizzle, S — оба модификатора.
+
+Укажите IMC_Demo у локального игрока. В Blueprint контроллера в BeginPlay
+после Is Local Controller получите Enhanced Input Local Player Subsystem
+своего контроллера и вызовите Add Mapping Context(IMC_Demo, Priority=0).
+В выбранном GameMode назначьте этот Player Controller Class.
+
+В вашем классе AHelpCharacter от ACharacter добавьте в заголовок после
+CoreMinimal.h объявление struct FInputActionValue; и class UInputAction;
+перед UCLASS. В protected добавьте:
+>cpp
+    UPROPERTY(EditDefaultsOnly, Category="Input")
+    TObjectPtr<UInputAction> MoveAction;
+
+    virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
+    void Move(const FInputActionValue& Value);
+<
+В HelpCharacter.cpp:
+>cpp
+    #include "HelpCharacter.h"
+    #include "EnhancedInputComponent.h"
+    #include "InputActionValue.h"
+    #include "GameFramework/Controller.h"
+    #include "Math/RotationMatrix.h"
+
+    void AHelpCharacter::SetupPlayerInputComponent(UInputComponent* Input)
+    {
+        Super::SetupPlayerInputComponent(Input);
+        auto* Enhanced = Cast<UEnhancedInputComponent>(Input);
+        if (Enhanced && MoveAction)
+        {
+            Enhanced->BindAction(MoveAction, ETriggerEvent::Triggered, this,
+                                 &AHelpCharacter::Move);
+        }
+    }
+
+    void AHelpCharacter::Move(const FInputActionValue& Value)
+    {
+        if (!Controller)
+        {
+            return;
+        }
+        const FVector2D Axes = Value.Get<FVector2D>();
+        const FRotator Facing(0.f, Controller->GetControlRotation().Yaw, 0.f);
+        const FRotationMatrix Basis(Facing);
+        AddMovementInput(Basis.GetUnitAxis(EAxis::X), Axes.Y);
+        AddMovementInput(Basis.GetUnitAxis(EAxis::Y), Axes.X);
+    }
+<
+В дочернем Blueprint назначьте IA_Move свойству Move Action, установите
+его как Default Pawn Class и запустите PIE. WASD перемещает персонажа
+по плоскости относительно yaw контроллера. Если нажатия пропали,
+проверьте владение Pawn, установленный IMC и фокус окна игры.
+
+Started — начало обработки действия, Triggered — срабатывание условия,
+Completed — завершение ранее сработавшего действия, Canceled — отмена до
+успешного завершения. Для одноразового нажатия настройте Pressed trigger
+или используйте подходящее событие вместо обработки каждого кадра.
+См. |unreal-api-UEnhancedInputComponent.BindAction| и |unreal-framework|.
+
+==============================================================================
+КОЛЛИЗИИ, ЛУЧ И КАМЕРА                      *unreal-collision* *unreal-коллизии*
+
+У компонента профиль коллизий задаёт Object Type, ответы каналам
+Block / Overlap / Ignore и режим Query Only / Physics Only / Query and
+Physics. Для overlap-событий обоим компонентам требуется Generate
+Overlap Events. Для запроса нужен ответ каналу трассировки и query
+collision на целевой геометрии.
+
+Поместите функцию в .cpp модуля и вызовите из Actor:
+>cpp
+    #include "CoreMinimal.h"
+    #include "Engine/World.h"
+    #include "GameFramework/Actor.h"
+
+    void TraceFromActor(AActor& Source)
+    {
+        UWorld* World = Source.GetWorld();
+        if (!World)
+        {
+            return;
+        }
+
+        const FVector Start = Source.GetActorLocation();
+        const FVector End = Start + Source.GetActorForwardVector() * 500.f;
+        FCollisionQueryParams Params;
+        Params.AddIgnoredActor(&Source);
+        FHitResult Hit;
+        if (World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params))
+        {
+            UE_LOG(LogTemp, Display, TEXT("Blocked by %s"), *GetNameSafe(Hit.GetActor()));
+        }
+    }
+<
+500 единиц обычно соответствуют 5 метрам. Если перед Actor поставить
+куб, блокирующий Visibility, лог покажет его имя. Если куб только
+перекрывает луч (Overlap), SingleByChannel продолжит поиск блокировки.
+Для подбора предмета через объём вместо луча применяйте sweep либо
+overlap. См. |unreal-api-UWorld.LineTraceSingleByChannel|.
+
+==============================================================================
+UMG, 2D, АНИМАЦИЯ И ЗВУК                     *unreal-presentation* *unreal-экран*
+
+UMG. Создайте Widget Blueprint WBP_HelpScore. В Designer положите
+TextBlock, включите Is Variable и задайте имя ScoreText. Добавьте
+функцию SetScore с Integer, преобразуйте вход в Text и подключите к
+SetText на ScoreText. В локальном PlayerController на BeginPlay:
+>
+    Is Local Controller → Create Widget (WBP_HelpScore, Owning Player = Self)
+                        → Add to Viewport → SetScore(20)
+<
+На HUD появится 20. Храните ссылку на Widget и при изменении счёта
+вызовите SetScore один раз. Для меню используйте Set Input Mode Game
+and UI и Show Mouse Cursor на PlayerController. При закрытии меню
+вызовите Remove from Parent и восстановите игровой режим ввода.
+Для C++ виджета добавьте UMG в зависимости и включите
+"Blueprint/UserWidget.h". См. |unreal-api-UUserWidget.AddToViewport|.
+
+Paper 2D. Включите плагин Paper 2D, импортируйте текстуру, создайте
+Sprite через Sprite Actions → Create Sprite. Перетащите Sprite в сцену.
+Установите CameraActor Projection Mode = Orthographic, подберите Ortho
+Width и активируйте камеру через Set View Target with Blend. Для движения
+в плоскости XZ включите Constrain to Plane у Character Movement и
+установите нормаль (0, 1, 0). Монтаж серии спрайтов в Flipbook даёт
+кадровую анимацию. На целевом устройстве отдельно проверьте масштаб,
+фильтрацию пиксельных текстур и коллизию спрайта.
+
+Animation Blueprint. Создайте Anim Blueprint для скелета персонажа.
+В Event Graph обновляйте Speed из длины горизонтальной Velocity,
+в Anim Graph добавьте State Machine Idle ↔ Run, переходы по Speed.
+Blend Space выбирает между анимациями непрерывно по параметру скорости.
+Animation Montage удобно запускать для удара или жеста. Воспроизведите
+анимацию на Pawn и проверьте смену позы при движении.
+
+Звук. Поместите Sound Wave в уровень или вызовите Play Sound at Location
+на событии столкновения. Для звука, который движется с Actor, добавьте
+UAudioComponent, передайте Sound и вызовите Play. Sound Attenuation
+определяет затухание по расстоянию. При двойном проигрывании в сети
+проверьте, где вызывается звук, см. |unreal-replication|.
+
+Рендеринг. У материала настройте Base Color, Roughness и Metallic.
+Для экземпляров с разными цветами создайте Material Instance с
+параметром Tint. У Static Mesh Component используйте Create Dynamic
+Material Instance и Set Vector Parameter Value для изменения Tint в игре.
+Lumen и Nanite проверяйте на целевой платформе и RHI. Для поиска
+тормозов сравните stat unit, stat gpu и трассу Unreal Insights.
+
+vim:tw=78:ft=help:norl:

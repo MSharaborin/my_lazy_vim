@@ -1,0 +1,547 @@
+Rust 1.100.0  |rust-help|  |rust-coverage|
+
+============================================================================
+*rust-api-module-core::sync*
+core::sync
+
+Содержимое модуля ~
+
+Synchronization primitives
+
+Модули ~
+
+|rust-api-module-core::sync::atomic|
+
+Atomic types
+
+Структуры ~
+
+|rust-api-core::sync::SyncView|
+
+SyncView provides mutable access, also referred to as exclusive access to
+the underlying value. However, it only permits immutable, or shared access
+to the underlying value when that value is Sync.
+
+|rust-api-core::marker::Sync|
+
+============================================================================
+*rust-api-core::sync::SyncView*
+core::sync::SyncView
+
+`SyncView` обеспечивает изменяемый доступ, также называемый эксклюзивным
+доступом к базовому значению.Однако он допускает неизменяемый или общий
+доступ к базовому значению только тогда, когда это значение `Sync`.
+
+Связанные элементы ~
+
+|rust-api-core::sync::SyncView::new|
+|rust-api-core::sync::SyncView::from_mut|
+|rust-api-core::sync::SyncView::from_pin_mut|
+|rust-api-core::sync::SyncView::as_pin_mut|
+|rust-api-core::sync::SyncView::as_pin_ref|
+|rust-api-core::sync::SyncView::into_inner|
+
+>
+    pub struct SyncView<T: ?Sized> { /* private fields */ }
+<
+
+ ⁇  Это ночной эксперимент API. (эксклюзив_wrapper # 98407)
+
+🔬This is a nightly-only experimental API. (exclusive_wrapper #98407)
+
+SyncView provides mutable access, also referred to as exclusive access to
+the underlying value. However, it only permits immutable, or shared access
+to the underlying value when that value is Sync.
+
+|rust-api-core::marker::Sync|
+
+While this may seem not very useful, it allows SyncView to unconditionally
+implement Sync. Indeed, the safety requirements of Sync state that for
+SyncView to be Sync, it must be sound to share across threads, that is, it
+must be sound for &SyncView to cross thread boundaries. By design, a
+&SyncView<T> for non-Sync T has no API whatsoever, making it useless, thus
+harmless, thus memory safe.
+
+Certain constructs like Futures can only be used with exclusive access, and
+are often Send but not Sync, so SyncView can be used as hint to the Rust
+compiler that something is Sync in practice.
+
+|rust-api-core::future::Future|  |rust-api-core::marker::Send|
+
+Примеры ~
+
+A non-Sync field prevents the wrapping struct from being Sync:
+
+ⓘ
+
+>
+    use std::sync::mpsc::{self, Receiver};
+    
+    struct Inbox {
+        name: &'static str,
+        receiver: Receiver<u32>,
+    }
+    
+    fn require_send<T: Send>() {}
+    fn require_send_sync<T: Send + Sync>() {}
+    
+    require_send::<Inbox>();      // compiled
+    require_send_sync::<Inbox>(); // compile-failed
+<
+
+SyncView makes the value Sync without stripping the struct of its
+functionality:
+
+ⓘ
+
+>
+    #![feature(exclusive_wrapper)]
+    
+    use std::sync::SyncView;
+    use std::sync::mpsc::{self, Receiver};
+    use std::thread;
+    
+    struct Inbox {
+        name: &'static str,
+        receiver: SyncView<Receiver<u32>>,
+    }
+    
+    impl Inbox {
+        fn name(&self) -> &'static str {
+            self.name
+        }
+    
+        fn recv(&mut self) -> u32 {
+            self.receiver.as_mut().recv().unwrap()
+        }
+    }
+    
+    let (sender, receiver) = mpsc::channel();
+    let mut inbox = Inbox { name: "jobs", receiver: SyncView::new(receiver) };
+    sender.send(42).unwrap();
+    drop(sender);
+    
+    thread::scope(|scope| {
+        let reader = scope.spawn(|| inbox.name());
+        assert_eq!(inbox.name(), "jobs");
+        assert_eq!(reader.join().unwrap(), "jobs");
+    });
+    
+    let message = thread::spawn(move || inbox.recv()).join().unwrap();
+    assert_eq!(message, 42);
+    println!("Shared Inbox across threads, then moved it to a worker and received 42");
+<
+
+Parallels with a mutex ~
+
+In some sense, SyncView can be thought of as a compile-time version of a
+mutex, as the borrow-checker guarantees that only one &mut can exist for any
+value. This is a parallel with the fact that & and &mut references together
+can be thought of as a compile-time version of a read-write lock.
+
+Реализации ~
+
+impl<T: Sized> SyncView<T> ~
+
+*rust-api-core::sync::SyncView::new*
+pub const fn new(t: T) -> Self ~
+
+ ⁇  Это ночной эксперимент API. (эксклюзив_wrapper # 98407)
+
+🔬This is a nightly-only experimental API. (exclusive_wrapper #98407)
+
+Wrap a value in an SyncView
+
+*rust-api-core::sync::SyncView::into_inner*
+pub const fn into_inner(self) -> T ~
+
+ ⁇  Это ночной эксперимент API. (эксклюзив_wrapper # 98407)
+
+🔬This is a nightly-only experimental API. (exclusive_wrapper #98407)
+
+Unwrap the value contained in the SyncView
+
+impl<T: ?Sized> SyncView<T> ~
+
+*rust-api-core::sync::SyncView::as_pin_mut*
+pub const fn as_pin_mut(self: Pin<&mut Self>) -> Pin<&mut T> ~
+
+ ⁇  Это ночной эксперимент API. (эксклюзив_wrapper # 98407)
+
+🔬This is a nightly-only experimental API. (exclusive_wrapper #98407)
+
+Gets pinned exclusive access to the underlying value.
+
+SyncView is considered to structurally pin the underlying value, which means
+unpinned SyncViews can produce unpinned access to the underlying value, but
+pinned SyncViews only produce pinned access to the underlying value.
+
+*rust-api-core::sync::SyncView::from_mut*
+pub const fn from_mut(r: &mut T) -> &mut SyncView<T> ⓘ ~
+
+ ⁇  Это ночной эксперимент API. (эксклюзив_wrapper # 98407)
+
+🔬This is a nightly-only experimental API. (exclusive_wrapper #98407)
+
+Build a mutable reference to an SyncView<T> from a mutable reference to a T.
+This allows you to skip building an SyncView with SyncView::new.
+
+*rust-api-core::sync::SyncView::from_pin_mut*
+pub const fn from_pin_mut(r: Pin<&mut T>) -> Pin<&mut SyncView<T>> ~
+
+ ⁇  Это ночной эксперимент API. (эксклюзив_wrapper # 98407)
+
+🔬This is a nightly-only experimental API. (exclusive_wrapper #98407)
+
+Build a pinned mutable reference to an SyncView<T> from a pinned mutable
+reference to a T. This allows you to skip building an SyncView with
+SyncView::new.
+
+impl<T: ?Sized + Sync> SyncView<T> ~
+
+*rust-api-core::sync::SyncView::as_pin_ref*
+pub const fn as_pin_ref(self: Pin<&Self>) -> Pin<&T> ~
+
+ ⁇  Это ночной эксперимент API. (эксклюзив_wrapper # 98407)
+
+🔬This is a nightly-only experimental API. (exclusive_wrapper #98407)
+
+Gets pinned shared access to the underlying value.
+
+SyncView is considered to structurally pin the underlying value, which means
+unpinned SyncViews can produce unpinned access to the underlying value, but
+pinned SyncViews only produce pinned access to the underlying value.
+
+Реализации трейтов ~
+
+impl<T> AsMut<T> for SyncView<T>where T: ?Sized, ~
+
+*rust-api-core::sync::SyncView::as_mut*
+fn as_mut(&mut self) -> &mut T ~
+
+Получает эксклюзивный доступ к базовой стоимости.
+
+Gets exclusive access to the underlying value.
+
+impl<T> AsRef<T> for SyncView<T>where T: Sync + ?Sized, ~
+
+*rust-api-core::sync::SyncView::as_ref*
+fn as_ref(&self) -> &T ~
+
+Получает общий доступ к базовой ценности.
+
+Gets shared access to the underlying value.
+
+impl<F, Args> AsyncFn<Args> for SyncView<F>where F: Sync + AsyncFn<Args>, Args: Tuple, ~
+
+*rust-api-core::sync::SyncView::async_call*
+extern "rust-call" fn async_call( &self, args: Args, ) -> Self::CallRefFuture<'_> ~
+
+Это ночной эксперимент API (async_fn_traits)
+
+🔬This is a nightly-only experimental API. (async_fn_traits)
+
+AsyncFn
+
+impl<F, Args> AsyncFnMut<Args> for SyncView<F>where F: AsyncFnMut<Args>, Args: Tuple, ~
+
+*rust-api-core::sync::SyncView::CallRefFuture*
+type CallRefFuture<'a> = <F as AsyncFnMut<Args>>::CallRefFuture<'a> where F: 'a ~
+
+Это ночной эксперимент API (async_fn_traits)
+
+🔬This is a nightly-only experimental API. (async_fn_traits)
+
+AsyncFnMut::async_call_mut
+
+AsyncFn::async_call
+
+*rust-api-core::sync::SyncView::async_call_mut*
+extern "rust-call" fn async_call_mut( &mut self, args: Args, ) -> Self::CallRefFuture<'_> ~
+
+Это ночной эксперимент API (async_fn_traits)
+
+🔬This is a nightly-only experimental API. (async_fn_traits)
+
+AsyncFnMut
+
+impl<F, Args> AsyncFnOnce<Args> for SyncView<F>where F: AsyncFnOnce<Args>, Args: Tuple, ~
+
+*rust-api-core::sync::SyncView::CallOnceFuture*
+type CallOnceFuture = <F as AsyncFnOnce<Args>>::CallOnceFuture ~
+
+Это ночной эксперимент API (async_fn_traits)
+
+🔬This is a nightly-only experimental API. (async_fn_traits)
+
+AsyncFnOnce::async_call_once
+
+*rust-api-core::sync::SyncView::Output*
+type Output = <F as AsyncFnOnce<Args>>::Output ~
+
+Это ночной эксперимент API (async_fn_traits)
+
+🔬This is a nightly-only experimental API. (async_fn_traits)
+
+*rust-api-core::sync::SyncView::async_call_once*
+extern "rust-call" fn async_call_once( self, args: Args, ) -> Self::CallOnceFuture ~
+
+Это ночной эксперимент API (async_fn_traits)
+
+🔬This is a nightly-only experimental API. (async_fn_traits)
+
+AsyncFnOnce
+
+impl<T> Clone for SyncView<T>where T: Sync + Clone, ~
+
+*rust-api-core::sync::SyncView::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-core::sync::SyncView::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self)where Self:, ~
+
+source
+
+Read more
+
+impl<T> Copy for SyncView<T>where T: Sync + Copy, ~
+
+impl<R, G> Coroutine<R> for SyncView<G>where G: Coroutine<R> + ?Sized, ~
+
+*rust-api-core::sync::SyncView::Yield*
+type Yield = <G as Coroutine<R>>::Yield ~
+
+ ⁇  Это ночной эксперимент API. (coroutine_trait # 43122)
+
+🔬This is a nightly-only experimental API. (coroutine_trait #43122)
+
+Read more
+
+*rust-api-core::sync::SyncView::Return*
+type Return = <G as Coroutine<R>>::Return ~
+
+ ⁇  Это ночной эксперимент API. (coroutine_trait # 43122)
+
+🔬This is a nightly-only experimental API. (coroutine_trait #43122)
+
+Read more
+
+*rust-api-core::sync::SyncView::resume*
+fn resume( self: Pin<&mut Self>, arg: R, ) -> CoroutineState<Self::Yield, Self::Return> ~
+
+ ⁇  Это ночной эксперимент API. (coroutine_trait # 43122)
+
+🔬This is a nightly-only experimental API. (coroutine_trait #43122)
+
+Read more
+
+impl<T: ?Sized> Debug for SyncView<T> ~
+
+*rust-api-core::sync::SyncView::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error> ~
+
+Read more
+
+impl<T> Default for SyncView<T>where T: Default, ~
+
+*rust-api-core::sync::SyncView::default*
+fn default() -> Self ~
+
+Read more
+
+impl<T> Eq for SyncView<T>where T: Sync + Eq + ?Sized, ~
+
+impl<F, Args> Fn<Args> for SyncView<F>where F: Sync + Fn<Args>, Args: Tuple, ~
+
+*rust-api-core::sync::SyncView::call*
+extern "rust-call" fn call(&self, args: Args) -> Self::Output ~
+
+Это ночной эксперимент API. (fn_traits # 29625)
+
+🔬This is a nightly-only experimental API. (fn_traits #29625)
+
+impl<F, Args> FnMut<Args> for SyncView<F>where F: FnMut<Args>, Args: Tuple, ~
+
+*rust-api-core::sync::SyncView::call_mut*
+extern "rust-call" fn call_mut(&mut self, args: Args) -> Self::Output ~
+
+Это ночной эксперимент API. (fn_traits # 29625)
+
+🔬This is a nightly-only experimental API. (fn_traits #29625)
+
+impl<F, Args> FnOnce<Args> for SyncView<F>where F: FnOnce<Args>, Args: Tuple, ~
+
+type Output = <F as FnOnce<Args>>::Output ~
+
+*rust-api-core::sync::SyncView::call_once*
+extern "rust-call" fn call_once(self, args: Args) -> Self::Output ~
+
+Это ночной эксперимент API. (fn_traits # 29625)
+
+🔬This is a nightly-only experimental API. (fn_traits #29625)
+
+impl<T> From<T> for SyncView<T> ~
+
+*rust-api-core::sync::SyncView::from*
+fn from(t: T) -> Self ~
+
+impl<T> Future for SyncView<T>where T: Future + ?Sized, ~
+
+type Output = <T as Future>::Output ~
+
+*rust-api-core::sync::SyncView::poll*
+fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> ~
+
+Read more
+
+impl<T> Hash for SyncView<T>where T: Sync + Hash + ?Sized, ~
+
+*rust-api-core::sync::SyncView::hash*
+fn hash<H: Hasher>(&self, state: &mut H) ~
+
+Hasher
+
+Read more
+
+*rust-api-core::sync::SyncView::hash_slice*
+1.3.0
+
+fn hash_slice<H: Hasher>(data: &[Self], state: &mut H)where Self: Sized, ~
+
+Hasher
+
+Read more
+
+impl<T> Ord for SyncView<T>where T: Sync + Ord + ?Sized, ~
+
+*rust-api-core::sync::SyncView::cmp*
+fn cmp(&self, other: &Self) -> Ordering ~
+
+Ordering
+
+self
+
+other
+
+Read more
+
+*rust-api-core::sync::SyncView::max*
+1.21.0 (const: unstable)
+
+fn max(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::sync::SyncView::min*
+1.21.0 (const: unstable)
+
+fn min(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::sync::SyncView::clamp*
+1.50.0 (const: unstable)
+
+fn clamp(self, min: Self, max: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::sync::SyncView::clamp_to*
+fn clamp_to<R>(self, range: R) -> Selfwhere Self: Sized, R: ClampBounds<Self>, ~
+
+ ⁇  Это ночной эксперимент API. (зажим_to # 147781)
+
+🔬This is a nightly-only experimental API. (clamp_to #147781)
+
+Read more
+
+impl<T, U> PartialEq<SyncView<U>> for SyncView<T>where T: Sync + PartialEq<U> + ?Sized, U: Sync + ?Sized, ~
+
+*rust-api-core::sync::SyncView::eq*
+fn eq(&self, other: &SyncView<U>) -> bool ~
+
+==
+
+Read more
+
+*rust-api-core::sync::SyncView::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+impl<T, U> PartialOrd<SyncView<U>> for SyncView<T>where T: Sync + PartialOrd<U> + ?Sized, U: Sync + ?Sized, ~
+
+*rust-api-core::sync::SyncView::partial_cmp*
+fn partial_cmp(&self, other: &SyncView<U>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+*rust-api-core::sync::SyncView::lt*
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+*rust-api-core::sync::SyncView::le*
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+*rust-api-core::sync::SyncView::gt*
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+*rust-api-core::sync::SyncView::ge*
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl<T> StructuralPartialEq for SyncView<T>where T: Sync + StructuralPartialEq + ?Sized, ~
+
+impl<T: ?Sized> Sync for SyncView<T> ~
+
+vim:tw=78:ft=help:norl:

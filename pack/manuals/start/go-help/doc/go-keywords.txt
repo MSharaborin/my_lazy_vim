@@ -1,0 +1,701 @@
+КЛЮЧЕВЫЕ СЛОВА                           *go-keywords* *go-ключевые-слова*
+
+В Go 25 зарезервированных слов. any, comparable, nil, true и false
+входят в |go-builtins|. init и main — обычные имена с особой ролью.
+Знак _ — пустой идентификатор. См. |go-spec-keywords| и |go-operators|.
+
+|go-keyword-break|  |go-keyword-case|  |go-keyword-chan|  |go-keyword-const|
+|go-keyword-continue|  |go-keyword-default|  |go-keyword-defer|
+|go-keyword-else|  |go-keyword-fallthrough|  |go-keyword-for|
+|go-keyword-func|  |go-keyword-go|  |go-keyword-goto|  |go-keyword-if|
+|go-keyword-import|  |go-keyword-interface|  |go-keyword-map|
+|go-keyword-package|  |go-keyword-range|  |go-keyword-return|
+|go-keyword-select|  |go-keyword-struct|  |go-keyword-switch|
+|go-keyword-type|  |go-keyword-var|
+
+============================================================================
+break  *go-keyword-break*
+
+Завершает ближайший for, switch или select. break Label завершает вложение с
+указанной меткой. Метка должна принадлежать внешнему for, switch или select.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+    outer:
+        for i := range 3 {
+            switch i {
+            case 0:
+                break
+            case 1:
+                break outer
+            }
+            fmt.Println(i)
+        }
+    }
+<
+Результат ~
+  0
+
+============================================================================
+case  *go-keyword-case*
+
+В switch по выражению перечисляет сравниваемые значения. В type switch
+перечисляет типы. В select задаёт отправку или получение по каналу.
+Сопоставления без fallthrough завершают switch после ветки.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+        switch 42 {
+        case 40, 42:
+            fmt.Println("выражение")
+        }
+        var v any = 42
+        switch v.(type) {
+        case int:
+            fmt.Println("тип")
+        }
+        ch := make(chan int, 1)
+        select {
+        case ch <- 42:
+            fmt.Println(<-ch)
+        }
+    }
+<
+Результат ~
+  выражение
+  тип
+  42
+
+============================================================================
+chan  *go-keyword-chan*
+
+Тип двустороннего канала записывается chan T. <-chan T только для получения,
+chan<- T только для отправки. Типы направления позволяют ограничить операции
+вызываемого кода.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+        ch := make(chan int, 1)
+        var out chan<- int = ch
+        var in <-chan int = ch
+        out <- 42
+        fmt.Println(<-in)
+    }
+<
+Результат ~
+  42
+
+============================================================================
+const  *go-keyword-const*
+
+Объявляет константу, вычисляемую на этапе компиляции. Тип можно указать
+явно. В группе const непервое пустое выражение повторяет предыдущее. iota
+отражает номер строки спецификации в группе.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+        const (
+            a = 40 + iota
+            b
+            c
+        )
+        fmt.Println(a, b, c)
+    }
+<
+Результат ~
+  40 41 42
+
+============================================================================
+continue  *go-keyword-continue*
+
+Переходит к следующей итерации ближайшего for. Форма continue Label
+относится к помеченному внешнему циклу.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+    outer:
+        for a := range 3 {
+            for b := range 2 {
+                if b == 0 {
+                    continue
+                }
+                if a == 1 {
+                    continue outer
+                }
+                fmt.Println(a, b)
+            }
+        }
+    }
+<
+Результат ~
+  0 1
+  2 1
+
+============================================================================
+default  *go-keyword-default*
+
+В switch выбирает ветку, если нет совпадений. В select выполняется, если
+отправка и получение ни по одной ветке сейчас не готовы. У каждого switch
+или select может быть одна default.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+        switch 42 {
+        case 0:
+            fmt.Println("ноль")
+        default:
+            fmt.Println("есть число")
+        }
+        ch := make(chan int)
+        select {
+        case <-ch:
+            fmt.Println("данные")
+        default:
+            fmt.Println("пусто")
+        }
+    }
+<
+Результат ~
+  есть число
+  пусто
+
+============================================================================
+defer  *go-keyword-defer*
+
+Откладывает вызов до возврата из окружающей функции или до раскрутки её
+стека при panic. Аргументы вычисляются сразу. Несколько вызовов выполняются
+в обратном порядке.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+        n := 40
+        defer fmt.Println(n)
+        n++
+        defer func() { fmt.Println(n) }()
+        n++
+    }
+<
+Результат ~
+  42
+  40
+
+============================================================================
+else  *go-keyword-else*
+
+Выполняет альтернативный блок if либо продолжает цепочку через else if.
+После } разместите else на той же строке во избежание автоподстановки точки
+с запятой.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+        if n := -1; n > 0 {
+            fmt.Println("плюс")
+        } else if n == 0 {
+            fmt.Println("ноль")
+        } else {
+            fmt.Println("минус")
+        }
+    }
+<
+Результат ~
+  минус
+
+============================================================================
+fallthrough  *go-keyword-fallthrough*
+
+В switch по выражению без дальнейшей проверки передаёт управление в
+следующую ветку. Допустим как последняя непустая инструкция ветки с
+преемником. В type switch использовать нельзя.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+        switch 1 {
+        case 1:
+            fmt.Println("первая")
+            fallthrough
+        case 2:
+            fmt.Println("следующая")
+        }
+    }
+<
+Результат ~
+  первая
+  следующая
+
+============================================================================
+for  *go-keyword-for*
+
+Цикл без условия, с условием, с начальной инструкцией, условием и шагом либо
+с range. В последней форме источник может быть коллекцией, строкой, каналом,
+целым или функцией итератора.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+        i := 0
+        for {
+            if i == 2 {
+                break
+            }
+            i++
+        }
+        for i < 3 {
+            i++
+        }
+        for n := 0; n < i; n++ {
+            fmt.Print(n)
+        }
+        fmt.Println()
+        for n := range i {
+            fmt.Print(n)
+        }
+        fmt.Println()
+    }
+<
+Результат ~
+  012
+  012
+
+============================================================================
+func  *go-keyword-func*
+
+Задаёт объявление функции и метода, литерал функции или тип функции.
+Параметры, результаты и получатель определяют правила вызова. Обобщённые
+функции и методы описаны в спецификации.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func double(n int) int { return n * 2 }
+
+    type Count int
+
+    func (c Count) Value() int { return int(c) }
+
+    func main() {
+        var f func(int) int = double
+        g := func(n int) int { return n + 1 }
+        fmt.Println(g(f(20)), Count(42).Value())
+    }
+<
+Результат ~
+  41 42
+
+============================================================================
+go  *go-keyword-go*
+
+Запускает вызов в новой горутине. Функция и аргументы вычисляются в
+вызывающей горутине. Возвращённые значения отбрасываются. Завершение main
+прекращает процесс, поэтому для ожидания нужна синхронизация.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+        done := make(chan int)
+        go func(n int) { done <- n * 2 }(21)
+        fmt.Println(<-done)
+    }
+<
+Результат ~
+  42
+
+============================================================================
+goto  *go-keyword-goto*
+
+Безусловно переходит к метке внутри той же функции. Нельзя перепрыгивать
+объявление в область видимости ещё не существующей переменной или входить в
+закрытый блок.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+        n := 0
+    again:
+        n++
+        if n < 2 {
+            goto again
+        }
+        fmt.Println(n)
+    }
+<
+Результат ~
+  2
+
+============================================================================
+if  *go-keyword-if*
+
+Использует условие типа bool. Допускает простую инструкцию перед условием,
+например объявление err. Объявленное имя доступно в ветках и исчезает после
+if.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+        if n := 42; n > 0 {
+            fmt.Println(n)
+        }
+    }
+<
+Результат ~
+  42
+
+============================================================================
+import  *go-keyword-import*
+
+Импортирует пакет по строковому пути. Можно дать локальное имя. Импорт с _
+выполняет инициализацию без имени. Импорт с . вводит экспортированные имена
+в файл, поэтому подходит для редких случаев. import "C" включает cgo.
+Пример с C — в |go-interop|.
+>
+    package main
+
+    import (
+        _ "embed"
+        p "fmt"
+        . "strings"
+    )
+
+    func main() {
+        p.Println(ToUpper("Go"))
+    }
+<
+Результат ~
+  GO
+
+============================================================================
+interface  *go-keyword-interface*
+
+Задаёт набор методов интерфейса или множество типов для обобщённого
+ограничения. Тип реализует обычный интерфейс неявно. Интерфейсы с элементами
+вроде ~int используются как ограничения.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    type Text interface{ String() string }
+    type Label string
+
+    func (s Label) String() string          { return string(s) }
+    func double[T interface{ ~int }](n T) T { return n * 2 }
+
+    func main() {
+        var x Text = Label("ok")
+        fmt.Println(x.String(), double(21))
+    }
+<
+Результат ~
+  ok 42
+
+============================================================================
+map  *go-keyword-map*
+
+map[K]V связывает ключи K со значениями V. Ключ сравним через ==. Чтение
+отсутствующего ключа даёт нулевое значение, а форма v, ok сообщает наличие.
+Запись в nil map паникует.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+        m := map[string]int{"a": 42}
+        v, ok := m["a"]
+        fmt.Println(v, ok, m["missing"])
+    }
+<
+Результат ~
+  42 true 0
+
+============================================================================
+package  *go-keyword-package*
+
+Первая декларация файла определяет имя пакета. Для запуска как программы
+нужен package main и func main. Остальные файлы одного пакета обычно
+находятся в одном каталоге.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+        fmt.Println("исполняемый пакет")
+    }
+<
+Результат ~
+  исполняемый пакет
+
+============================================================================
+range  *go-keyword-range*
+
+Задаёт for для обхода массива, указателя на массив, среза, строки, map,
+канала, целого или функции итератора. Число переменных зависит от источника.
+:= создаёт переменные итерации. = использует существующие.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+        for i, v := range &[1]int{42} {
+            fmt.Println(i, v)
+        }
+        for k := range map[int]int{42: 1} {
+            fmt.Println(k)
+        }
+        for _, r := range "я" {
+            fmt.Printf("%U\n", r)
+        }
+        ch := make(chan int, 1)
+        ch <- 42
+        close(ch)
+        for v := range ch {
+            fmt.Println(v)
+        }
+        for i := range 1 {
+            fmt.Println(i)
+        }
+        seq := func(yield func(int) bool) { yield(42) }
+        for v := range seq {
+            fmt.Println(v)
+        }
+    }
+<
+Результат ~
+  0 42
+  42
+  U+044F
+  42
+  0
+  42
+
+============================================================================
+return  *go-keyword-return*
+
+Завершает функцию, возвращая значения объявленных типов. В функции с
+именованным результатом пустой return возвращает текущее значение
+результата. defer выполняется до передачи результата вызывающему.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func value() (n int) {
+        defer func() { n++ }()
+        n = 41
+        return
+    }
+
+    func main() {
+        fmt.Println(value())
+    }
+<
+Результат ~
+  42
+
+============================================================================
+select  *go-keyword-select*
+
+Ожидает готовую отправку либо получение. Если готово несколько веток, выбор
+псевдослучайный с равной вероятностью. Если есть default, при отсутствии
+готовых операций выполняет его. Пустой select блокируется.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+        ch := make(chan int, 1)
+        ch <- 42
+        select {
+        case n := <-ch:
+            fmt.Println(n)
+        default:
+            fmt.Println("пусто")
+        }
+    }
+<
+Результат ~
+  42
+
+============================================================================
+struct  *go-keyword-struct*
+
+Объявляет тип записи. Поля могут иметь имена, теги или быть встроены.
+Составной литерал и селектор используют имена полей. Методы объявляются
+отдельно.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+        value := struct{ Score int }{Score: 42}
+        fmt.Println(value.Score)
+    }
+<
+Результат ~
+  42
+
+============================================================================
+switch  *go-keyword-switch*
+
+Выражение switch сравнивается с case. При отсутствии выражения проверяется
+true. type switch выбирает ветку по динамическому типу интерфейса. При
+необходимости добавьте начальную инструкцию.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+        switch n := 42; n {
+        case 42:
+            fmt.Println("число")
+        }
+        switch {
+        case true:
+            fmt.Println("условие")
+        }
+        var x any = "Go"
+        switch v := x.(type) {
+        case string:
+            fmt.Println(v)
+        }
+    }
+<
+Результат ~
+  число
+  условие
+  Go
+
+============================================================================
+type  *go-keyword-type*
+
+В объявлении вводит определённый тип или псевдоним через =. В type switch
+форма x.(type) определяет сопоставление по динамическому типу.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+        type Count int
+        type Alias = Count
+        var x any = Alias(42)
+        switch v := x.(type) {
+        case Count:
+            fmt.Println(v)
+        }
+    }
+<
+Результат ~
+  42
+
+============================================================================
+var  *go-keyword-var*
+
+Объявляет переменные в пакете или функции. Без выражения начальное значение
+нулевое. Если есть выражение, тип можно вывести. var (...) объединяет
+декларации.
+>
+    package main
+
+    import (
+        "fmt"
+    )
+
+    func main() {
+        var (
+            zero   int
+            answer = 42
+        )
+        fmt.Println(zero, answer)
+    }
+<
+Результат ~
+  0 42
+
+vim:tw=78:ft=help:norl:

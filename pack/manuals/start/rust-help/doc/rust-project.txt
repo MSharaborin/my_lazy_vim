@@ -1,0 +1,232 @@
+АРГУМЕНТЫ И ТЕРМИНАЛ                          *rust-cli* *rust-аргументы*
+                                                        *rust-терминал*
+
+  env::args() — параметры как String. На Unix некорректный UTF-8
+      приводит к панике при обходе. env::args_os() сохраняет формат ОС.
+  env::args_os().skip(1) — параметры без имени программы.
+  stdin().read_line(&mut line) — дописать данные до конца строки.
+      Возвращает число байтов. 0 означает EOF.
+  stdout().is_terminal() — определить, подключён ли терминал.
+  eprintln!(...) — вывести сообщение в stderr.
+
+При запуске ./main 41 программа выводит 42. ./main x выводит подсказку
+в stderr и завершает работу с ненулевым кодом.
+>
+    use std::env;
+    use std::process::ExitCode;
+
+    fn main() -> ExitCode {
+        let mut args = env::args_os().skip(1);
+        let number = args.next()
+            .and_then(|arg| arg.to_str()?.parse::<i32>().ok())
+            .and_then(|n| n.checked_add(1));
+        match (number, args.next()) {
+            (Some(value), None) => {
+                println!("{value}");
+                ExitCode::SUCCESS
+            }
+            _ => {
+                eprintln!("ожидалось одно целое число с допустимым диапазоном");
+                ExitCode::FAILURE
+            }
+        }
+    }
+<
+См. |rust-api-std::env::args_os|, |rust-api-std::io::Stdin::read_line|,
+|rust-api-std::io::IsTerminal| и |rust-api-std::process::ExitCode|.
+
+CARGO, CRATE И МОДУЛИ                                *rust-project* *rust-cargo*
+                                                          *rust-проект*
+
+  cargo new greeting --edition 2024 — создать пакет с Cargo.toml и
+      исполняемым crate в src/main.rs. Выполняйте команды из greeting.
+  cargo check --offline — проверить типы без сборки исполняемого файла.
+  cargo run --offline — собрать и запустить программу.
+  cargo build --release --offline — собрать оптимизированную версию.
+  mod greeting; — подключить модуль из src/greeting.rs.
+  pub fn name(...) — сделать функцию видимой по правилам модуля.
+
+Замените src/main.rs на следующий файл.
+>
+    mod greeting;
+
+    fn main() {
+        println!("{}", greeting::hello("мир"));
+    }
+<
+Сохраните в src/greeting.rs.
+>
+    pub fn hello(name: &str) -> String {
+        format!("Привет, {name}!")
+    }
+
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn greeting() {
+            assert_eq!(super::hello("Аня"), "Привет, Аня!");
+        }
+    }
+<
+cargo run --offline выведет «Привет, мир!». Библиотечный crate можно
+начать с cargo new --lib, его корень — src/lib.rs. Общие настройки
+зависимостей задаются в Cargo.toml. Cargo.lock фиксирует разрешённые версии.
+См. |rust-keyword-mod|, |rust-keyword-pub| и |rust-doc-cargo|.
+
+ТЕСТЫ И ОТЛАДКА                                *rust-testing* *rust-тесты*
+                                                        *rust-отладка*
+
+  cargo test --offline — запустить тесты в Cargo-проекте.
+  cargo test --offline greeting -- --nocapture — фильтр по имени и вывод.
+  assert_eq!(left, right) — проверить равенство в тесте.
+  dbg!(&value) — вывести файл, строку, выражение и значение в stderr.
+  RUST_BACKTRACE=1 cargo test --offline — трассировка паники в Unix.
+  rust-lldb target/debug/greeting — открыть бинарный файл в LLDB на macOS,
+      если доступен LLDB. Установите breakpoint set -n greeting::main,
+      затем run. next шагает по строкам, frame variable показывает значения.
+
+В проекте из |rust-project| выполните cargo test --offline. Тест greeting
+должен пройти. Следующий пример запускается отдельно и показывает,
+где вычислено 42. println! пишет значение 42 в stdout.
+>
+    fn main() {
+        let value = 6 * 7;
+        dbg!(&value);
+        println!("{value}");
+    }
+<
+См. |rust-api-std::dbg|, |rust-api-std::assert_eq| и |rust-doc-book|.
+
+JSON                                                          *rust-json*
+
+В стандартной библиотеке JSON-парсера нет. В Cargo обычно используют
+serde для преобразования структур и serde_json для формата JSON.
+Для разбора в Value достаточно serde_json в Cargo.toml. Для разбора
+в собственную структуру добавьте serde с возможностью derive.
+Если зависимости уже в кеше, подходит cargo run --offline.
+>
+    use serde_json::{Value, json};
+
+    fn main() -> serde_json::Result<()> {
+        let input = r#"{"name":"Аня","scores":[2,3]}"#;
+        let value: Value = serde_json::from_str(input)?;
+        let response = json!({"name": value["name"], "ok": true});
+        println!("{}", serde_json::to_string(&response)?);
+        Ok(())
+    }
+<
+Укажите serde_json = "1" в [dependencies]. Вывод содержит поля
+"name":"Аня" и "ok":true. from_str возвращает ошибку при неверном JSON.
+При работе с файлом используются File и BufReader, а serde_json
+предоставляет from_reader и to_writer_pretty. См. |rust-files|.
+
+ХРАНЕНИЕ ДАННЫХ                                   *rust-databases* *rust-базы*
+
+  |rust-sqlite|         Локальный файл или временная база в памяти
+  |rust-postgresql|     SQL с позиционным параметром
+  |rust-mongodb|        Поиск документа по BSON-фильтру
+  |rust-elasticsearch|  Поиск по текстовому полю
+
+SQLITE                                                        *rust-sqlite*
+
+Эти клиенты подключаются через Cargo. Для офлайн-сборки нужны зависимости
+в кеше. В SQLite пример ниже использует только память. Добавьте в
+Cargo.toml зависимость rusqlite с возможностью bundled, если нужна сборка
+SQLite вместе с проектом. Внешние базы требуют запущенного сервиса.
+
+>
+    use rusqlite::{Connection, Result, params};
+
+    fn main() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        db.execute("CREATE TABLE notes (body TEXT NOT NULL)", [])?;
+        db.execute("INSERT INTO notes VALUES (?1)", params!["привет"])?;
+        let text: String = db.query_row(
+            "SELECT body FROM notes", [], |row| row.get(0)
+        )?;
+        println!("{text}"); // привет
+        Ok(())
+    }
+<
+Для PostgreSQL передавайте параметры запроса отдельно от текста SQL.
+MongoDB принимает фильтр в виде BSON-документа. Elasticsearch использует
+запросы в JSON и возвращает совпадения в hits. Для сетевого клиента
+задавайте тайм-аут и обрабатывайте Result. См. |rust-errors|, |rust-json|.
+
+POSTGRESQL                                      *rust-postgresql* *rust-постгрес*
+
+В [dependencies] укажите postgres = "0.19". Программа читает параметры
+подключения из PG_DSN. Для локального сервера используйте параметры
+своей роли и базы. В этом варианте NoTls подходит для локального
+подключения без TLS. Запрос возвращает одну строку с 42.
+>
+    use postgres::{Client, NoTls};
+
+    fn main() -> Result<(), Box<dyn std::error::Error>> {
+        let dsn = std::env::var("PG_DSN")?;
+        let mut db = Client::connect(&dsn, NoTls)?;
+        let row = db.query_one("SELECT $1::int + 2 AS total", &[&40_i32])?;
+        let total: i32 = row.try_get("total")?;
+        println!("{total}"); // 42
+        Ok(())
+    }
+<
+query_one возвращает Err, если получено меньше или больше одной строки.
+try_get возвращает ошибку при неверном имени столбца или несовместимом типе.
+
+MONGODB                                                        *rust-mongodb*
+
+В [dependencies] укажите mongodb = { version = "3", features = ["sync"] }.
+Передайте строку подключения к тестовому серверу в MONGO_URI. Запрос
+ищет в demo.notes документ с topic = "rust". Вывод — поле title или
+«совпадений нет». Сервер должен разрешать чтение этой коллекции.
+>
+    use mongodb::{bson::{Document, doc}, sync::Client};
+
+    fn main() -> Result<(), Box<dyn std::error::Error>> {
+        let client = Client::with_uri_str(std::env::var("MONGO_URI")?)?;
+        let notes = client.database("demo").collection::<Document>("notes");
+        let found = notes.find_one(doc! { "topic": "rust" }).run()?;
+        match found {
+            Some(note) => println!("{}", note.get_str("title")?),
+            None => println!("совпадений нет"),
+        }
+        Ok(())
+    }
+<
+find_one().run() возвращает Result<Option<Document>>. Различайте отсутствие
+записи и ошибку соединения. get_str возвращает ошибку для отсутствующего
+поля или значения другого типа.
+
+ELASTICSEARCH                                             *rust-elasticsearch*
+
+В Cargo.toml нужны serde_json = "1", tokio с возможностями macros и rt,
+и выпуск elasticsearch, совместимый с установленным сервером.
+Передайте адрес локального тестового сервера в ES_URL. Для защищённого
+сервера настройте TLS и аутентификацию в Transport. Поиск по индексу
+notes выведет до трёх найденных документов.
+>
+    use elasticsearch::{Elasticsearch, SearchParts, http::transport::Transport};
+    use serde_json::{Value, json};
+
+    #[tokio::main(flavor = "current_thread")]
+    async fn main() -> Result<(), Box<dyn std::error::Error>> {
+        let endpoint = std::env::var("ES_URL")?;
+        let client = Elasticsearch::new(Transport::single_node(&endpoint)?);
+        let payload = json!({ "query": { "match": { "body": "rust" } } });
+        let response = client.search(SearchParts::Index(&["notes"]))
+            .size(3).body(payload).send().await?;
+        let documents = response.error_for_status_code()?.json::<Value>().await?;
+        if let Some(hits) = documents["hits"]["hits"].as_array() {
+            for hit in hits {
+                println!("{}", hit["_source"]);
+            }
+        }
+        Ok(())
+    }
+<
+send().await обрабатывает ошибки доставки запроса, а
+error_for_status_code() проверяет статус HTTP. При пустой выдаче цикл
+ничего не печатает. См. |rust-json| и |rust-async|.
+
+vim:tw=78:ft=help:norl:

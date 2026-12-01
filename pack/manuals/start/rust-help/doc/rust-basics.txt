@@ -1,0 +1,281 @@
+ПЕРВАЯ ПРОГРАММА                                   *rust-start* *rust-запуск*
+
+Сохраните как main.rs и выполните rustc --edition 2024 main.rs.
+Запустите ./main на Unix или .\main.exe в PowerShell.
+>
+    fn main() {
+        let name = "Rust";
+        println!("Привет, {name}!");
+    }
+<
+Вывод — «Привет, Rust!». fn main — точка входа исполняемого файла.
+println! — макрос форматирования и вывода строки. Для проекта с модулями
+и тестами воспользуйтесь |rust-project|.
+
+ТИПЫ И ПРЕОБРАЗОВАНИЯ                               *rust-values* *rust-типы*
+
+  let n: i32 = -10; — целое со знаком и фиксированной разрядностью.
+  let n: usize = items.len(); — целое размером с указатель, для индексов.
+  f64 — число с плавающей точкой. bool — true или false.
+  (a, b) — кортеж. [x; n] — массив из n элементов одинакового типа.
+  &a[i..j] — срез. Правая граница j исключается.
+  T::try_from(x) — проверяемое преобразование с Result.
+  n.checked_add(m) — Some при успехе, None при переполнении.
+>
+    fn main() -> Result<(), Box<dyn std::error::Error>> {
+        let small = u8::try_from(42_u16)?;
+        assert!(u8::try_from(300_u16).is_err());
+        let tuple = (true, 1.5_f64);
+        let list = [1, 2, 3, 4];
+        println!("{small} {} {:?}", tuple.0, &list[1..3]); // 42 true [2, 3]
+        println!("{:?}", u8::MAX.checked_add(1));           // None
+        Ok(())
+    }
+<
+as применяет правила конкретного преобразования, например сужение целого
+отбрасывает старшие биты. Для арифметики с заданным поведением используйте
+checked_*, saturating_* или wrapping_*. См. |rust-api-std::convert::TryFrom|,
+|rust-api-std::u8| и |rust-operators|.
+
+НЕВОЗВРАЩАЮЩЕЕСЯ ВЫРАЖЕНИЕ                       *rust-never* *rust-тип-never*
+
+  fn stop() -> ! — функция без обычного возврата. Она может паниковать,
+      завершить процесс или вечно продолжать вычисление.
+  ! — тип без допустимых значений. Расходящаяся ветка может стоять там,
+      где другая ветка даёт значение другого типа.
+>
+    fn stop() -> ! {
+        panic!("нет значения");
+    }
+
+    fn main() {
+        let input = Some(42);
+        let value = match input {
+            Some(n) => n,
+            None => stop(),
+        };
+        println!("{value}"); // 42
+    }
+<
+В 1.100.0 тип ! стабилен и в позициях вроде Result<T, !>. В этом примере
+stop() не вызывается. Для восстанавливаемой ошибки используйте Result.
+См. |rust-doc-reference-types-never| и |rust-errors|.
+
+UTF-8, СТРОКИ И БАЙТЫ                              *rust-strings* *rust-строки*
+
+  String::from(text) — создать изменяемую строку с собственным буфером.
+  &str — заимствованный срез UTF-8. s.len() — длина в байтах.
+  s.chars() — итератор по значениям Unicode. s.as_bytes() — &[u8].
+  s.get(a..b) — срез по байтам с проверкой границ UTF-8 и длины.
+  s.split(sep) — итератор частей. s.trim() — срез без пробелов по краям.
+>
+    fn main() {
+        let mut text = String::from("ко");
+        text.push('т');
+        println!("{} {}", text.len(), text.chars().count()); // 6 3
+        println!("{:?}", text.get(1..3));                     // None
+        println!("{:?}", text.get(..2));                      // Some("к")
+        let words: Vec<_> = " яблоко, груша ".split(',').map(str::trim).collect();
+        println!("{}", words.join(" и "));                    // яблоко и груша
+    }
+<
+Индекс одиночного символа для String и str не поддерживается. Число char
+может отличаться от числа видимых символов. Для разбора байтов используйте
+String::from_utf8(bytes) либо str::from_utf8(&bytes). При ошибке обе функции
+возвращают Result::Err. См. |rust-api-std::string::String|, |rust-api-std::str|.
+
+КОЛЛЕКЦИИ                                  *rust-collections* *rust-коллекции*
+
+  Vec::push(x) — добавить значение. get(i) — Option<&T> вместо паники.
+  HashMap::entry(key).or_insert(default) — получить ссылку на значение.
+  HashSet::insert(x) — добавить элемент и сообщить, был ли он новым.
+  BTreeMap — обход в порядке ключей. VecDeque — очередь с двумя концами.
+>
+    use std::collections::{HashMap, HashSet};
+
+    fn main() {
+        let mut names = vec!["Аня", "Борис"];
+        names.push("Аня");
+        let mut counts = HashMap::new();
+        for &name in &names {
+            *counts.entry(name).or_insert(0) += 1;
+        }
+        let unique: HashSet<_> = names.iter().copied().collect();
+        println!("{} {} {:?}", counts["Аня"], unique.len(), names.get(4));
+    }
+<
+Вывод — «2 2 None». Порядок обхода HashMap и HashSet не задан. Индексация
+Vec или HashMap может паниковать при отсутствии элемента.
+См. |rust-api-std::vec::Vec|, |rust-api-std::collections::HashMap|,
+|rust-api-std::collections::HashSet|, |rust-api-std::collections::BTreeMap|.
+
+ЦИКЛЫ И ИТЕРАТОРЫ                            *rust-iterators* *rust-итераторы*
+
+  for x in &values — перебрать ссылки. for x in values — вызвать IntoIterator.
+  iter() — читать через ссылки. iter_mut() — получить изменяемые ссылки.
+  map(f), filter(p) — ленивые преобразования. collect() собирает результат.
+  enumerate() — пары (индекс, элемент). zip(other) — пары до конца короткого.
+>
+    fn main() {
+        let mut values = vec![2, 3, 4];
+        for x in &mut values {
+            *x *= 2;
+        }
+        let result: Vec<_> = values.iter().copied().filter(|x| *x > 4).collect();
+        println!("{result:?}"); // [6, 8]
+    }
+<
+Параметр x в замыкании filter — ссылка на элемент итератора.
+См. |rust-api-std::iter::Iterator|, |rust-keyword-for|, |rust-operators|.
+
+ВЛАДЕНИЕ И ЗАИМСТВОВАНИЕ                      *rust-ownership* *rust-владение*
+
+  let b = a; — переместить значение для типов без Copy, например String.
+  a.clone() — явно вызвать Clone. Стоимость зависит от типа.
+  &x — совместное заимствование. &mut x — исключительное заимствование.
+  Передайте &T для чтения и &mut T для изменения по месту.
+>
+    fn append_label(value: &mut String) {
+        value.push_str("!");
+    }
+
+    fn main() {
+        let a = String::from("Привет");
+        let mut b = a;
+        let prefix = &b[..2]; // первый символ занимает два байта
+        println!("{prefix}");
+        append_label(&mut b);
+        println!("{b}");
+    }
+<
+Вывод — «П» и «Привет!». После перемещения обращаться к a нельзя.
+Заимствование prefix заканчивается после последнего использования.
+См. |rust-doc-book-ch04-01-what-is-ownership| и |rust-lifetimes|.
+
+ВРЕМЯ ЖИЗНИ                                      *rust-lifetimes* *rust-ссылки*
+
+  fn pick<'a>(a: &'a str, b: &'a str, left: bool) -> &'a str
+      Связать время жизни результата с обоими входами. Возвращённая
+      ссылка действительна, пока действуют необходимые заимствования.
+  &'static str — срез, действительный весь срок работы программы.
+>
+    fn pick<'a>(a: &'a str, b: &'a str, left: bool) -> &'a str {
+        if left { a } else { b }
+    }
+
+    fn main() {
+        let name = String::from("Аня");
+        println!("{}", pick(&name, "Гость", true)); // Аня
+    }
+<
+Аннотация не продлевает жизнь значения. Если результат создаётся внутри
+функции, часто нужно вернуть принадлежащий вызывающему String.
+См. |rust-doc-reference-lifetime-elision| и |rust-keyword-'static|.
+
+СТРУКТУРЫ И ПЕРЕЧИСЛЕНИЯ                         *rust-data* *rust-структуры*
+                                                         *rust-перечисления*
+
+  struct Name { field: T } — запись с именованными полями.
+  enum Name { Unit, Pair(i32, i32) } — варианты с разными полями.
+  impl Name { fn method(&self) ... } — добавить методы.
+  match value { pattern => expr, ... } — исчерпывающее сопоставление.
+>
+    struct Point { x: i32, y: i32 }
+
+    impl Point {
+        fn sum(&self) -> i32 { self.x + self.y }
+    }
+
+    enum Action { Print(Point), Stop }
+
+    fn main() {
+        for action in [Action::Print(Point { x: 2, y: 3 }), Action::Stop] {
+            match action {
+                Action::Print(p) => println!("{}", p.sum()),
+                Action::Stop => println!("стоп"),
+            }
+        }
+    }
+<
+Вывод — «5» и «стоп». Сопоставление по значению может перемещать поля.
+Для чтения полей по ссылке сопоставляйте &value.
+См. |rust-keyword-struct|, |rust-keyword-enum| и |rust-keyword-match|.
+
+ТРЕЙТЫ И ОБОБЩЕНИЯ                                  *rust-traits* *rust-трейты*
+                                                          *rust-обобщения*
+
+  trait Label { fn label(&self) -> &str; } — контракт для реализующих типов.
+  fn f<T: Label>(x: &T) — обобщённая функция со статической диспетчеризацией.
+  fn f(x: &dyn Label) — вызов через объект трейта с динамической диспетчеризацией.
+  impl Label for Item { ... } — реализовать методы для типа Item.
+>
+    trait Label {
+        fn label(&self) -> &str;
+    }
+    struct Item(String);
+    impl Label for Item {
+        fn label(&self) -> &str { &self.0 }
+    }
+    fn show<T: Label>(item: &T) { println!("{}", item.label()); }
+    fn erased(item: &dyn Label) { println!("{}", item.label()); }
+
+    fn main() {
+        let book = Item("книга".to_owned());
+        show(&book);
+        erased(&book);
+    }
+<
+В обеих строках будет «книга». where позволяет вынести ограничения из
+списка параметров. Использование dyn требует совместимого трейта.
+См. |rust-keyword-trait|, |rust-keyword-impl|, |rust-keyword-dyn|.
+
+OPTION И RESULT                                      *rust-errors* *rust-ошибки*
+                                                                *rust-result*
+
+  Option<T> — Some(value) при наличии значения, None при отсутствии.
+  Result<T, E> — Ok(value) при успехе, Err(error) при ошибке.
+  value? — извлечь значение или завершить текущую функцию с ошибкой/None.
+  map_err(f) — преобразовать ошибку. ok_or(error) — заменить None ошибкой.
+>
+    fn doubled(input: &str) -> Result<i32, String> {
+        let n = input.parse::<i32>().map_err(|_| format!("не число: {input}"))?;
+        n.checked_mul(2).ok_or("переполнение".into())
+    }
+
+    fn main() {
+        println!("{:?}", doubled("21")); // Ok(42)
+        println!("{:?}", doubled("abc")); // Err("не число: abc")
+        println!("{:?}", doubled("2147483647")); // Err("переполнение")
+    }
+<
+unwrap() и expect() паникуют для Err или None. Для ошибок ввода подходит
+возврат Result. См. |rust-api-std::option::Option|, |rust-api-std::result::Result|,
+|rust-api-std::error::Error| и |rust-operators|.
+
+МАКРОСЫ И АТРИБУТЫ                                   *rust-macros* *rust-макросы*
+
+  macro_rules! name { (pattern) => { expansion }; } — макрос по шаблону.
+  #[derive(Debug)] — сгенерировать реализацию трейта для типа.
+  #[cfg(unix)] — компилировать элемент при выполнении условия.
+  #[test] — пометить тестовую функцию, см. |rust-testing|.
+>
+    macro_rules! twice {
+        ($value:expr) => {
+            // Вычисляем аргумент ровно один раз.
+            { let n = $value; n + n }
+        };
+    }
+
+    #[derive(Debug)]
+    struct Count(i32);
+
+    fn main() {
+        let count = Count(twice!(21));
+        println!("{count:?}, {}", count.0); // Count(42), 42
+    }
+<
+Встроенные макросы println!, vec!, assert! и dbg! описаны в Rustdoc.
+См. |rust-keyword-macro_rules|, |rust-api-std::println|,
+|rust-api-std::vec| и |rust-doc-reference-attributes|.
+
+vim:tw=78:ft=help:norl:

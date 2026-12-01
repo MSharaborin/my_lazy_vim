@@ -1,0 +1,305 @@
+FUTURE, STREAM, ISOLATE                     *dart-async* *dart-асинхронность*
+
+Future<T> завершится одним значением или ошибкой. await приостанавливает
+текущую async-функцию. Конкурентный запуск уже созданных Future можно
+собрать через Future.wait. Stream<T> даёт события. await for завершится
+при закрытии Stream, ошибке или выходе из цикла.
+>
+    import 'dart:async';
+
+    Future<void> main() async {
+      final values = await Future.wait([
+        Future.value(2),
+        Future.value(3),
+      ]);
+      final stream = Stream.fromIterable(values).map((n) => n * 2);
+      await for (final doubled in stream) {
+        print(doubled);
+      }
+    }
+<
+Результат — 4, затем 6. Future.wait сохраняет порядок входа, а не завершения.
+Параметр eagerError влияет на момент возврата ошибки. Отмена одного
+Future не происходит автоматически. Для Stream.listen сохраняйте
+StreamSubscription, чтобы вызвать cancel при освобождении ресурса.
+
+Для вычислений на Dart VM используйте isolate со своей памятью.
+Isolate.run возвращает Future результата. Граница требует передаваемых
+значений. Избегайте захвата больших объектов в замыкании, которое
+отправляется в isolate.
+>
+    import 'dart:isolate';
+
+    Future<void> main() async {
+      final sum = await Isolate.run(() =>
+          List.generate(100, (i) => i + 1).fold<int>(0, (a, b) => a + b));
+      print(sum); // 5050
+    }
+<
+Этот пример для нативного SDK. Dart Web не поддерживает dart:isolate.
+Во Flutter см. |flutter-async|. Для обмена сообщениями на VM есть
+ReceivePort и SendPort. Dart управляет памятью сборщиком мусора.
+Внешние ресурсы, включая файлы, порты и подписки, закрывайте явно.
+
+См. |dart-api-Future.wait|, |dart-api-Stream.listen| и |dart-api-Isolate.run|.
+
+ФАЙЛЫ, ПРОЦЕССЫ И АРГУМЕНТЫ                           *dart-files* *dart-файлы*
+
+dart:io подходит для Dart VM и нативных приложений Flutter. На Web
+используйте возможности браузера и пользовательский выбор файла.
+Directory.systemTemp.createTemp выделяет уникальный учебный каталог.
+File.writeAsString принимает строку, использует UTF-8 по умолчанию,
+а File.readAsString возвращает Future<String>. Ошибки ОС приходят как
+FileSystemException. По умолчанию запись заменяет содержимое файла.
+>
+    import 'dart:io';
+
+    Future<void> main(List<String> args) async {
+      final tmp = await Directory.systemTemp.createTemp('dart-demo-');
+      try {
+        final file = File.fromUri(tmp.uri.resolve('greeting.txt'));
+        final name = args.isEmpty ? 'Анна' : args.first;
+        await file.writeAsString(name, flush: true);
+        print(await file.readAsString());
+      } on FileSystemException catch (e) {
+        stderr.writeln(e.message);
+        exitCode = 1;
+      } finally {
+        await tmp.delete(recursive: true);
+      }
+    }
+<
+Запуск без аргументов печатает Анна. Для большого файла используйте
+openRead, для потоковой записи — openWrite и await sink.close().
+Platform.environment содержит переменные среды. Process.run возвращает
+ProcessResult с stdout, stderr и exitCode. Аргументы передаются списком,
+а дочерняя программа выбирается по имени или пути.
+>
+    import 'dart:io';
+
+    Future<void> main() async {
+      final result = await Process.run(
+        Platform.resolvedExecutable,
+        ['--version'],
+      );
+      if (result.exitCode != 0) {
+        stderr.write(result.stderr);
+        exitCode = result.exitCode;
+        return;
+      }
+      print('Dart SDK запущен');
+    }
+<
+Результат — Dart SDK запущен. ProcessException означает сбой запуска
+или взаимодействия с процессом. Process.start открывает потоки вывода.
+Для него читайте stdout и stderr одновременно, чтобы избежать блокировки.
+См. |dart-api-File|, |dart-api-File.readAsString| и |dart-api-Process.run|.
+
+JSON И КОДИРОВКИ                                       *dart-json* *dart-json-данные*
+
+jsonDecode разбирает строку и возвращает dynamic. Синтаксическая ошибка
+даёт FormatException. Проверьте типы полей шаблоном или вручную.
+jsonEncode сериализует null, bool, числа, строки, списки и карты
+со строковыми ключами. Для пользовательского типа задайте toJson или
+toEncodable. Неподдерживаемое значение даёт JsonUnsupportedObjectError.
+>
+    import 'dart:convert';
+
+    (String, int) read(String text) {
+      final Object? data = jsonDecode(text);
+      if (data case {'name': String name, 'count': int count}) {
+        return (name, count);
+      }
+      throw FormatException('Ожидались name и count');
+    }
+
+    void main() {
+      final (name, count) = read('{"name":"чай","count":2}');
+      final json = jsonEncode({'name': name, 'count': count + 1});
+      print(utf8.decode(utf8.encode(json)));
+    }
+<
+Результат — {"name":"чай","count":3}. utf8.encode возвращает байты.
+utf8.decoder преобразует поток байтов в поток строк с сохранением
+границ многобайтовых символов. Для построчного ввода добавьте
+const LineSplitter(). См. |dart-api-jsonDecode|, |dart-api-jsonEncode|
+и |dart-network|.
+
+СОКЕТЫ И HTTP                                          *dart-network* *dart-сеть*
+
+TCP передаёт поток байтов. Границы сообщений задаёт протокол.
+Ниже обе стороны читают строку с переводом строки. loopbackIPv4
+ограничивает доступ текущим компьютером, 0 просит свободный порт.
+У каждого Socket закрываем выход и затем освобождаем соединение.
+>
+    import 'dart:convert';
+    import 'dart:io';
+
+    Stream<String> lines(Socket socket) =>
+        socket.cast<List<int>>().transform(utf8.decoder)
+            .transform(const LineSplitter());
+
+    Future<void> main() async {
+      final address = InternetAddress.loopbackIPv4;
+      final listener = await ServerSocket.bind(address, 0);
+      try {
+        final echo = listener.first.then((peer) async {
+          try {
+            final text = await lines(peer).first;
+            peer.writeln(text.toUpperCase());
+            await peer.flush();
+          } finally {
+            await peer.close();
+            peer.destroy();
+          }
+        });
+        final client = await Socket.connect(address, listener.port);
+        try {
+          client.writeln('dart');
+          await client.flush();
+          print(await lines(client).first.timeout(const Duration(seconds: 2)));
+        } finally {
+          await client.close();
+          client.destroy();
+        }
+        await echo;
+      } finally {
+        await listener.close();
+      }
+    }
+<
+Ожидается DART. Ошибка подключения даёт SocketException, истечение
+timeout — TimeoutException. Future.timeout ограничивает ожидание
+вызывающей стороны. Закройте соединение, если больше не ждёте ответ.
+
+UDP передаёт отдельные датаграммы. RawDatagramSocket создаёт события
+read, после которых receive возвращает Datagram или null. Порядок
+доставки и повторная передача UDP не гарантируются.
+>
+    import 'dart:convert';
+    import 'dart:io';
+
+    Future<void> main() async {
+      final address = InternetAddress.loopbackIPv4;
+      final receiver = await RawDatagramSocket.bind(address, 0);
+      final sender = await RawDatagramSocket.bind(address, 0);
+      try {
+        final read = receiver
+            .where((event) => event == RawSocketEvent.read)
+            .map((_) => receiver.receive())
+            .firstWhere((datagram) => datagram != null);
+        sender.send(utf8.encode('пакет'), address, receiver.port);
+        final datagram = await read.timeout(const Duration(seconds: 2));
+        print(utf8.decode(datagram!.data));
+      } finally {
+        sender.close();
+        receiver.close();
+      }
+    }
+<
+Результат — пакет. HttpServer и HttpClient из dart:io работают на VM.
+HttpClient.getUrl открывает запрос, close отправляет его и возвращает
+ответ. Чтение response stream освобождает тело для повторного
+использования соединения. Настройте тайм-ауты для внешних сервисов.
+>
+    import 'dart:convert';
+    import 'dart:io';
+
+    Future<void> main() async {
+      final address = InternetAddress.loopbackIPv4;
+      final server = await HttpServer.bind(address, 0);
+      final client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
+      try {
+        final serve = server.first.then((request) async {
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(jsonEncode({'ok': true}));
+          await request.response.close();
+        });
+        final uri = Uri(scheme: 'http', host: address.address, port: server.port);
+        final response = await (await client.getUrl(uri)).close();
+        if (response.statusCode != HttpStatus.ok) throw StateError('HTTP error');
+        print(await response.transform(utf8.decoder).join());
+        await serve;
+      } finally {
+        client.close(force: true);
+        await server.close(force: true);
+      }
+    }
+<
+Результат — {"ok":true}. Для Web используйте HTTP-клиент с реализацией
+для браузера, например package:http. Браузер применяет CORS.
+HttpClient не следует создавать заново для каждого запроса в приложении.
+См. |dart-api-Socket.connect|, |dart-api-HttpClient.getUrl| и
+|flutter-async|.
+
+ХРАНЕНИЕ И БАЗЫ ДАННЫХ                                   *dart-storage* *dart-базы*
+
+Напрямую открывать SQLite можно на устройстве через подходящий пакет.
+Обычно Flutter-клиент работает с PostgreSQL, MongoDB или Elasticsearch
+через HTTP-сервер приложения. Сервер хранит учётные данные, проверяет
+права и параметры запроса. Результат передаётся JSON. Для собственной
+Dart-службы нужны отдельные зависимости и их версии в pubspec.yaml.
+
+Учебный пример требует sqlite3 в PATH. База :memory: существует
+пока работает процесс. Таблица и SQL здесь фиксированы. При данных
+пользователя в прикладном коде используйте параметры драйвера.
+>
+    import 'dart:io';
+
+    Future<void> main() async {
+      final result = await Process.run('sqlite3', [
+        ':memory:',
+        'CREATE TABLE tasks (done INTEGER); '
+            'INSERT INTO tasks VALUES (1), (0); '
+            'SELECT count(*) FROM tasks WHERE done = 1;',
+      ]);
+      if (result.exitCode != 0) {
+        stderr.write(result.stderr);
+        exitCode = result.exitCode;
+        return;
+      }
+      print(result.stdout.toString().trim());
+    }
+<
+Вывод — 1. Подключения для серверных баз держите в пуле или клиенте.
+Объединяйте связанные операции транзакцией на сервере базы. В MongoDB
+сохраняйте типы BSON, идентификаторы переводите в договорённый формат JSON.
+В Elasticsearch обновление индекса и видимость документа в поиске
+могут расходиться по времени. Выносите преобразование JSON и ошибки
+драйвера за границу UI. См. |dart-network|, |dart-json|,
+|sql-help| и |mongo-help|.
+
+ТЕСТЫ, СБОРКА И ОТЛАДКА                                *dart-tooling* *dart-тесты*
+
+  dart format .
+  dart analyze
+  dart test
+  dart run bin/hello.dart Анна
+  dart compile exe bin/hello.dart -o hello
+  ./hello Анна
+
+Для проверки отдельного файла может использоваться dart run filename.dart.
+dart compile exe создаёт нативный исполняемый файл для поддерживаемой цели.
+dart compile js компилирует Web-вариант. dart compile wasm может требовать
+совместимый браузер или runtime и совместимые библиотеки. dart run
+--enable-asserts включает проверки. dart run --observe открывает сервис
+VM для отладчика на локальном адресе. Breakpoint, step over, step in и
+stack trace помогают локализовать ошибку.
+
+Для теста пакета выполните dart pub add --dev test. Затем положите
+файл test/parse_test.dart и запустите dart test.
+>
+    import 'package:test/test.dart';
+
+    void main() {
+      test('parse отказался от букв', () {
+        expect(int.tryParse('x'), isNull);
+        expect(int.parse('42'), 42);
+      });
+    }
+<
+Должен пройти один тест. В Neovim сохраняйте библиотечные функции
+отдельно от CLI, чтобы импортировать их и тестировать без запуска
+дочернего процесса. Для Flutter см. |flutter-tests| и |flutter-build|.
+
+vim:tw=78:ft=help:norl:

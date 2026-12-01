@@ -1,0 +1,234 @@
+*python-doc-c-api-tls*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-c-api-tls--thread-local-storage-support*
+
+Поддержка локального хранения
+
+Интерпретатор Python обеспечивает поддержку низкоуровневого хранилища потоков
+(TLS), которое обертывает базовую нативную реализацию TLS для поддержки API
+API для хранения потоков на уровне Python (threading.local). API уровня
+CPython C аналогичны тем, которые предлагаются pthreads и Windows: используйте
+ключ потока и функции для связывания значения void * для потока.
+|python-api-threading.local|
+
+состояние потока делает not attached, когда вызывает эти функции; они
+обеспечивают свою собственную блокировку.
+
+Обратите внимание, что Python.h не включает в себя объявление API TLS, вам
+нужно включить pythread.h для использования потокового локального хранилища.
+
+Примечание
+
+Ни одна из этих функций API не обрабатывает управление памятью от имени
+значений void *. Вы должны выделить и распределить их самостоятельно. Если
+значения void * оказываются PyObject *, эти функции также не выполняют
+операции по пересчету на них.
+|python-capi-PyObject|
+
+*python-doc-c-api-tls--thread-specific-storage-api*
+
+API для хранения данных Thread-specific
+
+API для хранения потоков (TSS) был введен для замены использования
+существующего API TLS в интерпретаторе CPython. Этот API использует новый тип
+Py_tss_t вместо int для представления ключей потоков.
+|python-capi-Py_tss_t|
+
+Добавлено в версии 3.7.
+
+См. также
+
+«Новый C-API для Thread-Local Storage в CPython» (PEP 539)
+
+*python-capi-Py_tss_t*
+
+type Py_tss_t
+
+Эта структура данных представляет состояние ключа потока, определение которого
+может зависеть от лежащей в основе реализации TLS, и имеет внутреннее поле,
+представляющее состояние инициализации ключа.
+
+Если Py_LIMITED_API не определен, то допускается статическое распределение
+этого типа по Py_tss_NEEDS_INIT.
+|python-doc-c-api-stable| |python-capi-Py_tss_NEEDS_INIT|
+
+*python-capi-Py_tss_NEEDS_INIT*
+
+Py_tss_NEEDS_INIT
+
+Этот макрос расширяется до инициализатора для переменных Py_tss_t. Обратите
+внимание, что этот макрос не будет определен с помощью Py_LIMITED_API.
+|python-capi-Py_tss_t| |python-doc-c-api-stable|
+
+*python-doc-c-api-tls--dynamic-allocation*
+
+Динамическое распределение
+
+Динамическое распределение Py_tss_t, требуемое в модулях расширения,
+построенных с помощью Py_LIMITED_API, где статическое распределение этого типа
+невозможно из-за его непрозрачности при реализации в момент сборки.
+|python-capi-Py_tss_t| |python-doc-c-api-stable|
+
+*python-capi-PyThread_tss_alloc*
+
+Py_tss_t *PyThread_tss_alloc()
+Часть
+Стабильный ABI
+начиная с версии 3.7.
+
+Возврат значения, которое является тем же состоянием, что и значение,
+инициализированное с помощью Py_tss_NEEDS_INIT, или NULL в случае отказа
+динамического распределения.
+|python-capi-Py_tss_NEEDS_INIT|
+
+*python-capi-PyThread_tss_free*
+
+void PyThread_tss_free(Py_tss_t *key)
+Часть
+Стабильный ABI
+начиная с версии 3.7.
+
+Освободите данный key, выделенный PyThread_tss_alloc(), после первого вызова
+PyThread_tss_delete(), чтобы убедиться, что любые связанные локальные потоки
+не назначены. Это не-оп, если аргумент key является NULL.
+|python-capi-PyThread_tss_alloc| |python-capi-PyThread_tss_delete|
+
+Примечание
+
+Освобожденный ключ становится болтающимся указателем. Вы должны сбросить ключ
+до NULL.
+
+*python-doc-c-api-tls--methods*
+
+Методы
+
+Параметр key этих функций не должен быть NULL. Более того, поведение
+PyThread_tss_set() и PyThread_tss_get() не определено, если данный Py_tss_t не
+был инициализирован PyThread_tss_create().
+|python-capi-PyThread_tss_set| |python-capi-PyThread_tss_get|
+|python-capi-Py_tss_t| |python-capi-PyThread_tss_create|
+
+*python-capi-PyThread_tss_is_created*
+
+int PyThread_tss_is_created(Py_tss_t *key)
+Часть
+Стабильный ABI
+начиная с версии 3.7.
+
+Возврат ненулевого значения, если данный Py_tss_t был инициализирован
+PyThread_tss_create().
+|python-capi-Py_tss_t| |python-capi-PyThread_tss_create|
+
+*python-capi-PyThread_tss_create*
+
+int PyThread_tss_create(Py_tss_t *key)
+Часть
+Стабильный ABI
+начиная с версии 3.7.
+
+Возврат нулевого значения при успешной инициализации TSS-ключа. Поведение не
+определено, если значение, указанное аргументом key, не инициализировано
+Py_tss_NEEDS_INIT. Эту функцию можно многократно вызывать на одном и том же
+ключе — вызов его на уже инициализированный ключ является no-op и сразу
+возвращает успех.
+|python-capi-Py_tss_NEEDS_INIT|
+
+*python-capi-PyThread_tss_delete*
+
+void PyThread_tss_delete(Py_tss_t *key)
+Часть
+Стабильный ABI
+начиная с версии 3.7.
+
+Уничтожить TSS-ключ, чтобы забыть значения, связанные с ключом во всех
+потоках, и изменить состояние инициализации ключа на неинициализированный.
+Уничтоженный ключ может быть инициализирован снова PyThread_tss_create(). Эту
+функцию можно повторно вызывать на одном и том же ключе — вызов его на уже
+уничтоженный ключ является не-операцией.
+|python-capi-PyThread_tss_create|
+
+*python-capi-PyThread_tss_set*
+
+int PyThread_tss_set(Py_tss_t *key, void *value)
+Часть
+Стабильный ABI
+начиная с версии 3.7.
+
+Возврат нулевого значения для указания на успешное связывание значения void *
+с ключом TSS в текущей нити. Каждая нить имеет четкое отображение ключа на
+значение void *.
+
+*python-capi-PyThread_tss_get*
+
+void *PyThread_tss_get(Py_tss_t *key)
+Часть
+Стабильный ABI
+начиная с версии 3.7.
+
+Возвращает значение void *, связанное с ключом TSS в текущей нити. Это
+возвращает NULL, если значение не связано с ключом в текущей нити.
+
+*python-doc-c-api-tls--legacy-apis*
+
+Наследие API
+
+Устарело, начиная с версии 3.7: Этот API заменяется API для хранения потоков
+(TSS).
+|python-doc-c-api-tls--thread-specific-storage-api|
+
+Примечание
+
+Эта версия API не поддерживает платформы, где нативный ключ TLS определен
+таким образом, что его нельзя безопасно отлить в int. На таких платформах
+PyThread_create_key() немедленно вернется со статусом отказа, а другие функции
+TLS будут безопасны на таких платформах.
+|python-capi-PyThread_create_key|
+
+Из-за вышеупомянутой проблемы совместимости, эта версия API не должна
+использоваться в новом коде.
+
+*python-capi-PyThread_create_key*
+
+int PyThread_create_key()
+Часть
+Стабильный ABI
+.
+
+*python-capi-PyThread_delete_key*
+
+void PyThread_delete_key(int key)
+Часть
+Стабильный ABI
+.
+
+*python-capi-PyThread_set_key_value*
+
+int PyThread_set_key_value(int key, void *value)
+Часть
+Стабильный ABI
+.
+
+*python-capi-PyThread_get_key_value*
+
+void *PyThread_get_key_value(int key)
+Часть
+Стабильный ABI
+.
+
+*python-capi-PyThread_delete_key_value*
+
+void PyThread_delete_key_value(int key)
+Часть
+Стабильный ABI
+.
+
+*python-capi-PyThread_ReInitTLS*
+
+void PyThread_ReInitTLS()
+Часть
+Стабильный ABI
+.
+
+vim:tw=78:ts=8:ft=help:norl:

@@ -1,0 +1,501 @@
+*python-doc-c-api-synchronization*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-c-api-synchronization--synchronization-primitives*
+
+Синхронизация примитивных
+
+C-API обеспечивает базовый блокировочный блок взаимного исключения.
+
+*python-capi-PyMutex*
+
+type PyMutex
+
+Замок взаимного исключения. PyMutex должен быть инициализирован до нуля, чтобы
+представлять состояние разблокировки. Например:
+
+>
+    PyMutex mutex = {0};
+<
+
+Случаи PyMutex не должны копироваться или перемещаться.И содержимое, и адрес
+PyMutex имеют смысл, и он должен оставаться в фиксированном, записываемом
+месте в памяти.
+
+Примечание
+
+PyMutex в настоящее время занимает один байт, но размер следует считать
+нестабильным.Размер может измениться в будущих релизах Python без периода
+амортизации.
+
+Добавлено в версии 3.13.
+
+*python-capi-PyMutex_Lock*
+
+void PyMutex_Lock(PyMutex *m)
+Thread safety:
+Atomic
+.
+
+Заблокировать мутекс m Если другой поток уже запер его, вызывающий поток будет
+блокироваться до тех пор, пока mutex не будет разблокирован. состояние потока
+Если таковой существует.
+
+Добавлено в версии 3.13.
+
+*python-capi-PyMutex_Unlock*
+
+void PyMutex_Unlock(PyMutex *m)
+Thread safety:
+Atomic
+.
+
+Разблокировать mutex m. mutex необходимо заблокировать — в противном случае
+функция выдаст фатальную ошибку.
+
+Добавлено в версии 3.13.
+
+*python-capi-PyMutex_IsLocked*
+
+int PyMutex_IsLocked(PyMutex *m)
+Thread safety:
+Atomic
+.
+
+Возвращается ненулевым, если mutex m в настоящее время заблокирован, ноль в
+противном случае.
+
+Примечание
+
+Эта функция предназначена только для использования в утверждениях и отладки и
+не должна использоваться для принятия решений о контроле параллелизма, так как
+состояние блокировки может изменяться сразу после проверки.
+
+Добавлено в версии 3.14.
+
+*python-doc-c-api-synchronization--python-critical-section-api*
+
+Python критическая часть API
+
+API критического раздела обеспечивает слой предотвращения тупика поверх
+блокировок для каждого объекта для свободный CPython. Они предназначены для
+замены опоры на Глобальный замок переводчика и являются no-ops в версиях
+Python с глобальным замком интерпретатора.
+
+Критические секции предназначены для использования в пользовательских типах,
+реализованных в расширениях C-API. Как правило, они не должны использоваться
+со встроенными типами, такими как list и dict, потому что их общедоступные
+C-API уже используют критические секции внутри, за исключением PyDict_Next(),
+который требует, чтобы критические секции приобретались внешне.
+|python-api-list| |python-api-dict| |python-capi-PyDict_Next|
+
+Критические секции избегают тупиков, неявно приостанавливая активные
+критические секции, следовательно, они не обеспечивают эксклюзивный доступ,
+такой как предоставленный традиционными замками, такими как PyMutex. Когда
+критическая секция запускается, блокировка объекта для объекта приобретается.
+Если код, выполняемый внутри критической секции, вызывает функции C-API, то он
+может приостановить критическую секцию, тем самым выпуская блокировку для
+объекта, поэтому другие потоки могут приобретать блокировку для того же
+объекта.
+|python-capi-PyMutex|
+
+Также доступны варианты, которые принимают указатели PyMutex, а не объекты
+Python. Используйте эти варианты, чтобы запустить критический раздел в
+ситуации, когда PyObject нет — например, при работе с типом C, который не
+расширяет или не обертывает PyObject, но все равно должен вызывать в API C
+таким образом, чтобы это могло привести к тупикам.
+|python-capi-PyMutex| |python-capi-PyObject|
+
+Примечание
+
+Операции, которые должны блокировать два объекта одновременно, должны
+использовать Py_BEGIN_CRITICAL_SECTION2. Вы cannot используете вложенные
+критические секции для блокировки более одного объекта одновременно, потому
+что внутренняя критическая секция может приостановить внешние критические
+секции. Этот API не обеспечивает способ блокировки более двух объектов
+одновременно.
+|python-capi-Py_BEGIN_CRITICAL_SECTION2|
+
+Пример использования:
+
+>
+    static PyObject *
+    set_field(MyObject *self, PyObject *value)
+    {
+       Py_BEGIN_CRITICAL_SECTION(self);
+       Py_SETREF(self->field, Py_XNewRef(value));
+       Py_END_CRITICAL_SECTION();
+       Py_RETURN_NONE;
+    }
+<
+
+В приведенном выше примере Py_SETREF вызывает Py_DECREF, который может
+вызывать произвольный код через функцию распределения объекта. API
+критического раздела избегает потенциальных тупиков из-за повторного входа и
+блокировки, позволяя времени выполнения временно приостановить критический
+раздел, если код, срабатывающий блоками-финализаторами и вызовами
+PyEval_SaveThread().
+|python-capi-Py_SETREF| |python-capi-Py_DECREF|
+|python-capi-PyEval_SaveThread|
+
+*python-capi-Py_BEGIN_CRITICAL_SECTION*
+
+Py_BEGIN_CRITICAL_SECTION(op)
+This macro is available when compiling for the
+Стабильный ABI
+начиная с версии 3.15.
+
+Приобретает блокировку объекта op и начинает критическую секцию.
+
+В свободнопоточной сборке, а при сборке для Стабильный ABI, этот макрос
+расширяется до:
+|python-doc-c-api-stable|
+
+>
+    {
+        PyCriticalSection _py_cs;
+        PyCriticalSection_Begin(&_py_cs, (PyObject*)(op))
+<
+
+В сборке по умолчанию этот макрос расширяется до {.
+
+Добавлено в версии 3.13.
+
+*python-capi-Py_BEGIN_CRITICAL_SECTION_MUTEX*
+
+Py_BEGIN_CRITICAL_SECTION_MUTEX(m)
+
+Заблокирует mutex m и начинает критический раздел.
+
+В свободном построении этот макрос расширяется до:
+
+>
+    {
+         PyCriticalSection _py_cs;
+         PyCriticalSection_BeginMutex(&_py_cs, m)
+<
+
+Обратите внимание, что в отличие от Py_BEGIN_CRITICAL_SECTION, для аргумента
+макроса нет ни одного литья — это должен быть указатель PyMutex.
+|python-capi-Py_BEGIN_CRITICAL_SECTION| |python-capi-PyMutex|
+
+На сборке по умолчанию этот макрос расширяется до {.
+
+Добавлено в версии 3.14.
+
+*python-capi-Py_END_CRITICAL_SECTION*
+
+Py_END_CRITICAL_SECTION()
+This macro is available when compiling for the
+Стабильный ABI
+начиная с версии 3.15.
+
+Заканчивает критический раздел и освобождает блокировку объекта.
+
+В свободнопоточной сборке, а при сборке для Стабильный ABI, этот макрос
+расширяется до:
+|python-doc-c-api-stable|
+
+>
+        PyCriticalSection_End(&_py_cs);
+    }
+<
+
+В сборке по умолчанию этот макрос расширяется до }.
+
+Добавлено в версии 3.13.
+
+*python-capi-Py_BEGIN_CRITICAL_SECTION2*
+
+Py_BEGIN_CRITICAL_SECTION2(a, b)
+This macro is available when compiling for the
+Стабильный ABI
+начиная с версии 3.15.
+
+Приобретает блокировку по объекту для объектов a и b и начинает критический
+раздел. Замки приобретаются в последовательном порядке (сначала по наименьшему
+адресу), чтобы избежать блокировок.
+
+В свободном построении этот макрос расширяется до:
+
+>
+    {
+        PyCriticalSection2 _py_cs2;
+        PyCriticalSection2_Begin(&_py_cs2, (PyObject*)(a), (PyObject*)(b))
+<
+
+В сборке по умолчанию этот макрос расширяется до {.
+
+Добавлено в версии 3.13.
+
+*python-capi-Py_BEGIN_CRITICAL_SECTION2_MUTEX*
+
+Py_BEGIN_CRITICAL_SECTION2_MUTEX(m1, m2)
+
+Заблокирует мутексы m1 и m2 и начинает критический раздел.
+
+В свободнопоточной сборке, а при сборке для Стабильный ABI, этот макрос
+расширяется до:
+|python-doc-c-api-stable|
+
+>
+    {
+         PyCriticalSection2 _py_cs2;
+         PyCriticalSection2_BeginMutex(&_py_cs2, m1, m2)
+<
+
+Обратите внимание, что в отличие от Py_BEGIN_CRITICAL_SECTION2, аргументов
+макроса не существует — они должны быть указателями PyMutex.
+|python-capi-Py_BEGIN_CRITICAL_SECTION2| |python-capi-PyMutex|
+
+На сборке по умолчанию этот макрос расширяется до {.
+
+Добавлено в версии 3.14.
+
+*python-capi-Py_END_CRITICAL_SECTION2*
+
+Py_END_CRITICAL_SECTION2()
+This macro is available when compiling for the
+Стабильный ABI
+начиная с версии 3.15.
+
+Заканчивает критический раздел и освобождает блокировку объекта.
+
+В свободнопоточной сборке, а при сборке для Стабильный ABI, этот макрос
+расширяется до:
+|python-doc-c-api-stable|
+
+>
+        PyCriticalSection2_End(&_py_cs2);
+    }
+<
+
+В сборке по умолчанию этот макрос расширяется до }.
+
+Добавлено в версии 3.13.
+
+*python-doc-c-api-synchronization--low-level-critical-section-api*
+
+Низкоуровневый критический раздел API
+
+Следующие функции и структуры выставляются для случаев, когда макросы C
+недоступны.
+
+*python-capi-PyCriticalSection_Begin*
+
+void PyCriticalSection_Begin(PyCriticalSection *c, PyObject *op)
+
+*python-capi-PyCriticalSection_End*
+
+void PyCriticalSection_End(PyCriticalSection *c)
+
+*python-capi-PyCriticalSection2_Begin*
+
+void PyCriticalSection2_Begin(PyCriticalSection2 *c, PyObject *a, PyObject *b)
+
+*python-capi-PyCriticalSection2_End*
+
+void PyCriticalSection2_End(PyCriticalSection2 *c);
+Часть
+Стабильный ABI
+начиная с версии 3.15.
+
+Использовать только как в макрорасширениях, перечисленных Ранее в этом
+разделе.
+|python-doc-c-api-synchronization|
+
+В не-свободный-сооружениях CPython эти функции ничего не делают.
+
+Добавлено в версии 3.13.
+
+*python-capi-PyCriticalSection*
+
+type PyCriticalSection
+
+*python-capi-PyCriticalSection2*
+
+type PyCriticalSection2
+Часть
+Стабильный ABI
+(включая всех участников) начиная с версии 3.15.
+
+Следует использовать только как в макросовершенствах, перечисленных Ранее в
+этом разделе. Обратите внимание, что содержимое структур является частным и их
+значение может измениться в будущих версиях Python.
+|python-doc-c-api-synchronization|
+
+Добавлено в версии 3.13.
+
+*python-capi-PyCriticalSection_BeginMutex*
+
+void PyCriticalSection_BeginMutex(PyCriticalSection *c, PyMutex *m);
+
+*python-capi-PyCriticalSection2_BeginMutex*
+
+void PyCriticalSection2_BeginMutex(PyCriticalSection2 *c, PyMutex *m1, PyMutex
+*m2);
+
+Использовать только как в макрорасширениях, перечисленных Ранее в этом
+разделе.
+|python-doc-c-api-synchronization|
+
+В не-свободный-сооружениях CPython эти функции ничего не делают.
+
+Добавлено в версии 3.14.
+
+*python-doc-c-api-synchronization--legacy-locking-apis*
+
+Наследие блокировки API
+
+Эти API устарели с момента появления Python 3.13 с PyMutex.
+|python-capi-PyMutex|
+
+Изменено в версии 3.15: Эти API теперь являются простой оберткой вокруг
+PyMutex.
+
+*python-capi-PyThread_type_lock*
+
+type PyThread_type_lock
+
+Указатель на взаимный блокировку.
+
+*python-capi-PY_TIMEOUT_T*
+
+PY_TIMEOUT_T
+
+мягкий обесценивается alias to long long, целочисленный тип, используемый для
+аргумента тайм-аута PyThread_acquire_lock_timed().
+|python-capi-PyThread_acquire_lock_timed|
+
+Слегка устарело с версии 3.15.2.
+
+*python-capi-PY_TIMEOUT_MAX*
+
+const long long PY_TIMEOUT_MAX
+
+Максимальный тайм-аут в микросекундах поддерживается
+PyThread_acquire_lock_timed().
+|python-capi-PyThread_acquire_lock_timed|
+
+Примечание
+
+Это отличается от _thread.TIMEOUT_MAX, который выражается в секундах.
+|python-api-_thread.TIMEOUT_MAX|
+
+*python-capi-PyLockStatus*
+
+type PyLockStatus
+
+Результат приобретения замка с тайм-аутом.
+
+*python-capi-PY_LOCK_FAILURE*
+
+enumerator PY_LOCK_FAILURE
+
+Не удалось приобрести замок.
+
+*python-capi-PY_LOCK_ACQUIRED*
+
+enumerator PY_LOCK_ACQUIRED
+
+Замок был успешно приобретен.
+
+*python-capi-PY_LOCK_INTR*
+
+enumerator PY_LOCK_INTR
+
+Замок был прерван сигналом.
+
+*python-capi-PyThread_allocate_lock*
+
+PyThread_type_lock PyThread_allocate_lock(void)
+Часть
+Стабильный ABI
+.
+
+Выделите новый замок.
+
+При успехе эта функция возвращает блокировку; при неудаче эта функция
+возвращает 0 без набора исключений.
+
+Звонителю не нужно держать состояние прикрепленной нити.
+
+Изменено в версии 3.15: Эта функция теперь всегда использует PyMutex. В
+предыдущих версиях это будет использовать блокировку, предоставляемую
+операционной системой.
+|python-capi-PyMutex|
+
+*python-capi-PyThread_free_lock*
+
+void PyThread_free_lock(PyThread_type_lock lock)
+Часть
+Стабильный ABI
+.
+
+Уничтожьте lock. Замок не должен удерживаться нитью при вызове этого.
+
+Звонителю не нужно держать состояние прикрепленной нити.
+
+*python-capi-PyThread_acquire_lock_timed*
+
+PyLockStatus PyThread_acquire_lock_timed(PyThread_type_lock lock, long long
+microseconds, int intr_flag)
+Часть
+Стабильный ABI
+.
+
+Приобретите lock с тайм-аутом.
+
+Это будет ждать, пока microseconds микросекунды приобретут замок. Если
+тайм-аут истекает, эта функция возвращает PY_LOCK_FAILURE. Если microseconds -
+-1, это будет ждать бесконечно, пока замок не будет выпущен.
+|python-capi-PY_LOCK_FAILURE|
+
+Если intr_flag является 1, то получение блокировки может быть прервано
+сигналом, и в этом случае эта функция возвращает PY_LOCK_INTR. При прерывании
+обычно ожидается, что абонент делает вызов Py_MakePendingCalls() для
+распространения исключения из кода Python.
+|python-capi-PY_LOCK_INTR| |python-capi-Py_MakePendingCalls|
+
+Если замок успешно приобретен, эта функция возвращает PY_LOCK_ACQUIRED.
+|python-capi-PY_LOCK_ACQUIRED|
+
+Звонителю не нужно держать состояние прикрепленной нити.
+
+*python-capi-PyThread_acquire_lock*
+
+int PyThread_acquire_lock(PyThread_type_lock lock, int waitflag)
+Часть
+Стабильный ABI
+.
+
+Приобретение lock.
+
+Если waitflag является 1, а другой поток в настоящее время удерживает замок,
+эта функция будет ждать, пока замок не будет приобретен, и всегда будет
+возвращать 1.
+
+Если waitflag — 0 и другой поток удерживает замок, эта функция не будет ждать
+и вместо этого возвращает 0.Если замок не удерживается каким-либо другим
+потоком, то эта функция приобретет его и вернет 1.
+
+В отличие от PyThread_acquire_lock_timed(), получение замка не может быть
+прервано сигналом.
+|python-capi-PyThread_acquire_lock_timed|
+
+Звонителю не нужно держать состояние прикрепленной нити.
+
+*python-capi-PyThread_release_lock*
+
+int PyThread_release_lock(PyThread_type_lock lock)
+Часть
+Стабильный ABI
+.
+
+Выпуск lock Если lock не выполняется, то эта функция выдает фатальную ошибку.
+
+Звонителю не нужно держать состояние прикрепленной нити.
+
+
+vim:tw=78:ts=8:ft=help:norl:

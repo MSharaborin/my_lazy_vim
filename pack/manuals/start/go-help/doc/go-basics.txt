@@ -1,0 +1,396 @@
+ПЕРВАЯ ПРОГРАММА                                      *go-start* *go-запуск*
+
+Сохраните код в main.go. go run main.go собирает и запускает его.
+go build -o hello main.go создаёт исполняемый файл. Для Windows назовите его
+hello.exe. Вывод — «Привет, Go!».
+>
+    package main
+
+    import "fmt"
+
+    func main() {
+        name := "Go"
+        fmt.Printf("Привет, %s!\n", name)
+    }
+<
+package main задаёт исполняемый пакет. func main — его точка входа.
+Для проекта из нескольких пакетов см. |go-project|.
+
+ТИПЫ И ПРЕОБРАЗОВАНИЯ                                    *go-types* *go-типы*
+
+  var n int — присвоить нулевое значение. Здесь это 0.
+  n := 42 — объявить и вывести тип из выражения внутри функции.
+  int32(n), float64(n) — явное преобразование числа.
+  strconv.Atoi(s) (int, error) — разобрать десятичную запись числа.
+  type Score int — новый определённый тип. type Label = string — псевдоним.
+
+Программа выводит «0 42 45». Для плохого числа или переполнения Atoi
+возвращает ошибку. Размер int зависит от архитектуры.
+>
+    package main
+
+    import (
+        "fmt"
+        "strconv"
+    )
+
+    type Score int
+
+    func main() {
+        var zero int
+        count, err := strconv.Atoi("42")
+        if err != nil {
+            panic(err)
+        }
+        score := Score(count)
+        fmt.Println(zero, score, float64(score)+3)
+    }
+<
+Преобразование int в uint8 оставляет младшие восемь битов. Для точного
+переноса значения между разрядностями проверьте границы отдельно.
+См. |go-spec-conversions| и |go-api-strconv.Atoi|.
+
+СТРОКИ, БАЙТЫ И RUNE                                    *go-strings* *go-строки*
+
+  len(s) — размер string в байтах. s[i] возвращает byte.
+  []byte(s) — изменяемое представление байтов с собственной семантикой.
+  []rune(s) — значения Unicode. range по string выдаёт байтовый индекс
+      и rune. Неверная UTF-8 последовательность даёт utf8.RuneError.
+  strings.Cut(s, sep) — части до и после разделителя и признак совпадения.
+  strings.Split(s, sep), strings.Join(parts, sep) — разбор и сборка.
+
+Вывод — «6 3 U+043A» и «яблоко и груша».
+>
+    package main
+
+    import (
+        "fmt"
+        "strings"
+        "unicode/utf8"
+    )
+
+    func main() {
+        s := "кот"
+        ch, _ := utf8.DecodeRuneInString(s)
+        fmt.Printf("%d %d %U\n", len(s), utf8.RuneCountInString(s), ch)
+
+        names := strings.Split(" яблоко, груша ", ",")
+        for i := range names {
+            names[i] = strings.TrimSpace(names[i])
+        }
+        fmt.Println(strings.Join(names, " и "))
+    }
+<
+string допускает произвольные байты и неизменяем. Срез s[:n] использует
+байтовую границу и может разрезать кодировку. rune не всегда совпадает с
+одним видимым символом. См. |go-api-unicode/utf8.RuneCountInString|,
+|go-api-strings.Split| и |go-api-strings.Builder|.
+
+МАССИВЫ, СРЕЗЫ И MAP                         *go-collections* *go-коллекции*
+                                                     *go-срезы* *go-словари*
+
+  [3]int{1, 2, 3} — массив из трёх элементов. Длина является частью типа.
+  a[1:3] — срез с общей памятью, правая граница исключается.
+  s = append(s, x) — добавить элемент. Возвращённый срез может указывать
+      на новый массив, если не хватило ёмкости. copy или slices.Clone
+      помогают сделать поверхностную копию.
+  m := make(map[string]int) — создать отображение.
+  value, ok := m[key] — получить значение и узнать, был ли ключ.
+
+Пример выводит «[1 2 3 4] 2 true».
+>
+    package main
+
+    import (
+        "fmt"
+        "slices"
+    )
+
+    func main() {
+        fixed := [3]int{1, 2, 3}
+        values := append(slices.Clone(fixed[:]), 4)
+        counts := make(map[string]int)
+        for _, name := range []string{"Аня", "Борис", "Аня"} {
+            counts[name]++
+        }
+        n, ok := counts["Аня"]
+        fmt.Println(values, n, ok)
+    }
+<
+Запись в nil map паникует. Обход map не имеет заданного порядка.
+См. |go-api-builtin.append|, |go-api-slices.Clone|, |go-api-maps.Keys|.
+
+ЦИКЛЫ И ИТЕРАТОРЫ                                 *go-iteration* *go-циклы*
+                                                         *go-итераторы*
+
+  for i := 0; i < n; i++ { ... } — классический цикл.
+  for cond { ... } — цикл с проверкой условия.
+  for i, v := range values { ... } — обход среза с индексом и значением.
+  for i := range n { ... } — значения от 0 до n-1 для целого n.
+  for v := range seq { ... } — обход функции типа iter.Seq[T].
+      При досрочном выходе yield возвращает false. После этого итератор
+      завершает работу.
+
+Вывод — «[2 4 6]» и числа 0, 1 на разных строках.
+>
+    package main
+
+    import (
+        "fmt"
+        "iter"
+        "slices"
+    )
+
+    func evens(n int) iter.Seq[int] {
+        return func(yield func(int) bool) {
+            for i := 1; i <= n; i++ {
+                if !yield(2 * i) {
+                    return
+                }
+            }
+        }
+    }
+
+    func main() {
+        fmt.Println(slices.Collect(evens(3)))
+        for i := range 2 {
+            fmt.Println(i)
+        }
+    }
+<
+range по целому доступен с Go 1.22, range по функции — с Go 1.23.
+См. |go-keyword-range|, |go-api-iter.Seq| и |go-api-slices.Collect|.
+
+СТРУКТУРЫ И МЕТОДЫ                                  *go-structs* *go-структуры*
+
+  type Point struct { X, Y int } — структура с двумя полями.
+  func (p Point) Sum() int — метод с получателем по значению.
+  func (p *Point) Shift(dx int) — метод с получателем-указателем.
+  Point{X: 2, Y: 3} — составной литерал с явными именами полей.
+
+Программа выводит «5», затем «9». Второй метод меняет исходную структуру.
+>
+    package main
+
+    import "fmt"
+
+    type Point struct{ X, Y int }
+
+    func (p Point) Sum() int      { return p.X + p.Y }
+    func (p *Point) Shift(dx int) { p.X += dx }
+
+    func main() {
+        p := Point{X: 2, Y: 3}
+        fmt.Println(p.Sum())
+        p.Shift(4)
+        fmt.Println(p.Sum())
+    }
+<
+Для методов указателя компилятор может взять адрес адресуемого
+получателя. Для реализации интерфейса наборы методов T и *T различаются.
+Встраивание позволяет продвигать поля и методы.
+См. |go-spec-method-sets| и |go-keyword-struct|.
+
+ИНТЕРФЕЙСЫ И ОБОБЩЕНИЯ                        *go-interfaces* *go-интерфейсы*
+                                                          *go-обобщения*
+
+  type Named interface { Name() string } — контракт на набор методов.
+  var x Named = item — тип item реализует Named при наличии метода Name.
+  x.(Book) — проверка конкретного динамического типа. Используйте
+      форму value, ok := x.(Book), если несовпадение допустимо.
+  func First[T any](values []T) (T, bool) — функция с параметром типа.
+      any допускает любой тип. comparable требуется для ключей map.
+
+Вывод — «книга» и «42 true».
+>
+    package main
+
+    import "fmt"
+
+    type Named interface{ Name() string }
+    type Book string
+
+    func (b Book) Name() string { return string(b) }
+
+    func First[T any](values []T) (T, bool) {
+        if len(values) == 0 {
+            var zero T
+            return zero, false
+        }
+        return values[0], true
+    }
+
+    func main() {
+        var item Named = Book("книга")
+        fmt.Println(item.Name())
+        value, ok := First([]int{42, 2})
+        fmt.Println(value, ok)
+    }
+<
+Ограничение может описывать набор типов, например ~int | ~int64.
+Такой интерфейс используется как ограничение параметра типа.
+См. |go-spec-interface-types|, |go-spec-type-parameter-declarations|.
+
+ЧТО НОВОГО В ЯЗЫКЕ GO 1.27                                    *go-new-127*
+
+Метод теперь может иметь собственные параметры типа. В литерале
+внешней структуры можно указать имя продвинутого поля N, если оно
+доступно через селектор value.N.
+Вывод аргументов обобщённой функции применяется и в других контекстах
+присваивания, например при передаче функции как аргумента.
+>
+    package main
+
+    import "fmt"
+
+    type Counter int
+
+    func (c Counter) Pair[T any](v T) (int, T) { return int(c), v }
+
+    type Inner struct{ N int }
+    type Outer struct{ Inner }
+
+    func identity[T any](x T) T       { return x }
+    func produce(f func(int) int) int { return f(42) }
+
+    func main() {
+        v := Outer{N: 41}
+        n, text := Counter(v.N).Pair("Go")
+        fmt.Println(n, text, produce(identity)) // 41 Go 42
+    }
+<
+Для проекта с этим синтаксисом укажите go 1.27 в go.mod.
+Подробности: |go-spec-go-1.27|.
+
+ОШИБКИ И ОСВОБОЖДЕНИЕ РЕСУРСОВ                      *go-errors* *go-ошибки*
+
+  result, err := f() — получить значение и error.
+  if err != nil { return ..., err } — обработать или передать ошибку.
+  fmt.Errorf("контекст: %w", err) — добавить сообщение, сохранив причину.
+  errors.Is(err, target) — проверить цепочку поддерживаемых обёрток.
+  errors.As(err, &target) — извлечь ошибку подходящего типа.
+  defer f.Close() — отложить закрытие уже полученного ресурса.
+>
+    package main
+
+    import (
+        "errors"
+        "fmt"
+    )
+
+    var errEmpty = errors.New("пустое имя")
+
+    func validate(name string) error {
+        if name == "" {
+            return fmt.Errorf("запись: %w", errEmpty)
+        }
+        return nil
+    }
+
+    func main() {
+        err := validate("")
+        fmt.Println(err)                      // запись: пустое имя
+        fmt.Println(errors.Is(err, errEmpty)) // true
+    }
+<
+panic раскручивает стек текущей горутины и выполняет defer. Для обычной
+ошибки ввода используется error. Интерфейс error может содержать nil
+типизированного указателя и при этом отличаться от nil.
+См. |go-api-errors.Is|, |go-api-errors.As|, |go-keyword-defer|.
+
+JSON                                                      *go-json* *go-джсон*
+
+  json.Marshal(v) ([]byte, error) — сериализовать значение.
+  json.Unmarshal(data, &v) error — записать разобранное значение в v.
+  json.NewDecoder(r).Decode(&v) — разобрать один JSON из потока.
+  dec.DisallowUnknownFields() — отклонять незнакомые поля структуры.
+
+Пример читает JSON и печатает тот же объект с изменённым счётом.
+Вывод — {"name":"Аня","score":42}.
+>
+    package main
+
+    import (
+        "encoding/json"
+        "fmt"
+    )
+
+    type Record struct {
+        Name  string `json:"name"`
+        Score int    `json:"score"`
+    }
+
+    func main() {
+        var rec Record
+        if err := json.Unmarshal([]byte(`{"name":"Аня","score":41}`), &rec); err != nil {
+            panic(err)
+        }
+        rec.Score++
+        data, err := json.Marshal(rec)
+        if err != nil {
+            panic(err)
+        }
+        fmt.Println(string(data))
+    }
+<
+При несовместимых типах Unmarshal возвращает ошибку и может заполнить
+часть полей. Декодер позволяет читать последовательность документов.
+В комплекте Go 1.27.4 также есть |go-api-module-encoding/json/v2|.
+См. |go-api-encoding/json.Marshal| и |go-api-encoding/json.Unmarshal|.
+
+СТРОГИЙ РАЗБОР JSON V2                                       *go-json-v2*
+
+Новый пакет encoding/json/v2 доступен в Go 1.27. Он по умолчанию
+отклоняет повторяющиеся имена полей. Пример разбирает один объект
+и проверяет ошибку для второго. Вывод — «42 true».
+>
+    package main
+
+    import (
+        json "encoding/json/v2"
+        "fmt"
+    )
+
+    func main() {
+        var scores map[string]int
+        if err := json.Unmarshal([]byte(`{"score":42}`), &scores); err != nil {
+            panic(err)
+        }
+        first := scores["score"]
+        err := json.Unmarshal([]byte(`{"score":41,"score":42}`), &scores)
+        fmt.Println(first, err != nil)
+    }
+<
+См. |go-api-encoding/json/v2.Unmarshal| и |go-api-module-encoding/json/jsontext|.
+
+ДАТЫ И ВРЕМЯ                                             *go-time* *go-время*
+
+  time.Parse(layout, text) (time.Time, error) — разобрать дату.
+  t.Add(d) — прибавить длительность, t.AddDate(y,m,d) — календарный период.
+  t.In(location) — показать тот же момент в другой зоне.
+  t.Format(layout) — записать дату. layout строится на эталоне
+      Mon Jan 2 15:04:05 MST 2006. Для RFC 3339 используйте time.RFC3339.
+
+Вывод — «2024-03-01T03:00:00Z» и «2024-03-02».
+>
+    package main
+
+    import (
+        "fmt"
+        "time"
+    )
+
+    func main() {
+        t, err := time.Parse(time.RFC3339, "2024-03-01T12:00:00+09:00")
+        if err != nil {
+            panic(err)
+        }
+        fmt.Println(t.UTC().Format(time.RFC3339))
+        fmt.Println(t.AddDate(0, 0, 1).Format(time.DateOnly))
+    }
+<
+Первый вывод переводит время в UTC, второй прибавляет календарный день.
+При неверном формате Parse возвращает *time.ParseError.
+См. |go-api-time.Parse| и |go-api-time.Time.AddDate|.
+
+vim:tw=78:ft=help:norl:

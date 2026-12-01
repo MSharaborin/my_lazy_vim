@@ -1,0 +1,365 @@
+ТИПЫ, ССЫЛКИ И КАТЕГОРИИ ЗНАЧЕНИЙ                    *cpp-types* *cpp-типы*
+
+  int, unsigned, double, bool        Основные арифметические типы.
+  std::int32_t из <cstdint>          Ровно 32 бита, если тип доступен.
+  auto value = expr                 Вывести тип, обычно без ссылки.
+  decltype(expr)                    Получить тип по синтаксису выражения.
+  T& / const T&                     Ссылка с записью / только для чтения.
+  T*                                Указатель, может равняться nullptr.
+  T&&                               Rvalue-ссылка в обычном объявлении.
+
+lvalue обозначает объект или функцию, например именованную переменную.
+prvalue вычисляет значение, например 42. xvalue обозначает ресурс,
+из которого разрешено перемещать, например std::move(s). Именованная
+переменная типа T&& сама является lvalue-выражением.
+
+Передавайте маленькие значения по значению, обязательный доступ к
+большим объектам для чтения — через const T&, необязательный доступ —
+через указатель или подходящий optional. Пример печатает «42 1».
+>
+    #include <iostream>
+    #include <type_traits>
+
+    int main()
+    {
+        int n = 40;
+        auto copy = n;
+        auto& ref = n;
+        ref += 2;
+        std::cout << n << ' ' << (copy == 40) << '\n';
+        static_assert(std::is_same_v<decltype(n), int>);
+        static_assert(std::is_same_v<decltype((n)), int&>);
+    }
+<
+Проверяйте диапазоны знаковых и беззнаковых типов. Для точности
+преобразования полезны инициализация {...}, std::numeric_limits
+и предупреждения компилятора. См. |cpp-keyword-auto|, |cpp-keyword-decltype|.
+
+ВРЕМЯ ЖИЗНИ, RAII И ПЕРЕМЕЩЕНИЕ                     *cpp-raii* *cpp-память*
+
+RAII связывает ресурс со временем жизни объекта. Деструкторы локальных
+объектов выполняются при обычном выходе и при раскрутке стека после
+исключения. Строки, контейнеры и потоки уже управляют своими ресурсами.
+
+  std::unique_ptr<T>  Один владелец. Передача через std::move.
+  std::shared_ptr<T>  Совместное владение. Последний владелец удаляет объект.
+  std::weak_ptr<T>    Невладеющая ссылка на shared_ptr. lock() даёт
+                      временного владельца или пустой shared_ptr.
+  T& / T*            Ссылка/указатель сами по себе не сообщают о владении.
+
+std::move преобразует выражение в xvalue. Новый владелец появляется
+при конструировании или присваивании с поддержкой перемещения.
+Для перемещённого std::unique_ptr стандарт гарантирует пустое состояние.
+Пример печатает 42.
+>
+    #include <iostream>
+    #include <memory>
+    #include <utility>
+
+    int main()
+    {
+        auto first = std::make_unique<int>(42);
+        auto owner = std::move(first);
+        if (first || !owner)
+            return 1;
+        std::cout << *owner << '\n';
+    }
+<
+У view, span, указателей и итераторов проверяйте время жизни данных.
+Для классов с обычными владеющими полями компилятор может сам построить
+корректные копирование, перемещение и деструктор. Это называют правилом
+нуля. Для циклов совместного владения используйте weak_ptr для обратной
+ссылки. См. |cpp-api-unique_ptr|, |cpp-api-shared_ptr|, |cpp-api-move|.
+
+КЛАССЫ И ПОЛИМОРФИЗМ                            *cpp-classes* *cpp-классы*
+
+class и struct объявляют классы. У struct члены и наследование по
+умолчанию публичны, у class — закрыты. Инициализируйте поля в списке
+инициализации или на месте объявления. Правила доступа применяются
+к именам, а фактический порядок инициализации идёт по объявлению полей.
+
+virtual обеспечивает динамический выбор реализации через ссылку или
+указатель. override заставляет компилятор проверить сигнатуру.
+При удалении через указатель на базовый класс нужен подходящий
+виртуальный деструктор. Пример выводит 42.
+>
+    #include <iostream>
+
+    struct Score {
+        virtual int value() const = 0;
+        virtual ~Score() = default;
+    };
+    class Fixed final : public Score {
+        int number;
+    public:
+        explicit Fixed(int value) : number(value) {}
+        int value() const override { return number; }
+    };
+    static void print_score(const Score& score)
+    {
+        std::cout << score.value() << '\n';
+    }
+    int main()
+    {
+        print_score(Fixed{42});
+    }
+<
+Для совместного использования поведения без виртуальных вызовов
+подойдут композиция или |cpp-templates|. См. |cpp-keyword-virtual|,
+|cpp-keyword-override|, |cpp-keyword-explicit|.
+
+ШАБЛОНЫ И CONCEPTS                            *cpp-templates* *cpp-шаблоны*
+
+Шаблон определяет семейство функций или типов. Пишите определения
+шаблонов там, где они видны при инстанцировании, обычно в заголовках.
+Concept из C++20 задаёт ограничение на параметры. requires проверяет
+свойства типа и исключает неподходящую перегрузку.
+
+Пример печатает 42. Вызов twice(2.5) отвергается ограничением.
+>
+    #include <concepts>
+    #include <iostream>
+
+    template<class T>
+    concept Integer = std::integral<T> && !std::same_as<T, bool>;
+
+    template<Integer T>
+    constexpr T twice(T value)
+    {
+        return value + value;
+    }
+    int main()
+    {
+        static_assert(twice(2) == 4);
+        std::cout << twice(21) << '\n';
+    }
+<
+T&& становится forwarding reference при соответствующем выводе T.
+std::forward<T>(value) сохраняет категорию значения. if constexpr
+помогает сделать выбор внутри специализации. См. |cpp-keyword-requires|,
+|cpp-keyword-template|, |cpp-keyword-typename|.
+
+СТРОКИ И КОЛЛЕКЦИИ                       *cpp-containers* *cpp-коллекции*
+                                                        *cpp-строки*
+
+  std::string                         Владеющая строка байтов.
+  std::string_view                    Вид строки без владения.
+  std::vector<T>                      Изменяемый непрерывный массив.
+  std::array<T, N>                    Массив фиксированной длины.
+  std::span<T>                        Вид непрерывного массива.
+  std::map<K, V> / std::set<K>        Упорядоченные ключи.
+  std::unordered_map<K, V>           Хеш-таблица, порядок не задан.
+
+size() строки UTF-8 считает байты. Для работы с кодовыми точками или
+графемами нужна отдельная обработка. std::string_view::data() может
+указывать на подстроку без '\0' на её конце. Для C API проверьте
+требование к нулю и при необходимости создайте std::string.
+
+При росте vector с перераспределением памяти все указатели и итераторы
+к его элементам теряют силу. at(i) может бросить std::out_of_range.
+Специализация vector<bool> может хранить биты, а доступ к элементам
+даёт прокси вместо обычной ссылки bool&.
+operator[](i) требует i < size(). map[key] создаёт элемент, если ключа
+нет. find и contains подходят для чтения без добавления.
+
+Вывод — «yes=2».
+>
+    #include <iostream>
+    #include <map>
+    #include <string>
+    #include <vector>
+
+    int main()
+    {
+        std::vector<std::string> words{"yes", "no", "yes"};
+        std::map<std::string, int> counts;
+        for (const auto& word : words)
+            ++counts[word];
+        std::cout << "yes=" << counts.at("yes") << '\n';
+    }
+<
+См. |cpp-api-vector|, |cpp-api-string|, |cpp-api-string_view|,
+|cpp-api-map| и |cpp-api-span|.
+
+АЛГОРИТМЫ, ИТЕРАТОРЫ И RANGES                     *cpp-ranges* *cpp-алгоритмы*
+
+Алгоритм получает пары итераторов или диапазон. views::filter и
+views::transform вычисляют элементы при обходе. Захваченные ссылки
+и исходные элементы должны оставаться действительными. C++23
+std::ranges::to материализует результат в контейнер.
+
+Пример выводит «20 40 ». Требует ranges::to из библиотеки C++23.
+>
+    #include <iostream>
+    #include <ranges>
+    #include <vector>
+
+    int main()
+    {
+        std::vector values{1, 2, 3, 4};
+        auto selected = values
+            | std::views::filter([](int n) { return n % 2 == 0; })
+            | std::views::transform([](int n) { return n * 10; });
+        auto output = std::ranges::to<std::vector<int>>(selected);
+        for (int n : output)
+            std::cout << n << ' ';
+        std::cout << '\n';
+    }
+<
+std::ranges::sort(r, comp, proj) сортирует доступный для записи диапазон
+со случайным доступом. Для ассоциативных контейнеров порядок задаёт
+компаратор контейнера, для std::list есть метод sort.
+См. |cpp-api-ranges::sort|, |cpp-api-ranges::to|.
+
+АРГУМЕНТЫ И ОШИБКИ                                 *cpp-errors* *cpp-ошибки*
+                                                        *cpp-аргументы*
+
+main(int argc, char** argv) получает аргументы. Для ./app 42
+следующий пример выводит 42. ./app 42xyz печатает сообщение
+и возвращает ненулевой статус. std::from_chars возвращает
+позицию конца и код ошибки. Числовое начало с мусором на конце
+нужно отвергнуть отдельной проверкой.
+>
+    #include <charconv>
+    #include <cstdlib>
+    #include <iostream>
+    #include <string_view>
+    #include <system_error>
+
+    int main(int argc, char** argv)
+    {
+        if (argc != 2) {
+            std::cerr << "использование: app ЧИСЛО\n";
+            return EXIT_FAILURE;
+        }
+
+        std::string_view text = argv[1];
+        const char* end = text.data() + text.size();
+        int value{};
+        auto [next, error] = std::from_chars(text.data(), end, value);
+        if (error != std::errc{} || next != end) {
+            std::cerr << "ожидалось целое число\n";
+            return EXIT_FAILURE;
+        }
+        std::cout << value << '\n';
+    }
+<
+std::optional<T> хранит значение или пустое состояние. Для сообщения
+о причине используйте std::expected<T, E> либо исключение, в зависимости
+от интерфейса вызывающего кода. try/catch позволяет обработать ошибку
+на подходящем уровне. Перехватывайте полиморфные исключения как
+const std::exception& и сообщайте what(). См. |cpp-api-from_chars|,
+|cpp-api-expected|, |cpp-keyword-catch|, |cpp-keyword-throw|.
+
+ФАЙЛЫ И КАТАЛОГИ                                   *cpp-files* *cpp-файлы*
+
+Потоки из <fstream> закрываются деструктором. При записи проверяйте
+ошибки явно, включая закрытие. std::getline сохраняет строку без
+разделителя. После цикла bad() отмечает ошибку ввода, eof() — конец.
+Пример записывает файл и выводит «первая», затем «вторая».
+
+Выполните ./app sample.txt в тестовом каталоге. Запись перезапишет
+существующий sample.txt. Для добавления используйте std::ios::app.
+>
+    #include <fstream>
+    #include <iostream>
+    #include <string>
+
+    int main(int argc, char** argv)
+    {
+        if (argc != 2)
+            return 1;
+        std::ofstream output(argv[1]);
+        if (!(output << "первая\nвторая\n"))
+            return 1;
+        output.close();
+        if (!output)
+            return 1;
+
+        std::ifstream input(argv[1]);
+        if (!input)
+            return 1;
+        std::string line;
+        while (std::getline(input, line))
+            std::cout << line << '\n';
+        return input.bad() || !input.eof() || !std::cout;
+    }
+<
+Для байтов задайте std::ios::binary, затем read/write. gcount()
+сообщает, сколько символов прочла последняя операция
+неформатированного ввода. Для путей есть std::filesystem::path,
+для обхода — std::filesystem::directory_iterator. Перегрузка
+с std::error_code позволяет обработать системную ошибку без исключения
+для этой ошибки. См. |cpp-api-module-filesystem|, |cpp-api-module-fstream|.
+
+ПОТОКИ, БЛОКИРОВКИ И ОТМЕНА                  *cpp-threads* *cpp-потоки*
+
+std::jthread автоматически делает join, а перед ним запрашивает отмену,
+если поток ещё joinable. Код потока проверяет std::stop_token сам.
+std::mutex с std::lock_guard защищает общий инвариант. Для одного
+счётчика подходит std::atomic. Пример синхронизирует доступ к total
+и выводит 42. На системах, где это требуется, собирайте с -pthread.
+>
+    #include <iostream>
+    #include <mutex>
+    #include <thread>
+
+    int main()
+    {
+        std::mutex mutex;
+        int total = 0;
+        const auto add = [&] {
+            std::lock_guard lock(mutex);
+            total += 21;
+        };
+        {
+            std::jthread one(add);
+            std::jthread two(add);
+        }
+        std::cout << total << '\n';
+    }
+<
+Для простого результата фонового вычисления используйте
+std::async(std::launch::async, ...) и future.get(). Для обмена
+состоянием через condition_variable ожидайте в цикле с предикатом.
+Гонки по неатомарным объектам дают неопределённое поведение.
+См. |cpp-api-jthread|, |cpp-api-module-mutex|, |cpp-api-module-atomic|.
+
+ВОЗМОЖНОСТИ C++23                                                   *cpp-cxx23*
+
+  Язык: if consteval, явный параметр объекта this, многомерный
+  operator[], суффикс z/uz, static operator() и operator[].
+
+  Библиотека: std::expected, std::print, std::ranges::to,
+  std::mdspan, std::flat_map, std::flat_set, std::byteswap,
+  std::unreachable, std::stacktrace и std::generator.
+
+__cplusplus указывает режим языка. <version> сообщает библиотечные
+макросы, например __cpp_lib_expected, __cpp_lib_print и
+__cpp_lib_ranges_to_container. Доступность может зависеть от SDK.
+Для std::generator и std::stacktrace проверьте реализацию вашей libc++.
+
+Пример использует C++23 if consteval и печать нового стандарта.
+Вывод — «42 21».
+>
+    #include <print>
+
+    constexpr int adjusted(int n)
+    {
+        if consteval {
+            return n * 2;
+        } else {
+            return n;
+        }
+    }
+
+    int main()
+    {
+        constexpr int at_compile_time = adjusted(21);
+        std::println("{} {}", at_compile_time, adjusted(21));
+    }
+<
+См. |cpp-keyword-consteval|, |cpp-keyword-this|, |cpp-api-print|,
+|cpp-api-expected| и |cpp-coverage|.
+
+vim:tw=78:ft=help:norl:

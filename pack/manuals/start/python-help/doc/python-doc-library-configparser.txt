@@ -1,0 +1,1622 @@
+*python-doc-library-configparser*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-configparser*
+Перечень элементов: |python-members-api-module-configparser|
+
+configparser - парсер конфигурационных файлов
+
+Источник: Lib/configparser.py
+
+Этот модуль предоставляет класс ConfigParser, который реализует базовый язык
+конфигурации, который обеспечивает структуру, аналогичную той, что содержится
+в файлах Microsoft Windows INI. Вы можете использовать это для написания
+программ Python, которые могут быть легко настроены конечными пользователями.
+|python-api-configparser.ConfigParser|
+
+Примечание
+
+Эта библиотека делает not интерпретацию или запись префиксов типа значений,
+используемых в расширенной версии синтаксиса INI в реестре Windows.
+
+Предупреждение
+
+Будьте осторожны при анализе данных из ненадежных источников. Вредоносный файл
+INI может привести к тому, что декодер будет потреблять значительные ресурсы
+процессора и памяти. Рекомендуется ограничить размер данных для анализа.
+
+См. также
+
+Module tomllib
+|python-api-module-tomllib|
+
+TOML — это хорошо заданный формат для файлов конфигурации приложений,
+специально разработанный для улучшения версии INI.
+
+Module shlex
+|python-api-module-shlex|
+
+Поддержка создания Unix-подобных мини-языков, которые также могут быть
+использованы для файлов конфигурации приложений.
+
+Module json
+|python-api-module-json|
+
+Модуль json реализует подмножество синтаксиса JavaScript, которое иногда
+используется для настройки, но не поддерживает комментарии.
+
+*python-doc-library-configparser--quick-start*
+
+Быстрый старт
+
+Давайте возьмем очень простой конфигурационный файл, который выглядит так:
+
+>
+    [DEFAULT]
+    ServerAliveInterval = 45
+    Compression = yes
+    CompressionLevel = 9
+    ForwardX11 = yes
+
+    [forge.example]
+    User = hg
+
+    [topsecret.server.example]
+    Port = 50022
+    ForwardX11 = no
+<
+
+Структура файлов INI описана в следующем разделе. По сути, файл состоит из
+разделов, каждый из которых содержит ключи со значениями. Классы configparser
+могут читать и записывать такие файлы. Начнем с создания вышеописанного
+конфигурационного файла программно.
+|python-doc-library-configparser--supported-ini-file-structure|
+
+>
+    >>> import configparser
+    >>> config = configparser.ConfigParser()
+    >>> config['DEFAULT'] = {'ServerAliveInterval': '45',
+    ...                      'Compression': 'yes',
+    ...                      'CompressionLevel': '9'}
+    >>> config['forge.example'] = {}
+    >>> config['forge.example']['User'] = 'hg'
+    >>> config['topsecret.server.example'] = {}
+    >>> topsecret = config['topsecret.server.example']
+    >>> topsecret['Port'] = '50022'     # mutates the parser
+    >>> topsecret['ForwardX11'] = 'no'  # same here
+    >>> config['DEFAULT']['ForwardX11'] = 'yes'
+    >>> with open('example.ini', 'w') as configfile:
+    ...   config.write(configfile)
+    ...
+<
+
+Как видите, мы можем относиться к конфигуратору парсера так же, как к словарю.
+Есть различия, изложенный позднее, но поведение очень близко к тому, что вы
+ожидаете от словаря.
+|python-doc-library-configparser--mapping-protocol-access|
+
+Теперь, когда мы создали и сохранили файл конфигурации, давайте прочитаем его
+и изучим данные, которые он содержит.
+
+>
+    >>> config = configparser.ConfigParser()
+    >>> config.sections()
+    []
+    >>> config.read('example.ini')
+    ['example.ini']
+    >>> config.sections()
+    ['forge.example', 'topsecret.server.example']
+    >>> 'forge.example' in config
+    True
+    >>> 'python.org' in config
+    False
+    >>> config['forge.example']['User']
+    'hg'
+    >>> config['DEFAULT']['Compression']
+    'yes'
+    >>> topsecret = config['topsecret.server.example']
+    >>> topsecret['ForwardX11']
+    'no'
+    >>> topsecret['Port']
+    '50022'
+    >>> for key in config['forge.example']:
+    ...     print(key)
+    user
+    compressionlevel
+    serveraliveinterval
+    compression
+    forwardx11
+    >>> config['forge.example']['ForwardX11']
+    'yes'
+<
+
+Как мы видим выше, API довольно прост. Единственный элемент магии включает в
+себя раздел DEFAULT, который обеспечивает значения по умолчанию для всех
+других разделов [1]. Обратите внимание также, что ключи в разделах
+нечувствительны к регистру и хранятся в нижнем регистре [1].
+|python-doc-library-configparser|
+
+Можно считывать несколько конфигураций в один ConfigParser, где последняя
+добавленная конфигурация имеет наивысший приоритет. Любые противоречивые ключи
+взяты из более последней конфигурации, в то время как ранее существующие ключи
+сохраняются. Приведенный ниже пример читается в файле override.ini, который
+будет переопределять любые противоречивые ключи из файла example.ini.
+|python-api-configparser.ConfigParser|
+
+>
+    [DEFAULT]
+    ServerAliveInterval = -1
+<
+
+>
+    >>> config_override = configparser.ConfigParser()
+    >>> config_override['DEFAULT'] = {'ServerAliveInterval': '-1'}
+    >>> with open('override.ini', 'w') as configfile:
+    ...     config_override.write(configfile)
+    ...
+    >>> config_override = configparser.ConfigParser()
+    >>> config_override.read(['example.ini', 'override.ini'])
+    ['example.ini', 'override.ini']
+    >>> print(config_override.get('DEFAULT', 'ServerAliveInterval'))
+    -1
+<
+
+Такое поведение эквивалентно вызову ConfigParser.read() с несколькими файлами,
+переданными по параметру filenames.
+|python-api-configparser.ConfigParser.read|
+
+*python-doc-library-configparser--supported-datatypes*
+
+Поддерживаемые типы данных
+
+Парсеры конфигураций не угадывают типы данных значений в конфигурационных
+файлах, всегда хранят их внутри как строки. Это означает, что если вам нужны
+другие типы данных, вы должны конвертировать самостоятельно:
+
+>
+    >>> int(topsecret['Port'])
+    50022
+    >>> float(topsecret['CompressionLevel'])
+    9.0
+<
+
+Поскольку эта задача настолько распространена, конфигурационные парсеры
+предоставляют ряд удобных методов геттера для обработки целых чисел, поплавков
+и булев. Последний является наиболее интересным, потому что простое
+перемещение значения на bool() не принесет пользы, поскольку bool('False')
+по-прежнему True. Вот почему конфигурационные парсеры также обеспечивают
+getboolean(). Этот метод нечувствителен к регистру и распознает булевые
+значения от 'yes' / 'no', 'on' / 'off', 'true' / 'false' и '1' / '0' [1].
+Например:
+|python-api-configparser.ConfigParser.getboolean|
+|python-doc-library-configparser|
+
+>
+    >>> topsecret.getboolean('ForwardX11')
+    False
+    >>> config['forge.example'].getboolean('ForwardX11')
+    True
+    >>> config.getboolean('forge.example', 'Compression')
+    True
+<
+
+Помимо getboolean(), конфигурационные парсеры также предоставляют
+эквивалентные методы getint() и getfloat(). Вы можете зарегистрировать свои
+собственные конвертеры и настроить предоставленные. [1]
+|python-api-configparser.ConfigParser.getboolean|
+|python-api-configparser.ConfigParser.getint|
+|python-api-configparser.ConfigParser.getfloat|
+|python-doc-library-configparser|
+
+*python-doc-library-configparser--fallback-values*
+
+Скриншоты Fallback Values
+
+Как и в словаре, вы можете использовать метод get() раздела для обеспечения
+резервных значений:
+|python-api-configparser.ConfigParser.get|
+
+>
+    >>> topsecret.get('Port')
+    '50022'
+    >>> topsecret.get('CompressionLevel')
+    '9'
+    >>> topsecret.get('Cipher')
+    >>> topsecret.get('Cipher', '3des-cbc')
+    '3des-cbc'
+<
+
+Обратите внимание, что значения по умолчанию имеют приоритет над значениями
+резервного копирования. Например, в нашем примере ключ 'CompressionLevel' был
+указан только в разделе 'DEFAULT'. Если мы попытаемся получить его из раздела
+'topsecret.server.example', мы всегда получим по умолчанию, даже если укажем
+запасной вариант:
+
+>
+    >>> topsecret.get('CompressionLevel', '3')
+    '9'
+<
+
+Еще одна вещь, которую следует знать, это то, что метод get() уровня парсера
+обеспечивает пользовательский, более сложный интерфейс, поддерживаемый для
+обратной совместимости. При использовании этого метода значение запаса может
+быть предоставлено с помощью аргумента только для ключевых слов fallback:
+|python-api-configparser.ConfigParser.get|
+
+>
+    >>> config.get('forge.example', 'monster',
+    ...            fallback='No such things as monsters')
+    'No such things as monsters'
+<
+
+Тот же аргумент fallback может быть использован с методами getint(),
+getfloat() и getboolean(), например:
+|python-api-configparser.ConfigParser.getint|
+|python-api-configparser.ConfigParser.getfloat|
+|python-api-configparser.ConfigParser.getboolean|
+
+>
+    >>> 'BatchMode' in topsecret
+    False
+    >>> topsecret.getboolean('BatchMode', fallback=True)
+    True
+    >>> config['DEFAULT']['BatchMode'] = 'no'
+    >>> topsecret.getboolean('BatchMode', fallback=True)
+    False
+<
+
+*python-doc-library-configparser--supported-ini-file-structure*
+
+Поддерживаемая файловая структура INI
+
+Файл конфигурации состоит из секций, каждый из которых возглавляется
+заголовком [section], за которыми следуют записи ключа / значения, разделенные
+конкретной строкой (= или: по умолчанию [1]). По умолчанию имена разделов
+чувствительны к регистру, но ключи не являются [1]. Ведущее и задающее белое
+пространство удаляется из ключей и значений. Значения могут быть опущены, если
+парсер выполнен с возможностью его [1], и в этом случае также может быть
+исключено значение ключа / значения. Значения могут также охватывать несколько
+строк, если они индентированы глубже, чем первая строка значения. В
+зависимости от режима парсера, пустые строки могут рассматриваться как части
+многолинейных значений. или игнорируется.
+|python-doc-library-configparser|
+
+По умолчанию действительным названием раздела может быть любая строка, не
+содержащая «\n». ConfigParser.SECTCRE.
+|python-api-configparser.ConfigParser.SECTCRE|
+
+Название первого раздела может быть опущено, если парсер выполнен с
+возможностью разрешить неназванный раздел верхнего уровня с
+allow_unnamed_section=True. В этом случае ключи/значения могут быть извлечены
+UNNAMED_SECTION, как в config[UNNAMED_SECTION].
+|python-api-configparser.UNNAMED_SECTION|
+
+Конфигурационные файлы могут включать комментарии, предварительно закреплённые
+конкретными символами (# и; по умолчанию [1]). Комментарии могут появляться
+сами по себе на пустой строке, возможно, с индентом. [1]
+|python-doc-library-configparser|
+
+Например:
+
+>
+    [Simple Values]
+    key=value
+    spaces in keys=allowed
+    spaces in values=allowed as well
+    spaces around the delimiter = obviously
+    you can also use : to delimit keys from values
+
+    [All Values Are Strings]
+    values like this: 1000000
+    or this: 3.14159265359
+    are they treated as numbers? : no
+    integers, floats and booleans are held as: strings
+    can use the API to get converted values directly: true
+
+    [Multiline Values]
+    chorus: I'm a lumberjack, and I'm okay
+        I sleep all night and I work all day
+
+    [No Values]
+    key_without_value
+    empty string value here =
+
+    [You can use comments]
+    # like this
+    ; or this
+
+    # By default only in an empty line.
+    # Inline comments can be harmful because they prevent users
+    # from using the delimiting characters as parts of values.
+    # That being said, this can be customized.
+
+        [Sections Can Be Indented]
+            can_values_be_as_well = True
+            does_that_mean_anything_special = False
+            purpose = formatting for readability
+            multiline_values = are
+                handled just fine as
+                long as they are indented
+                deeper than the first line
+                of a value
+            # Did I mention we can indent comments, too?
+<
+
+*python-doc-library-configparser--unnamed-sections*
+
+Неназванные разделы
+
+Название первого раздела (или уникального) может быть опущено, а значения
+могут быть извлечены атрибутом UNNAMED_SECTION.
+|python-api-configparser.UNNAMED_SECTION|
+
+>
+    >>> config = """
+    ... option = value
+    ...
+    ... [  Section 2  ]
+    ... another = val
+    ... """
+    >>> unnamed = configparser.ConfigParser(allow_unnamed_section=True)
+    >>> unnamed.read_string(config)
+    >>> unnamed.get(configparser.UNNAMED_SECTION, 'option')
+    'value'
+<
+
+*python-doc-library-configparser--interpolation-of-values*
+
+Интерполирование ценностей
+
+В дополнение к основной функциональности ConfigParser поддерживает
+интерполяцию. Это означает, что значения могут быть предварительно обработаны
+перед их возвратом с вызовов get().
+|python-api-configparser.ConfigParser|
+
+*python-api-configparser.BasicInterpolation*
+
+class configparser.BasicInterpolation
+
+Реализация по умолчанию, используемая ConfigParser, позволяет значениям
+содержать строки формата, которые относятся к другим значениям в том же
+разделе, или значениям в специальном разделе по умолчанию [1]. Дополнительные
+значения по умолчанию могут быть предоставлены при инициализации.
+|python-api-configparser.ConfigParser| |python-doc-library-configparser|
+
+Например:
+
+>
+    [Paths]
+    home_dir: /Users
+    my_dir: %(home_dir)s/lumberjack
+    my_pictures: %(my_dir)s/Pictures
+
+    [Escape]
+    # use a %% to escape the % sign (% is the only character that needs to be escaped):
+    gain: 80%%
+<
+
+В приведенном выше примере ConfigParser с interpolation, установленным на
+BasicInterpolation(), разрешает %(home_dir)s к значению home_dir (в данном
+случае /Users). %(my_dir)s фактически разрешает /Users/lumberjack. Все
+интерполяции выполняются по требованию, поэтому ключи, используемые в цепочке
+ссылок, не должны быть указаны в каком-либо определенном порядке в файле
+конфигурации.
+|python-api-configparser.ConfigParser|
+
+При установке interpolation на None парсер просто возвращал
+%(my_dir)s/Pictures в качестве значения my_pictures и %(home_dir)s/lumberjack
+в качестве значения my_dir.
+
+*python-api-configparser.ExtendedInterpolation*
+
+class configparser.ExtendedInterpolation
+
+Альтернативный обработчик для интерполяции, который реализует более
+продвинутый синтаксис, используемый, например, в zc.buildout. Расширенная
+интерполяция использует ${section:option} для обозначения значения из
+иностранного раздела. Интерполирование может охватывать несколько уровней. Для
+удобства, если часть section: опущена, интерполяция по умолчанию в текущем
+разделе (и, возможно, значения по умолчанию из специального раздела).
+
+Например, конфигурация, указанная выше с базовой интерполяцией, будет
+выглядеть так с расширенной интерполяцией:
+
+>
+    [Paths]
+    home_dir: /Users
+    my_dir: ${home_dir}/lumberjack
+    my_pictures: ${my_dir}/Pictures
+
+    [Escape]
+    # use a $$ to escape the $ sign ($ is the only character that needs to be escaped):
+    cost: $$80
+<
+
+Также можно получить значения из других разделов:
+
+>
+    [Common]
+    home_dir: /Users
+    library_dir: /Library
+    system_dir: /System
+    macports_dir: /opt/local
+
+    [Frameworks]
+    Python: 3.2
+    path: ${Common:system_dir}/Library/Frameworks/
+
+    [Arthur]
+    nickname: Two Sheds
+    last_name: Jackson
+    my_dir: ${Common:home_dir}/twosheds
+    my_pictures: ${my_dir}/Pictures
+    python_dir: ${Frameworks:path}/Python/Versions/${Frameworks:Python}
+<
+
+*python-doc-library-configparser--mapping-protocol-access*
+
+Картографирование доступа к протоколу
+
+Добавлено в версии 3.2.
+
+Доступ к протоколу картирования - это общее название для функциональности,
+которое позволяет использовать пользовательские объекты, как если бы они были
+словарями.В случае configparser реализация интерфейса картирования использует
+нотацию parser['section']['option'].
+
+parser['section'], в частности, возвращает прокси-сервер для данных раздела в
+парсере. Это означает, что значения не копируются, а берутся из исходного
+парсера по требованию. Что еще более важно, когда значения изменяются на
+прокси-сервере раздела, они фактически мутируют в исходном парсере.
+
+Объекты configparser ведут себя максимально близко к реальным словарям.
+Интерфейс отображения завершен и придерживается MutableMapping ABC. Однако
+есть несколько отличий, которые следует учитывать:
+|python-api-collections.abc.MutableMapping|
+
+По умолчанию все ключи в разделах доступны в чувствительном к регистру порядке
+[1]. Например, for option in parser["section"] дает только имена клавиш опции
+optionxform. Это означает ключи с более низкими регистрами по умолчанию. В то
+же время для раздела, который содержит ключ 'a', оба выражения возвращают
+True:
+|python-doc-library-configparser|
+
+>
+    "a" in parser["section"]
+    "A" in parser["section"]
+<
+
+Все разделы также включают значения DEFAULTSECT, что означает, что.clear() на
+секции не может оставить секцию явно пустой. Это связано с тем, что значения
+по умолчанию не могут быть удалены из секции (потому что технически они не
+существуют). Если они переопределены в секции, удаление вызывает повторное
+видимость значения по умолчанию. Попытка удалить значение по умолчанию
+вызывает KeyError.
+|python-api-KeyError|
+
+DEFAULTSECT нельзя удалить из парсера:
+
+Если вы хотите удалить его, то ValueError повышается.
+|python-api-ValueError|
+
+parser.clear() оставляет его нетронутым,
+
+parser.popitem() никогда не возвращает его.
+
+parser.get(section, option, **kwargs) — второй аргумент not — резервное
+значение.Примечание, однако, что методы уровня раздела get() совместимы как с
+протоколом отображения, так и с классическим API конфигуратора.
+
+parser.items() совместим с протоколом отображения (возвращает список пар
+section_name, section_proxy, включая DEFAULTSECT).Однако этот метод также
+может быть использован с аргументами: parser.items(section, raw,
+vars).Последний вызов возвращает список пар option, value для заданного
+section, со всеми расширенными интерполяциями (если не предусмотрено
+raw=True).
+
+Протокол отображения реализован поверх существующего устаревшего API, так что
+подклассы, перекрывающие исходный интерфейс, все равно должны иметь
+отображения, работающие как ожидалось.
+
+*python-doc-library-configparser--customizing-parser-behaviour*
+
+Настройка поведения парсера
+
+Существует почти столько же вариантов формата INI, сколько и приложений,
+использующих его. configparser имеет большое значение для поддержки самого
+большого набора доступных стилей INI. Функциональность по умолчанию в основном
+продиктована историческим фоном, и очень вероятно, что вы захотите настроить
+некоторые функции.
+
+Наиболее распространенный способ изменить работу конкретного парсера
+конфигураций — использовать опции __init__():
+
+defaults, значение по умолчанию: None
+
+Эта опция принимает словарь пар ключевых значений, который будет первоначально
+помещен в раздел DEFAULT. Это позволяет элегантно поддерживать сжатые
+конфигурационные файлы, которые не указывают значения, которые являются такими
+же, как документированный по умолчанию.
+
+Подсказка: если вы хотите указать значения по умолчанию для определенного
+раздела, используйте read_dict(), прежде чем читать фактический файл.
+|python-api-configparser.ConfigParser.read_dict|
+
+dict_type, значение по умолчанию: dict
+|python-api-dict|
+
+Эта опция оказывает большое влияние на то, как будет вести себя протокол
+отображения и как выглядят записанные конфигурационные файлы. Со стандартным
+словарем каждый раздел хранится в том порядке, в котором они были добавлены в
+парсер. То же самое касается опций в разделах.
+
+Альтернативный тип словаря может быть использован, например, для сортировки
+разделов и опций на обратной записи.
+
+Обратите внимание: есть способы добавить набор пар ключ-значение в одну
+операцию. При использовании обычного словаря в этих операциях будет упорядочен
+порядок ключей. Например:
+
+>
+    >>> parser = configparser.ConfigParser()
+    >>> parser.read_dict({'section1': {'key1': 'value1',
+    ...                                'key2': 'value2',
+    ...                                'key3': 'value3'},
+    ...                   'section2': {'keyA': 'valueA',
+    ...                                'keyB': 'valueB',
+    ...                                'keyC': 'valueC'},
+    ...                   'section3': {'foo': 'x',
+    ...                                'bar': 'y',
+    ...                                'baz': 'z'}
+    ... })
+    >>> parser.sections()
+    ['section1', 'section2', 'section3']
+    >>> [option for option in parser['section3']]
+    ['foo', 'bar', 'baz']
+<
+
+allow_no_value, значение по умолчанию: False
+
+Известно, что некоторые конфигурационные файлы включают в себя настройки без
+значений, но которые в противном случае соответствуют синтаксису,
+поддерживаемому configparser. Параметр allow_no_value для конструктора может
+использоваться для указания на то, что такие значения должны быть приняты:
+
+>
+    >>> import configparser
+
+    >>> sample_config = """
+    ... [mysqld]
+    ...   user = mysql
+    ...   pid-file = /var/run/mysqld/mysqld.pid
+    ...   skip-external-locking
+    ...   old_passwords = 1
+    ...   skip-bdb
+    ...   # we don't need ACID today
+    ...   skip-innodb
+    ... """
+    >>> config = configparser.ConfigParser(allow_no_value=True)
+    >>> config.read_string(sample_config)
+
+    >>> # Settings with values are treated as before:
+    >>> config["mysqld"]["user"]
+    'mysql'
+
+    >>> # Settings without values provide None:
+    >>> config["mysqld"]["skip-bdb"]
+
+    >>> # Settings which aren't specified still raise an error:
+    >>> config["mysqld"]["does-not-exist"]
+    Traceback (most recent call last):
+      ...
+    KeyError: 'does-not-exist'
+<
+
+delimiters, значение по умолчанию: ('=', ':')
+
+Делимитеры — это подстроки, которые разграничивают ключи от значений в
+пределах секции. Первое появление разграничительной подстроки на линии
+считается делимитером. Это означает, что значения (но не ключи) могут
+содержать разграничители.
+
+См. также аргумент space_around_delimiters против ConfigParser.write().
+|python-api-configparser.ConfigParser.write|
+
+comment_prefixes, значение по умолчанию: ('#', ';')
+
+inline_comment_prefixes, значение по умолчанию: None
+
+Префиксы комментариев - это строки, которые указывают на начало
+действительного комментария в файле конфигурации. comment_prefixes
+используются только на пустых строках (необязательно индентированных), тогда
+как inline_comment_prefixes может использоваться после каждого действительного
+значения (например, имена разделов, опции и пустые строки). По умолчанию
+встроенные комментарии отключены, а '#' и ';' используются в качестве
+префиксов для целых строковых комментариев.
+
+Изменено в версии 3.2: В предыдущих версиях поведение configparser
+соответствовало comment_prefixes=('#',';') и inline_comment_prefixes=(';',).
+
+Обратите внимание, что парсеры конфигураций не поддерживают избегание
+префиксов комментариев, поэтому использование inline_comment_prefixes может
+помешать пользователям указывать значения опций с символами, используемыми в
+качестве префиксов комментариев. При сомнениях избегайте настройки
+inline_comment_prefixes. В любых обстоятельствах единственный способ хранения
+символов префиксов комментариев в начале строки в многострочных значениях -
+это интерполировать префикс, например:
+
+>
+    >>> from configparser import ConfigParser, ExtendedInterpolation
+    >>> parser = ConfigParser(interpolation=ExtendedInterpolation())
+    >>> # the default BasicInterpolation could be used as well
+    >>> parser.read_string("""
+    ... [DEFAULT]
+    ... hash = #
+    ...
+    ... [hashes]
+    ... shebang =
+    ...   ${hash}!/usr/bin/env python
+    ...   ${hash} -*- coding: utf-8 -*-
+    ...
+    ... extensions =
+    ...   enabled_extension
+    ...   another_extension
+    ...   #disabled_by_comment
+    ...   yet_another_extension
+    ...
+    ... interpolation not necessary = if # is not at line start
+    ... even in multiline values = line #1
+    ...   line #2
+    ...   line #3
+    ... """)
+    >>> print(parser['hashes']['shebang'])
+
+    #!/usr/bin/env python
+    # -*- coding: utf-8 -*-
+    >>> print(parser['hashes']['extensions'])
+
+    enabled_extension
+    another_extension
+    yet_another_extension
+    >>> print(parser['hashes']['interpolation not necessary'])
+    if # is not at line start
+    >>> print(parser['hashes']['even in multiline values'])
+    line #1
+    line #2
+    line #3
+<
+
+strict, значение по умолчанию: True
+
+При установке на True парсер не допускает дубликатов разделов или опций при
+чтении из одного источника (с использованием read_file(), read_string() или
+read_dict()). Рекомендуется использовать строгие парсеры в новых приложениях.
+|python-api-configparser.ConfigParser.read_file|
+|python-api-configparser.ConfigParser.read_string|
+|python-api-configparser.ConfigParser.read_dict|
+
+Изменено в версии 3.2: В предыдущих версиях поведение configparser
+соответствовало strict=False.
+
+empty_lines_in_values, значение по умолчанию: True
+
+В конфигурационных парсерах значения могут охватывать несколько строк, если
+они вложены больше, чем ключ, который их удерживает. По умолчанию парсеры
+также позволяют пустым строкам быть частями значений. В то же время ключи
+могут быть произвольно вложены сами для улучшения читаемости. В результате,
+когда конфигурационные файлы становятся большими и сложными, пользователю
+легко потерять след структуры файла. Возьмем, например:
+
+>
+    [Section]
+    key = multiline
+      value with a gotcha
+
+     this = is still a part of the multiline value of 'key'
+<
+
+Это может быть особенно проблематично для пользователя, чтобы увидеть,
+использует ли он пропорциональный шрифт для редактирования файла. Вот почему,
+когда вашему приложению не нужны значения с пустыми строками, вы должны
+рассмотреть возможность их запрета. Это будет делать пустые строки
+раздвоенными клавишами каждый раз. В примере выше он будет производить две
+клавиши, key и this.
+
+default_section, значение по умолчанию: configparser.DEFAULTSECT (то есть:
+"DEFAULT")
+
+Конвенция о разрешении специального раздела значений по умолчанию для других
+разделов или целей интерполяции является мощной концепцией этой библиотеки,
+позволяющей пользователям создавать сложные декларативные конфигурации. Этот
+раздел обычно называется "DEFAULT", но его можно настроить так, чтобы он
+указывал на любое другое действительное название раздела. Некоторые типичные
+значения включают: "general" или "common". Предоставленное имя используется
+для распознавания разделов по умолчанию при чтении из любого источника и
+используется при записи конфигурации обратно в файл. Его текущее значение
+может быть извлечено с использованием атрибута parser_instance.default_section
+и может быть изменено во время выполнения (т.е. для преобразования файлов из
+одного формата в другой).
+
+interpolation, значение по умолчанию: configparser.BasicInterpolation
+
+Поведение интерполяции может быть настроено путем предоставления
+пользовательского обработчика через аргумент interpolation. None может быть
+использован для полного отключения интерполяции, ExtendedInterpolation()
+обеспечивает более продвинутый вариант, вдохновленный zc.buildout. Подробнее о
+предмете в Раздел посвященной документации. RawConfigParser имеет значение по
+умолчанию None.
+|python-doc-library-configparser--interpolation-of-values|
+|python-api-configparser.RawConfigParser|
+
+converters, значение по умолчанию: не установлено
+
+Конфигурационные парсеры обеспечивают приемники значений опций, которые
+выполняют преобразование типа. По умолчанию реализованы getint(), getfloat() и
+getboolean(). Если желательны другие приемники, пользователи могут определить
+их в подклассе или передать словарь, где каждый ключ является именем
+преобразователя, а каждое значение является вызовным осуществлением
+упомянутого преобразования. Например, пропуск {'decimal': decimal.Decimal}
+добавит getdecimal() как на объекте парсера, так и на всех прокси-серверах
+раздела. Другими словами, можно будет написать как
+parser_instance.getdecimal('section', 'key', fallback=0), так и
+parser_instance['section'].getdecimal('key', 0).
+|python-api-configparser.ConfigParser.getint|
+|python-api-configparser.ConfigParser.getfloat|
+|python-api-configparser.ConfigParser.getboolean|
+
+Если преобразовательу необходимо получить доступ к состоянию парсера, он может
+быть реализован в виде способа на подклассе парсера конфигураций.Если название
+этого метода начинается с get, то он будет доступен на всех прокси-серверах
+раздела, в диктово-совместимой форме (см. пример getdecimal() выше).
+
+Более продвинутая настройка может быть достигнута путем переопределения
+значений по умолчанию этих атрибутов парсера. По умолчанию определяются
+классы, поэтому они могут быть переопределены подклассами или присвоением
+атрибутов.
+
+*python-api-configparser.ConfigParser.BOOLEAN_STATES*
+
+ConfigParser.BOOLEAN_STATES
+
+По умолчанию при использовании getboolean(), конфигурационные парсеры
+учитывают следующие значения True: '1', 'yes', 'true', 'on' и следующие
+значения False: '0', 'no', 'false', 'off'. Вы можете переопределить это,
+указав пользовательский словарь строк и их булевы результаты. Например:
+|python-api-configparser.ConfigParser.getboolean|
+
+>
+    >>> custom = configparser.ConfigParser()
+    >>> custom['section1'] = {'funky': 'nope'}
+    >>> custom['section1'].getboolean('funky')
+    Traceback (most recent call last):
+    ...
+    ValueError: Not a boolean: nope
+    >>> custom.BOOLEAN_STATES = {'sure': True, 'nope': False}
+    >>> custom['section1'].getboolean('funky')
+    False
+<
+
+Другие типичные булевы пары включают accept/reject или enabled/disabled.
+
+ConfigParser.optionxform(option)
+
+Этот метод преобразует имена опций в каждой операции чтения, получения или
+установки. По умолчанию преобразует имя в строчную. Это также означает, что
+при записи файла конфигурации все ключи будут строчными. Переопределить этот
+метод, если он не подходит. Например:
+
+>
+    >>> config = """
+    ... [Section1]
+    ... Key = Value
+    ...
+    ... [Section2]
+    ... AnotherKey = Value
+    ... """
+    >>> typical = configparser.ConfigParser()
+    >>> typical.read_string(config)
+    >>> list(typical['Section1'].keys())
+    ['key']
+    >>> list(typical['Section2'].keys())
+    ['anotherkey']
+    >>> custom = configparser.RawConfigParser()
+    >>> custom.optionxform = lambda option: option
+    >>> custom.read_string(config)
+    >>> list(custom['Section1'].keys())
+    ['Key']
+    >>> list(custom['Section2'].keys())
+    ['AnotherKey']
+<
+
+Примечание
+
+Функция optionxform превращает имена опций в каноническую форму.Это должна
+быть идемпотентная функция: если имя уже находится в канонической форме, то
+оно должно быть возвращено без изменений.
+
+*python-api-configparser.ConfigParser.SECTCRE*
+
+ConfigParser.SECTCRE
+
+Составленное регулярное выражение, используемое для разбора заголовков
+разделов. По умолчанию соответствует [section] имени "section". Whitespace
+считается частью названия раздела, поэтому [ larch ] будет читаться как раздел
+имени " larch ". Переопределить этот атрибут, если это не подходит. Например:
+
+>
+    >>> import re
+    >>> config = """
+    ... [Section 1]
+    ... option = value
+    ...
+    ... [  Section 2  ]
+    ... another = val
+    ... """
+    >>> typical = configparser.ConfigParser()
+    >>> typical.read_string(config)
+    >>> typical.sections()
+    ['Section 1', '  Section 2  ']
+    >>> custom = configparser.ConfigParser()
+    >>> custom.SECTCRE = re.compile(r"\[ *(?P<header>[^]]+?) *\]")
+    >>> custom.read_string(config)
+    >>> custom.sections()
+    ['Section 1', 'Section 2']
+<
+
+Примечание
+
+В то время как объекты ConfigParser также используют атрибут OPTCRE для
+распознавания линий опций, не рекомендуется отменять его, потому что это будет
+мешать вариантам конструктора allow_no_value и delimiters.
+
+*python-doc-library-configparser--legacy-api-examples*
+
+Примеры Legacy API
+
+В основном из-за проблем с обратной совместимостью configparser также
+предоставляет устаревший API с явными методами get / set. Хотя существуют
+обоснованные варианты использования для методов, описанных ниже,
+картографический доступ к протоколу предпочтителен для новых проектов.
+Унаследованный API в разы более продвинутый, низкоуровневый и прямо
+противопоказательный.
+
+Пример записи в конфигурационный файл:
+
+>
+    import configparser
+
+    config = configparser.RawConfigParser()
+
+    # Please note that using RawConfigParser's set functions, you can assign
+    # non-string values to keys internally, but will receive an error when
+    # attempting to write to a file or when you get it in non-raw mode. Setting
+    # values using the mapping protocol or ConfigParser's set() does not allow
+    # such assignments to take place.
+    config.add_section('Section1')
+    config.set('Section1', 'an_int', '15')
+    config.set('Section1', 'a_bool', 'true')
+    config.set('Section1', 'a_float', '3.1415')
+    config.set('Section1', 'baz', 'fun')
+    config.set('Section1', 'bar', 'Python')
+    config.set('Section1', 'foo', '%(bar)s is %(baz)s!')
+
+    # Writing our configuration file to 'example.cfg'
+    with open('example.cfg', 'w') as configfile:
+        config.write(configfile)
+<
+
+Пример повторного чтения файла конфигурации:
+
+>
+    import configparser
+
+    config = configparser.RawConfigParser()
+    config.read('example.cfg')
+
+    # getfloat() raises an exception if the value is not a float
+    # getint() and getboolean() also do this for their respective types
+    a_float = config.getfloat('Section1', 'a_float')
+    an_int = config.getint('Section1', 'an_int')
+    print(a_float + an_int)
+
+    # Notice that the next output does not interpolate '%(bar)s' or '%(baz)s'.
+    # This is because we are using a RawConfigParser().
+    if config.getboolean('Section1', 'a_bool'):
+        print(config.get('Section1', 'foo'))
+<
+
+Чтобы получить интерполяцию, используйте ConfigParser:
+|python-api-configparser.ConfigParser|
+
+>
+    import configparser
+
+    cfg = configparser.ConfigParser()
+    cfg.read('example.cfg')
+
+    # Set the optional *raw* argument of get() to True if you wish to disable
+    # interpolation in a single get operation.
+    print(cfg.get('Section1', 'foo', raw=False))  # -> "Python is fun!"
+    print(cfg.get('Section1', 'foo', raw=True))   # -> "%(bar)s is %(baz)s!"
+
+    # The optional *vars* argument is a dict with members that will take
+    # precedence in interpolation.
+    print(cfg.get('Section1', 'foo', vars={'bar': 'Documentation',
+                                           'baz': 'evil'}))
+
+    # The optional *fallback* argument can be used to provide a fallback value
+    print(cfg.get('Section1', 'foo'))
+          # -> "Python is fun!"
+
+    print(cfg.get('Section1', 'foo', fallback='Monty is not.'))
+          # -> "Python is fun!"
+
+    print(cfg.get('Section1', 'monster', fallback='No such things as monsters.'))
+          # -> "No such things as monsters."
+
+    # A bare print(cfg.get('Section1', 'monster')) would raise NoOptionError
+    # but we can also use:
+
+    print(cfg.get('Section1', 'monster', fallback=None))
+          # -> None
+<
+
+Значения по умолчанию доступны в обоих типах ConfigParsers. Они используются в
+интерполяции, если используемый вариант не определен в другом месте.
+
+>
+    import configparser
+
+    # New instance with 'bar' and 'baz' defaulting to 'Life' and 'hard' each
+    config = configparser.ConfigParser({'bar': 'Life', 'baz': 'hard'})
+    config.read('example.cfg')
+
+    print(config.get('Section1', 'foo'))     # -> "Python is fun!"
+    config.remove_option('Section1', 'bar')
+    config.remove_option('Section1', 'baz')
+    print(config.get('Section1', 'foo'))     # -> "Life is hard!"
+<
+
+*python-doc-library-configparser--configparser-objects*
+
+ConfigParser Объекты
+
+*python-api-configparser.ConfigParser*
+Перечень элементов: |python-members-api-configparser.ConfigParser|
+
+class configparser.ConfigParser(defaults=None, dict_type=dict,
+allow_no_value=False, *, delimiters=('=', ':'), comment_prefixes=('#', ';'),
+inline_comment_prefixes=None, strict=True, empty_lines_in_values=True,
+default_section=configparser.DEFAULTSECT, interpolation=BasicInterpolation(),
+converters={}, allow_unnamed_section=False)
+
+При задании defaults инициализируется в словарь внутренних по умолчанию. При
+задании dict_type будет использоваться для создания словарных объектов для
+списка разделов, для опций внутри раздела и для значений по умолчанию.
+
+Когда delimiters дается, он используется как набор подстрок, которые разделяют
+ключи от значений. Когда comment_prefixes дается, он будет использоваться как
+набор подстрок, которые префиксируют комментарии в пустых строках. Комментарии
+могут быть индентированы. Когда inline_comment_prefixes дается, он будет
+использоваться как набор подстрок, которые префиксируют комментарии в непустых
+строках.
+
+Когда strict является True (по умолчанию), парсер не допускает дубликатов
+каких-либо разделов или опций при чтении из одного источника (файла, строки
+или словаря), повышая DuplicateSectionError или DuplicateOptionError. Когда
+empty_lines_in_values является False (по умолчанию: True), каждая пустая
+строка отмечает конец опции. В противном случае внутренние пустые строки
+многолинейного опциона сохраняются как часть значения. Когда allow_no_value
+является True (по умолчанию: False), принимаются опции без значений; значение,
+удерживаемое для них, является None и они сериализуются без следующего
+разграничителя.
+|python-api-configparser.DuplicateSectionError|
+|python-api-configparser.DuplicateOptionError|
+
+Когда default_section дается, он указывает название специального раздела,
+содержащего значения по умолчанию для других разделов и целей интерполяции
+(обычно называемого "DEFAULT"). Это значение может быть извлечено и изменено
+во время выполнения с использованием атрибута экземпляра default_section. Это
+не будет повторно оценивать уже разобранный файл конфигурации, но будет
+использоваться при записи разобранных настроек в новый файл конфигурации.
+
+Поведение интерполяции может быть настроено путем предоставления
+пользовательского обработчика через interpolation аргумент. None может быть
+использована для полного отключения интерполяции; ExtendedInterpolation()
+Предоставляет более продвинутый вариант, вдохновленный zc.buildout Подробнее о
+теме в Раздел посвященной документации.
+|python-doc-library-configparser--interpolation-of-values|
+
+Все имена опций, используемые в интерполяции, будут передаваться через метод
+optionxform(), как и любая другая ссылка на имя опции. Например, с
+использованием реализации по умолчанию optionxform() (которая преобразует
+имена опций в нижний регистр), значения foo %(bar)s и foo %(BAR)s
+эквивалентны.
+|python-api-configparser.ConfigParser.optionxform|
+
+Когда дается converters, то должен быть словарь, где каждый ключ представляет
+имя преобразователя типа и каждое значение является вызовным, реализующим
+преобразование из строки в желаемый тип данных.Каждый преобразователь получает
+свой собственный соответствующий метод get*() на объекте парсера и
+прокси-серверах раздела.
+
+Когда allow_unnamed_section это True (по умолчанию: False), название первого
+раздела можно опустить. «Неназванные разделы».
+|python-doc-library-configparser--unnamed-sections|
+
+Можно считывать несколько конфигураций в один ConfigParser, где последняя
+добавленная конфигурация имеет наивысший приоритет. Любые противоречивые ключи
+взяты из более последней конфигурации, в то время как ранее существующие ключи
+сохраняются. Приведенный ниже пример читается в файле override.ini, который
+будет переопределять любые противоречивые ключи из файла example.ini.
+
+>
+    [DEFAULT]
+    ServerAliveInterval = -1
+<
+
+>
+    >>> config_override = configparser.ConfigParser()
+    >>> config_override['DEFAULT'] = {'ServerAliveInterval': '-1'}
+    >>> with open('override.ini', 'w') as configfile:
+    ...     config_override.write(configfile)
+    ...
+    >>> config_override = configparser.ConfigParser()
+    >>> config_override.read(['example.ini', 'override.ini'])
+    ['example.ini', 'override.ini']
+    >>> print(config_override.get('DEFAULT', 'ServerAliveInterval'))
+    -1
+<
+
+Изменено в версии 3.1: По умолчанию dict_type — это collections.OrderedDict.
+|python-api-collections.OrderedDict|
+
+Изменено в версии 3.2: Добавлены allow_no_value, delimiters, comment_prefixes,
+strict, empty_lines_in_values, default_section и interpolation.
+
+Изменено в версии 3.5: Довод converters был добавлен.
+
+Изменено в версии 3.7: Аргумент defaults читается с помощью read_dict(),
+обеспечивая последовательное поведение в парсере: неструнные ключи и значения
+неявно преобразуются в строки.
+|python-api-configparser.ConfigParser.read_dict|
+
+Изменено в версии 3.8: По умолчанию dict_type является dict, так как теперь он
+сохраняет порядок вставки.
+|python-api-dict|
+
+Изменено в версии 3.13: Поднимите MultilineContinuationError, когда
+allow_no_value является True, и ключ без значения будет продолжен с помощью
+изогнутой линии.
+|python-api-configparser.MultilineContinuationError|
+
+Изменено в версии 3.13: Довод allow_unnamed_section был добавлен.
+
+*python-api-configparser.ConfigParser.defaults*
+
+defaults()
+
+Возврат словаря, содержащего общие по умолчанию.
+
+*python-api-configparser.ConfigParser.sections*
+
+sections()
+
+Верните список доступных разделов; раздел по умолчанию не включен в список.
+
+*python-api-configparser.ConfigParser.add_section*
+
+add_section(section)
+
+Добавить в экземпляр раздел section. Если раздел по данному названию уже
+существует, то поднимается DuplicateSectionError. Если пропущено имя раздела
+по умолчанию, поднимается ValueError. Название раздела должно быть строкой;
+если нет, то поднимается TypeError.
+|python-api-configparser.DuplicateSectionError| |python-api-ValueError|
+|python-api-TypeError|
+
+Изменено в версии 3.2: Нестрочные названия разделов повышают TypeError.
+|python-api-TypeError|
+
+*python-api-configparser.ConfigParser.has_section*
+
+has_section(section)
+
+Указывает, присутствует ли в конфигурации названный section. Раздел по
+умолчанию не признается.
+
+*python-api-configparser.ConfigParser.options*
+
+options(section)
+
+Возврат списка опций, доступных в указанном section.
+
+*python-api-configparser.ConfigParser.has_option*
+
+has_option(section, option)
+
+Если данный section существует и содержит данный option, возвращайте True; в
+противном случае возвращайте False. Если указанный section является None или
+пустой строкой, предполагается, что DEFAULT.
+|python-api-True| |python-api-False| |python-api-None|
+
+*python-api-configparser.ConfigParser.read*
+
+read(filenames, encoding=None)
+
+Попробуйте прочитать и разобрать много имен файлов, возвращая список имен
+файлов, которые были успешно разобраны.
+
+Если filenames является строкой, объектом bytes или тропоподобный объект, то
+он рассматривается как одно имя файла. Если файл, названный в filenames, не
+может быть открыт, этот файл будет проигнорирован. Он разработан так, чтобы
+можно было указать итерируемое из потенциальных местоположений файлов
+конфигурации (например, текущий каталог, домашний каталог пользователя и
+некоторый общесистемный каталог), и все существующие файлы конфигурации в
+итерируемом будут считаны.
+|python-api-bytes|
+
+Если ни один из названных файлов не существует, экземпляр ConfigParser будет
+содержать пустой набор данных.Приложение, которое требует начальных значений,
+которые должны быть загружены из файла, должно загрузить необходимый файл или
+файлы, используя read_file(), прежде чем вызывать read() для любых
+дополнительных файлов:
+|python-api-configparser.ConfigParser.read_file|
+
+>
+    import configparser, os
+
+    config = configparser.ConfigParser()
+    config.read_file(open('defaults.cfg'))
+    config.read(['site.cfg', os.path.expanduser('~/.myapp.cfg')],
+                encoding='cp1250')
+<
+
+Изменено в версии 3.2: Добавлен параметр encoding. Ранее все файлы читали с
+помощью кодирования по умолчанию для open().
+|python-api-open|
+
+Изменено в версии 3.6.1: Параметр filenames принимает тропоподобный объект.
+
+Изменено в версии 3.7: Параметр filenames принимает объект bytes.
+|python-api-bytes|
+
+*python-api-configparser.ConfigParser.read_file*
+
+read_file(f, source=None)
+
+Прочтите и проанализируйте данные конфигурации f, которые должны быть
+многократно повторяемыми, дающими строки Unicode (например, файлы, открытые в
+текстовом режиме).
+
+Факультативный аргумент source указывает имя прочитываемого файла.Если не дано
+и f имеет атрибут name, то используется для source; по умолчанию '<???>'.
+
+Добавлено в версии 3.2: Заменить readfp().
+
+*python-api-configparser.ConfigParser.read_string*
+
+read_string(string, source='<string>')
+
+Данные конфигурации парс из строки.
+
+Опциональный аргумент source указывает контекстно-специфическое название
+пройденной строки. Если не указано, используется '<string>'. Обычно это должен
+быть путь файловой системы или URL.
+
+Добавлено в версии 3.2.
+
+*python-api-configparser.ConfigParser.read_dict*
+
+read_dict(dictionary, source='<dict>')
+
+Нагрузка конфигурации с любого объекта, обеспечивающего диктовку, как метод
+items(). Ключи - это названия разделов, значения - словари с ключами и
+значения, которые должны присутствовать в разделе. Если используемый тип
+словаря сохраняет порядок, разделы и их ключи будут добавлены в порядке.
+Значения автоматически преобразуются в строки.
+
+Факультативный аргумент source указывает контекстно-специфическое название
+принятого словаря.Если не указано, используется <dict>.
+
+Этот метод может быть использован для копирования состояния между парсерами.
+
+Добавлено в версии 3.2.
+
+*python-api-configparser.ConfigParser.get*
+
+get(section, option, *, raw=False, vars=None[, fallback])
+
+Получить значение option для имени section. Если vars предоставлен, то это
+должен быть словарь. option просматривается в vars (если предоставлено),
+section и в DEFAULTSECT в таком порядке. Если ключ не найден и fallback
+предоставлен, то он используется в качестве резервного значения. None может
+быть предоставлен в качестве значения fallback.
+
+Все интерполяции '%' расширяются в значениях возврата, если только аргумент
+raw не является истинным. Значения для ключей интерполяции просматриваются
+таким же образом, как и опция.
+
+Изменено в версии 3.2: Аргументы raw, vars и fallback являются ключевыми
+словами только для защиты пользователей от попыток использовать третий
+аргумент в качестве резервного копирования fallback (особенно при
+использовании протокола отображения).
+
+*python-api-configparser.ConfigParser.getint*
+
+getint(section, option, *, raw=False, vars=None[, fallback])
+
+Метод удобства, который принуждает option в указанном section к целому числу.
+См. get() для объяснения raw, vars и fallback.
+|python-api-configparser.ConfigParser.get|
+
+*python-api-configparser.ConfigParser.getfloat*
+
+getfloat(section, option, *, raw=False, vars=None[, fallback])
+
+Метод удобства, который принуждает option в указанном section к номеру с
+плавающей точкой. См. get() для объяснения raw, vars и fallback.
+|python-api-configparser.ConfigParser.get|
+
+*python-api-configparser.ConfigParser.getboolean*
+
+getboolean(section, option, *, raw=False, vars=None[, fallback])
+
+Удобный метод, который принуждает option в указанном section к булевому
+значению. Обратите внимание, что принятые значения для опциона - '1', 'yes',
+'true' и 'on', которые заставляют этот метод возвращать True, и '0', 'no',
+'false' и 'off', которые заставляют его возвращать False. Эти значения строк
+проверяются в нечувствительном к случаю способе. Любое другое значение
+заставит его поднять ValueError. См. get() для объяснения raw, vars и
+fallback.
+|python-api-ValueError| |python-api-configparser.ConfigParser.get|
+
+*python-api-configparser.ConfigParser.items*
+
+items(raw=False, vars=None)
+
+items(section, raw=False, vars=None)
+
+Если section не указан, верните список пар section_name, section_proxy,
+включая DEFAULTSECT.
+
+В противном случае, верните список пар name, value для вариантов в данном
+section. Дополнительные аргументы имеют то же значение, что и для метода
+get().
+|python-api-configparser.ConfigParser.get|
+
+Изменено в версии 3.8: Items present in vars no longer appear in the result.
+The previous behaviour mixed actual parser options with variables provided for
+interpolation.
+
+*python-api-configparser.ConfigParser.set*
+
+set(section, option, value)
+
+Если данный раздел существует, установите заданную опцию на указанное
+значение; в противном случае поднимите NoSectionError. option и value должны
+быть строками; если нет, то поднимите TypeError.
+|python-api-configparser.NoSectionError| |python-api-TypeError|
+
+*python-api-configparser.ConfigParser.write*
+
+write(fileobject, space_around_delimiters=True)
+
+Записать представление конфигурации в указанный File Object объект, которое
+необходимо открыть в текстовом режиме (принимая строки). Это представление
+можно разобрать будущим вызовом read(). Если space_around_delimiters
+соответствует действительности, разграничители между ключами и значениями
+окружены пробелами.
+|python-api-configparser.ConfigParser.read|
+
+Изменено в версии 3.14: Повышает недействительность ошибки, если это напишет
+представление, которое не может быть точно разобрано будущим вызовом read() от
+этого парсера.
+|python-api-configparser.ConfigParser.read|
+
+Примечание
+
+Комментарии в исходном файле конфигурации не сохраняются при записи
+конфигурации обратно.Что считается комментарием, зависит от заданных значений
+для comment_prefixes и inline_comment_prefixes.
+
+*python-api-configparser.ConfigParser.remove_option*
+
+remove_option(section, option)
+
+Удалить указанный option из указанного section. Если раздела не существует,
+поднять NoSectionError. Если существовала возможность удаления, вернуть True;
+в противном случае вернуть False.
+|python-api-configparser.NoSectionError| |python-api-True| |python-api-False|
+
+*python-api-configparser.ConfigParser.remove_section*
+
+remove_section(section)
+
+Удалить указанный section из конфигурации. Если участок действительно
+существовал, вернуть True. В противном случае вернуть False.
+
+*python-api-configparser.ConfigParser.optionxform*
+
+optionxform(option)
+
+Преобразует имя опции option, как найдено во входном файле или как передано
+клиентским кодом, в форму, которая должна использоваться во внутренних
+структурах.Реализация по умолчанию возвращает версию option с более низким
+регистром; подклассы могут переопределить этот или клиентский код может
+установить атрибут этого имени на экземплярах, чтобы повлиять на это
+поведение.
+
+Вам не нужно подклассировать парсер, чтобы использовать этот метод, вы также
+можете установить его на экземпляре, на функцию, которая принимает аргумент
+строки и возвращает строку.Настройка его на str, например, сделает случай с
+именами опций чувствительным:
+
+>
+    cfgparser = ConfigParser()
+    cfgparser.optionxform = str
+<
+
+Обратите внимание, что при чтении конфигурационных файлов белое пространство
+вокруг имен опций удаляется до вызова optionxform().
+
+*python-api-configparser.UNNAMED_SECTION*
+
+configparser.UNNAMED_SECTION
+
+Специальный объект, представляющий название раздела, используемый для ссылки
+на неназванный раздел (см. Неназванные разделы).
+|python-doc-library-configparser--unnamed-sections|
+
+*python-api-configparser.MAX_INTERPOLATION_DEPTH*
+
+configparser.MAX_INTERPOLATION_DEPTH
+
+Максимальная глубина для рекурсивной интерполяции для get() при ложном
+параметре raw. Это актуально только при использовании по умолчанию
+interpolation.
+|python-api-configparser.ConfigParser.get|
+
+*python-doc-library-configparser--rawconfigparser-objects*
+
+RawConfigParser Объекты
+
+*python-api-configparser.RawConfigParser*
+Перечень элементов: |python-members-api-configparser.RawConfigParser|
+
+class configparser.RawConfigParser(defaults=None, dict_type=dict,
+allow_no_value=False, *, delimiters=('=', ':'), comment_prefixes=('#', ';'),
+inline_comment_prefixes=None, strict=True, empty_lines_in_values=True,
+default_section=configparser.DEFAULTSECT, interpolation=BasicInterpolation(),
+converters={}, allow_unnamed_section=False)
+
+Наследственная версия ConfigParser. Он имеет интерполяцию, отключенную по
+умолчанию, и позволяет использовать нестрочные имена разделов, имена опций и
+значения с помощью небезопасных методов add_section и set, а также устаревшую
+обработку аргументов ключевых слов defaults=.
+|python-api-configparser.ConfigParser|
+
+Изменено в версии 3.2: Добавлены allow_no_value, delimiters, comment_prefixes,
+strict, empty_lines_in_values, default_section и interpolation.
+
+Изменено в версии 3.5: Довод converters был добавлен.
+
+Изменено в версии 3.8: По умолчанию dict_type является dict, так как теперь он
+сохраняет порядок вставки.
+|python-api-dict|
+
+Изменено в версии 3.13: Довод allow_unnamed_section был добавлен.
+
+Примечание
+
+Подумайте о том, чтобы использовать ConfigParser, который проверяет типы
+значений, которые должны храниться внутри. Если вы не хотите интерполяции, вы
+можете использовать ConfigParser(interpolation=None).
+|python-api-configparser.ConfigParser|
+
+*python-api-configparser.RawConfigParser.add_section*
+
+add_section(section)
+
+Добавьте в экземпляр раздел под названием section или UNNAMED_SECTION.
+|python-api-configparser.UNNAMED_SECTION|
+
+Если данный раздел уже существует, DuplicateSectionError поднимается. Если по
+умолчанию пропущено название раздела, то поднимается ValueError. Если пройден
+UNNAMED_SECTION и поддержка отключена, поднимается
+UnnamedSectionDisabledError.
+|python-api-configparser.DuplicateSectionError| |python-api-ValueError|
+|python-api-configparser.UNNAMED_SECTION|
+|python-api-configparser.UnnamedSectionDisabledError|
+
+Тип section не проверяется, что позволяет пользователям создавать нестрочные
+названные разделы. Это поведение не поддерживается и может вызвать внутренние
+ошибки.
+
+Изменено в версии 3.14: Добавлена поддержка UNNAMED_SECTION.
+|python-api-configparser.UNNAMED_SECTION|
+
+*python-api-configparser.RawConfigParser.set*
+
+set(section, option, value)
+
+Если данный раздел существует, установите заданную опцию на указанное
+значение; в противном случае поднимите NoSectionError.Хотя можно использовать
+RawConfigParser (или ConfigParser с параметрами raw, установленными как
+истинные) для internal хранения нестрочных значений, полная функциональность
+(включая интерполяцию и вывод в файлы) может быть достигнута только с
+использованием значений строк.
+|python-api-configparser.NoSectionError|
+|python-api-configparser.ConfigParser|
+
+Этот метод позволяет пользователям присваивать ключам неструнные значения
+внутренне. Такое поведение не поддерживается и будет вызывать ошибки при
+попытке записать файл или получить его в несырьевом режиме. Используйте API
+протокола отображения, который не позволяет выполнять такие задания.
+
+*python-doc-library-configparser--exceptions*
+
+Исключения
+
+*python-api-configparser.Error*
+
+exception configparser.Error
+
+Базовый класс для всех остальных исключений configparser.
+
+*python-api-configparser.NoSectionError*
+
+exception configparser.NoSectionError
+
+Исключение, возникающее, когда не найдено указанного раздела.
+
+*python-api-configparser.DuplicateSectionError*
+
+exception configparser.DuplicateSectionError
+
+Исключение, если add_section() называется с именем уже существующего раздела
+или в строгих анализаторах, когда раздел, если он найден более одного раза в
+одном входном файле, строке или словаре.
+|python-api-configparser.ConfigParser.add_section|
+
+Изменено в версии 3.2: Добавлены дополнительные атрибуты и параметры source и
+lineno к __init__().
+
+*python-api-configparser.DuplicateOptionError*
+
+exception configparser.DuplicateOptionError
+
+Исключение, поднятое строгими парсерами, если один вариант появляется дважды
+во время чтения из одного файла, строки или словаря. Это улавливает ошибки,
+связанные с ошибками, связанными с чувствительностью к случаю, например,
+словарь может иметь две клавиши, представляющие один и тот же чувствительный к
+случаю ключ конфигурации.
+
+*python-api-configparser.NoOptionError*
+
+exception configparser.NoOptionError
+
+Исключение, возникающее, когда в указанном разделе не найдено указанного
+варианта.
+
+*python-api-configparser.InterpolationError*
+
+exception configparser.InterpolationError
+
+Базовый класс для исключений, возникающих при возникновении проблем с
+выполнением интерполяции струн.
+
+*python-api-configparser.InterpolationDepthError*
+
+exception configparser.InterpolationDepthError
+
+Исключение, возникающее, когда интерполяция струн не может быть завершена,
+поскольку количество итераций превышает MAX_INTERPOLATION_DEPTH. Подкласс
+InterpolationError.
+|python-api-configparser.MAX_INTERPOLATION_DEPTH|
+|python-api-configparser.InterpolationError|
+
+*python-api-configparser.InterpolationMissingOptionError*
+
+exception configparser.InterpolationMissingOptionError
+
+Исключение, возникающее, когда опция, ссылающаяся на значение, не существует.
+Подкласс InterpolationError.
+|python-api-configparser.InterpolationError|
+
+*python-api-configparser.InterpolationSyntaxError*
+
+exception configparser.InterpolationSyntaxError
+
+Исключение, возникающее, когда исходный текст, в который вносятся замены, не
+соответствует требуемому синтаксису. InterpolationError.
+|python-api-configparser.InterpolationError|
+
+*python-api-configparser.MissingSectionHeaderError*
+
+exception configparser.MissingSectionHeaderError
+
+Исключение, возникающее при попытке разбора файла, который не имеет заголовков
+разделов.
+
+*python-api-configparser.ParsingError*
+
+exception configparser.ParsingError
+
+Исключение возникает, когда возникают ошибки при попытке разбора файла.
+
+Изменено в версии 3.12: Атрибут filename и аргумент конструктора __init__()
+были удалены. Они были доступны с использованием имени source с 3.2.
+
+*python-api-configparser.MultilineContinuationError*
+
+exception configparser.MultilineContinuationError
+
+Исключение, возникающее, когда ключ без соответствующего значения продолжается
+с помощью изрезанной линии.
+
+Добавлено в версии 3.13.
+
+*python-api-configparser.UnnamedSectionDisabledError*
+
+exception configparser.UnnamedSectionDisabledError
+
+Исключение, которое возникает при попытке использовать UNNAMED_SECTION без
+включения.
+|python-api-configparser.UNNAMED_SECTION|
+
+Добавлено в версии 3.14.
+
+*python-api-configparser.InvalidWriteError*
+
+exception configparser.InvalidWriteError
+
+Исключение, возникшее при попытке ConfigParser.write(), не будет точно
+разобран с будущим вызовом ConfigParser.read().
+|python-api-configparser.ConfigParser.write|
+|python-api-configparser.ConfigParser.read|
+
+Ex: Написание ключа, начинающегося с шаблона ConfigParser.SECTCRE, будет
+рассматриваться как заголовок раздела при чтении. Попытка написать это
+поднимет это исключение.
+|python-api-configparser.ConfigParser.SECTCRE|
+
+Добавлено в версии 3.14.
+
+Примечания
+
+[
+1
+]
+(
+1
+,
+2
+,
+3
+,
+4
+,
+5
+,
+6
+,
+7
+,
+8
+,
+9
+,
+10
+,
+11
+)
+
+Конфигурационные парсеры позволяют осуществлять тяжелую настройку.Если вы
+заинтересованы в изменении поведения, изложенного в ссылке на сноску,
+обратитесь к разделу Настройка поведения парсера.
+|python-doc-library-configparser--customizing-parser-behaviour|
+
+
+vim:tw=78:ts=8:ft=help:norl:

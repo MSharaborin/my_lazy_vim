@@ -1,0 +1,150 @@
+*react-api-cacheSignal*
+cacheSignal
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+<RSC>
+
+`cacheSignal` используется только в компонентах React Server.
+
+`cacheSignal` is currently only used with React Server Components.
+
+</RSC>
+
+`cacheSignal` позволяет узнать, когда заканчивается срок службы `cache()`.
+
+`cacheSignal` allows you to know when the `cache()` lifetime is over.
+
+>
+    const signal = cacheSignal();
+<
+
+Справка ~
+
+`cacheSignal` ~
+
+Позвоните в `cacheSignal`, чтобы получить `AbortSignal`.
+
+Call `cacheSignal` to get an `AbortSignal`.
+
+>
+    import {cacheSignal} from 'react';
+    async function Component() {
+      await fetch(url, { signal: cacheSignal() });
+    }
+<
+
+Когда React закончит рендеринг, `AbortSignal` будет прерван. Это позволяет
+отменить любую работу в полете, которая больше не нужна. Рендеринг считается
+завершенным, когда: - React успешно завершил рендеринг - рендер был прерван
+- рендер потерпел неудачу
+
+When React has finished rendering, the `AbortSignal` will be aborted. This
+allows you to cancel any in-flight work that is no longer needed. Rendering
+is considered finished when: - React has successfully completed rendering -
+the render was aborted - the render has failed
+
+Параметры ~
+
+Эта функция не принимает никаких параметров.
+
+This function does not accept any parameters.
+
+Возвращаемое значение ~
+
+`cacheSignal` returns an `AbortSignal` if called during rendering. Otherwise
+`cacheSignal()` returns `null`.
+
+Особенности ~
+
+`cacheSignal` в настоящее время используется только в компонентах React
+Server. В компонентах клиента он всегда будет возвращать `null`. В будущем
+он также будет использоваться для компонента клиента, когда кэш клиента
+обновляется или аннулируется. Вы не должны предполагать, что он всегда будет
+нулевым на клиенте. - Если вызов вне рендеринга, `cacheSignal` вернет
+`null`, чтобы прояснить, что текущая область не кэшируется навсегда.
+
+- `cacheSignal` is currently for use in React Server Components only. In
+Client Components, it will always return `null`. In the future it will also
+be used for Client Component when a client cache refreshes or invalidates.
+You should not assume it'll always be null on the client. - If called
+outside of rendering, `cacheSignal` will return `null` to make it clear that
+the current scope isn't cached forever.
+
+|react-api-rsc-server-components|
+
+Использование ~
+
+Cancel in-flight requests ~
+
+Вызовите < CodeStep step={1}> `cacheSignal` </ CodeStep>, чтобы прервать
+запросы в полете.
+
+Call <CodeStep step={1}>`cacheSignal`</CodeStep> to abort in-flight
+requests.
+
+>
+    import {cache, cacheSignal} from 'react';
+    const dedupedFetch = cache(fetch);
+    async function Component() {
+      await dedupedFetch(url, { signal: cacheSignal() });
+    }
+<
+
+Вы не можете использовать `cacheSignal` для прерывания работы с
+асинхронизацией, которая была начата вне рендеринга, например.
+
+You can't use `cacheSignal` to abort async work that was started outside of
+rendering e.g.
+
+>
+    import {cacheSignal} from 'react';
+    // 🚩 Pitfall: The request will not actually be aborted if the rendering of `Component` is finished.
+    const response = fetch(url, { signal: cacheSignal() });
+    async function Component() {
+      await response;
+    }
+<
+
+Ignore errors after React has finished rendering ~
+
+Если функция бросает, это может быть связано с отменой (например, < CodeStep
+step={1}> соединение с базой данных </ CodeStep > было закрыто). Вы можете
+использовать свойство < CodeStep step={2}> `aborted`</ CodeStep >, чтобы
+проверить, была ли ошибка вызвана отменой или реальной ошибкой.
+
+If a function throws, it may be due to cancellation (e.g. <CodeStep
+step={1}>the Database connection</CodeStep> has been closed). You can use
+the <CodeStep step={2}>`aborted` property</CodeStep> to check if the error
+was due to cancellation or a real error. You may want to <CodeStep
+step={3}>ignore errors</CodeStep> that were due to cancellation.
+
+>
+    import {cacheSignal} from "react";
+    import {queryDatabase, logError} from "./database";
+    
+    async function getData(id) {
+      try {
+         return await queryDatabase(id);
+      } catch (x) {
+         if (!cacheSignal()?.aborted) {
+            // only log if it's a real error and not due to cancellation
+           logError(x);
+         }
+         return null;
+      }
+    }
+    
+    async function Component({id}) {
+      const data = await getData(id);
+      if (data === null) {
+        return <div>No data available</div>;
+      }
+      return <div>{data.name}</div>;
+    }
+<
+
+vim:tw=78:ft=help:norl:

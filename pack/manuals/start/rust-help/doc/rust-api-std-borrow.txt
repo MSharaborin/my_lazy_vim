@@ -1,0 +1,4516 @@
+Rust 1.100.0  |rust-help|  |rust-coverage|
+
+============================================================================
+*rust-api-std::borrow::Cow*
+std::borrow::Cow
+
+Умный указатель на клоне на записи.
+
+Связанные элементы ~
+
+|rust-api-std::borrow::Cow::Borrowed|  |rust-api-std::borrow::Cow::Owned|
+|rust-api-std::borrow::Cow::is_borrowed|
+|rust-api-std::borrow::Cow::is_owned|
+|rust-api-std::borrow::Cow::into_owned|  |rust-api-std::borrow::Cow::to_mut|
+
+>
+    pub enum Cow<'a, B>where
+        B: 'a + ToOwned + ?Sized,{
+        Borrowed(&'a B),
+        Owned(<B as ToOwned>::Owned),
+    }
+<
+
+A clone-on-write smart pointer.
+
+The type Cow is a smart pointer providing clone-on-write functionality: it
+can enclose and provide immutable access to borrowed data, and clone the
+data lazily when mutation or ownership is required. The type is designed to
+work with general borrowed data via the Borrow trait.
+
+Cow implements Deref, which means that you can call non-mutating methods
+directly on the data it encloses. If mutation is desired, to_mut will obtain
+a mutable reference to an owned value, cloning if necessary.
+
+If you need reference-counting pointers, note that Rc::make_mut and
+Arc::make_mut can provide clone-on-write functionality as well.
+
+|rust-api-std::rc::Rc::make_mut|  |rust-api-std::sync::Arc::make_mut|
+
+Примеры ~
+
+>
+    use std::borrow::Cow;
+    
+    fn abs_all(input: &mut Cow<'_, [i32]>) {
+        for i in 0..input.len() {
+            let v = input[i];
+            if v < 0 {
+                // Clones into a vector if not already owned.
+                input.to_mut()[i] = -v;
+            }
+        }
+    }
+    
+    // No clone occurs because `input` doesn't need to be mutated.
+    let slice = [0, 1, 2];
+    let mut input = Cow::from(&slice[..]);
+    abs_all(&mut input);
+    
+    // Clone occurs because `input` needs to be mutated.
+    let slice = [-1, 0, 1];
+    let mut input = Cow::from(&slice[..]);
+    abs_all(&mut input);
+    
+    // No clone occurs because `input` is already owned.
+    let mut input = Cow::from(vec![-1, 0, 1]);
+    abs_all(&mut input);
+<
+
+Another example showing how to keep Cow in a struct:
+
+>
+    use std::borrow::Cow;
+    
+    struct Items<'a, X> where [X]: ToOwned<Owned = Vec<X>> {
+        values: Cow<'a, [X]>,
+    }
+    
+    impl<'a, X: Clone + 'a> Items<'a, X> where [X]: ToOwned<Owned = Vec<X>> {
+        fn new(v: Cow<'a, [X]>) -> Self {
+            Items { values: v }
+        }
+    }
+    
+    // Creates a container from borrowed values of a slice
+    let readonly = [1, 2];
+    let borrowed = Items::new((&readonly[..]).into());
+    match borrowed {
+        Items { values: Cow::Borrowed(b) } => println!("borrowed {b:?}"),
+        _ => panic!("expect borrowed value"),
+    }
+    
+    let mut clone_on_write = borrowed;
+    // Mutates the data from slice into owned vec and pushes a new value on top
+    clone_on_write.values.to_mut().push(3);
+    println!("clone_on_write = {:?}", clone_on_write.values);
+    
+    // The data was mutated. Let's check it out.
+    match clone_on_write {
+        Items { values: Cow::Owned(_) } => println!("clone_on_write contains owned data"),
+        _ => panic!("expect owned data"),
+    }
+<
+
+Варианты ~
+
+*rust-api-std::borrow::Cow::Borrowed*
+1.0.0
+
+Borrowed(&'a B) ~
+
+Borrowed data.
+
+*rust-api-std::borrow::Cow::Owned*
+1.0.0
+
+Owned(<B as ToOwned>::Owned) ~
+
+Owned data.
+
+Реализации ~
+
+impl<B> Cow<'_, B>where B: ToOwned + ?Sized, ~
+
+*rust-api-std::borrow::Cow::is_borrowed*
+pub const fn is_borrowed(c: &Cow<'_, B>) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (cow_is_borrowed # 65143)
+
+🔬This is a nightly-only experimental API. (cow_is_borrowed #65143)
+
+Returns true if the data is borrowed, i.e. if to_mut would require
+additional work.
+
+Note: this is an associated function, which means that you have to call it
+as Cow::is_borrowed(&c) instead of c.is_borrowed(). This is so that there is
+no conflict with a method on the inner type.
+
+Примеры ~
+
+>
+    #![feature(cow_is_borrowed)]
+    use std::borrow::Cow;
+    
+    let cow = Cow::Borrowed("moo");
+    assert!(Cow::is_borrowed(&cow));
+    
+    let bull: Cow<'_, str> = Cow::Owned("...moo?".to_string());
+    assert!(!Cow::is_borrowed(&bull));
+<
+
+*rust-api-std::borrow::Cow::is_owned*
+pub const fn is_owned(c: &Cow<'_, B>) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (cow_is_borrowed # 65143)
+
+🔬This is a nightly-only experimental API. (cow_is_borrowed #65143)
+
+Returns true if the data is owned, i.e. if to_mut would be a no-op.
+
+Note: this is an associated function, which means that you have to call it
+as Cow::is_owned(&c) instead of c.is_owned(). This is so that there is no
+conflict with a method on the inner type.
+
+Примеры ~
+
+>
+    #![feature(cow_is_borrowed)]
+    use std::borrow::Cow;
+    
+    let cow: Cow<'_, str> = Cow::Owned("moo".to_string());
+    assert!(Cow::is_owned(&cow));
+    
+    let bull = Cow::Borrowed("...moo?");
+    assert!(!Cow::is_owned(&bull));
+<
+
+*rust-api-std::borrow::Cow::to_mut*
+1.0.0
+
+pub fn to_mut(&mut self) -> &mut <B as ToOwned>::Owned ~
+
+Приобретает изменчивую ссылку на принадлежащую форму данных.
+
+Acquires a mutable reference to the owned form of the data.
+
+Clones the data if it is not already owned.
+
+Примеры ~
+
+>
+    use std::borrow::Cow;
+    
+    let mut cow = Cow::Borrowed("foo");
+    cow.to_mut().make_ascii_uppercase();
+    
+    assert_eq!(
+      cow,
+      Cow::Owned(String::from("FOO")) as Cow<'_, str>
+    );
+<
+
+*rust-api-std::borrow::Cow::into_owned*
+1.0.0
+
+pub fn into_owned(self) -> <B as ToOwned>::Owned ~
+
+Извлекает принадлежащие данные.
+
+Extracts the owned data.
+
+Clones the data if it is not already owned.
+
+Примеры ~
+
+Calling into_owned on a Cow::Borrowed returns a clone of the borrowed data:
+
+>
+    use std::borrow::Cow;
+    
+    let s = "Hello world!";
+    let cow = Cow::Borrowed(s);
+    
+    assert_eq!(
+      cow.into_owned(),
+      String::from(s)
+    );
+<
+
+Calling into_owned on a Cow::Owned returns the owned data. The data is moved
+out of the Cow without being cloned.
+
+>
+    use std::borrow::Cow;
+    
+    let s = "Hello world!";
+    let cow: Cow<'_, str> = Cow::Owned(String::from(s));
+    
+    assert_eq!(
+      cow.into_owned(),
+      String::from(s)
+    );
+<
+
+Реализации трейтов ~
+
+1.14.0
+
+impl<'a> Add for Cow<'a, str> ~
+
+*rust-api-std::borrow::Cow::Output*
+type Output = Cow<'a, str> ~
+
++
+
+*rust-api-std::borrow::Cow::add*
+fn add(self, rhs: Cow<'a, str>) -> <Cow<'a, str> as Add>::Output ~
+
++
+
+Read more
+
+1.14.0
+
+impl<'a> Add<&'a str> for Cow<'a, str> ~
+
+type Output = Cow<'a, str> ~
+
++
+
+fn add(self, rhs: &'a str) -> <Cow<'a, str> as Add<&'a str>>::Output ~
+
++
+
+Read more
+
+1.14.0
+
+impl<'a> AddAssign for Cow<'a, str> ~
+
+*rust-api-std::borrow::Cow::add_assign*
+fn add_assign(&mut self, rhs: Cow<'a, str>) ~
+
++=
+
+Read more
+
+1.14.0
+
+impl<'a> AddAssign<&'a str> for Cow<'a, str> ~
+
+fn add_assign(&mut self, rhs: &'a str) ~
+
++=
+
+Read more
+
+1.8.0
+
+impl AsRef<Path> for Cow<'_, OsStr> ~
+
+*rust-api-std::borrow::Cow::as_ref*
+fn as_ref(&self) -> &Path ~
+
+1.0.0
+
+impl<T> AsRef<T> for Cow<'_, T>where T: ToOwned + ?Sized, ~
+
+fn as_ref(&self) -> &T ~
+
+1.0.0
+
+impl<'a, B> Borrow<B> for Cow<'a, B>where B: ToOwned + ?Sized, ~
+
+*rust-api-std::borrow::Cow::borrow*
+fn borrow(&self) -> &B ~
+
+Read more
+
+1.0.0
+
+impl<B> Clone for Cow<'_, B>where B: ToOwned + ?Sized, ~
+
+*rust-api-std::borrow::Cow::clone*
+fn clone(&self) -> Cow<'_, B> ~
+
+Read more
+
+*rust-api-std::borrow::Cow::clone_from*
+fn clone_from(&mut self, source: &Cow<'_, B>) ~
+
+source
+
+Read more
+
+1.0.0
+
+impl<B> Debug for Cow<'_, B>where B: Debug + ToOwned + ?Sized, <B as ToOwned>::Owned: Debug, ~
+
+*rust-api-std::borrow::Cow::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error> ~
+
+Read more
+
+1.11.0
+
+impl<B> Default for Cow<'_, B>where B: ToOwned + ?Sized, <B as ToOwned>::Owned: Default, ~
+
+*rust-api-std::borrow::Cow::default*
+fn default() -> Cow<'_, B> ~
+
+Создает собственную корову <'a, B> со значением по умолчанию для
+содержащейся собственной стоимости.
+
+Creates an owned Cow<’a, B> with the default value for the contained owned
+value.
+
+1.0.0
+
+impl<B> Deref for Cow<'_, B>where B: ToOwned + ?Sized, ~
+
+*rust-api-std::borrow::Cow::Target*
+type Target = B ~
+
+*rust-api-std::borrow::Cow::deref*
+fn deref(&self) -> &B ~
+
+impl<T> DerefPure for Cow<'_, T>where T: Clone, ~
+
+impl DerefPure for Cow<'_, str> ~
+
+impl<T> DerefPure for Cow<'_, [T]>where T: Clone, ~
+
+1.0.0
+
+impl<B> Display for Cow<'_, B>where B: Display + ToOwned + ?Sized, <B as ToOwned>::Owned: Display, ~
+
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error> ~
+
+Read more
+
+1.0.0
+
+impl<B> Eq for Cow<'_, B>where B: Eq + ToOwned + ?Sized, ~
+
+1.52.0
+
+impl<'a> Extend<Cow<'a, OsStr>> for OsString ~
+
+*rust-api-std::borrow::Cow::extend*
+fn extend<I: IntoIterator<Item = Cow<'a, OsStr>>>(&mut self, iter: I) ~
+
+Read more
+
+*rust-api-std::borrow::Cow::extend_one*
+fn extend_one(&mut self, item: T) ~
+
+ ⁇  Это ночной эксперимент API. (расширение_one # 72631)
+
+🔬This is a nightly-only experimental API. (extend_one #72631)
+
+*rust-api-std::borrow::Cow::extend_reserve*
+fn extend_reserve(&mut self, additional: usize) ~
+
+ ⁇  Это ночной эксперимент API. (расширение_one # 72631)
+
+🔬This is a nightly-only experimental API. (extend_one #72631)
+
+Read more
+
+1.19.0
+
+impl<'a> Extend<Cow<'a, str>> for String ~
+
+fn extend<I>(&mut self, iter: I)where I: IntoIterator<Item = Cow<'a, str>>, ~
+
+Read more
+
+fn extend_one(&mut self, s: Cow<'a, str>) ~
+
+ ⁇  Это ночной эксперимент API. (расширение_one # 72631)
+
+🔬This is a nightly-only experimental API. (extend_one #72631)
+
+fn extend_reserve(&mut self, additional: usize) ~
+
+ ⁇  Это ночной эксперимент API. (расширение_one # 72631)
+
+🔬This is a nightly-only experimental API. (extend_one #72631)
+
+Read more
+
+impl<'a> From<&'a ByteStr> for Cow<'a, ByteStr> ~
+
+*rust-api-std::borrow::Cow::from*
+fn from(s: &'a ByteStr) -> Cow<'a, ByteStr> ~
+
+impl<'a> From<&'a ByteString> for Cow<'a, ByteStr> ~
+
+fn from(s: &'a ByteString) -> Cow<'a, ByteStr> ~
+
+1.28.0
+
+impl<'a> From<&'a CStr> for Cow<'a, CStr> ~
+
+fn from(s: &'a CStr) -> Cow<'a, CStr> ~
+
+Преобразует CStr в заимствованную корову без копирования или выделения.
+
+Converts a CStr into a borrowed Cow without copying or allocating.
+
+|rust-api-std::ffi::CStr|
+
+1.28.0
+
+impl<'a> From<&'a CString> for Cow<'a, CStr> ~
+
+fn from(s: &'a CString) -> Cow<'a, CStr> ~
+
+Преобразует &CString в заимствованную корову без копирования или выделения.
+
+Converts a &CString into a borrowed Cow without copying or allocating.
+
+|rust-api-std::ffi::CString|
+
+1.28.0
+
+impl<'a> From<&'a OsStr> for Cow<'a, OsStr> ~
+
+fn from(s: &'a OsStr) -> Cow<'a, OsStr> ~
+
+Преобразует ссылку на строку в Cow::Borrowed.
+
+Converts the string reference into a Cow::Borrowed.
+
+1.28.0
+
+impl<'a> From<&'a OsString> for Cow<'a, OsStr> ~
+
+fn from(s: &'a OsString) -> Cow<'a, OsStr> ~
+
+Преобразует ссылку на строку в Cow::Borrowed.
+
+Converts the string reference into a Cow::Borrowed.
+
+1.6.0
+
+impl<'a> From<&'a Path> for Cow<'a, Path> ~
+
+fn from(s: &'a Path) -> Cow<'a, Path> ~
+
+Создает указатель клона на записи из ссылки на Путь.
+
+Creates a clone-on-write pointer from a reference to Path.
+
+|rust-api-std::path::Path|
+
+This conversion does not clone or allocate.
+
+1.28.0
+
+impl<'a> From<&'a PathBuf> for Cow<'a, Path> ~
+
+fn from(p: &'a PathBuf) -> Cow<'a, Path> ~
+
+Создает указатель клона на записи со ссылкой на PathBuf.
+
+Creates a clone-on-write pointer from a reference to PathBuf.
+
+|rust-api-std::path::PathBuf|
+
+This conversion does not clone or allocate.
+
+1.28.0
+
+impl<'a> From<&'a String> for Cow<'a, str> ~
+
+fn from(s: &'a String) -> Cow<'a, str> ~
+
+Преобразует ссылку на строку в заемный вариант. Никакого выделения кучи не
+выполняется, и строка не копируется.
+
+Converts a String reference into a Borrowed variant. No heap allocation is
+performed, and the string is not copied.
+
+|rust-api-std::string::String|
+
+Example ~
+
+>
+    let s = "eggplant".to_string();
+    assert_eq!(Cow::from(&s), Cow::Borrowed("eggplant"));
+<
+
+1.28.0
+
+impl<'a, T> From<&'a Vec<T>> for Cow<'a, [T]>where T: Clone, ~
+
+fn from(v: &'a Vec<T>) -> Cow<'a, [T]> ~
+
+Создает заемный вариант коровы из ссылки на Vec.
+
+Creates a Borrowed variant of Cow from a reference to Vec.
+
+|rust-api-std::vec::Vec|
+
+This conversion does not allocate or clone the data.
+
+1.77.0
+
+impl<'a, T, const N: usize> From<&'a [T; N]> for Cow<'a, [T]>where T: Clone, ~
+
+fn from(s: &'a [T; N]) -> Cow<'a, [T]> ~
+
+Создает Заемный вариант Коровы из ссылки на массив.
+
+Creates a Borrowed variant of Cow from a reference to an array.
+
+This conversion does not allocate or clone the data.
+
+1.8.0
+
+impl<'a, T> From<&'a [T]> for Cow<'a, [T]>where T: Clone, ~
+
+fn from(s: &'a [T]) -> Cow<'a, [T]> ~
+
+Создает заемный вариант коровы из ломтика.
+
+Creates a Borrowed variant of Cow from a slice.
+
+This conversion does not allocate or clone the data.
+
+1.0.0
+
+impl<'a> From<&'a str> for Cow<'a, str> ~
+
+fn from(s: &'a str) -> Cow<'a, str> ~
+
+Преобразует струнный срез в заемный вариант. Никакого выделения кучи не
+выполняется, и струна не копируется.
+
+Converts a string slice into a Borrowed variant. No heap allocation is
+performed, and the string is not copied.
+
+Example ~
+
+>
+    assert_eq!(Cow::from("eggplant"), Cow::Borrowed("eggplant"));
+<
+
+impl<'a> From<ByteString> for Cow<'a, ByteStr> ~
+
+fn from(s: ByteString) -> Cow<'a, ByteStr> ~
+
+1.28.0
+
+impl<'a> From<CString> for Cow<'a, CStr> ~
+
+fn from(s: CString) -> Cow<'a, CStr> ~
+
+Converts a CString into an owned Cow without copying or allocating.
+
+|rust-api-std::ffi::CString|
+
+1.45.0
+
+impl From<Cow<'_, CStr>> for Box<CStr> ~
+
+fn from(cow: Cow<'_, CStr>) -> Box<CStr> ~
+
+Converts a Cow<'a, CStr> into a Box<CStr>, by copying the contents if they
+are borrowed.
+
+1.45.0
+
+impl From<Cow<'_, OsStr>> for Box<OsStr> ~
+
+fn from(cow: Cow<'_, OsStr>) -> Box<OsStr> ~
+
+Converts a Cow<'a, OsStr> into a Box<OsStr>, by copying the contents if they
+are borrowed.
+
+|rust-api-std::boxed::Box|  |rust-api-std::ffi::OsStr|
+
+1.45.0
+
+impl From<Cow<'_, Path>> for Box<Path> ~
+
+fn from(cow: Cow<'_, Path>) -> Box<Path> ~
+
+Creates a boxed Path from a clone-on-write pointer.
+
+|rust-api-std::path::Path|
+
+Converting from a Cow::Owned does not clone or allocate.
+
+1.45.0
+
+impl<T> From<Cow<'_, [T]>> for Box<[T]>where T: Clone, ~
+
+fn from(cow: Cow<'_, [T]>) -> Box<[T]> ~
+
+Converts a Cow<'_, [T]> into a Box<[T]>
+
+When cow is the Cow::Borrowed variant, this conversion allocates on the heap
+and copies the underlying slice. Otherwise, it will try to reuse the owned
+Vec’s allocation.
+
+1.45.0
+
+impl From<Cow<'_, str>> for Box<str> ~
+
+fn from(cow: Cow<'_, str>) -> Box<str> ~
+
+Converts a Cow<'_, str> into a Box<str>
+
+When cow is the Cow::Borrowed variant, this conversion allocates on the heap
+and copies the underlying str. Otherwise, it will try to reuse the owned
+String’s allocation.
+
+Примеры ~
+
+>
+    use std::borrow::Cow;
+    
+    let unboxed = Cow::Borrowed("hello");
+    let boxed: Box<str> = Box::from(unboxed);
+    println!("{boxed}");
+<
+
+>
+    let unboxed = Cow::Owned("hello".to_string());
+    let boxed: Box<str> = Box::from(unboxed);
+    println!("{boxed}");
+<
+
+1.45.0
+
+impl<'a, B> From<Cow<'a, B>> for Rc<B>where B: ToOwned + ?Sized, Rc<B>: From<&'a B> + From<<B as ToOwned>::Owned>, ~
+
+fn from(cow: Cow<'a, B>) -> Rc<B> ~
+
+Creates a reference-counted pointer from a clone-on-write pointer by copying
+its content.
+
+Example ~
+
+>
+    let cow: Cow<'_, str> = Cow::Borrowed("eggplant");
+    let shared: Rc<str> = Rc::from(cow);
+    assert_eq!("eggplant", &shared[..]);
+<
+
+1.45.0
+
+impl<'a, B> From<Cow<'a, B>> for Arc<B>where B: ToOwned + ?Sized, Arc<B>: From<&'a B> + From<<B as ToOwned>::Owned>, ~
+
+fn from(cow: Cow<'a, B>) -> Arc<B> ⓘ ~
+
+Creates an atomically reference-counted pointer from a clone-on-write
+pointer by copying its content.
+
+Example ~
+
+>
+    let cow: Cow<'_, str> = Cow::Borrowed("eggplant");
+    let shared: Arc<str> = Arc::from(cow);
+    assert_eq!("eggplant", &shared[..]);
+<
+
+1.28.0
+
+impl<'a> From<Cow<'a, CStr>> for CString ~
+
+fn from(s: Cow<'a, CStr>) -> CString ~
+
+Converts a Cow<'a, CStr> into a CString, by copying the contents if they are
+borrowed.
+
+1.28.0
+
+impl<'a> From<Cow<'a, OsStr>> for OsString ~
+
+fn from(s: Cow<'a, OsStr>) -> Self ~
+
+Converts a Cow<'a, OsStr> into an OsString, by copying the contents if they
+are borrowed.
+
+|rust-api-std::ffi::OsString|
+
+1.28.0
+
+impl<'a> From<Cow<'a, Path>> for PathBuf ~
+
+fn from(p: Cow<'a, Path>) -> Self ~
+
+Converts a clone-on-write pointer to an owned path.
+
+Converting from a Cow::Owned does not clone or allocate.
+
+1.14.0
+
+impl<'a, T> From<Cow<'a, [T]>> for Vec<T>where [T]: ToOwned<Owned = Vec<T>>, ~
+
+fn from(s: Cow<'a, [T]>) -> Vec<T> ~
+
+Converts a clone-on-write slice into a vector.
+
+If s already owns a Vec<T>, it will be returned directly. If s is borrowing
+a slice, a new Vec<T> will be allocated and filled by cloning s’s items into
+it.
+
+Примеры ~
+
+>
+    let o: Cow<'_, [i32]> = Cow::Owned(vec![1, 2, 3]);
+    let b: Cow<'_, [i32]> = Cow::Borrowed(&[1, 2, 3]);
+    assert_eq!(Vec::from(o), Vec::from(b));
+<
+
+1.14.0
+
+impl<'a> From<Cow<'a, str>> for String ~
+
+fn from(s: Cow<'a, str>) -> String ~
+
+Converts a clone-on-write string to an owned instance of String.
+
+|rust-api-std::string::String|
+
+This extracts the owned string, clones the string if it is not already
+owned.
+
+Example ~
+
+>
+    // If the string is not owned...
+    let cow: Cow<'_, str> = Cow::Borrowed("eggplant");
+    // It will allocate on the heap and copy the string.
+    let owned: String = String::from(cow);
+    assert_eq!(&owned[..], "eggplant");
+<
+
+1.22.0
+
+impl<'a, 'b> From<Cow<'b, str>> for Box<dyn Error + Send + Sync + 'a> ~
+
+fn from(err: Cow<'b, str>) -> Box<dyn Error + Send + Sync + 'a> ~
+
+Converts a Cow into a box of dyn Error + Send + Sync.
+
+|rust-api-std::error::Error|  |rust-api-std::marker::Send|
+|rust-api-std::marker::Sync|
+
+Примеры ~
+
+>
+    use std::error::Error;
+    use std::borrow::Cow;
+    
+    let a_cow_str_error = Cow::from("a str error");
+    let a_boxed_error = Box::<dyn Error + Send + Sync>::from(a_cow_str_error);
+    assert!(
+        size_of::<Box<dyn Error + Send + Sync>>() == size_of_val(&a_boxed_error))
+<
+
+1.22.0
+
+impl<'a, 'b> From<Cow<'b, str>> for Box<dyn Error + 'a> ~
+
+fn from(err: Cow<'b, str>) -> Box<dyn Error + 'a> ~
+
+Converts a Cow into a box of dyn Error.
+
+|rust-api-std::error::Error|
+
+Примеры ~
+
+>
+    use std::error::Error;
+    use std::borrow::Cow;
+    
+    let a_cow_str_error = Cow::from("a str error");
+    let a_boxed_error = Box::<dyn Error>::from(a_cow_str_error);
+    assert!(size_of::<Box<dyn Error>>() == size_of_val(&a_boxed_error))
+<
+
+1.28.0
+
+impl<'a> From<OsString> for Cow<'a, OsStr> ~
+
+fn from(s: OsString) -> Cow<'a, OsStr> ~
+
+Moves the string into a Cow::Owned.
+
+1.6.0
+
+impl<'a> From<PathBuf> for Cow<'a, Path> ~
+
+fn from(s: PathBuf) -> Cow<'a, Path> ~
+
+Creates a clone-on-write pointer from an owned instance of PathBuf.
+
+|rust-api-std::path::PathBuf|
+
+This conversion does not clone or allocate.
+
+1.0.0
+
+impl<'a> From<String> for Cow<'a, str> ~
+
+fn from(s: String) -> Cow<'a, str> ~
+
+Converts a String into an Owned variant. No heap allocation is performed,
+and the string is not copied.
+
+|rust-api-std::string::String|
+
+Example ~
+
+>
+    let s = "eggplant".to_string();
+    let s2 = "eggplant".to_string();
+    assert_eq!(Cow::from(s), Cow::<'static, str>::Owned(s2));
+<
+
+1.8.0
+
+impl<'a, T> From<Vec<T>> for Cow<'a, [T]>where T: Clone, ~
+
+fn from(v: Vec<T>) -> Cow<'a, [T]> ~
+
+Creates an Owned variant of Cow from an owned instance of Vec.
+
+|rust-api-std::vec::Vec|
+
+This conversion does not allocate or clone the data.
+
+1.12.0
+
+impl<'a, 'b> FromIterator<&'b str> for Cow<'a, str> ~
+
+*rust-api-std::borrow::Cow::from_iter*
+fn from_iter<I>(it: I) -> Cow<'a, str>where I: IntoIterator<Item = &'b str>, ~
+
+Read more
+
+impl<'a> FromIterator<AsciiChar> for Cow<'a, str> ~
+
+fn from_iter<I>(it: I) -> Cow<'a, str>where I: IntoIterator<Item = AsciiChar>, ~
+
+Read more
+
+1.52.0
+
+impl<'a> FromIterator<Cow<'a, OsStr>> for OsString ~
+
+fn from_iter<I: IntoIterator<Item = Cow<'a, OsStr>>>(iter: I) -> Self ~
+
+Read more
+
+1.80.0
+
+impl<'a> FromIterator<Cow<'a, str>> for Box<str> ~
+
+fn from_iter<I>(iter: I) -> Box<str>where I: IntoIterator<Item = Cow<'a, str>>, ~
+
+Read more
+
+1.19.0
+
+impl<'a> FromIterator<Cow<'a, str>> for String ~
+
+fn from_iter<I>(iter: I) -> Stringwhere I: IntoIterator<Item = Cow<'a, str>>, ~
+
+Read more
+
+1.12.0
+
+impl<'a> FromIterator<String> for Cow<'a, str> ~
+
+fn from_iter<I>(it: I) -> Cow<'a, str>where I: IntoIterator<Item = String>, ~
+
+Read more
+
+1.0.0
+
+impl<'a, T> FromIterator<T> for Cow<'a, [T]>where T: Clone, ~
+
+fn from_iter<I>(it: I) -> Cow<'a, [T]>where I: IntoIterator<Item = T>, ~
+
+Read more
+
+1.12.0
+
+impl<'a> FromIterator<char> for Cow<'a, str> ~
+
+fn from_iter<I>(it: I) -> Cow<'a, str>where I: IntoIterator<Item = char>, ~
+
+Read more
+
+1.0.0
+
+impl<B> Hash for Cow<'_, B>where B: Hash + ToOwned + ?Sized, ~
+
+*rust-api-std::borrow::Cow::hash*
+fn hash<H>(&self, state: &mut H)where H: Hasher, ~
+
+Hasher
+
+Read more
+
+*rust-api-std::borrow::Cow::hash_slice*
+1.3.0
+
+fn hash_slice<H>(data: &[Self], state: &mut H)where H: Hasher, Self: Sized, ~
+
+Hasher
+
+Read more
+
+1.0.0
+
+impl<B> Ord for Cow<'_, B>where B: Ord + ToOwned + ?Sized, ~
+
+*rust-api-std::borrow::Cow::cmp*
+fn cmp(&self, other: &Cow<'_, B>) -> Ordering ~
+
+Ordering
+
+self
+
+other
+
+Read more
+
+*rust-api-std::borrow::Cow::max*
+1.21.0 (const: unstable)
+
+fn max(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::borrow::Cow::min*
+1.21.0 (const: unstable)
+
+fn min(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::borrow::Cow::clamp*
+1.50.0 (const: unstable)
+
+fn clamp(self, min: Self, max: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-std::borrow::Cow::clamp_to*
+fn clamp_to<R>(self, range: R) -> Selfwhere Self: Sized, R: ClampBounds<Self>, ~
+
+ ⁇  Это ночной эксперимент API. (зажим_to # 147781)
+
+🔬This is a nightly-only experimental API. (clamp_to #147781)
+
+Read more
+
+impl PartialEq<&ByteStr> for Cow<'_, ByteStr> ~
+
+*rust-api-std::borrow::Cow::eq*
+fn eq(&self, other: &&ByteStr) -> bool ~
+
+==
+
+Read more
+
+*rust-api-std::borrow::Cow::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+impl PartialEq<&ByteStr> for Cow<'_, str> ~
+
+fn eq(&self, other: &&ByteStr) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+impl PartialEq<&ByteStr> for Cow<'_, [u8]> ~
+
+fn eq(&self, other: &&ByteStr) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.90.0
+
+impl PartialEq<&CStr> for Cow<'_, CStr> ~
+
+fn eq(&self, other: &&CStr) -> bool ~
+
+==
+
+Read more
+
+fn ne(&self, other: &&CStr) -> bool ~
+
+!=
+
+Read more
+
+1.8.0
+
+impl PartialEq<&OsStr> for Cow<'_, OsStr> ~
+
+fn eq(&self, other: &&OsStr) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.8.0
+
+impl PartialEq<&OsStr> for Cow<'_, Path> ~
+
+fn eq(&self, other: &&OsStr) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.6.0
+
+impl PartialEq<&Path> for Cow<'_, Path> ~
+
+fn eq(&self, other: &&Path) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.8.0
+
+impl PartialEq<&Path> for Cow<'_, OsStr> ~
+
+fn eq(&self, other: &&Path) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.0.0
+
+impl<T, U> PartialEq<&[U]> for Cow<'_, [T]>where T: PartialEq<U> + Clone, ~
+
+fn eq(&self, other: &&[U]) -> bool ~
+
+==
+
+Read more
+
+fn ne(&self, other: &&[U]) -> bool ~
+
+!=
+
+Read more
+
+1.0.0
+
+impl<T, U> PartialEq<&mut [U]> for Cow<'_, [T]>where T: PartialEq<U> + Clone, ~
+
+fn eq(&self, other: &&mut [U]) -> bool ~
+
+==
+
+Read more
+
+fn ne(&self, other: &&mut [U]) -> bool ~
+
+!=
+
+Read more
+
+1.0.0
+
+impl PartialEq<&str> for Cow<'_, str> ~
+
+fn eq(&self, other: &&str) -> bool ~
+
+==
+
+Read more
+
+fn ne(&self, other: &&str) -> bool ~
+
+!=
+
+Read more
+
+impl PartialEq<ByteString> for Cow<'_, ByteStr> ~
+
+fn eq(&self, other: &ByteString) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+impl PartialEq<ByteString> for Cow<'_, str> ~
+
+fn eq(&self, other: &ByteString) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+impl PartialEq<ByteString> for Cow<'_, [u8]> ~
+
+fn eq(&self, other: &ByteString) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.90.0
+
+impl PartialEq<CStr> for Cow<'_, CStr> ~
+
+fn eq(&self, other: &CStr) -> bool ~
+
+==
+
+Read more
+
+fn ne(&self, other: &CStr) -> bool ~
+
+!=
+
+Read more
+
+1.90.0
+
+impl PartialEq<CString> for Cow<'_, CStr> ~
+
+fn eq(&self, other: &CString) -> bool ~
+
+==
+
+Read more
+
+fn ne(&self, other: &CString) -> bool ~
+
+!=
+
+Read more
+
+impl PartialEq<Cow<'_, ByteStr>> for ByteString ~
+
+fn eq(&self, other: &Cow<'_, ByteStr>) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+impl PartialEq<Cow<'_, ByteStr>> for &ByteStr ~
+
+fn eq(&self, other: &Cow<'_, ByteStr>) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.90.0
+
+impl PartialEq<Cow<'_, CStr>> for CString ~
+
+fn eq(&self, other: &Cow<'_, CStr>) -> bool ~
+
+==
+
+Read more
+
+fn ne(&self, other: &Cow<'_, CStr>) -> bool ~
+
+!=
+
+Read more
+
+1.90.0
+
+impl PartialEq<Cow<'_, CStr>> for CStr ~
+
+fn eq(&self, other: &Cow<'_, CStr>) -> bool ~
+
+==
+
+Read more
+
+fn ne(&self, other: &Cow<'_, CStr>) -> bool ~
+
+!=
+
+Read more
+
+1.8.0
+
+impl PartialEq<Cow<'_, OsStr>> for OsStr ~
+
+fn eq(&self, other: &Cow<'_, OsStr>) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.8.0
+
+impl PartialEq<Cow<'_, OsStr>> for &OsStr ~
+
+fn eq(&self, other: &Cow<'_, OsStr>) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.8.0
+
+impl PartialEq<Cow<'_, OsStr>> for OsString ~
+
+fn eq(&self, other: &Cow<'_, OsStr>) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.8.0
+
+impl PartialEq<Cow<'_, OsStr>> for PathBuf ~
+
+fn eq(&self, other: &Cow<'_, OsStr>) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.8.0
+
+impl PartialEq<Cow<'_, OsStr>> for Path ~
+
+fn eq(&self, other: &Cow<'_, OsStr>) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.8.0
+
+impl PartialEq<Cow<'_, OsStr>> for &Path ~
+
+fn eq(&self, other: &Cow<'_, OsStr>) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.6.0
+
+impl PartialEq<Cow<'_, Path>> for Path ~
+
+fn eq(&self, other: &Cow<'_, Path>) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.6.0
+
+impl PartialEq<Cow<'_, Path>> for &Path ~
+
+fn eq(&self, other: &Cow<'_, Path>) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.6.0
+
+impl PartialEq<Cow<'_, Path>> for PathBuf ~
+
+fn eq(&self, other: &Cow<'_, Path>) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.8.0
+
+impl PartialEq<Cow<'_, Path>> for OsStr ~
+
+fn eq(&self, other: &Cow<'_, Path>) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.8.0
+
+impl PartialEq<Cow<'_, Path>> for &OsStr ~
+
+fn eq(&self, other: &Cow<'_, Path>) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.8.0
+
+impl PartialEq<Cow<'_, Path>> for OsString ~
+
+fn eq(&self, other: &Cow<'_, Path>) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.100.0
+
+impl<T, U, A> PartialEq<Cow<'_, [U]>> for Vec<T, A>where A: Allocator, T: PartialEq<U>, U: Clone, ~
+
+fn eq(&self, other: &Cow<'_, [U]>) -> bool ~
+
+==
+
+Read more
+
+fn ne(&self, other: &Cow<'_, [U]>) -> bool ~
+
+!=
+
+Read more
+
+1.100.0
+
+impl<T, U> PartialEq<Cow<'_, [U]>> for &[T]where T: PartialEq<U>, U: Clone, ~
+
+fn eq(&self, other: &Cow<'_, [U]>) -> bool ~
+
+==
+
+Read more
+
+fn ne(&self, other: &Cow<'_, [U]>) -> bool ~
+
+!=
+
+Read more
+
+1.100.0
+
+impl<T, U> PartialEq<Cow<'_, [U]>> for &mut [T]where T: PartialEq<U>, U: Clone, ~
+
+fn eq(&self, other: &Cow<'_, [U]>) -> bool ~
+
+==
+
+Read more
+
+fn ne(&self, other: &Cow<'_, [U]>) -> bool ~
+
+!=
+
+Read more
+
+impl PartialEq<Cow<'_, [u8]>> for ByteString ~
+
+fn eq(&self, other: &Cow<'_, [u8]>) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+impl PartialEq<Cow<'_, [u8]>> for &ByteStr ~
+
+fn eq(&self, other: &Cow<'_, [u8]>) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+impl PartialEq<Cow<'_, str>> for ByteString ~
+
+fn eq(&self, other: &Cow<'_, str>) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+impl PartialEq<Cow<'_, str>> for &ByteStr ~
+
+fn eq(&self, other: &Cow<'_, str>) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.0.0
+
+impl PartialEq<Cow<'_, str>> for str ~
+
+fn eq(&self, other: &Cow<'_, str>) -> bool ~
+
+==
+
+Read more
+
+fn ne(&self, other: &Cow<'_, str>) -> bool ~
+
+!=
+
+Read more
+
+1.0.0
+
+impl PartialEq<Cow<'_, str>> for &str ~
+
+fn eq(&self, other: &Cow<'_, str>) -> bool ~
+
+==
+
+Read more
+
+fn ne(&self, other: &Cow<'_, str>) -> bool ~
+
+!=
+
+Read more
+
+1.0.0
+
+impl PartialEq<Cow<'_, str>> for String ~
+
+fn eq(&self, other: &Cow<'_, str>) -> bool ~
+
+==
+
+Read more
+
+fn ne(&self, other: &Cow<'_, str>) -> bool ~
+
+!=
+
+Read more
+
+1.0.0
+
+impl<'a, 'b, B, C> PartialEq<Cow<'b, C>> for Cow<'a, B>where B: PartialEq<C> + ToOwned + ?Sized, C: ToOwned + ?Sized, ~
+
+fn eq(&self, other: &Cow<'b, C>) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.8.0
+
+impl PartialEq<OsStr> for Cow<'_, OsStr> ~
+
+fn eq(&self, other: &OsStr) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.8.0
+
+impl PartialEq<OsStr> for Cow<'_, Path> ~
+
+fn eq(&self, other: &OsStr) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.8.0
+
+impl PartialEq<OsString> for Cow<'_, OsStr> ~
+
+fn eq(&self, other: &OsString) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.8.0
+
+impl PartialEq<OsString> for Cow<'_, Path> ~
+
+fn eq(&self, other: &OsString) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.6.0
+
+impl PartialEq<Path> for Cow<'_, Path> ~
+
+fn eq(&self, other: &Path) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.8.0
+
+impl PartialEq<Path> for Cow<'_, OsStr> ~
+
+fn eq(&self, other: &Path) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.6.0
+
+impl PartialEq<PathBuf> for Cow<'_, Path> ~
+
+fn eq(&self, other: &PathBuf) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.8.0
+
+impl PartialEq<PathBuf> for Cow<'_, OsStr> ~
+
+fn eq(&self, other: &PathBuf) -> bool ~
+
+==
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.0.0
+
+impl PartialEq<String> for Cow<'_, str> ~
+
+fn eq(&self, other: &String) -> bool ~
+
+==
+
+Read more
+
+fn ne(&self, other: &String) -> bool ~
+
+!=
+
+Read more
+
+1.0.0
+
+impl<T, U, A> PartialEq<Vec<U, A>> for Cow<'_, [T]>where A: Allocator, T: PartialEq<U> + Clone, ~
+
+fn eq(&self, other: &Vec<U, A>) -> bool ~
+
+==
+
+Read more
+
+fn ne(&self, other: &Vec<U, A>) -> bool ~
+
+!=
+
+Read more
+
+1.0.0
+
+impl PartialEq<str> for Cow<'_, str> ~
+
+fn eq(&self, other: &str) -> bool ~
+
+==
+
+Read more
+
+fn ne(&self, other: &str) -> bool ~
+
+!=
+
+Read more
+
+1.0.0
+
+impl<'a, B> PartialOrd for Cow<'a, B>where B: PartialOrd + ToOwned + ?Sized, ~
+
+*rust-api-std::borrow::Cow::partial_cmp*
+fn partial_cmp(&self, other: &Cow<'a, B>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+*rust-api-std::borrow::Cow::lt*
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+*rust-api-std::borrow::Cow::le*
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+*rust-api-std::borrow::Cow::gt*
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+*rust-api-std::borrow::Cow::ge*
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl PartialOrd<&ByteStr> for Cow<'_, ByteStr> ~
+
+fn partial_cmp(&self, other: &&ByteStr) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl PartialOrd<&ByteStr> for Cow<'_, str> ~
+
+fn partial_cmp(&self, other: &&ByteStr) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl PartialOrd<&ByteStr> for Cow<'_, [u8]> ~
+
+fn partial_cmp(&self, other: &&ByteStr) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<&OsStr> for Cow<'_, OsStr> ~
+
+fn partial_cmp(&self, other: &&OsStr) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<&OsStr> for Cow<'_, Path> ~
+
+fn partial_cmp(&self, other: &&OsStr) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<&Path> for Cow<'_, Path> ~
+
+fn partial_cmp(&self, other: &&Path) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<&Path> for Cow<'_, OsStr> ~
+
+fn partial_cmp(&self, other: &&Path) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl PartialOrd<ByteString> for Cow<'_, ByteStr> ~
+
+fn partial_cmp(&self, other: &ByteString) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl PartialOrd<ByteString> for Cow<'_, str> ~
+
+fn partial_cmp(&self, other: &ByteString) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl PartialOrd<ByteString> for Cow<'_, [u8]> ~
+
+fn partial_cmp(&self, other: &ByteString) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl PartialOrd<Cow<'_, ByteStr>> for ByteString ~
+
+fn partial_cmp(&self, other: &Cow<'_, ByteStr>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl PartialOrd<Cow<'_, ByteStr>> for &ByteStr ~
+
+fn partial_cmp(&self, other: &Cow<'_, ByteStr>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<Cow<'_, OsStr>> for OsStr ~
+
+fn partial_cmp(&self, other: &Cow<'_, OsStr>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<Cow<'_, OsStr>> for &OsStr ~
+
+fn partial_cmp(&self, other: &Cow<'_, OsStr>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<Cow<'_, OsStr>> for OsString ~
+
+fn partial_cmp(&self, other: &Cow<'_, OsStr>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<Cow<'_, OsStr>> for PathBuf ~
+
+fn partial_cmp(&self, other: &Cow<'_, OsStr>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<Cow<'_, OsStr>> for Path ~
+
+fn partial_cmp(&self, other: &Cow<'_, OsStr>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<Cow<'_, OsStr>> for &Path ~
+
+fn partial_cmp(&self, other: &Cow<'_, OsStr>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<Cow<'_, Path>> for Path ~
+
+fn partial_cmp(&self, other: &Cow<'_, Path>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<Cow<'_, Path>> for &Path ~
+
+fn partial_cmp(&self, other: &Cow<'_, Path>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<Cow<'_, Path>> for PathBuf ~
+
+fn partial_cmp(&self, other: &Cow<'_, Path>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<Cow<'_, Path>> for OsStr ~
+
+fn partial_cmp(&self, other: &Cow<'_, Path>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<Cow<'_, Path>> for &OsStr ~
+
+fn partial_cmp(&self, other: &Cow<'_, Path>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<Cow<'_, Path>> for OsString ~
+
+fn partial_cmp(&self, other: &Cow<'_, Path>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl PartialOrd<Cow<'_, [u8]>> for ByteString ~
+
+fn partial_cmp(&self, other: &Cow<'_, [u8]>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl PartialOrd<Cow<'_, [u8]>> for &ByteStr ~
+
+fn partial_cmp(&self, other: &Cow<'_, [u8]>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl PartialOrd<Cow<'_, str>> for ByteString ~
+
+fn partial_cmp(&self, other: &Cow<'_, str>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+impl PartialOrd<Cow<'_, str>> for &ByteStr ~
+
+fn partial_cmp(&self, other: &Cow<'_, str>) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<OsStr> for Cow<'_, OsStr> ~
+
+fn partial_cmp(&self, other: &OsStr) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<OsStr> for Cow<'_, Path> ~
+
+fn partial_cmp(&self, other: &OsStr) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<OsString> for Cow<'_, OsStr> ~
+
+fn partial_cmp(&self, other: &OsString) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<OsString> for Cow<'_, Path> ~
+
+fn partial_cmp(&self, other: &OsString) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<Path> for Cow<'_, Path> ~
+
+fn partial_cmp(&self, other: &Path) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<Path> for Cow<'_, OsStr> ~
+
+fn partial_cmp(&self, other: &Path) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<PathBuf> for Cow<'_, Path> ~
+
+fn partial_cmp(&self, other: &PathBuf) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.8.0
+
+impl PartialOrd<PathBuf> for Cow<'_, OsStr> ~
+
+fn partial_cmp(&self, other: &PathBuf) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+============================================================================
+*rust-api-module-std::borrow*
+std::borrow
+
+Модуль для работы с заемными данными.
+
+Содержимое модуля ~
+
+A module for working with borrowed data.
+
+Перечисления ~
+
+|rust-api-std::borrow::Cow|
+
+Умный указатель на клоне на записи.
+
+A clone-on-write smart pointer.
+
+Трейты ~
+
+|rust-api-std::borrow::Borrow|
+
+Отличительная черта заимствования данных.
+
+A trait for borrowing data.
+
+|rust-api-std::borrow::BorrowMut|
+
+Характерно для мутативного заимствования данных.
+
+A trait for mutably borrowing data.
+
+|rust-api-std::borrow::ToOwned|
+
+A generalization of Clone to borrowed data.
+
+============================================================================
+*rust-api-std::borrow::Borrow*
+std::borrow::Borrow
+
+Отличительная черта заимствования данных.
+
+Связанные элементы ~
+
+|rust-api-std::borrow::Borrow::borrow|
+
+>
+    pub trait Borrow<Borrowed>where
+        Borrowed: ?Sized,{
+        // Required method
+        fn borrow(&self) -> &Borrowed;
+    }
+<
+
+A trait for borrowing data.
+
+In Rust, it is common to provide different representations of a type for
+different use cases. For instance, storage location and management for a
+value can be specifically chosen as appropriate for a particular use via
+pointer types such as Box<T> or Rc<T>. Beyond these generic wrappers that
+can be used with any type, some types provide optional facets providing
+potentially costly functionality. An example for such a type is String which
+adds the ability to extend a string to the basic str. This requires keeping
+additional information unnecessary for a simple, immutable string.
+
+|rust-api-std::boxed::Box|  |rust-api-std::rc::Rc|
+|rust-api-std::string::String|  |rust-api-std::str|
+
+These types provide access to the underlying data through references to the
+type of that data. They are said to be ‘borrowed as’ that type. For
+instance, a Box<T> can be borrowed as T while a String can be borrowed as
+str.
+
+|rust-api-std::boxed::Box|  |rust-api-std::string::String|
+
+Types express that they can be borrowed as some type T by implementing
+Borrow<T>, providing a reference to a T in the trait’s borrow method. A type
+is free to borrow as several different types. If it wishes to mutably borrow
+as the type, allowing the underlying data to be modified, it can
+additionally implement BorrowMut<T>.
+
+|rust-api-std::borrow::BorrowMut|
+
+Further, when providing implementations for additional traits, it needs to
+be considered whether they should behave identically to those of the
+underlying type as a consequence of acting as a representation of that
+underlying type. Generic code typically uses Borrow<T> when it relies on the
+identical behavior of these additional trait implementations. These traits
+will likely appear as additional trait bounds.
+
+In particular Eq, Ord and Hash must be equivalent for borrowed and owned
+values: x.borrow() == y.borrow() should give the same result as x == y.
+
+If generic code merely needs to work for all types that can provide a
+reference to related type T, it is often better to use AsRef<T> as more
+types can safely implement it.
+
+|rust-api-std::convert::AsRef|
+
+Примеры ~
+
+As a data collection, HashMap<K, V> owns both keys and values. If the key’s
+actual data is wrapped in a managing type of some kind, it should, however,
+still be possible to search for a value using a reference to the key’s data.
+For instance, if the key is a string, then it is likely stored with the hash
+map as a String, while it should be possible to search using a &str. Thus,
+insert needs to operate on a String while get needs to be able to use a
+&str.
+
+|rust-api-std::collections::HashMap|  |rust-api-std::string::String|
+|rust-api-std::str|
+
+Slightly simplified, the relevant parts of HashMap<K, V> look like this:
+
+>
+    use std::borrow::Borrow;
+    use std::hash::Hash;
+    
+    pub struct HashMap<K, V> {
+        // fields omitted
+    }
+    
+    impl<K, V> HashMap<K, V> {
+        pub fn insert(&self, key: K, value: V) -> Option<V>
+        where K: Hash + Eq
+        {
+            // ...
+        }
+    
+        pub fn get<Q>(&self, k: &Q) -> Option<&V>
+        where
+            K: Borrow<Q>,
+            Q: Hash + Eq + ?Sized
+        {
+            // ...
+        }
+    }
+<
+
+The entire hash map is generic over a key type K. Because these keys are
+stored with the hash map, this type has to own the key’s data. When
+inserting a key-value pair, the map is given such a K and needs to find the
+correct hash bucket and check if the key is already present based on that K.
+It therefore requires K: Hash + Eq.
+
+When searching for a value in the map, however, having to provide a
+reference to a K as the key to search for would require to always create
+such an owned value. For string keys, this would mean a String value needs
+to be created just for the search for cases where only a str is available.
+
+Instead, the get method is generic over the type of the underlying key data,
+called Q in the method signature above. It states that K borrows as a Q by
+requiring that K: Borrow<Q>. By additionally requiring Q: Hash + Eq, it
+signals the requirement that K and Q have implementations of the Hash and Eq
+traits that produce identical results.
+
+The implementation of get relies in particular on identical implementations
+of Hash by determining the key’s hash bucket by calling Hash::hash on the Q
+value even though it inserted the key based on the hash value calculated
+from the K value.
+
+As a consequence, the hash map breaks if a K wrapping a Q value produces a
+different hash than Q. For instance, imagine you have a type that wraps a
+string but compares ASCII letters ignoring their case:
+
+>
+    pub struct CaseInsensitiveString(String);
+    
+    impl PartialEq for CaseInsensitiveString {
+        fn eq(&self, other: &Self) -> bool {
+            self.0.eq_ignore_ascii_case(&other.0)
+        }
+    }
+    
+    impl Eq for CaseInsensitiveString { }
+<
+
+Because two equal values need to produce the same hash value, the
+implementation of Hash needs to ignore ASCII case, too:
+
+>
+    impl Hash for CaseInsensitiveString {
+        fn hash<H: Hasher>(&self, state: &mut H) {
+            for c in self.0.as_bytes() {
+                c.to_ascii_lowercase().hash(state)
+            }
+        }
+    }
+<
+
+Can CaseInsensitiveString implement Borrow<str>? It certainly can provide a
+reference to a string slice via its contained owned string. But because its
+Hash implementation differs, it behaves differently from str and therefore
+must not, in fact, implement Borrow<str>. If it wants to allow others access
+to the underlying str, it can do that via AsRef<str> which doesn’t carry any
+extra requirements.
+
+Обязательные методы ~
+
+*rust-api-std::borrow::Borrow::borrow*
+1.0.0 (const: unstable)
+
+fn borrow(&self) -> &Borrowed ~
+
+Неизменно заимствует из собственной стоимости.
+
+Immutably borrows from an owned value.
+
+Примеры ~
+
+>
+    use std::borrow::Borrow;
+    
+    fn check<T: Borrow<str>>(s: T) {
+        assert_eq!("Hello", s.borrow());
+    }
+    
+    let s = "Hello".to_string();
+    
+    check(s);
+    
+    let s = "Hello";
+    
+    check(s);
+<
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-std::borrow::BorrowMut*
+std::borrow::BorrowMut
+
+Характерно для мутативного заимствования данных.
+
+Связанные элементы ~
+
+|rust-api-std::borrow::BorrowMut::borrow_mut|
+
+>
+    pub trait BorrowMut<Borrowed>: Borrow<Borrowed>where
+        Borrowed: ?Sized,{
+        // Required method
+        fn borrow_mut(&mut self) -> &mut Borrowed;
+    }
+<
+
+A trait for mutably borrowing data.
+
+As a companion to Borrow<T> this trait allows a type to borrow as an
+underlying type by providing a mutable reference. See Borrow<T> for more
+information on borrowing as another type.
+
+|rust-api-std::borrow::Borrow|
+
+Обязательные методы ~
+
+*rust-api-std::borrow::BorrowMut::borrow_mut*
+1.0.0 (const: unstable)
+
+fn borrow_mut(&mut self) -> &mut Borrowed ~
+
+Взаимно заимствует из собственной стоимости.
+
+Mutably borrows from an owned value.
+
+Примеры ~
+
+>
+    use std::borrow::BorrowMut;
+    
+    fn check<T: BorrowMut<[i32]>>(mut v: T) {
+        assert_eq!(&mut [1, 2, 3], v.borrow_mut());
+    }
+    
+    let v = vec![1, 2, 3];
+    
+    check(v);
+<
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-std::borrow::ToOwned*
+std::borrow::ToOwned
+
+Обобщение `Clone` на заемные данные.
+
+Связанные элементы ~
+
+|rust-api-std::borrow::ToOwned::Owned|
+|rust-api-std::borrow::ToOwned::to_owned|
+|rust-api-std::borrow::ToOwned::clone_into|
+
+>
+    pub trait ToOwned {
+        type Owned: Borrow<Self>;
+    
+        // Required method
+        fn to_owned(&self) -> Self::Owned;
+    
+        // Provided method
+        fn clone_into(&self, target: &mut Self::Owned) { ... }
+    }
+<
+
+A generalization of Clone to borrowed data.
+
+Some types make it possible to go from borrowed to owned, usually by
+implementing the Clone trait. But Clone works only for going from &T to T.
+The ToOwned trait generalizes Clone to construct owned data from any borrow
+of a given type.
+
+Обязательные связанные типы ~
+
+*rust-api-std::borrow::ToOwned::Owned*
+1.0.0
+
+type Owned: Borrow<Self> ~
+
+Полученный тип после получения права собственности.
+
+The resulting type after obtaining ownership.
+
+Обязательные методы ~
+
+*rust-api-std::borrow::ToOwned::to_owned*
+1.0.0
+
+fn to_owned(&self) -> Self::Owned ~
+
+Создает собственные данные из заимствованных данных, обычно путем
+клонирования.
+
+Creates owned data from borrowed data, usually by cloning.
+
+Примеры ~
+
+Basic usage:
+
+>
+    let s: &str = "a";
+    let ss: String = s.to_owned();
+    
+    let v: &[i32] = &[1, 2];
+    let vv: Vec<i32> = v.to_owned();
+<
+
+Методы с реализацией по умолчанию ~
+
+*rust-api-std::borrow::ToOwned::clone_into*
+1.63.0
+
+fn clone_into(&self, target: &mut Self::Owned) ~
+
+Использует заимствованные данные для замены собственных данных, обычно путем
+клонирования.
+
+Uses borrowed data to replace owned data, usually by cloning.
+
+This is borrow-generalized version of Clone::clone_from.
+
+|rust-api-std::clone::Clone.trait::clone_from|
+
+Примеры ~
+
+Basic usage:
+
+>
+    let mut s: String = String::new();
+    "hello".clone_into(&mut s);
+    
+    let mut v: Vec<i32> = Vec::new();
+    [1, 2][..].clone_into(&mut v);
+<
+
+Dyn Compatibility ~
+
+This trait is not dyn compatible.In older versions of Rust, dyn
+compatibility was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+vim:tw=78:ft=help:norl:

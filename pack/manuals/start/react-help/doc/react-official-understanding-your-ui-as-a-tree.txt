@@ -1,0 +1,518 @@
+*react-learn-understanding-your-ui-as-a-tree*
+Understanding Your UI as a Tree
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+Ваше приложение React формируется, и многие компоненты вложены друг в друга.
+Как React отслеживает структуру компонентов вашего приложения?
+
+Your React app is taking shape with many components being nested within each
+other. How does React keep track of your app's component structure?
+
+React и многие другие библиотеки UI, моделируют UI как дерево. Мысль о вашем
+приложении как о дереве полезна для понимания взаимосвязи между
+компонентами. Это понимание поможет вам отладить будущие концепции, такие
+как производительность и управление состоянием.
+
+React, and many other UI libraries, model UI as a tree. Thinking of your app
+as a tree is useful for understanding the relationship between components.
+This understanding will help you debug future concepts like performance and
+state management.
+
+* Как React «видит» компонентные структуры * Что такое дерево рендеринга и
+что полезно для * Что такое дерево зависимости от модуля и для чего оно
+полезно
+
+* How React "sees" component structures * What a render tree is and what it
+is useful for * What a module dependency tree is and what it is useful for
+
+Your UI as a tree ~
+
+Деревья являются моделью отношений между элементами. UI часто представлен с
+использованием древовидных структур. Например, браузеры используют
+древовидные структуры для моделирования HTML (DOM) и CSS (CSSOM). Мобильные
+платформы также используют деревья для представления своей иерархии
+взглядов.
+
+Trees are a relationship model between items. The UI is often represented
+using tree structures. For example, browsers use tree structures to model
+HTML (DOM) and CSS (CSSOM). Mobile platforms also use trees to represent
+their view hierarchy.
+
+<Diagram name="preserving_state_dom_tree" height={193} width={864}
+alt="Diagram with three sections arranged horizontally. In the first
+section, there are three rectangles stacked vertically, with labels
+'Component A', 'Component B', and 'Component C'. Transitioning to the next
+pane is an arrow with the React logo on top labeled 'React'. The middle
+section contains a tree of components, with the root labeled 'A' and two
+children labeled 'B' and 'C'. The next section is again transitioned using
+an arrow with the React logo on top labeled 'React DOM'. The third and final
+section is a wireframe of a browser, containing a tree of 8 nodes, which has
+only a subset highlighted (indicating the subtree from the middle
+section).">
+
+React создает дерево UI из ваших компонентов. В этом примере дерево UI затем
+используется для рендеринга в DOM.
+
+React creates a UI tree from your components. In this example, the UI tree
+is then used to render to the DOM. </Diagram>
+
+Как браузеры и мобильные платформы, React также использует древовидные
+структуры для управления и моделирования взаимосвязи между компонентами в
+приложении React. Эти деревья являются полезными инструментами для понимания
+того, как данные передаются через приложение React и как оптимизировать
+рендеринг и размер приложения.
+
+Like browsers and mobile platforms, React also uses tree structures to
+manage and model the relationship between components in a React app. These
+trees are useful tools to understand how data flows through a React app and
+how to optimize rendering and app size.
+
+The Render Tree ~
+
+Основной особенностью компонентов является способность составлять компоненты
+других компонентов.По мере того, как мы гнездим компоненты, у нас появляется
+понятие родительских и детских компонентов, где каждый родительский
+компонент сам может быть ребенком другого компонента.
+
+A major feature of components is the ability to compose components of other
+components. As we nest components, we have the concept of parent and child
+components, where each parent component may itself be a child of another
+component.
+
+|react-learn-your-first-component|
+
+Когда мы делаем приложение React, мы можем смоделировать это соотношение в
+дереве, известном как дерево рендеринга.
+
+When we render a React app, we can model this relationship in a tree, known
+as the render tree.
+
+Вот приложение React, которое дает вдохновляющие цитаты.
+
+Here is a React app that renders inspirational quotes.
+
+>
+    import FancyText from './FancyText';
+    import InspirationGenerator from './InspirationGenerator';
+    import Copyright from './Copyright';
+    
+    export default function App() {
+      return (
+        <>
+          <FancyText title text="Get Inspired App" />
+          <InspirationGenerator>
+            <Copyright year={2004} />
+          </InspirationGenerator>
+        </>
+      );
+    }
+<
+
+>
+    export default function FancyText({title, text}) {
+      return title
+        ? <h1 className='fancy title'>{text}</h1>
+        : <h3 className='fancy cursive'>{text}</h3>
+    }
+<
+
+>
+    import * as React from 'react';
+    import quotes from './quotes';
+    import FancyText from './FancyText';
+    
+    export default function InspirationGenerator({children}) {
+      const [index, setIndex] = React.useState(0);
+      const quote = quotes[index];
+      const next = () => setIndex((index + 1) % quotes.length);
+    
+      return (
+        <>
+          <p>Your inspirational quote is:</p>
+          <FancyText text={quote} />
+          <button onClick={next}>Inspire me again</button>
+          {children}
+        </>
+      );
+    }
+<
+
+>
+    export default function Copyright({year}) {
+      return <p className='small'>©️ {year}</p>;
+    }
+<
+
+>
+    export default [
+      "Don’t let yesterday take up too much of today.” — Will Rogers",
+      "Ambition is putting a ladder against the sky.",
+      "A joy that's shared is a joy made double.",
+      ];
+<
+
+>
+    .fancy {
+      font-family: 'Georgia';
+    }
+    .title {
+      color: #007AA3;
+      text-decoration: underline;
+    }
+    .cursive {
+      font-style: italic;
+    }
+    .small {
+      font-size: 10px;
+    }
+<
+
+<Имя диаграммы = высота «рендер_дерево» = ширина = ширина 250 = ширина 500 }
+alt= «Древо графа с пятью узлами. Каждый узел представляет собой компонент.
+Корень дерева — App, с двумя стрелками, простирающимися от него до
+«InspirationGenerator» и «FancyText». Стрелки помечены словом «рендеры».
+Узел InspirationGenerator также имеет две стрелки, указывающие на узлы
+«FancyText» и «Copyright».>
+
+<Diagram name="render_tree" height={250} width={500} alt="Tree graph with
+five nodes. Each node represents a component. The root of the tree is App,
+with two arrows extending from it to 'InspirationGenerator' and 'FancyText'.
+The arrows are labelled with the word 'renders'. 'InspirationGenerator' node
+also has two arrows pointing to nodes 'FancyText' and 'Copyright'.">
+
+React создает дерево render, дерево UI, состоящее из отрисованных
+компонентов.
+
+React creates a *render tree*, a UI tree, composed of the rendered
+components.
+
+</Diagram>
+
+Из примера приложения мы можем построить вышеупомянутое дерево рендеринга.
+
+From the example app, we can construct the above render tree.
+
+Дерево состоит из узлов, каждый из которых представляет собой компонент.
+`App`, `FancyText`, `Copyright`, и это лишь некоторые из них, все узлы
+нашего дерева.
+
+The tree is composed of nodes, each of which represents a component. `App`,
+`FancyText`, `Copyright`, to name a few, are all nodes in our tree.
+
+Корневой узел в дереве React является корневым компонентом приложения. В
+этом случае корневой компонент является `App` и это первый компонент React
+renders. Каждая стрелка в дереве указывает от родительского компонента к
+детскому компоненту.
+
+The root node in a React render tree is the root component of the app. In
+this case, the root component is `App` and it is the first component React
+renders. Each arrow in the tree points from a parent component to a child
+component.
+
+|react-learn-importing-and-exporting-components|
+
+Where are the HTML tags in the render tree? ~
+
+Вы заметите, что в приведенном выше дереве рендеринга нет упоминания о тегах
+HTML, которые отображает каждый компонент. Это потому, что дерево рендеринга
+состоит только из компонентов React.
+
+You'll notice in the above render tree, there is no mention of the HTML tags
+that each component renders. This is because the render tree is only
+composed of React components.
+
+|react-learn-your-first-component|
+
+React, как UI фреймворк, является платформой агностической. На react.dev мы
+демонстрируем примеры, которые отображают в Интернете, который использует
+разметку HTML в качестве своих примитивов UI. Но приложение React может так
+же вероятно отображать на мобильную или настольную платформу, которая может
+использовать различные примитивы UI, такие как UIView или FrameworkElement.
+
+React, as a UI framework, is platform agnostic. On react.dev, we showcase
+examples that render to the web, which uses HTML markup as its UI
+primitives. But a React app could just as likely render to a mobile or
+desktop platform, which may use different UI primitives like UIView or
+FrameworkElement.
+
+Эти примитивы UI платформы не являются частью React. Деревья React могут
+дать представление о нашем приложении React независимо от того, на какой
+платформе отображается ваше приложение.
+
+These platform UI primitives are not a part of React. React render trees can
+provide insight to our React app regardless of what platform your app
+renders to.
+
+Дерево рендеринга представляет собой один рендерный пропуск приложения
+React. При условном рендеринге родительский компонент может рендерить разных
+детей в зависимости от переданных данных.
+
+A render tree represents a single render pass of a React application. With
+conditional rendering, a parent component may render different children
+depending on the data passed.
+
+|react-learn-conditional-rendering|
+
+Мы можем обновить приложение, чтобы условно отображать вдохновляющую цитату
+или цвет.
+
+We can update the app to conditionally render either an inspirational quote
+or color.
+
+>
+    import FancyText from './FancyText';
+    import InspirationGenerator from './InspirationGenerator';
+    import Copyright from './Copyright';
+    
+    export default function App() {
+      return (
+        <>
+          <FancyText title text="Get Inspired App" />
+          <InspirationGenerator>
+            <Copyright year={2004} />
+          </InspirationGenerator>
+        </>
+      );
+    }
+<
+
+>
+    export default function FancyText({title, text}) {
+      return title
+        ? <h1 className='fancy title'>{text}</h1>
+        : <h3 className='fancy cursive'>{text}</h3>
+    }
+<
+
+>
+    export default function Color({value}) {
+      return <div className="colorbox" style={{backgroundColor: value}} />
+    }
+<
+
+>
+    import * as React from 'react';
+    import inspirations from './inspirations';
+    import FancyText from './FancyText';
+    import Color from './Color';
+    
+    export default function InspirationGenerator({children}) {
+      const [index, setIndex] = React.useState(0);
+      const inspiration = inspirations[index];
+      const next = () => setIndex((index + 1) % inspirations.length);
+    
+      return (
+        <>
+          <p>Your inspirational {inspiration.type} is:</p>
+          {inspiration.type === 'quote'
+          ? <FancyText text={inspiration.value} />
+          : <Color value={inspiration.value} />}
+    
+          <button onClick={next}>Inspire me again</button>
+          {children}
+        </>
+      );
+    }
+<
+
+>
+    export default function Copyright({year}) {
+      return <p className='small'>©️ {year}</p>;
+    }
+<
+
+>
+    export default [
+      {type: 'quote', value: "Don’t let yesterday take up too much of today.” — Will Rogers"},
+      {type: 'color', value: "#B73636"},
+      {type: 'quote', value: "Ambition is putting a ladder against the sky."},
+      {type: 'color', value: "#256266"},
+      {type: 'quote', value: "A joy that's shared is a joy made double."},
+      {type: 'color', value: "#F9F2B4"},
+    ];
+<
+
+>
+    .fancy {
+      font-family: 'Georgia';
+    }
+    .title {
+      color: #007AA3;
+      text-decoration: underline;
+    }
+    .cursive {
+      font-style: italic;
+    }
+    .small {
+      font-size: 10px;
+    }
+    .colorbox {
+      height: 100px;
+      width: 100px;
+      margin: 8px;
+    }
+<
+
+<Diagram name="conditional_render_tree" height={250} width={561} alt="Tree
+graph with six nodes. The top node of the tree is labelled 'App' with two
+arrows extending to nodes labelled 'InspirationGenerator' and 'FancyText'.
+The arrows are solid lines and are labelled with the word 'renders'.
+'InspirationGenerator' node also has three arrows. The arrows to nodes
+'FancyText' and 'Color' are dashed and labelled with 'renders?'. The last
+arrow points to the node labelled 'Copyright' and is solid and labelled with
+'renders'.">
+
+При условном рендеринге, через различные рендеры, дерево рендеринга может
+отображать различные компоненты.
+
+With conditional rendering, across different renders, the render tree may
+render different components.
+
+</Diagram>
+
+В этом примере, в зависимости от того, что такое `inspiration.type`, мы
+можем отображать `<FancyText>` или `<Color>`.
+
+In this example, depending on what `inspiration.type` is, we may render
+`<FancyText>` or `<Color>`. The render tree may be different for each render
+pass.
+
+Хотя деревья рендеринга могут отличаться по пропускам рендеринга, эти
+деревья, как правило, полезны для определения того, какие компоненты
+верхнего уровня и *листовые компоненты * находятся в приложении React.
+Компоненты верхнего уровня являются компонентами, ближайшими к корневому
+компоненту, и влияют на производительность рендеринга всех компонентов под
+ними и часто содержат наибольшую сложность. Листовые компоненты находятся
+вблизи нижней части дерева и не имеют компонентов для детей и часто часто
+повторно воспроизводятся.
+
+Although render trees may differ across render passes, these trees are
+generally helpful for identifying what the top-level and *leaf components*
+are in a React app. Top-level components are the components nearest to the
+root component and affect the rendering performance of all the components
+beneath them and often contain the most complexity. Leaf components are near
+the bottom of the tree and have no child components and are often frequently
+re-rendered.
+
+Идентификация этих категорий компонентов полезна для понимания потока данных
+и производительности вашего приложения.
+
+Identifying these categories of components are useful for understanding data
+flow and performance of your app.
+
+The Module Dependency Tree ~
+
+Еще одна связь в приложении React, которая может быть смоделирована с
+помощью дерева, — это зависимости модулей приложения. По мере того, как мы
+разбиваем наши компоненты и логику на отдельные файлы, мы создаем модули JS,
+где мы можем экспортировать компоненты, функции или константы.
+
+Another relationship in a React app that can be modeled with a tree are an
+app's module dependencies. As we break up our components and logic into
+separate files, we create JS modules where we may export components,
+functions, or constants.
+
+|react-learn-importing-and-exporting-components|
+
+Каждый узел в дереве зависимостей модуля является модулем, и каждая ветвь
+представляет собой утверждение `import` в этом модуле.
+
+Each node in a module dependency tree is a module and each branch represents
+an `import` statement in that module.
+
+Если мы возьмем предыдущее приложение Inspirations, мы можем построить
+модульное дерево зависимости или дерево зависимости для краткости.
+
+If we take the previous Inspirations app, we can build a module dependency
+tree, or dependency tree for short.
+
+<Diagram name="module_dependency_tree" height={250} width={658} alt="A tree
+graph with seven nodes. Each node is labelled with a module name. The top
+level node of the tree is labelled 'App.js'. There are three arrows pointing
+to the modules 'InspirationGenerator.js', 'FancyText.js' and 'Copyright.js'
+and the arrows are labelled with 'imports'. From the
+'InspirationGenerator.js' node, there are three arrows that extend to three
+modules: 'FancyText.js', 'Color.js', and 'inspirations.js'. The arrows are
+labelled with 'imports'.">
+
+Дерево зависимостей модулей для приложения Inspirations.
+
+The module dependency tree for the Inspirations app.
+
+</Diagram>
+
+Корневой узел дерева — корневой модуль, также известный как файл точки
+входа. Часто это модуль, содержащий корневой компонент.
+
+The root node of the tree is the root module, also known as the entrypoint
+file. It often is the module that contains the root component.
+
+По сравнению с деревом рендеринга того же приложения, есть похожие
+структуры, но некоторые заметные различия:
+
+Comparing to the render tree of the same app, there are similar structures
+but some notable differences:
+
+* The nodes that make-up the tree represent modules, not components. *
+Non-component modules, like `inspirations.js`, are also represented in this
+tree. The render tree only encapsulates components. * `Copyright.js` appears
+under `App.js` but in the render tree, `Copyright`, the component, appears
+as a child of `InspirationGenerator`. This is because `InspirationGenerator`
+accepts JSX as children props, so it renders `Copyright` as a child
+component but does not import the module.
+
+|react-learn-passing-props-to-a-component|
+
+Деревья зависимостей полезны для определения того, какие модули необходимы
+для запуска вашего приложения React. При создании приложения React для
+производства обычно существует этап сборки, который будет объединять все
+необходимые JavaScript для отправки клиенту. Инструмент, ответственный за
+это, называется пультером, и пультеры будут использовать дерево зависимостей
+для определения того, какие модули должны быть включены.
+
+Dependency trees are useful to determine what modules are necessary to run
+your React app. When building a React app for production, there is typically
+a build step that will bundle all the necessary JavaScript to ship to the
+client. The tool responsible for this is called a bundler, and bundlers will
+use the dependency tree to determine what modules should be included.
+
+По мере роста вашего приложения часто размер пакета тоже. Большие размеры
+пакета дороги для клиента, чтобы загрузить и запустить. Большие размеры
+пакета могут задержать время для вашего UI, чтобы получить. Получение
+ощущения дерева зависимости вашего приложения может помочь с отладкой этих
+проблем.
+
+As your app grows, often the bundle size does too. Large bundle sizes are
+expensive for a client to download and run. Large bundle sizes can delay the
+time for your UI to get drawn. Getting a sense of your app's dependency tree
+may help with debugging these issues.
+
+[комментарий]: <> (возможно, нам также следует глубоко погрузиться в
+условный импорт)
+
+[comment]: <> (perhaps we should also deep dive on conditional imports)
+
+* Trees are a common way to represent the relationship between entities.
+They are often used to model UI. * Render trees represent the nested
+relationship between React components across a single render. * With
+conditional rendering, the render tree may change across different renders.
+With different prop values, components may render different children
+components. * Render trees help identify what the top-level and leaf
+components are. Top-level components affect the rendering performance of all
+components beneath them and leaf components are often re-rendered
+frequently. Identifying them is useful for understanding and debugging
+rendering performance. * Dependency trees represent the module dependencies
+in a React app. * Dependency trees are used by build tools to bundle the
+necessary code to ship an app. * Dependency trees are useful for debugging
+large bundle sizes that slow time to paint and expose opportunities for
+optimizing what code is bundled.
+
+[TODO ]: <> (Добавить вызовы)
+
+[TODO]: <> (Add challenges)
+
+vim:tw=78:ft=help:norl:

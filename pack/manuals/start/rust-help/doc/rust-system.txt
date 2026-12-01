@@ -1,0 +1,141 @@
+ОКРУЖЕНИЕ, СИСТЕМА И ПРОЦЕССЫ                       *rust-system* *rust-ос*
+                                            *rust-окружение* *rust-процессы*
+
+  env::current_dir() -> io::Result<PathBuf> — рабочий каталог.
+  env::var_os(key) -> Option<OsString> — значение переменной окружения ОС.
+  Command::new(program).arg(value) — запустить программу без разбора shell.
+  command.output() -> io::Result<Output> — запустить и собрать вывод.
+  output.status.success() — проверить код завершения.
+  output.stdout и output.stderr — байты.
+
+В примере программа запускает саму себя с аргументом child и читает её
+вывод. Результат — «успех: true, 42».
+>
+    use std::{env, io};
+    use std::process::Command;
+
+    fn main() -> io::Result<()> {
+        if env::args().nth(1).as_deref() == Some("child") {
+            println!("42");
+            return Ok(());
+        }
+        let output = Command::new(env::current_exe()?).arg("child").output()?;
+        println!("успех: {}, {}", output.status.success(),
+                 String::from_utf8_lossy(&output.stdout).trim());
+        Ok(())
+    }
+<
+Ошибка запуска возвращается через Err. Ненулевой код запущенной программы
+оставляет Ok(Output) со статусом ошибки. Для интерактивного процесса есть
+spawn и выбор Stdio. См. |rust-api-std::process::Command|, |rust-files|.
+
+ПАМЯТЬ И ОСВОБОЖДЕНИЕ РЕСУРСОВ                    *rust-memory* *rust-память*
+
+  Box::new(value) — владеющий указатель на значение в куче.
+  Rc::clone(&owner) — добавить владельца в одном потоке.
+  Arc::clone(&owner) — добавить владельца атомарно.
+  Drop::drop(&mut self) — код перед освобождением ресурса.
+  std::mem::drop(value) — завершить владение сейчас.
+  std::mem::size_of::<T>() — размер самого T. Для Vec он не включает буфер.
+
+В блоке создаётся ресурс, затем освобождается при выходе. Вывод по порядку:
+«внутри», «закрыто», «снаружи».
+>
+    struct Resource;
+    impl Drop for Resource {
+        fn drop(&mut self) { println!("закрыто"); }
+    }
+
+    fn main() {
+        {
+            let _resource = Box::new(Resource);
+            println!("внутри");
+        }
+        println!("снаружи");
+    }
+<
+Для циклов Rc или Arc используйте слабые ссылки Weak. При аварийном
+завершении через abort деструкторы могут не выполниться.
+См. |rust-api-std::boxed::Box|, |rust-api-std::ops::Drop|,
+|rust-api-std::rc::Rc|, |rust-api-std::sync::Arc|.
+
+ПОТОКИ, КАНАЛЫ И ОБЩЕЕ СОСТОЯНИЕ                  *rust-threads* *rust-потоки*
+                                                        *rust-каналы*
+
+  thread::spawn(f) — начать поток, вернуть JoinHandle.
+  handle.join() — дождаться конца. Паника потока возвращается как Err.
+  mpsc::channel() — многопроизводительный канал с одним получателем.
+  sender.send(x) — передать владение значением, Err при закрытом получателе.
+  receiver.recv() — дождаться значения, Err после закрытия всех отправителей.
+>
+    use std::{sync::mpsc, thread};
+
+    fn main() {
+        let (sender, receiver) = mpsc::channel();
+        let worker = thread::spawn(move || {
+            sender.send(6 * 7).expect("получатель открыт");
+        });
+        println!("{}", receiver.recv().expect("ответ")); // 42
+        worker.join().expect("поток завершился");
+    }
+<
+Для временных заимствований есть thread::scope. Для общего изменяемого
+состояния Arc<Mutex<T>> сочетает совместное владение и блокировку. Mutex
+возвращает PoisonError после паники с удерживаемой блокировкой, а guard
+освобождает её при Drop. Send описывает перенос между потоками, Sync —
+безопасность совместных ссылок из разных потоков.
+См. |rust-api-std::thread::spawn|, |rust-api-std::sync::mpsc::channel|,
+|rust-api-std::sync::Mutex|, |rust-api-std::marker::Send|.
+
+КОРУТИНЫ И FUTURE                                *rust-async* *rust-корутины*
+                                                     *rust-конкурентность*
+
+  async fn f() -> T — вызов f() возвращает Future с Output = T.
+  future.await — приостановить текущую корутину до готовности результата.
+  Future::poll — вернуть Poll::Ready или Poll::Pending и использовать waker.
+  Rust std определяет Future. Для фоновых задач и сетевого ввода обычно
+      нужен исполнитель вроде Tokio с соответствующими возможностями.
+
+Без внешних зависимостей можно опросить заведомо готовую корутину. Этот
+пример печатает «Ready(42)». Один poll годится именно для этого примера.
+>
+    use std::future::{Future, ready};
+    use std::pin::pin;
+    use std::task::{Context, Waker};
+
+    async fn answer() -> i32 { ready(42).await }
+
+    fn main() {
+        let mut future = pin!(answer());
+        let mut cx = Context::from_waker(Waker::noop());
+        println!("{:?}", future.as_mut().poll(&mut cx));
+    }
+<
+При Pending исполнитель повторяет poll после пробуждения. Блокирующий
+std::net и sleep в обычной async-задаче задерживают поток исполнителя.
+См. |rust-api-std::future::Future|, |rust-api-std::task::Poll|,
+|rust-keyword-async| и |rust-keyword-await|.
+
+UNSAFE И FFI                                                   *rust-ffi*
+                                                       *rust-небезопасный-код*
+
+  unsafe { ... } — разрешить конкретные операции, чьи условия проверяет автор.
+  &raw const value — построить сырой указатель без промежуточной ссылки.
+  unsafe extern "C" { ... } — объявить функции или статические данные из C.
+  extern "C" fn ... — определить функцию с ABI C.
+  #[repr(C)] — выбрать раскладку типа по правилам C. Для строк и коллекций
+      проектируйте явное поверхностное представление, например адрес и длину.
+>
+    fn main() {
+        let value = 42;
+        let ptr = &raw const value;
+        // value живёт до конца main, ptr выровнен и указывает на i32.
+        println!("{}", unsafe { *ptr }); // 42
+    }
+<
+Для вызова внешнего API проверяйте ABI, срок жизни памяти и способ её
+освобождения. Разыменование недействительного указателя даёт
+неопределённое поведение. См. |rust-keyword-unsafe|, |rust-keyword-extern|,
+|rust-doc-reference-unsafe-keyword| и |rust-api-module-std::ffi|.
+
+vim:tw=78:ft=help:norl:

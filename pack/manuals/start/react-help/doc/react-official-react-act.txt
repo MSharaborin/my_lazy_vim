@@ -1,0 +1,263 @@
+*react-api-act*
+act
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+`act` - это помощник по тестированию, который должен применять ожидающие
+обновления React перед тем, как делать утверждения.
+
+`act` is a test helper to apply pending React updates before making
+assertions.
+
+>
+    await act(async actFn)
+<
+
+Чтобы подготовить компонент для утверждений, оберните его рендеринг кода и
+выполните обновления внутри вызова `await act()`. Это делает ваш тест ближе
+к тому, как React работает в браузере.
+
+To prepare a component for assertions, wrap the code rendering it and
+performing updates inside an `await act()` call. This makes your test run
+closer to how React works in the browser.
+
+Вы можете найти использование `act()` слишком многословным. Чтобы избежать
+некоторых из шаблонов, вы можете использовать библиотеку, такую как
+библиотека тестирования React, помощники которой завернуты в `act()`.
+
+You might find using `act()` directly a bit too verbose. To avoid some of
+the boilerplate, you could use a library like React Testing Library, whose
+helpers are wrapped with `act()`.
+
+Справка ~
+
+`await act(async actFn)` ~
+
+При написании тестов UI такие задачи, как рендеринг, пользовательские
+события или извлечение данных, могут рассматриваться как «единицы»
+взаимодействия с пользовательским интерфейсом. React предоставляет помощника
+под названием `act()`, который гарантирует, что все обновления, связанные с
+этими «единицами», были обработаны и применены к DOM, прежде чем делать
+какие-либо утверждения.
+
+When writing UI tests, tasks like rendering, user events, or data fetching
+can be considered as “units” of interaction with a user interface. React
+provides a helper called `act()` that makes sure all updates related to
+these “units” have been processed and applied to the DOM before you make any
+assertions.
+
+Название `act` происходит от шаблона Arrange-Act-Assert.
+
+The name `act` comes from the Arrange-Act-Assert pattern.
+
+>
+    it ('renders with button disabled', async () => {
+      await act(async () => {
+        root.render(<TestComponent />)
+      });
+      expect(container.querySelector('button')).toBeDisabled();
+    });
+<
+
+Мы рекомендуем использовать `act` с `await` и функцией `async`. Хотя версия
+синхронизации работает во многих случаях, она работает не во всех случаях и
+из-за того, как React обновляет расписание внутри, трудно предсказать, когда
+вы можете использовать версию синхронизации.
+
+We recommend using `act` with `await` and an `async` function. Although the
+sync version works in many cases, it doesn't work in all cases and due to
+the way React schedules updates internally, it's difficult to predict when
+you can use the sync version.
+
+Мы будем обесценивать и удалять синхронизирующую версию в будущем.
+
+We will deprecate and remove the sync version in the future.
+
+Параметры ~
+
+* `async actFn`: Обертывание функций асинка для тестируемых компонентов.
+Любые обновления, запускаемые в `actFn`, добавляются во внутреннюю очередь
+действий, которые затем смываются вместе для обработки и применения любых
+изменений в DOM. Поскольку это асинхронизация, React также запустит любой
+код, который пересекает границу асинхронизации, и смывает любые
+запланированные обновления.
+
+* `async actFn`: An async function wrapping renders or interactions for
+components being tested. Any updates triggered within the `actFn`, are added
+to an internal act queue, which are then flushed together to process and
+apply any changes to the DOM. Since it is async, React will also run any
+code that crosses an async boundary, and flush any updates scheduled.
+
+Возвращаемое значение ~
+
+`act` ничего не возвращает.
+
+`act` does not return anything.
+
+Использование ~
+
+При тестировании компонента вы можете использовать `act` для утверждения его
+вывода.
+
+When testing a component, you can use `act` to make assertions about its
+output.
+
+Например, предположим, что у нас есть этот компонент `Counter`, примеры
+использования ниже показывают, как его протестировать:
+
+For example, let’s say we have this `Counter` component, the usage examples
+below show how to test it:
+
+>
+    function Counter() {
+      const [count, setCount] = useState(0);
+      const handleClick = () => {
+        setCount(prev => prev + 1);
+      }
+    
+      useEffect(() => {
+        document.title = `You clicked ${count} times`;
+      }, [count]);
+    
+      return (
+        <div>
+          <p>You clicked {count} times</p>
+          <button onClick={handleClick}>
+            Click me
+          </button>
+        </div>
+      )
+    }
+<
+
+Rendering components in tests ~
+
+Чтобы проверить вывод рендеринга компонента, заверните рендер внутри
+`act()`:
+
+To test the render output of a component, wrap the render inside `act()`:
+
+>
+    import {act} from 'react';
+    import ReactDOMClient from 'react-dom/client';
+    import Counter from './Counter';
+    
+    it('can render and update a counter', async () => {
+      container = document.createElement('div');
+      document.body.appendChild(container);
+    
+      // ✅ Render the component inside act().
+      await act(() => {
+        ReactDOMClient.createRoot(container).render(<Counter />);
+      });
+    
+      const button = container.querySelector('button');
+      const label = container.querySelector('p');
+      expect(label.textContent).toBe('You clicked 0 times');
+      expect(document.title).toBe('You clicked 0 times');
+    });
+<
+
+Здесь мы создаем контейнер, добавляем его в документ и визуализируем
+компонент `Counter` внутри `act()`. Это гарантирует, что компонент
+визуализируется и его эффекты применяются перед тем, как делать утверждения.
+
+Here, we create a container, append it to the document, and render the
+`Counter` component inside `act()`. This ensures that the component is
+rendered and its effects are applied before making assertions.
+
+Использование `act` гарантирует, что все обновления были применены до того,
+как мы сделаем заявление.
+
+Using `act` ensures that all updates have been applied before we make
+assertions.
+
+Dispatching events in tests ~
+
+Чтобы проверить события, заверните отправку события в `act()`:
+
+To test events, wrap the event dispatch inside `act()`:
+
+>
+    import {act} from 'react';
+    import ReactDOMClient from 'react-dom/client';
+    import Counter from './Counter';
+    
+    it('can render and update a counter', async () => {
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+    
+      await act(async () => {
+        ReactDOMClient.createRoot(container).render(<Counter />);
+      });
+    
+      const button = container.querySelector('button');
+      const label = container.querySelector('p');
+    
+      // ✅ Dispatch the event inside act().
+      await act(async () => {
+        button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      });
+    
+      expect(label.textContent).toBe('You clicked 1 times');
+      expect(document.title).toBe('You clicked 1 times');
+    });
+<
+
+Здесь мы отображаем компонент с помощью `act`, а затем отправляем событие в
+другой `act()`. Это гарантирует, что все обновления от события применяются
+до того, как сделать утверждения.
+
+Here, we render the component with `act`, and then dispatch the event inside
+another `act()`. This ensures that all updates from the event are applied
+before making assertions.
+
+Не забывайте, что отправка событий DOM работает только тогда, когда в
+документ добавляется контейнер DOM. Можно использовать библиотеку, такую как
+библиотека тестирования React, для уменьшения кода boilerplate.
+
+Don’t forget that dispatching DOM events only works when the DOM container
+is added to the document. You can use a library like React Testing Library
+to reduce the boilerplate code.
+
+Разбор ошибок ~
+
+I'm getting an error: "The current testing environment is not configured to support act(...)" ~
+
+Использование `act` требует установки `global.IS_REACT_ACT_ENVIRONMENT=true`
+в тестовой среде. Это необходимо для обеспечения того, чтобы `act`
+использовался только в правильной среде.
+
+Using `act` requires setting `global.IS_REACT_ACT_ENVIRONMENT=true` in your
+test environment. This is to ensure that `act` is only used in the correct
+environment.
+
+Если вы не установите глобальную, вы увидите ошибку, подобную этой:
+
+If you don't set the global, you will see an error like this:
+
+Предупреждение: текущая среда тестирования не настроена для поддержки
+действия (...)
+
+Warning: The current testing environment is not configured to support
+act(...)
+
+Чтобы исправить это, добавьте это в свой глобальный файл настройки для
+тестов React:
+
+To fix, add this to your global setup file for React tests:
+
+>
+    global.IS_REACT_ACT_ENVIRONMENT=true
+<
+
+В таких средах тестирования, как React Testing Library,
+`IS_REACT_ACT_ENVIRONMENT` уже установлен для вас.
+
+In testing frameworks like React Testing Library, `IS_REACT_ACT_ENVIRONMENT`
+is already set for you.
+
+vim:tw=78:ft=help:norl:

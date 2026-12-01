@@ -1,0 +1,302 @@
+*swift-language.txt*          Swift — типы, синтаксис и функции
+Оглавление |swift-help|. Термины |swift-keywords| и |swift-operators|.
+
+==============================================================================
+ТИПЫ И УПРАВЛЕНИЕ ПОТОКОМ                            *swift-basics* *swift-основы*
+
+let связывает имя один раз, var разрешает присваивание. Компилятор
+выводит тип справа, явная аннотация уточняет контракт. Приведение
+целых разной ширины выполняется явно. Int зависит от разрядности.
+Int8/16/32/64 и UInt8/16/32/64 имеют заданную ширину. Float и Double
+приближённо представляют вещественные числа, Bool — true или false.
+Кортеж (Int, String) группирует несколько значений без нового типа.
+
+Обычное целочисленное переполнение приводит к trap. &+, &- и &*
+оборачивают результат. При чтении числа используйте Int(text), при
+сужении Int32(exactly: value), при контроле переполнения
+addingReportingOverflow(_:). Для float доступны isFinite, isNaN и
+rounded(_:). Подробности |swift-api-Int| и |swift-operators|.
+
+В if и while условие Bool. for-in идёт по элементам Sequence,
+repeat-while выполняет тело хотя бы раз. switch требует исчерпывающий
+набор case, иначе добавляется default или @unknown default для
+нефиксированного внешнего enum. Ветки switch завершаются автоматически.
+fallthrough передаёт управление в следующую ветку без проверки
+её шаблона. break и continue могут ссылаться на метку.
+
+Самостоятельный пример использует switch как выражение.
+>swift
+    let samples = [2, -1, 0, 9]
+    var total = 0
+
+    for item in samples {
+        guard item > 0 else { continue }
+        total += item
+    }
+    let label = switch total {
+    case 0: "пусто"
+    case 1...9: "мало"
+    default: "достаточно"
+    }
+    print("\(label): \(total)")
+<
+Ожидается достаточно: 11. guard требует покинуть текущую область из
+else (например return, continue, break или throw). Для диапазона
+с исключённым правым краем используйте 0..<count. Для вывода
+отдельных строк применяйте |swift-api-print|.
+
+==============================================================================
+OPTIONAL                                           *swift-optionals* *swift-опционалы*
+
+T? эквивалентно Optional<T>. Состояния — .some(T) и .none. nil
+даёт .none для Optional. Unwrap безопасно выполняют if let, guard let,
+switch с шаблоном value? или операция ??. Операция ?. продолжает
+обращение при .some и прекращает его при nil. ! разворачивает
+принудительно и вызывает trap для nil.
+
+>swift
+    func parseAge(_ raw: String?) -> Int? {
+        guard let raw, let value = Int(raw), value >= 0 else { return nil }
+        return value
+    }
+
+    let raw: String? = "42"
+    let value = parseAge(raw)
+    if let value {
+        print(value)
+    }
+    print(parseAge("abc") ?? 0)
+<
+Вывод 42 и 0 на следующих друг за другом строках. В условии guard let
+имя raw становится String до выхода из функции. Optional.map
+вызывает преобразование только для .some, Optional.flatMap
+объединяет результат преобразования, уже имеющий Optional.
+Int? с nil и Int! с nil — один и тот же базовый тип. Контекстная
+авторазвёртка Int! может привести к trap. Используйте обычный T?
+для внешнего ввода. См. |swift-api-Optional|.
+
+==============================================================================
+ФУНКЦИИ, ТИПЫ ФУНКЦИЙ И ЗАМЫКАНИЯ                *swift-functions* *swift-функции*
+
+func name(label internalName: Type, _ other: Type) -> Result.
+Вызов использует label, внутри функции имя internalName. _ убирает
+метку вызова. Значение по умолчанию задаётся как x: Int = 0.
+Вариативный параметр args: Int... собирается в массив. inout
+получает изменяемое место с эксклюзивным доступом на время вызова,
+на стороне вызова нужен &. Функциональный тип хранит типы аргументов,
+возвращаемого значения и эффекты async/throws, метки вызова не входят
+в тип функции.
+
+>swift
+    func add(_ delta: Int = 1, to value: inout Int) {
+        value += delta
+    }
+
+    func makeCounter(step: Int) -> () -> Int {
+        var n = 0
+        return {
+            n += step
+            return n
+        }
+    }
+
+    var score = 10
+    add(2, to: &score)
+    let next = makeCounter(step: 3)
+    print(score, next(), next())
+<
+Результат 12 3 6. Захваченная var n живёт вместе с замыканием.
+В параметре @escaping означает, что вызываемая функция может
+сохранить замыкание после своего возврата. @Sendable проверяет
+допустимость переноса замыкания между областями изоляции.
+Замыкание в конце аргументов можно вынести за скобки.
+Список захвата [weak self] полезен для долговременной обратной связи
+(см. |swift-memory|). Не передавайте одно изменяемое место в два
+inout параметра одновременно.
+
+==============================================================================
+ОШИБКИ, TYPED THROWS И DEFER                       *swift-errors* *swift-ошибки*
+
+Ошибка Swift — значение, соответствующее Error. throws указывает,
+что функция может завершиться выбрасыванием. throws(MyError) ограничивает
+тип ошибки, обычное throws соответствует throws(any Error).
+Контекст rethrows разрешает пробрасывать ошибки от переданных
+функций в пределах правил компилятора. try перед вызовом отмечает
+перенос ошибки. try? превращает ошибку в nil, try! вызывает trap
+при ошибке. Внешние ошибки лучше обработать через do/catch.
+
+>swift
+    enum InputError: Error {
+        case badNumber(String)
+        case empty
+    }
+
+    func parse(_ item: String) throws(InputError) -> Int {
+        guard !item.isEmpty else { throw .empty }
+        guard let number = Int(item) else { throw .badNumber(item) }
+        return number
+    }
+
+    do {
+        defer { print("готово") }
+        print(try parse("7"))
+        _ = try parse("x")
+    } catch InputError.badNumber(let raw) {
+        print("не число: \(raw)")
+    } catch {
+        print("другая ошибка")
+    }
+<
+Ожидаются строки 7, готово, не число: x. Блоки defer выполняются
+при выходе из своей области в обратном порядке регистрации.
+Используйте их для закрытия файлов и освобождения памяти.
+В Swift 6.4 из defer в асинхронной области можно вызывать async
+операции. Подробности |swift-changes|. Сигнал аварийного завершения,
+precondition failure и индекс вне диапазона не перехватываются catch.
+
+==============================================================================
+СТРОКИ И UNICODE                                  *swift-strings* *swift-строки*
+
+String содержит Unicode. String.count — число Character, то есть
+расширенных графемных кластеров. UTF-8 и UTF-16 дают представления
+по кодовым единицам. Для адресации Character используйте String.Index.
+Для известного смещения от начала выбирайте index(_:offsetBy:limitedBy:).
+Встроенного subscript по Int нет. При нарезке получается Substring,
+который может удерживать хранилище исходного текста. Для длительного
+хранения скопируйте его через String(slice).
+
+>swift
+    let text = "e\u{301}🙂"
+    print(text.count, text.utf8.count)
+
+    let line = "ключ=42"
+    if let eq = line.firstIndex(of: "=") {
+        let value = line[line.index(after: eq)...]
+        print(Int(value) ?? 0)
+    }
+<
+Вывод 2 7 и 42. Character может занимать несколько байтов и скаляров,
+а индекс относится к своей строке. Для сетевого формата передавайте
+text.utf8 или Data(text.utf8). Для декодирования байтов с заменой
+ошибочных последовательностей используйте String(decoding: bytes,
+as: UTF8.self). Для явного отказа при неверном UTF-8 подходит
+String(bytes: bytes, encoding: .utf8) из Foundation.
+
+Regex<Output> представляет шаблон с типом результата. Литерал
+/\d+/ требует соответствующего режима распознавания (по умолчанию
+в режиме Swift 6). Например "item42".firstMatch(of: /\d+/)?.output
+даёт Substring("42"). Для динамической строки шаблона используйте
+try Regex(pattern) и обработайте неверное выражение. См. |swift-api-String|.
+
+==============================================================================
+КОЛЛЕКЦИИ                                             *swift-collections* *swift-массивы*
+
+Array<Element> — упорядоченная последовательность. Dictionary<Key,Value>
+связывает хешируемые ключи и значения, Set<Element> хранит уникальные
+Hashable элементы. Порядок обхода Dictionary и Set не является
+контрактом сортировки. Для детерминированного вывода сортируйте
+ключи или элементы. Проверяйте индексы через indices.contains(i).
+ArraySlice сохраняет исходные индексы. Копии коллекций Swift имеют
+семантику значения. Array обычно откладывает физическую копию буфера
+до записи (copy-on-write).
+
+>swift
+    let input = ["pear", "apple", "pear"]
+    var counts: [String: Int] = [:]
+    for word in input {
+        counts[word, default: 0] += 1
+    }
+    let summary = counts.keys.sorted().map { key in
+        "\(key)=\(counts[key] ?? 0)"
+    }
+    print(summary.joined(separator: ", "))
+    print(Set(input).count)
+<
+Ожидается apple=1, pear=2 и затем 2. Простое counts[key] возвращает
+Optional и удаляет ключ при присваивании nil. subscript(_:default:)
+позволяет изменять значение на месте. Для цепочек используйте map,
+filter, compactMap и reduce; .lazy создаёт ленивые представления.
+Сложность зависит от фактической коллекции. По Array/Dictionary
+см. |swift-api-Array|, |swift-api-Array.map| и |swift-api-Dictionary|.
+
+==============================================================================
+STRUCT, CLASS, ENUM И СВОЙСТВА                     *swift-types* *swift-типы*
+
+struct хранит значение, class — экземпляр со ссылочной идентичностью.
+Функция mutating может менять self у struct или enum. Класс допускает
+наследование, override и deinit. == сравнивает значения по Equatable,
+=== сравнивает идентичность ссылок. enum может хранить связанные
+значения разных типов в разных case. Сырые значения перечисления
+(например : String) относятся к RawRepresentable, а не к payload.
+
+>swift
+    struct Point {
+        var x: Int
+        var y: Int
+        var lengthSquared: Int { x * x + y * y }
+
+        mutating func move(by dx: Int) { x += dx }
+    }
+
+    enum Mark {
+        case point(Point)
+        case name(String)
+    }
+
+    var p = Point(x: 2, y: 3)
+    let copy = p
+    p.move(by: 1)
+    let value = Mark.point(p)
+    switch value {
+    case .point(let point): print(point.lengthSquared, copy.lengthSquared)
+    case .name(let text): print(text)
+    }
+<
+Ожидается 18 13. Хранимые свойства могут иметь willSet и didSet,
+вычисляемые — get и set. lazy var инициализируется при первом
+доступе, требует отдельной синхронизации при совместном владении.
+Расширения (extension) добавляют методы и соответствия протоколам.
+subscript задаёт доступ через квадратные скобки. Для ARC см.
+|swift-memory|. Для дженериков см. |swift-generics|.
+
+==============================================================================
+ПРОТОКОЛЫ, GENERICS, SOME И ANY                    *swift-generics* *swift-протоколы*
+
+protocol задаёт требования без конкретного хранилища, associatedtype
+связывает требование с типом реализации. extension Protocol where
+условие добавляет поведение для подходящих реализаций. func f<T: P>
+сохраняет связь конкретного T между аргументами. some P скрывает
+конкретный тип результата; все пути возврата должны давать один
+основной тип. any P позволяет хранить значения разных реализаций
+в одной переменной или коллекции. При этом часть операций, требующих
+конкретного Self или associatedtype, недоступна или требует открытия
+existential.
+
+>swift
+    protocol Labeled {
+        var label: String { get }
+    }
+    struct Entry: Labeled {
+        let label: String
+    }
+    struct Flag: Labeled {
+        var label: String { "flag" }
+    }
+
+    func firstLabel<T: Labeled>(_ values: [T]) -> String? {
+        values.first?.label
+    }
+
+    func defaultItem() -> some Labeled { Entry(label: "default") }
+
+    let items: [any Labeled] = [defaultItem(), Flag()]
+    print(items.map(\.label).joined(separator: ", "))
+    print(firstLabel([Entry(label: "a")]) ?? "empty")
+<
+Результат default, flag и затем a. Key path \.label читает свойство
+на каждом элементе. where уточняет ограничения, например
+T: Collection where T.Element: Equatable. any P и some P применяются
+к разным формам сокрытия типа. В 6.4 появилась короткая запись
+any Protocol? для Optional existential. См. |swift-changes|.
+
+vim:tw=78:ft=help:norl:

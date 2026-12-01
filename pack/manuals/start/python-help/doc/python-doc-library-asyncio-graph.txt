@@ -1,0 +1,163 @@
+*python-doc-library-asyncio-graph*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-library-asyncio-graph--call-graph-introspection*
+
+Интроспекция графа вызова
+
+Источник: Lib/asyncio/graph.py
+
+Asyncio имеет мощные утилиты для интроспекции графа вызовов во время
+выполнения, чтобы отслеживать весь граф вызова запущенного coroutine или task
+или приостановленного future. Эти утилиты и базовые механизмы могут
+использоваться в рамках программы Python или внешними профилировщиками и
+отладчиками.
+
+См. также
+
+Инструменты интроспекции командной строки
+|python-doc-library-asyncio-tools|
+
+Инструменты командной строки для проверки задач в другом запущенном процессе
+Python.
+
+Добавлено в версии 3.14.
+
+*python-api-asyncio.print_call_graph*
+
+asyncio.print_call_graph(future=None, /, *, file=None, depth=1, limit=None)
+
+Распечатайте график вызова асинка для текущей задачи или предоставленных Task
+или Future.
+|python-api-asyncio.Task| |python-api-asyncio.Future|
+
+Эта функция печатает записи, начиная с верхнего кадра и спускаясь к точке
+вызова.
+
+Функция получает дополнительный аргумент future. Если не пройдена, будет
+использована текущая работающая задача.
+
+Если функция вызвана текущей задачей, дополнительный аргумент depth только для
+ключевых слов может использоваться для пропуска указанного количества кадров
+сверху стека.
+
+Если приведен необязательный аргумент limit только для ключевых слов, каждый
+стек вызовов в результирующем графе усечен, чтобы включать в себя максимум
+abs(limit) записей. Если limit положителен, то оставшиеся записи являются
+самыми близкими к точке вызова. Если limit отрицательный, то самые верхние
+записи оставлены. Если limit опущен или None, все записи присутствуют. Если
+limit 0, стек вызовов вообще не печатается, печатается только информация
+«ожидается».
+
+Если file опущен или None, функция будет печататься до sys.stdout.
+|python-api-sys.stdout|
+
+Пример:
+
+Следующий код Python:
+
+>
+    import asyncio
+
+    async def test():
+        asyncio.print_call_graph()
+
+    async def main():
+        async with asyncio.TaskGroup() as g:
+            g.create_task(test(), name='test')
+
+    asyncio.run(main())
+<
+
+Буду печатать:
+
+>
+    * Task(name='test', id=0x1039f0fe0)
+    + Call stack:
+    |   File 't2.py', line 4, in async test()
+    + Awaited by:
+       * Task(name='Task-1', id=0x103a5e060)
+          + Call stack:
+          |   File 'taskgroups.py', line 107, in async TaskGroup.__aexit__()
+          |   File 't2.py', line 7, in async main()
+<
+
+*python-api-asyncio.format_call_graph*
+
+asyncio.format_call_graph(future=None, /, *, depth=1, limit=None)
+
+Как и print_call_graph(), но возвращает строку.Если future - None и нет
+текущей задачи, функция возвращает пустую строку.
+|python-api-asyncio.print_call_graph|
+
+*python-api-asyncio.capture_call_graph*
+
+asyncio.capture_call_graph(future=None, /, *, depth=1, limit=None)
+
+Захватите график вызова асинка для текущей задачи или предоставленных Task или
+Future.
+|python-api-asyncio.Task| |python-api-asyncio.Future|
+
+Функция получает дополнительный аргумент future. Если не пройдено, будет
+использована текущая работающая задача. Если текущей задачи нет, функция
+возвращает None.
+
+Если функция вызвана текущей задачей, дополнительный аргумент depth только для
+ключевых слов может использоваться для пропуска указанного количества кадров
+сверху стека.
+
+Возвращает объект класса данных FutureCallGraph:
+
+FutureCallGraph(future, call_stack, awaited_by)
+
+где future - ссылка на Future или Task (или их подклассы).
+|python-api-asyncio.Future| |python-api-asyncio.Task|
+
+call_stack представляет собой набор объектов FrameCallGraphEntry.
+
+awaited_by представляет собой набор объектов FutureCallGraph.
+
+FrameCallGraphEntry(frame)
+
+Где frame является объектом кадра обычной функции Python в стеке вызовов.
+
+*python-doc-library-asyncio-graph--low-level-utility-functions*
+
+Низкоуровневые функции полезности
+
+Для интроспективы графика асинхронного вызова асинцио требуется сотрудничество
+структур потоков управления, таких как shield() или TaskGroup.В любое время,
+когда задействован промежуточный объект Future с низкоуровневыми API, такими
+как Future.add_done_callback(), следующие две функции должны использоваться
+для информирования асинцио о том, как именно такие промежуточные будущие
+объекты связаны с задачами, которые они обертывают или контролируют.
+|python-api-asyncio.shield| |python-api-asyncio.TaskGroup|
+|python-api-asyncio.Future| |python-api-asyncio.Future.add_done_callback|
+
+*python-api-asyncio.future_add_to_awaited_by*
+
+asyncio.future_add_to_awaited_by(future, waiter, /)
+
+Запись, что future ожидается на waiter.
+
+И future, и waiter должны быть экземплярами Future или Task или их подклассов,
+иначе вызов не будет иметь эффекта.
+|python-api-asyncio.Future| |python-api-asyncio.Task|
+
+За вызовом future_add_to_awaited_by() должен последовать возможный вызов
+функции future_discard_from_awaited_by() с теми же аргументами.
+|python-api-asyncio.future_discard_from_awaited_by|
+
+*python-api-asyncio.future_discard_from_awaited_by*
+
+asyncio.future_discard_from_awaited_by(future, waiter, /)
+
+Запись о том, что future больше не ожидается на waiter.
+
+И future, и waiter должны быть экземплярами Future или Task или их подклассов,
+иначе вызов не будет иметь эффекта.
+|python-api-asyncio.Future| |python-api-asyncio.Task|
+
+
+vim:tw=78:ts=8:ft=help:norl:

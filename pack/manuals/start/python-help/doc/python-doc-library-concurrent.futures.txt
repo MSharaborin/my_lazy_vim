@@ -1,0 +1,867 @@
+*python-doc-library-concurrent.futures*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-concurrent.futures*
+Перечень элементов: |python-members-api-module-concurrent.futures|
+
+concurrent.futures — запуск параллельных задач
+
+Добавлено в версии 3.2.
+
+Исходный код: Lib/concurrent/futures/thread.py,
+Lib/concurrent/futures/process.py и Lib/concurrent/futures/interpreter.py
+
+Модуль concurrent.futures обеспечивает высокоуровневый интерфейс для
+асинхронного выполнения вызовных.
+
+Асинхронное исполнение может выполняться с потоками, используя
+ThreadPoolExecutor или InterpreterPoolExecutor, или отдельными процессами,
+используя ProcessPoolExecutor. Каждый реализует один и тот же интерфейс,
+который определяется абстрактным классом Executor.
+|python-api-concurrent.futures.ThreadPoolExecutor|
+|python-api-concurrent.futures.InterpreterPoolExecutor|
+|python-api-concurrent.futures.ProcessPoolExecutor|
+|python-api-concurrent.futures.Executor|
+
+concurrent.futures.Future не следует путать с asyncio.Future, который
+предназначен для использования с задачами и корутинами asyncio. См.
+документацию Будущее Асинджио для детального сравнения этих двух.
+|python-api-concurrent.futures.Future| |python-api-asyncio.Future|
+|python-api-module-asyncio| |python-doc-library-asyncio-future|
+
+Доступность: не вазиат.
+|python-doc-library-intro|
+
+Этот модуль не работает или не доступен на WebAssembly. См. Платформы
+WebAssembly для получения дополнительной информации.
+|python-doc-library-intro|
+
+*python-doc-library-concurrent.futures--executor-objects*
+
+Исполнитель Объекты
+
+*python-api-concurrent.futures.Executor*
+Перечень элементов: |python-members-api-concurrent.futures.Executor|
+
+class concurrent.futures.Executor
+
+Абстрактный класс, который предоставляет методы для выполнения вызовов
+асинхронно.Он должен использоваться не напрямую, а через его конкретные
+подклассы.
+
+*python-api-concurrent.futures.Executor.submit*
+
+submit(fn, /, *args, **kwargs)
+
+Планирует вызывающий fn, который будет выполнен как fn(*args, **kwargs), и
+возвращает объект Future, представляющий выполнение вызывающего вызова.
+|python-api-concurrent.futures.Future|
+
+>
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        future = executor.submit(pow, 323, 1235)
+        print(future.result())
+<
+
+*python-api-concurrent.futures.Executor.map*
+
+map(fn, *iterables, timeout=None, chunksize=1, buffersize=None)
+
+Как и map(fn, *iterables), кроме:
+|python-api-map|
+
+iterables собираются немедленно, а не лениво, если только не указано
+buffersize для ограничения числа представленных задач, результаты которых еще
+не получены.Если буфер заполнен, итерация по паузам iterables до тех пор, пока
+результат не будет получен из буфера.
+
+fn выполняется асинхронно, и несколько вызовов fn могут быть сделаны
+одновременно.
+
+Возвращенный итератор поднимает TimeoutError, если __next__() вызывается, и
+результат недоступен через timeout секунды от первоначального вызова до
+Executor.map(). timeout может быть интом или поплавком. Если timeout не указан
+или None, нет ограничения времени ожидания.
+|python-api-TimeoutError| |python-api-iterator.__next__|
+
+Если вызов fn вызывает исключение, то это исключение будет увеличено, когда
+его значение будет извлечено из итератора.
+
+При использовании ProcessPoolExecutor этот метод разбивает iterables на ряд
+кусков, которые он подает в пул в качестве отдельных задач.Приближённый размер
+этих кусков можно определить, установив chunksize на положительное целое
+число. Для очень длинных итерируемых использование большого значения для
+chunksize может значительно улучшить производительность по сравнению с
+размером по умолчанию 1. С ThreadPoolExecutor и InterpreterPoolExecutor
+chunksize не имеет эффекта.
+|python-api-concurrent.futures.ProcessPoolExecutor|
+|python-api-concurrent.futures.ThreadPoolExecutor|
+|python-api-concurrent.futures.InterpreterPoolExecutor|
+
+Изменено в версии 3.5: Добавлен параметр chunksize.
+
+Изменено в версии 3.14: Добавлен параметр buffersize.
+
+*python-api-concurrent.futures.Executor.shutdown*
+
+shutdown(wait=True, *, cancel_futures=False)
+
+Подавайте сигнал исполнителю, что он должен освободить любые ресурсы, которые
+он использует, когда в настоящее время ожидающие фьючерсы выполняются.Звонки в
+Executor.submit() и Executor.map(), сделанные после отключения, вырастут
+RuntimeError.
+|python-api-concurrent.futures.Executor.submit|
+|python-api-concurrent.futures.Executor.map| |python-api-RuntimeError|
+
+Если wait является True, то этот метод не вернется, пока не будут выполнены
+все ожидающие фьючерсы и не будут освобождены ресурсы, связанные с
+исполнителем. Если wait является False, то этот метод вернется немедленно, и
+ресурсы, связанные с исполнителем, будут освобождены, когда все ожидающие
+фьючерсы будут выполнены. Независимо от значения wait, вся программа Python не
+выйдет, пока все ожидающие фьючерсы не будут выполнены.
+
+Если cancel_futures является True, этот метод отменит все ожидающие фьючерсы,
+которые исполнитель не начал запускать. Любые фьючерсы, которые завершены или
+работают, не будут отменены, независимо от значения cancel_futures.
+
+Если и cancel_futures, и wait являются True, все фьючерсы, которые начал
+исполнять исполнитель, будут завершены до возвращения этого метода.
+
+Вы можете избежать необходимости называть этот метод явно, если вы используете
+исполнителя в качестве менеджер контекста через утверждение with, которое
+отключит Executor (ждать, как если бы Executor.shutdown() был вызван с wait,
+установленным на True):
+|python-doc-reference-compound_stmts|
+
+>
+    import shutil
+    with ThreadPoolExecutor(max_workers=4) as e:
+        e.submit(shutil.copy, 'src1.txt', 'dest1.txt')
+        e.submit(shutil.copy, 'src2.txt', 'dest2.txt')
+        e.submit(shutil.copy, 'src3.txt', 'dest3.txt')
+        e.submit(shutil.copy, 'src4.txt', 'dest4.txt')
+<
+
+Изменено в версии 3.9: Добавлен параметр cancel_futures.
+
+*python-doc-library-concurrent.futures--threadpoolexecutor*
+
+ThreadPoolExecutor
+
+ThreadPoolExecutor - это подкласс Executor, который использует пул потоков для
+асинхронного выполнения вызовов.
+|python-api-concurrent.futures.ThreadPoolExecutor|
+|python-api-concurrent.futures.Executor|
+
+Заторможения могут возникать, когда вызывающий ассоциированный с Future
+выжидает по результатам другого Future.
+|python-api-concurrent.futures.Future|
+
+>
+    import time
+    def wait_on_b():
+        time.sleep(5)
+        print(b.result())  # b will never complete because it is waiting on a.
+        return 5
+
+    def wait_on_a():
+        time.sleep(5)
+        print(a.result())  # a will never complete because it is waiting on b.
+        return 6
+
+
+    executor = ThreadPoolExecutor(max_workers=2)
+    a = executor.submit(wait_on_b)
+    b = executor.submit(wait_on_a)
+<
+
+И:
+
+>
+    def wait_on_future():
+        f = executor.submit(pow, 5, 2)
+        # This will never complete because there is only one worker thread and
+        # it is executing this function.
+        print(f.result())
+
+    executor = ThreadPoolExecutor(max_workers=1)
+    future = executor.submit(wait_on_future)
+    # Note: calling future.result() would also cause a deadlock because
+    # the single worker thread is already waiting for wait_on_future().
+<
+
+*python-api-concurrent.futures.ThreadPoolExecutor*
+Перечень элементов: |python-members-api-concurrent.futures.ThreadPoolExecutor|
+
+class concurrent.futures.ThreadPoolExecutor(max_workers=None,
+thread_name_prefix='', initializer=None, initargs=(), **ctxkwargs)
+
+Подкласс Executor, который использует пул не более max_workers потоков для
+выполнения вызовов асинхронно.
+|python-api-concurrent.futures.Executor|
+
+Все нити, завязанные на ThreadPoolExecutor, будут соединены до того, как
+интерпретатор сможет выйти. Обратите внимание, что обработчик выхода, который
+это делает, выполняет before, любые обработчики выхода, добавленные с
+использованием atexit. Это означает, что исключения в основной нити должны
+быть пойманы и обработаны, чтобы сигнализировать нитям о выходе изящно. По
+этой причине рекомендуется, чтобы ThreadPoolExecutor не использовался для
+длительных задач.
+
+initializer является факультативным вызовом, который называется в начале
+каждой нити рабочего; initargs - это набор аргументов, переданных
+инициализатору. Если initializer поднимет исключение, все ожидающие в
+настоящее время рабочие места поднимут BrokenThreadPool, а также любая попытка
+представить больше рабочих мест в пул.
+|python-api-concurrent.futures.thread.BrokenThreadPool|
+
+ctxkwargs - это отображение дополнительных аргументов ключевых слов,
+передаваемых prepare_context(), что позволяет настраивать контекст выполнения
+работника.
+|python-api-concurrent.futures.ThreadPoolExecutor.prepare_context|
+
+*python-api-concurrent.futures.ThreadPoolExecutor.prepare_context*
+
+classmethod prepare_context(initializer, initargs)
+
+Создание необходимого контекста для создания экземпляров работников в
+исполнителе на основе пула (например, в параллельной среде, такой как потоки
+или переводчики).
+
+Добавлено в версии 3.14.
+
+Изменено в версии 3.5: Если max_workers None или не указан, то по умолчанию
+будет указано количество процессоров на машине, умноженное на 5, при условии,
+что ThreadPoolExecutor часто используется для перекрытия ввода/вывода вместо
+работы процессора и число рабочих должно быть выше, чем число рабочих для
+ProcessPoolExecutor.
+|python-api-concurrent.futures.ProcessPoolExecutor|
+
+Изменено в версии 3.6: Добавлен параметр thread_name_prefix, позволяющий
+пользователям управлять именами threading.Thread для рабочих потоков,
+созданных пулом для более простой отладки.
+|python-api-threading.Thread|
+
+Изменено в версии 3.7: Добавлены аргументы initializer и initargs.
+
+Изменено в версии 3.8: Значение по умолчанию max_workers изменяется на min(32,
+os.cpu_count() + 4). Это значение по умолчанию сохраняет по меньшей мере 5
+рабочих для задач, связанных с вводами/выводами. Он использует не более 32
+ядер процессора для задач, связанных с процессором, которые выпускают GIL. И
+он избегает использования очень больших ресурсов неявно на многоядерных
+машинах.
+
+ThreadPoolExecutor теперь повторно использует рабочие нити бездействия, прежде
+чем начать рабочие нити max_workers.
+
+Изменено в версии 3.13: Значение по умолчанию max_workers изменяется на
+min(32, (os.process_cpu_count() or 1) + 4).
+
+Изменено в версии 3.14: Добавлено ctxkwargs для передачи дополнительных
+аргументов в метод класса prepare_context().
+|python-api-concurrent.futures.ThreadPoolExecutor.prepare_context|
+
+*python-doc-library-concurrent.futures--threadpoolexecutor-example*
+
+Пример ThreadPoolExecutor
+
+>
+    import concurrent.futures
+    import urllib.request
+
+    URLS = ['http://localhost/',
+            'http://localhost/',
+            'http://localhost/',
+            'http://localhost/',
+            'http://localhost/']
+
+    # Retrieve a single page and report the URL and contents
+    def load_url(url, timeout):
+        with urllib.request.urlopen(url, timeout=timeout) as conn:
+            return conn.read()
+
+    # We can use a with statement to ensure threads are cleaned up promptly
+    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
+        # Start the load operations and mark each future with its URL
+        future_to_url = {executor.submit(load_url, url, 60): url for url in URLS}
+        for future in concurrent.futures.as_completed(future_to_url):
+            url = future_to_url[future]
+            try:
+                data = future.result()
+            except Exception as exc:
+                print('%r generated an exception: %s' % (url, exc))
+            else:
+                print('%r page is %d bytes' % (url, len(data)))
+<
+
+*python-doc-library-concurrent.futures--interpreterpoolexecutor*
+
+ПереводчикPoolExecutor
+
+Добавлено в версии 3.14.
+
+Класс InterpreterPoolExecutor использует пул переводчиков для выполнения
+вызовов асинхронно. Это подкласс ThreadPoolExecutor, что означает, что каждый
+работник работает в своей нити. Разница здесь в том, что у каждого рабочего
+есть свой переводчик, и выполняет каждую задачу с помощью этого переводчика.
+|python-api-concurrent.futures.InterpreterPoolExecutor|
+|python-api-concurrent.futures.ThreadPoolExecutor|
+
+Наибольшее преимущество использования интерпретаторов вместо одних потоков —
+это истинный многоядерный параллелизм.Каждый интерпретатор имеет свой
+собственный Глобальный переводчик Lock, поэтому код, работающий в одном
+интерпретаторе, может работать на одном ядре процессора, в то время как код в
+другом интерпретаторе работает разблокированным на другом ядре.
+
+Сделка заключается в том, что написание параллельного кода для использования с
+несколькими переводчиками может потребовать дополнительных усилий. Однако это
+потому, что это заставляет вас быть осторожным в том, как и когда переводчики
+взаимодействуют, и быть откровенным в том, какие данные передаются между
+переводчиками. Это приводит к нескольким преимуществам, которые помогают
+сбалансировать дополнительные усилия, включая истинный многоядерный
+параллелизм, например, написанный таким образом код может облегчить
+рассуждение о параллелизме. Еще одно важное преимущество заключается в том,
+что вам не нужно иметь дело с несколькими большими болями использования
+потоков, такими как условия гонки.
+
+Каждый переводчик рабочего изолирован от всех остальных переводчиков.
+«Изолированный» означает, что каждый переводчик имеет свое собственное
+состояние времени выполнения и работает совершенно независимо. Например, если
+вы перенаправляете sys.stdout в один переводчик, он не будет автоматически
+перенаправлен на любой другой переводчик. Если вы импортируете модуль в одном
+переводчике, он автоматически не импортируется в любой другой. Вам нужно будет
+импортировать модуль отдельно в переводчике, где вам это нужно. Фактически
+каждый модуль, импортируемый в интерпретатор, является полностью отдельным
+объектом от одного и того же модуля в другом интерпретаторе, включая sys,
+builtins и даже __main__.
+|python-api-sys.stdout| |python-api-module-sys| |python-api-module-builtins|
+
+Изоляция означает, что изменяемый объект или другие данные не могут
+использоваться более чем одним интерпретатором одновременно. Это фактически
+означает, что интерпретаторы не могут фактически делиться такими объектами или
+данными. Вместо этого каждый интерпретатор должен иметь свою собственную
+копию, и вам придется синхронизировать любые изменения между копиями вручную.
+Неизменяемые объекты и данные, такие как встроенные синглтоны, строки и наборы
+неизменяемых объектов, не имеют этих ограничений.
+
+Коммуникация и синхронизация между интерпретаторами наиболее эффективно
+осуществляется с использованием специальных инструментов, таких как те,
+которые предлагаются в PEP 734.Одна менее эффективная альтернатива -
+сериализоваться с pickle, а затем отправлять байты по совместно используемому
+socket или pipe.
+|python-api-module-pickle| |python-api-module-socket| |python-api-os.pipe|
+
+*python-api-concurrent.futures.InterpreterPoolExecutor*
+
+class concurrent.futures.InterpreterPoolExecutor(max_workers=None,
+thread_name_prefix='', initializer=None, initargs=())
+
+Подкласс ThreadPoolExecutor, который выполняет вызовы асинхронно, используя
+пул не более max_workers потоков. Каждый поток выполняет задачи в своем
+собственном интерпретаторе. Рабочие интерпретаторы изолированы друг от друга,
+что означает, что каждый имеет свое собственное состояние времени выполнения и
+что они не могут делиться какими-либо изменяемыми объектами или другими
+данными. Каждый интерпретатор имеет свой собственный Глобальный переводчик
+Lock, что означает, что код, выполняемый с этим исполнителем, имеет истинный
+многоядерный параллелизм.
+|python-api-concurrent.futures.ThreadPoolExecutor|
+
+Необязательные аргументы initializer и initargs имеют то же значение, что и
+для ThreadPoolExecutor: инициализатор запускается при создании каждого
+рабочего, хотя в этом случае он запускается в интерпретаторе
+рабочего.Исполнитель сериализует initializer и initargs с использованием
+pickle при отправке их переводчику рабочего.
+|python-api-module-pickle|
+
+Примечание
+
+Исполнитель может заменить непойманные исключения из initializer на
+ExecutionFailed.
+|python-api-concurrent.interpreters.ExecutionFailed|
+
+Другие оговорки от родителя ThreadPoolExecutor применяются здесь.
+|python-api-concurrent.futures.ThreadPoolExecutor|
+
+submit() и map() работают как обычно, за исключением того, что рабочий
+сериализует вызывающие и аргументирующие сигналы, используя pickle при
+отправке их своему переводчику.
+|python-api-concurrent.futures.Executor.submit|
+|python-api-concurrent.futures.Executor.map| |python-api-module-pickle|
+
+Когда текущая задача рабочего поднимает непойманное исключение, рабочий всегда
+пытается сохранить исключение как есть. Если это успешно, то он также
+устанавливает __cause__ в соответствующий экземпляр ExecutionFailed, который
+содержит резюме первоначального исключения. В редком случае, когда рабочий не
+может сохранить оригинал как есть, он непосредственно сохраняет
+соответствующий экземпляр ExecutionFailed.
+|python-api-concurrent.interpreters.ExecutionFailed|
+
+*python-doc-library-concurrent.futures--processpoolexecutor*
+
+ProcessPoolExecutor
+
+Класс ProcessPoolExecutor является подклассом Executor, который использует пул
+процессов для выполнения вызовов асинхронно. ProcessPoolExecutor использует
+модуль multiprocessing, который позволяет ему обойти Глобальный переводчик
+Lock, но также означает, что только пиклеобразные объекты могут быть выполнены
+и возвращены.
+|python-api-concurrent.futures.ProcessPoolExecutor|
+|python-api-concurrent.futures.Executor| |python-api-module-multiprocessing|
+
+Модуль __main__ должен быть импортирован рабочими подпроцессами. Это означает,
+что ProcessPoolExecutor не будет работать в интерактивном интерпретаторе.
+|python-api-concurrent.futures.ProcessPoolExecutor|
+
+Назвать методы Executor или Future из вызывающего вызова, отправленного в
+ProcessPoolExecutor, приведет к тупику.
+|python-api-concurrent.futures.Executor|
+|python-api-concurrent.futures.Future|
+|python-api-concurrent.futures.ProcessPoolExecutor|
+
+Обратите внимание, что ограничения на функции и аргументы, необходимые для
+пикуляции в соответствии с multiprocessing.Process, применяются при
+использовании submit() и map() на ProcessPoolExecutor. Функция, определенная в
+REPL или лямбда, не должна работать.
+|python-api-multiprocessing.Process|
+|python-api-concurrent.futures.Executor.submit|
+|python-api-concurrent.futures.Executor.map|
+|python-api-concurrent.futures.ProcessPoolExecutor|
+
+*python-api-concurrent.futures.ProcessPoolExecutor*
+Перечень элементов: |python-members-api-concurrent.futures.ProcessPoolExecutor|
+
+class concurrent.futures.ProcessPoolExecutor(max_workers=None,
+mp_context=None, initializer=None, initargs=(), max_tasks_per_child=None)
+
+Подкласс Executor, который выполняет вызовы асинхронно, используя пул не более
+max_workers процессов. Если max_workers None или не дан, он будет по умолчанию
+os.process_cpu_count(). Если max_workers меньше или равен 0, то ValueError
+будет поднят. На Windows max_workers должен быть меньше или равен 61. Если его
+нет, то ValueError будет поднят. Если max_workers - None, то выбранный по
+умолчанию будет максимум 61, даже если доступно больше процессоров. mp_context
+может быть контекстом multiprocessing или None. Он будет использоваться для
+запуска рабочих. Если mp_context - None или не дан, используется контекст по
+умолчанию multiprocessing. См. Контексты и методы запуска.
+|python-api-concurrent.futures.Executor| |python-api-os.process_cpu_count|
+|python-api-ValueError| |python-api-module-multiprocessing|
+|python-doc-library-multiprocessing|
+
+initializer является факультативным вызовом, который вызывается в начале
+каждого рабочего процесса; initargs - это набор аргументов, переданных
+инициализатору.Если initializer поднимет исключение, все ожидающие в настоящее
+время рабочие места поднимут BrokenProcessPool, а также любая попытка
+представить больше рабочих мест в пул.
+|python-api-concurrent.futures.process.BrokenProcessPool|
+
+max_tasks_per_child является необязательным аргументом, который определяет
+максимальное количество задач, которые может выполнить один процесс, прежде
+чем он выйдет и будет заменен новым рабочим процессом. По умолчанию
+max_tasks_per_child - None, что означает, что рабочие процессы будут жить так
+же долго, как пул. Когда указан макс, метод запуска многопроцессорной
+обработки будет использоваться по умолчанию в отсутствие параметра mp_context.
+Эта функция несовместима с методом запуска «вилки».
+
+Изменено в версии 3.3: Когда один из рабочих процессов внезапно прекращается,
+возникает ошибка BrokenProcessPool. Раньше поведение было неопределенным, но
+операции на исполнителе или его фьючерсы часто зависали или заходили в тупик.
+|python-api-concurrent.futures.process.BrokenProcessPool|
+
+Изменено в версии 3.7: Аргумент mp_context был добавлен, чтобы позволить
+пользователям контролировать метод start_method для рабочих процессов,
+созданных пулом.
+
+Добавлены аргументы initializer и initargs.
+
+Изменено в версии 3.11: Аргумент max_tasks_per_child был добавлен, чтобы
+позволить пользователям контролировать время жизни работников в бассейне.
+
+Изменено в версии 3.12: В системах POSIX, если ваше приложение имеет несколько
+потоков, и контекст multiprocessing использует метод запуска "fork": функция
+os.fork(), называемая внутренними нерестовщиками, может поднять
+DeprecationWarning. Передайте mp_context, сконфигурированный для использования
+другого метода запуска. См. документацию os.fork() для дальнейшего объяснения.
+|python-api-module-multiprocessing| |python-api-os.fork|
+|python-api-DeprecationWarning|
+
+Изменено в версии 3.13: max_workers использует os.process_cpu_count() по
+умолчанию, вместо os.cpu_count().
+|python-api-os.process_cpu_count| |python-api-os.cpu_count|
+
+Изменено в версии 3.14: Метод запуска процесса по умолчанию (см. Контексты и
+методы запуска) изменился с fork. Если вам нужен метод запуска fork для
+ProcessPoolExecutor, вы должны явно пройти
+mp_context=multiprocessing.get_context("fork").
+|python-doc-library-multiprocessing|
+
+Изменено в версии 3.15: Исправлен тупик (gh-115634), в котором исполнитель мог
+повесить после того, как рабочий процесс вышел из своего предела
+max_tasks_per_child, в то время как задачи оставались в очереди.
+
+*python-api-concurrent.futures.ProcessPoolExecutor.terminate_workers*
+
+terminate_workers()
+
+Попытка немедленно прекратить все процессы живых работников путем вызова
+Process.terminate на каждого из них.Внутренне он также вызовет
+Executor.shutdown(), чтобы обеспечить освобождение всех других ресурсов,
+связанных с исполнителем.
+|python-api-multiprocessing.Process.terminate|
+|python-api-concurrent.futures.Executor.shutdown|
+
+После вызова этого метода абонент больше не должен подавать задачи
+исполнителю.
+
+Добавлено в версии 3.14.
+
+*python-api-concurrent.futures.ProcessPoolExecutor.kill_workers*
+
+kill_workers()
+
+Попытка убить все живые рабочие процессы немедленно, позвонив Process.kill на
+каждого из них.Внутренне он также позвонит Executor.shutdown(), чтобы
+обеспечить освобождение всех других ресурсов, связанных с исполнителем.
+|python-api-multiprocessing.Process.kill|
+|python-api-concurrent.futures.Executor.shutdown|
+
+После вызова этого метода абонент больше не должен подавать задачи
+исполнителю.
+
+Добавлено в версии 3.14.
+
+*python-doc-library-concurrent.futures--processpoolexecutor-example*
+
+Пример ProcessPoolExecutor
+
+>
+    import concurrent.futures
+    import math
+
+    PRIMES = [
+        112272535095293,
+        112582705942171,
+        112272535095293,
+        115280095190773,
+        115797848077099,
+        1099726899285419]
+
+    def is_prime(n):
+        if n < 2:
+            return False
+        if n == 2:
+            return True
+        if n % 2 == 0:
+            return False
+
+        sqrt_n = int(math.floor(math.sqrt(n)))
+        for i in range(3, sqrt_n + 1, 2):
+            if n % i == 0:
+                return False
+        return True
+
+    def main():
+        with concurrent.futures.ProcessPoolExecutor() as executor:
+            for number, prime in zip(PRIMES, executor.map(is_prime, PRIMES)):
+                print('%d is prime: %s' % (number, prime))
+
+    if __name__ == '__main__':
+        main()
+<
+
+*python-doc-library-concurrent.futures--future-objects*
+
+Будущие объекты
+
+Класс Future инкапсулирует асинхронное выполнение вызывающего вызова.
+экземпляры Future создаются Executor.submit().
+|python-api-concurrent.futures.Future|
+|python-api-concurrent.futures.Executor.submit|
+
+*python-api-concurrent.futures.Future*
+Перечень элементов: |python-members-api-concurrent.futures.Future|
+
+class concurrent.futures.Future
+
+Инкапсулирует асинхронное выполнение вызова. экземпляры Future создаются
+Executor.submit() и не должны создаваться непосредственно, кроме тестирования.
+|python-api-concurrent.futures.Executor.submit|
+
+*python-api-concurrent.futures.Future.cancel*
+
+cancel()
+
+Если вызов в настоящее время выполняется или завершается и не может быть
+отменен, то метод вернет False, в противном случае вызов будет отменен, и
+метод вернет True.
+
+*python-api-concurrent.futures.Future.cancelled*
+
+cancelled()
+
+Возврат True, если звонок был успешно отменен.
+
+*python-api-concurrent.futures.Future.running*
+
+running()
+
+Возврат True, если звонок в настоящее время выполняется и не может быть
+отменен.
+
+*python-api-concurrent.futures.Future.done*
+
+done()
+
+Возврат True, если звонок был успешно отменен или закончился.
+
+*python-api-concurrent.futures.Future.result*
+
+result(timeout=None)
+
+Возврат значения, возвращенного вызовом. Если вызов еще не завершен, то этот
+метод будет ждать до timeout секунд. Если вызов не завершен за timeout
+секунды, то будет поднят TimeoutError. timeout может быть int или float. Если
+timeout не указан или None, нет ограничения времени ожидания.
+|python-api-TimeoutError|
+
+Если будущее будет отменено до завершения, то CancelledError будет повышен.
+|python-api-concurrent.futures.CancelledError|
+
+Если в результате вызова было сделано исключение, то этот метод будет
+содержать то же исключение.
+
+*python-api-concurrent.futures.Future.exception*
+
+exception(timeout=None)
+
+Возврат исключения, поднятого вызовом. Если вызов еще не завершен, то этот
+метод будет ждать до timeout секунд. Если вызов не завершен за timeout
+секунды, то будет поднят TimeoutError. timeout может быть int или float. Если
+timeout не указан или None, нет ограничения по времени ожидания.
+|python-api-TimeoutError|
+
+Если будущее будет отменено до завершения, то CancelledError будет повышен.
+|python-api-concurrent.futures.CancelledError|
+
+Если звонок завершен без поднятия, None возвращается.
+
+*python-api-concurrent.futures.Future.add_done_callback*
+
+add_done_callback(fn)
+
+Прикрепляет вызывающий fn В будущее. fn Будущее будет называться единственным
+аргументом, когда будущее будет отменено или закончится.
+
+Добавленные вызывающие вызовы называются в том порядке, в котором они были
+добавлены, и всегда вызываются в нити, относящейся к процессу, который их
+добавил. Если вызывающий вызов поднимает подкласс Exception, он будет
+зарегистрирован и проигнорирован. Если вызывающий вызов поднимает подкласс
+BaseException, поведение не определено.
+|python-api-Exception| |python-api-BaseException|
+
+Если будущее уже завершено или отменено, fn будет назван немедленно.
+
+Следующие методы Future предназначены для использования в единичных тестах и
+реализациях Executor.
+|python-api-concurrent.futures.Executor|
+
+*python-api-concurrent.futures.Future.set_running_or_notify_cancel*
+
+set_running_or_notify_cancel()
+
+Этот метод должен быть назван только реализациями Executor перед выполнением
+работы, связанной с Future, и единичными тестами.
+|python-api-concurrent.futures.Executor|
+
+Если метод возвращает False, то Future отменяется, т.е. Future.cancel()
+вызывается и возвращается True. Любые потоки, ожидающие завершения Future
+(т.е. через as_completed() или wait()), будут пробуждены.
+|python-api-concurrent.futures.Future.cancel|
+|python-api-concurrent.futures.as_completed|
+|python-api-concurrent.futures.wait|
+
+Если метод возвращает True, то Future не был отменен и был переведен в
+запущенное состояние, то есть звонки на Future.running() возвращают True.
+|python-api-concurrent.futures.Future.running|
+
+Этот метод может быть назван только один раз и не может быть назван после
+того, как были названы Future.set_result() или Future.set_exception().
+|python-api-concurrent.futures.Future.set_result|
+|python-api-concurrent.futures.Future.set_exception|
+
+*python-api-concurrent.futures.Future.set_result*
+
+set_result(result)
+
+Устанавливает результат работы, связанной с Future на result.
+
+Этот метод должен использоваться только в реализациях Executor и единичных
+тестах.
+|python-api-concurrent.futures.Executor|
+
+Изменено в версии 3.8: Этот метод повышает
+concurrent.futures.InvalidStateError, если Future уже сделан.
+|python-api-concurrent.futures.InvalidStateError|
+
+*python-api-concurrent.futures.Future.set_exception*
+
+set_exception(exception)
+
+Устанавливает результат работы, связанной с Future, на Exception exception.
+|python-api-Exception|
+
+Этот метод должен использоваться только в реализациях Executor и единичных
+тестах.
+|python-api-concurrent.futures.Executor|
+
+Изменено в версии 3.8: Этот метод повышает
+concurrent.futures.InvalidStateError, если Future уже сделан.
+|python-api-concurrent.futures.InvalidStateError|
+
+*python-doc-library-concurrent.futures--module-functions*
+
+Функции модуля
+
+*python-api-concurrent.futures.wait*
+
+concurrent.futures.wait(fs, timeout=None, return_when=ALL_COMPLETED)
+
+Дождитесь экземпляров Future (возможно, созданных различными экземплярами
+Executor), данных fs для завершения. Дублированные фьючерсы, данные fs,
+удаляются и будут возвращены только один раз. Возвращает названный 2-х ряд
+наборов. Первый набор, названный done, содержит фьючерсы, которые завершились
+(завершенные или отмененные фьючерсы) до завершения ожидания. Второй набор,
+названный not_done, содержит фьючерсы, которые не были завершены (в ожидании
+или запуска фьючерсов).
+|python-api-concurrent.futures.Future|
+|python-api-concurrent.futures.Executor|
+
+timeout может использоваться для управления максимальным количеством секунд
+ожидания перед возвращением. timeout может быть int или float. Если timeout не
+указан или None, то времени ожидания не существует.
+
+return_when указывает, когда эта функция должна вернуться. Она должна быть
+одной из следующих констант:
+
+постоянный
+
+Описание
+
+*python-api-concurrent.futures.FIRST_COMPLETED*
+
+concurrent.futures.FIRST_COMPLETED
+
+Функция вернется, когда любое будущее закончится или будет отменено.
+
+*python-api-concurrent.futures.FIRST_EXCEPTION*
+
+concurrent.futures.FIRST_EXCEPTION
+
+Функция вернется, когда любое будущее закончится, поднимая исключение. Если
+будущее не поднимает исключение, то оно эквивалентно ALL_COMPLETED.
+|python-api-concurrent.futures.ALL_COMPLETED|
+
+*python-api-concurrent.futures.ALL_COMPLETED*
+
+concurrent.futures.ALL_COMPLETED
+
+Функция вернется, когда все фьючерсы закончатся или будут отменены.
+
+*python-api-concurrent.futures.as_completed*
+
+concurrent.futures.as_completed(fs, timeout=None)
+
+Возвращает итератор по экземплярам Future (возможно, созданным различными
+экземплярами Executor), данным fs, который дает фьючерсы по мере их завершения
+(законченные или отмененные фьючерсы). Любые фьючерсы, данные fs, которые
+дублируются, будут возвращены один раз. Любые фьючерсы, которые завершены до
+вызова as_completed(), будут возвращены первыми. Возвращенный итератор
+поднимает TimeoutError, если вызов __next__() и результат недоступен через
+timeout секунд от первоначального вызова до as_completed(). timeout может быть
+int или float. Если timeout не указан или None, нет ограничения времени
+ожидания.
+|python-api-concurrent.futures.Future|
+|python-api-concurrent.futures.Executor| |python-api-TimeoutError|
+|python-api-iterator.__next__|
+
+См. также
+
+PEP 3148 – futures - execute computations asynchronously
+
+Предложение, которое описывало эту функцию для включения в стандартную
+библиотеку Python.
+
+*python-doc-library-concurrent.futures--exception-classes*
+
+Классы исключений
+
+*python-api-concurrent.futures.CancelledError*
+
+exception concurrent.futures.CancelledError
+
+Воспитывается, когда будущее отменяется.
+
+*python-api-concurrent.futures.TimeoutError*
+
+exception concurrent.futures.TimeoutError
+
+Устаревший псевдоним TimeoutError, поднятый, когда будущая операция превышает
+заданный тайм-аут.
+
+Изменено в версии 3.11: Этот класс был сделан псевдонимом TimeoutError.
+
+*python-api-concurrent.futures.BrokenExecutor*
+
+exception concurrent.futures.BrokenExecutor
+
+Этот класс исключений, полученный из RuntimeError, повышается, когда
+исполнитель по какой-либо причине нарушается, и не может использоваться для
+представления или выполнения новых задач.
+|python-api-RuntimeError|
+
+Добавлено в версии 3.7.
+
+*python-api-concurrent.futures.InvalidStateError*
+
+exception concurrent.futures.InvalidStateError
+
+Поднят, когда операция выполняется на будущем, которое не допускается в
+текущем состоянии.
+
+Добавлено в версии 3.8.
+
+*python-api-concurrent.futures.thread.BrokenThreadPool*
+
+exception concurrent.futures.thread.BrokenThreadPool
+
+Этот класс исключений, полученный из BrokenExecutor, поднимается, когда один
+из рабочих ThreadPoolExecutor не инициализируется.
+|python-api-concurrent.futures.BrokenExecutor|
+|python-api-concurrent.futures.ThreadPoolExecutor|
+
+Добавлено в версии 3.7.
+
+*python-api-concurrent.futures.interpreter.BrokenInterpreterPool*
+
+exception concurrent.futures.interpreter.BrokenInterpreterPool
+
+Этот класс исключений, полученный из BrokenThreadPool, поднимается, когда один
+из рабочих InterpreterPoolExecutor не инициализируется.
+|python-api-concurrent.futures.thread.BrokenThreadPool|
+|python-api-concurrent.futures.InterpreterPoolExecutor|
+
+Добавлено в версии 3.14.
+
+*python-api-concurrent.futures.process.BrokenProcessPool*
+
+exception concurrent.futures.process.BrokenProcessPool
+
+Этот класс исключений, полученный из BrokenExecutor (ранее RuntimeError),
+поднимается, когда один из рабочих ProcessPoolExecutor прекращает работу
+нечистым способом (например, если он был убит извне).
+|python-api-concurrent.futures.BrokenExecutor| |python-api-RuntimeError|
+|python-api-concurrent.futures.ProcessPoolExecutor|
+
+Добавлено в версии 3.3.
+
+
+vim:tw=78:ts=8:ft=help:norl:

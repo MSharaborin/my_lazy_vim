@@ -1,0 +1,960 @@
+*react-api-useLayoutEffect*
+useLayoutEffect
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+`useLayoutEffect` может повредить производительности. Предпочитаю
+`useEffect`, когда это возможно.
+
+`useLayoutEffect` can hurt performance. Prefer `useEffect` when possible.
+
+|react-api-useEffect|
+
+`useLayoutEffect` - это версия `useEffect`, которая загорается до того, как
+браузер перекрасит экран.
+
+`useLayoutEffect` is a version of `useEffect` that fires before the browser
+repaints the screen.
+
+|react-api-useEffect|
+
+>
+    useLayoutEffect(setup, dependencies?)
+<
+
+Справка ~
+
+`useLayoutEffect(setup, dependencies?)` ~
+
+Позвоните `useLayoutEffect`, чтобы выполнить измерения макета перед
+перекрашиванием экрана браузером:
+
+Call `useLayoutEffect` to perform the layout measurements before the browser
+repaints the screen:
+
+>
+    import { useState, useRef, useLayoutEffect } from 'react';
+    
+    function Tooltip() {
+      const ref = useRef(null);
+      const [tooltipHeight, setTooltipHeight] = useState(0);
+    
+      useLayoutEffect(() => {
+        const { height } = ref.current.getBoundingClientRect();
+        setTooltipHeight(height);
+      }, []);
+      // ...
+<
+
+Смотрите больше примеров ниже.
+
+See more examples below.
+
+Параметры ~
+
+* `setup`: The function with your Effect's logic. Your setup function may
+also optionally return a cleanup function. After your component commits to
+the DOM and before the browser repaints the screen, React will run your
+setup function. After every commit with changed dependencies, React will
+first run the cleanup function (if you provided it) with the old values, and
+then run your setup function with the new values. Before your component is
+removed from the DOM, React will run your cleanup function.
+
+|react-learn-render-and-commit|
+
+* **optional** `dependencies`: The list of all reactive values referenced
+inside of the `setup` code. Reactive values include props, state, and all
+the variables and functions declared directly inside your component body. If
+your linter is configured for React, it will verify that every reactive
+value is correctly specified as a dependency. The list of dependencies must
+have a constant number of items and be written inline like `[dep1, dep2,
+dep3]`. React will compare each dependency with its previous value using the
+`Object.is` comparison. If you omit this argument, your Effect will re-run
+after every commit of the component.
+
+|react-learn-editor-setup|
+
+Возвращаемое значение ~
+
+`useLayoutEffect` returns `undefined`.
+
+Особенности ~
+
+* `useLayoutEffect` - это крюк, поэтому вы можете называть его только на
+верхнем уровне вашего компонента ** или ваших собственных крючков. Вы не
+можете называть его внутри циклов или условий. Если вам это нужно, извлеките
+компонент и переместите Эффект туда.
+
+* `useLayoutEffect` is a Hook, so you can only call it **at the top level of
+your component** or your own Hooks. You can't call it inside loops or
+conditions. If you need that, extract a component and move the Effect there.
+
+* Когда Strict Mode включен, React будет ** запускать один дополнительный
+цикл установки + очистки только для разработки ** перед первой реальной
+установкой. Это стресс-тест, который гарантирует, что ваша логика очистки
+«зеркалирует» вашу логику настройки и что она останавливает или отменяет
+все, что делает настройка. Если это вызывает проблему, реализуйте функцию
+очистки.
+
+* When Strict Mode is on, React will **run one extra development-only
+setup+cleanup cycle** before the first real setup. This is a stress-test
+that ensures that your cleanup logic "mirrors" your setup logic and that it
+stops or undoes whatever the setup is doing. If this causes a problem,
+implement the cleanup function.
+
+|react-learn-synchronizing-with-effects|
+
+* Если некоторые из ваших зависимостей являются объектами или функциями,
+определенными внутри компонента, существует риск того, что они будут **
+вызывать повторный запуск Эффекта чаще, чем это необходимо. ** Чтобы
+исправить это, удалите ненужные зависимости от объекта и функции.
+
+* If some of your dependencies are objects or functions defined inside the
+component, there is a risk that they will **cause the Effect to re-run more
+often than needed.** To fix this, remove unnecessary object and function
+dependencies. You can also extract state updates and non-reactive logic
+outside of your Effect.
+
+|react-api-useEffect|
+
+*Эффекты ** работают только на клиенте. ** Они не работают во время
+рендеринга сервера.
+
+* Effects **only run on the client.** They don't run during server
+rendering.
+
+* The code inside `useLayoutEffect` and all state updates scheduled from it
+**block the browser from repainting the screen.** When used excessively,
+this makes your app slow. When possible, prefer `useEffect`.
+
+|react-api-useEffect|
+
+Если вы запустите обновление состояния внутри `useLayoutEffect`, React
+немедленно выполнит все оставшиеся эффекты, включая `useEffect`.
+
+* If you trigger a state update inside `useLayoutEffect`, React will execute
+all remaining Effects immediately including `useEffect`.
+
+Использование ~
+
+Measuring layout before the browser repaints the screen ~
+
+Большинству компонентов не нужно знать свое положение и размер на экране,
+чтобы решить, что визуализировать. Они возвращают только некоторые JSX.
+Затем браузер вычисляет их макет (позицию и размер) и перекрашивает экран.
+
+Most components don't need to know their position and size on the screen to
+decide what to render. They only return some JSX. Then the browser
+calculates their layout (position and size) and repaints the screen.
+
+Иногда этого недостаточно. Представьте себе подсказку, которая появляется
+рядом с каким-то элементом на паровозе. Если достаточно места, подсказка
+должна появиться над элементом, но если она не подходит, она должна
+появиться ниже. Для того, чтобы сделать подсказку инструмента в правильном
+конечном положении, вам нужно знать ее высоту (т.е. подходит ли она сверху).
+
+Sometimes, that's not enough. Imagine a tooltip that appears next to some
+element on hover. If there's enough space, the tooltip should appear above
+the element, but if it doesn't fit, it should appear below. In order to
+render the tooltip at the right final position, you need to know its height
+(i.e. whether it fits at the top).
+
+Для этого нужно оформить в два прохода:
+
+To do this, you need to render in two passes:
+
+1. Отдавайте инструментальный совет в любом месте (даже в неправильном
+положении). 2. Измерьте его высоту и решите, где разместить инструментальный
+совет. 3. Отдавайте инструментальный совет снова в правильном месте.
+
+1. Render the tooltip anywhere (even with a wrong position). 2. Measure its
+height and decide where to place the tooltip. 3. Render the tooltip again in
+the correct place.
+
+** Все это должно произойти до того, как браузер перекрасит экран. ** Вы не
+хотите, чтобы пользователь видел движение инструмента. Позвоните
+`useLayoutEffect`, чтобы выполнить измерения макета перед перекраской экрана
+браузером:
+
+**All of this needs to happen before the browser repaints the screen.** You
+don't want the user to see the tooltip moving. Call `useLayoutEffect` to
+perform the layout measurements before the browser repaints the screen:
+
+>
+    function Tooltip() {
+      const ref = useRef(null);
+      const [tooltipHeight, setTooltipHeight] = useState(0); // You don't know real height yet
+    
+      useLayoutEffect(() => {
+        const { height } = ref.current.getBoundingClientRect();
+        setTooltipHeight(height); // Re-render now that you know the real height
+      }, []);
+    
+      // ...use tooltipHeight in the rendering logic below...
+    }
+<
+
+Вот как это работает шаг за шагом:
+
+Here's how this works step by step:
+
+1. `Tooltip` делает рендеринг с начальным `tooltipHeight = 0` (так что
+инструментарий может быть неправильно позиционирован). 2. React помещает его
+в DOM и запускает код в `useLayoutEffect`. 3. Ваш `useLayoutEffect` измеряет
+высоту содержимого инструмента и запускает немедленный повторный рендеринг.
+4. `Tooltip` делает рендеринг снова с реальным `tooltipHeight` (так
+инструментарий правильно позиционируется). 5. React обновляет его в DOM, и
+браузер, наконец, отображает инструментарий.
+
+1. `Tooltip` renders with the initial `tooltipHeight = 0` (so the tooltip
+may be wrongly positioned). 2. React places it in the DOM and runs the code
+in `useLayoutEffect`. 3. Your `useLayoutEffect` measures the height of the
+tooltip content and triggers an immediate re-render. 4. `Tooltip` renders
+again with the real `tooltipHeight` (so the tooltip is correctly
+positioned). 5. React updates it in the DOM, and the browser finally
+displays the tooltip.
+
+Наведите курсор на кнопки ниже и посмотрите, как инструмент регулирует свое
+положение в зависимости от того, подходит ли он:
+
+Hover over the buttons below and see how the tooltip adjusts its position
+depending on whether it fits:
+
+>
+    import ButtonWithTooltip from './ButtonWithTooltip.js';
+    
+    export default function App() {
+      return (
+        <div>
+          <ButtonWithTooltip
+            tooltipContent={
+              <div>
+                This tooltip does not fit above the button.
+                <br />
+                This is why it's displayed below instead!
+              </div>
+            }
+          >
+            Hover over me (tooltip above)
+          </ButtonWithTooltip>
+          <div style={{ height: 50 }} />
+          <ButtonWithTooltip
+            tooltipContent={
+              <div>This tooltip fits above the button</div>
+            }
+          >
+            Hover over me (tooltip below)
+          </ButtonWithTooltip>
+          <div style={{ height: 50 }} />
+          <ButtonWithTooltip
+            tooltipContent={
+              <div>This tooltip fits above the button</div>
+            }
+          >
+            Hover over me (tooltip below)
+          </ButtonWithTooltip>
+        </div>
+      );
+    }
+<
+
+>
+    import { useState, useRef } from 'react';
+    import Tooltip from './Tooltip.js';
+    
+    export default function ButtonWithTooltip({ tooltipContent, ...rest }) {
+      const [targetRect, setTargetRect] = useState(null);
+      const buttonRef = useRef(null);
+      return (
+        <>
+          <button
+            {...rest}
+            ref={buttonRef}
+            onPointerEnter={() => {
+              const rect = buttonRef.current.getBoundingClientRect();
+              setTargetRect({
+                left: rect.left,
+                top: rect.top,
+                right: rect.right,
+                bottom: rect.bottom,
+              });
+            }}
+            onPointerLeave={() => {
+              setTargetRect(null);
+            }}
+          />
+          {targetRect !== null && (
+            <Tooltip targetRect={targetRect}>
+              {tooltipContent}
+            </Tooltip>
+          )
+        }
+        </>
+      );
+    }
+<
+
+>
+    import { useRef, useLayoutEffect, useState } from 'react';
+    import { createPortal } from 'react-dom';
+    import TooltipContainer from './TooltipContainer.js';
+    
+    export default function Tooltip({ children, targetRect }) {
+      const ref = useRef(null);
+      const [tooltipHeight, setTooltipHeight] = useState(0);
+    
+      useLayoutEffect(() => {
+        const { height } = ref.current.getBoundingClientRect();
+        setTooltipHeight(height);
+        console.log('Measured tooltip height: ' + height);
+      }, []);
+    
+      let tooltipX = 0;
+      let tooltipY = 0;
+      if (targetRect !== null) {
+        tooltipX = targetRect.left;
+        tooltipY = targetRect.top - tooltipHeight;
+        if (tooltipY < 0) {
+          // It doesn't fit above, so place below.
+          tooltipY = targetRect.bottom;
+        }
+      }
+    
+      return createPortal(
+        <TooltipContainer x={tooltipX} y={tooltipY} contentRef={ref}>
+          {children}
+        </TooltipContainer>,
+        document.body
+      );
+    }
+<
+
+>
+    export default function TooltipContainer({ children, x, y, contentRef }) {
+      return (
+        <div
+          style={{
+            position: 'absolute',
+            pointerEvents: 'none',
+            left: 0,
+            top: 0,
+            transform: `translate3d(${x}px, ${y}px, 0)`
+          }}
+        >
+          <div ref={contentRef} className="tooltip">
+            {children}
+          </div>
+        </div>
+      );
+    }
+<
+
+>
+    .tooltip {
+      color: white;
+      background: #222;
+      border-radius: 4px;
+      padding: 4px;
+    }
+<
+
+Заметим, что даже несмотря на то, что компонент `Tooltip` должен
+отображаться в два прохода (сначала с `tooltipHeight`, инициализированным до
+`0`, а затем с реальной измеренной высотой), вы видите только конечный
+результат. Вот почему вам нужен `useLayoutEffect` вместо `useEffect` для
+этого примера. Давайте рассмотрим разницу подробно ниже.
+
+Notice that even though the `Tooltip` component has to render in two passes
+(first, with `tooltipHeight` initialized to `0` and then with the real
+measured height), you only see the final result. This is why you need
+`useLayoutEffect` instead of `useEffect` for this example. Let's look at the
+difference in detail below.
+
+|react-api-useEffect|
+
+`useLayoutEffect` blocks the browser from repainting ~
+
+React гарантирует, что код внутри `useLayoutEffect` и любые обновления
+состояния, запланированные внутри него, будут обработаны ** до того, как
+браузер перекрасит экран. ** Это позволяет вам визуализировать подсказку,
+измерить ее и повторно визуализировать подсказку без предварительного
+уведомления пользователя о первом дополнительном рендере. Другими словами,
+`useLayoutEffect` блокирует браузер от рисования.
+
+React guarantees that the code inside `useLayoutEffect` and any state
+updates scheduled inside it will be processed **before the browser repaints
+the screen.** This lets you render the tooltip, measure it, and re-render
+the tooltip again without the user noticing the first extra render. In other
+words, `useLayoutEffect` blocks the browser from painting.
+
+>
+    import ButtonWithTooltip from './ButtonWithTooltip.js';
+    
+    export default function App() {
+      return (
+        <div>
+          <ButtonWithTooltip
+            tooltipContent={
+              <div>
+                This tooltip does not fit above the button.
+                <br />
+                This is why it's displayed below instead!
+              </div>
+            }
+          >
+            Hover over me (tooltip above)
+          </ButtonWithTooltip>
+          <div style={{ height: 50 }} />
+          <ButtonWithTooltip
+            tooltipContent={
+              <div>This tooltip fits above the button</div>
+            }
+          >
+            Hover over me (tooltip below)
+          </ButtonWithTooltip>
+          <div style={{ height: 50 }} />
+          <ButtonWithTooltip
+            tooltipContent={
+              <div>This tooltip fits above the button</div>
+            }
+          >
+            Hover over me (tooltip below)
+          </ButtonWithTooltip>
+        </div>
+      );
+    }
+<
+
+>
+    import { useState, useRef } from 'react';
+    import Tooltip from './Tooltip.js';
+    
+    export default function ButtonWithTooltip({ tooltipContent, ...rest }) {
+      const [targetRect, setTargetRect] = useState(null);
+      const buttonRef = useRef(null);
+      return (
+        <>
+          <button
+            {...rest}
+            ref={buttonRef}
+            onPointerEnter={() => {
+              const rect = buttonRef.current.getBoundingClientRect();
+              setTargetRect({
+                left: rect.left,
+                top: rect.top,
+                right: rect.right,
+                bottom: rect.bottom,
+              });
+            }}
+            onPointerLeave={() => {
+              setTargetRect(null);
+            }}
+          />
+          {targetRect !== null && (
+            <Tooltip targetRect={targetRect}>
+              {tooltipContent}
+            </Tooltip>
+          )
+        }
+        </>
+      );
+    }
+<
+
+>
+    import { useRef, useLayoutEffect, useState } from 'react';
+    import { createPortal } from 'react-dom';
+    import TooltipContainer from './TooltipContainer.js';
+    
+    export default function Tooltip({ children, targetRect }) {
+      const ref = useRef(null);
+      const [tooltipHeight, setTooltipHeight] = useState(0);
+    
+      useLayoutEffect(() => {
+        const { height } = ref.current.getBoundingClientRect();
+        setTooltipHeight(height);
+      }, []);
+    
+      let tooltipX = 0;
+      let tooltipY = 0;
+      if (targetRect !== null) {
+        tooltipX = targetRect.left;
+        tooltipY = targetRect.top - tooltipHeight;
+        if (tooltipY < 0) {
+          // It doesn't fit above, so place below.
+          tooltipY = targetRect.bottom;
+        }
+      }
+    
+      return createPortal(
+        <TooltipContainer x={tooltipX} y={tooltipY} contentRef={ref}>
+          {children}
+        </TooltipContainer>,
+        document.body
+      );
+    }
+<
+
+>
+    export default function TooltipContainer({ children, x, y, contentRef }) {
+      return (
+        <div
+          style={{
+            position: 'absolute',
+            pointerEvents: 'none',
+            left: 0,
+            top: 0,
+            transform: `translate3d(${x}px, ${y}px, 0)`
+          }}
+        >
+          <div ref={contentRef} className="tooltip">
+            {children}
+          </div>
+        </div>
+      );
+    }
+<
+
+>
+    .tooltip {
+      color: white;
+      background: #222;
+      border-radius: 4px;
+      padding: 4px;
+    }
+<
+
+`useEffect` does not block the browser ~
+
+Вот тот же пример, но с `useEffect` вместо `useLayoutEffect`. Если вы
+находитесь на более медленном устройстве, вы можете заметить, что иногда
+инструментарий «мерцает», и вы кратко видите его начальное положение перед
+исправленным положением.
+
+Here is the same example, but with `useEffect` instead of `useLayoutEffect`.
+If you're on a slower device, you might notice that sometimes the tooltip
+"flickers" and you briefly see its initial position before the corrected
+position.
+
+|react-api-useEffect|
+
+>
+    import ButtonWithTooltip from './ButtonWithTooltip.js';
+    
+    export default function App() {
+      return (
+        <div>
+          <ButtonWithTooltip
+            tooltipContent={
+              <div>
+                This tooltip does not fit above the button.
+                <br />
+                This is why it's displayed below instead!
+              </div>
+            }
+          >
+            Hover over me (tooltip above)
+          </ButtonWithTooltip>
+          <div style={{ height: 50 }} />
+          <ButtonWithTooltip
+            tooltipContent={
+              <div>This tooltip fits above the button</div>
+            }
+          >
+            Hover over me (tooltip below)
+          </ButtonWithTooltip>
+          <div style={{ height: 50 }} />
+          <ButtonWithTooltip
+            tooltipContent={
+              <div>This tooltip fits above the button</div>
+            }
+          >
+            Hover over me (tooltip below)
+          </ButtonWithTooltip>
+        </div>
+      );
+    }
+<
+
+>
+    import { useState, useRef } from 'react';
+    import Tooltip from './Tooltip.js';
+    
+    export default function ButtonWithTooltip({ tooltipContent, ...rest }) {
+      const [targetRect, setTargetRect] = useState(null);
+      const buttonRef = useRef(null);
+      return (
+        <>
+          <button
+            {...rest}
+            ref={buttonRef}
+            onPointerEnter={() => {
+              const rect = buttonRef.current.getBoundingClientRect();
+              setTargetRect({
+                left: rect.left,
+                top: rect.top,
+                right: rect.right,
+                bottom: rect.bottom,
+              });
+            }}
+            onPointerLeave={() => {
+              setTargetRect(null);
+            }}
+          />
+          {targetRect !== null && (
+            <Tooltip targetRect={targetRect}>
+              {tooltipContent}
+            </Tooltip>
+          )
+        }
+        </>
+      );
+    }
+<
+
+>
+    import { useRef, useEffect, useState } from 'react';
+    import { createPortal } from 'react-dom';
+    import TooltipContainer from './TooltipContainer.js';
+    
+    export default function Tooltip({ children, targetRect }) {
+      const ref = useRef(null);
+      const [tooltipHeight, setTooltipHeight] = useState(0);
+    
+      useEffect(() => {
+        const { height } = ref.current.getBoundingClientRect();
+        setTooltipHeight(height);
+      }, []);
+    
+      let tooltipX = 0;
+      let tooltipY = 0;
+      if (targetRect !== null) {
+        tooltipX = targetRect.left;
+        tooltipY = targetRect.top - tooltipHeight;
+        if (tooltipY < 0) {
+          // It doesn't fit above, so place below.
+          tooltipY = targetRect.bottom;
+        }
+      }
+    
+      return createPortal(
+        <TooltipContainer x={tooltipX} y={tooltipY} contentRef={ref}>
+          {children}
+        </TooltipContainer>,
+        document.body
+      );
+    }
+<
+
+>
+    export default function TooltipContainer({ children, x, y, contentRef }) {
+      return (
+        <div
+          style={{
+            position: 'absolute',
+            pointerEvents: 'none',
+            left: 0,
+            top: 0,
+            transform: `translate3d(${x}px, ${y}px, 0)`
+          }}
+        >
+          <div ref={contentRef} className="tooltip">
+            {children}
+          </div>
+        </div>
+      );
+    }
+<
+
+>
+    .tooltip {
+      color: white;
+      background: #222;
+      border-radius: 4px;
+      padding: 4px;
+    }
+<
+
+Чтобы упростить воспроизведение ошибки, эта версия добавляет искусственную
+задержку во время рендеринга. React позволит браузеру нарисовать экран,
+прежде чем он обработает обновление состояния внутри `useEffect`. В
+результате, подсказка инструмента мерцает:
+
+To make the bug easier to reproduce, this version adds an artificial delay
+during rendering. React will let the browser paint the screen before it
+processes the state update inside `useEffect`. As a result, the tooltip
+flickers:
+
+>
+    import ButtonWithTooltip from './ButtonWithTooltip.js';
+    
+    export default function App() {
+      return (
+        <div>
+          <ButtonWithTooltip
+            tooltipContent={
+              <div>
+                This tooltip does not fit above the button.
+                <br />
+                This is why it's displayed below instead!
+              </div>
+            }
+          >
+            Hover over me (tooltip above)
+          </ButtonWithTooltip>
+          <div style={{ height: 50 }} />
+          <ButtonWithTooltip
+            tooltipContent={
+              <div>This tooltip fits above the button</div>
+            }
+          >
+            Hover over me (tooltip below)
+          </ButtonWithTooltip>
+          <div style={{ height: 50 }} />
+          <ButtonWithTooltip
+            tooltipContent={
+              <div>This tooltip fits above the button</div>
+            }
+          >
+            Hover over me (tooltip below)
+          </ButtonWithTooltip>
+        </div>
+      );
+    }
+<
+
+>
+    import { useState, useRef } from 'react';
+    import Tooltip from './Tooltip.js';
+    
+    export default function ButtonWithTooltip({ tooltipContent, ...rest }) {
+      const [targetRect, setTargetRect] = useState(null);
+      const buttonRef = useRef(null);
+      return (
+        <>
+          <button
+            {...rest}
+            ref={buttonRef}
+            onPointerEnter={() => {
+              const rect = buttonRef.current.getBoundingClientRect();
+              setTargetRect({
+                left: rect.left,
+                top: rect.top,
+                right: rect.right,
+                bottom: rect.bottom,
+              });
+            }}
+            onPointerLeave={() => {
+              setTargetRect(null);
+            }}
+          />
+          {targetRect !== null && (
+            <Tooltip targetRect={targetRect}>
+              {tooltipContent}
+            </Tooltip>
+          )
+        }
+        </>
+      );
+    }
+<
+
+>
+    import { useRef, useEffect, useState } from 'react';
+    import { createPortal } from 'react-dom';
+    import TooltipContainer from './TooltipContainer.js';
+    
+    export default function Tooltip({ children, targetRect }) {
+      const ref = useRef(null);
+      const [tooltipHeight, setTooltipHeight] = useState(0);
+    
+      // This artificially slows down rendering
+      let now = performance.now();
+      while (performance.now() - now < 100) {
+        // Do nothing for a bit...
+      }
+    
+      useEffect(() => {
+        const { height } = ref.current.getBoundingClientRect();
+        setTooltipHeight(height);
+      }, []);
+    
+      let tooltipX = 0;
+      let tooltipY = 0;
+      if (targetRect !== null) {
+        tooltipX = targetRect.left;
+        tooltipY = targetRect.top - tooltipHeight;
+        if (tooltipY < 0) {
+          // It doesn't fit above, so place below.
+          tooltipY = targetRect.bottom;
+        }
+      }
+    
+      return createPortal(
+        <TooltipContainer x={tooltipX} y={tooltipY} contentRef={ref}>
+          {children}
+        </TooltipContainer>,
+        document.body
+      );
+    }
+<
+
+>
+    export default function TooltipContainer({ children, x, y, contentRef }) {
+      return (
+        <div
+          style={{
+            position: 'absolute',
+            pointerEvents: 'none',
+            left: 0,
+            top: 0,
+            transform: `translate3d(${x}px, ${y}px, 0)`
+          }}
+        >
+          <div ref={contentRef} className="tooltip">
+            {children}
+          </div>
+        </div>
+      );
+    }
+<
+
+>
+    .tooltip {
+      color: white;
+      background: #222;
+      border-radius: 4px;
+      padding: 4px;
+    }
+<
+
+Отредактируйте этот пример на `useLayoutEffect` и обратите внимание, что он
+блокирует краску, даже если рендеринг замедляется.
+
+Edit this example to `useLayoutEffect` and observe that it blocks the paint
+even if rendering is slowed down.
+
+Отдача в два прохода и блокировка браузера вредит производительности.
+Постарайтесь избегать этого, когда это возможно.
+
+Rendering in two passes and blocking the browser hurts performance. Try to
+avoid this when you can.
+
+Разбор ошибок ~
+
+I'm getting an error: "`useLayoutEffect` does nothing on the server" ~
+
+Цель `useLayoutEffect` заключается в том, чтобы позволить вашему компоненту
+использовать информацию о макете для рендеринга:
+
+The purpose of `useLayoutEffect` is to let your component use layout
+information for rendering:
+
+1. Отображение исходного содержимого. 2. Измерение макета * до того, как
+браузер перекрасит экран. * 3. Отображение конечного содержимого с
+использованием информации макета, которую вы прочитали.
+
+1. Render the initial content. 2. Measure the layout *before the browser
+repaints the screen.* 3. Render the final content using the layout
+information you've read.
+
+Когда вы или ваша структура использует рендеринг сервера, ваше приложение
+React отображает HTML на сервере для первоначального рендеринга. Это
+позволяет показать начальный HTML до загрузки кода JavaScript.
+
+When you or your framework uses server rendering, your React app renders to
+HTML on the server for the initial render. This lets you show the initial
+HTML before the JavaScript code loads.
+
+|react-api-index-react-dom-server|
+
+Проблема в том, что на сервере отсутствует информация о макете.
+
+The problem is that on the server, there is no layout information.
+
+В более раннем примере вызов `useLayoutEffect` в компоненте `Tooltip`
+позволяет правильно позиционировать себя (либо выше, либо ниже контента) в
+зависимости от высоты контента. Если бы вы попытались визуализировать
+`Tooltip` как часть исходного сервера HTML, это было бы невозможно
+определить. На сервере пока нет макета! Так что, даже если вы
+визуализировали его на сервере, его положение «прыгнет» на клиент после
+загрузки и запуска JavaScript.
+
+In the earlier example, the `useLayoutEffect` call in the `Tooltip`
+component lets it position itself correctly (either above or below content)
+depending on the content height. If you tried to render `Tooltip` as a part
+of the initial server HTML, this would be impossible to determine. On the
+server, there is no layout yet! So, even if you rendered it on the server,
+its position would "jump" on the client after the JavaScript loads and runs.
+
+Обычно компоненты, которые полагаются на информацию о макете, не нужно
+отображать на сервере в любом случае. Например, вероятно, не имеет смысла
+показывать `Tooltip` во время первоначального рендеринга. Он запускается
+взаимодействием с клиентом.
+
+Usually, components that rely on layout information don't need to render on
+the server anyway. For example, it probably doesn't make sense to show a
+`Tooltip` during the initial render. It is triggered by a client
+interaction.
+
+Однако, если вы столкнулись с этой проблемой, у вас есть несколько различных
+вариантов:
+
+However, if you're running into this problem, you have a few different
+options:
+
+Замените `useLayoutEffect` на `useEffect`. Это говорит React, что можно
+отображать первоначальный результат рендеринга, не блокируя краску (потому
+что оригинальный HTML станет видимым до запуска вашего эффекта).
+
+- Replace `useLayoutEffect` with `useEffect`. This tells React that it's
+okay to display the initial render result without blocking the paint
+(because the original HTML will become visible before your Effect runs).
+
+|react-api-useEffect|
+
+- В качестве альтернативы, вызов `use(browser())` для маркировки компонента
+только для браузера. React заменит его содержимое до ближайшей границы
+`<Suspense>` с запасом загрузки (например, спиннер или проблеск) во время
+рендеринга сервера.
+
+- Alternatively, call `use(browser())` to mark the component as
+browser-only. React will replace its content up to the closest `<Suspense>`
+boundary with a loading fallback (for example, a spinner or a glimmer)
+during server rendering.
+
+|react-api-use|  |react-api-Suspense|
+
+- В качестве альтернативы, пометьте ваш компонент как клиент. Это говорит
+React заменить его содержимое до ближайшей границы `<Suspense>` с запасом
+загрузки во время рендеринга сервера.
+
+- Alternatively, mark your component as client-only. This tells React to
+replace its content up to the closest `<Suspense>` boundary with a loading
+fallback during server rendering.
+
+|react-api-Suspense|
+
+- Alternatively, you can render a component with `useLayoutEffect` only
+after hydration. Keep a boolean `isMounted` state that's initialized to
+`false`, and set it to `true` inside a `useEffect` call. Your rendering
+logic can then be like `return isMounted ? <RealContent /> :
+<FallbackContent />`. On the server and during the hydration, the user will
+see `FallbackContent` which should not call `useLayoutEffect`. Then React
+will replace it with `RealContent` which runs on the client only and can
+include `useLayoutEffect` calls.
+
+Если вы синхронизируете свой компонент с внешним хранилищем данных и
+полагаетсяе на `useLayoutEffect` по другим причинам, чем измерение макета,
+рассмотрите `useSyncExternalStore`, который поддерживает рендеринг сервера.
+
+- If you synchronize your component with an external data store and rely on
+`useLayoutEffect` for different reasons than measuring layout, consider
+`useSyncExternalStore` instead which supports server rendering.
+
+|react-api-useSyncExternalStore|
+
+vim:tw=78:ft=help:norl:

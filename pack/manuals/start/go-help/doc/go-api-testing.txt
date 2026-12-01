@@ -1,0 +1,3683 @@
+*go-api-module-testing*
+Пакет testing · Go 1.27.4
+
+|go-help|  |go-api-index|
+
+Пакетное тестирование обеспечивает поддержку автоматизированного
+тестирования пакетов Go. Он предназначен для использования совместно с
+командой «go test», которая автоматизирует выполнение любой функции формы.
+
+Package testing provides support for automated testing of Go packages. It is
+intended to be used in concert with the "go test" command, which automates
+execution of any function of the form
+
+>
+    func TestXxx(*testing.T)
+<
+
+где Xxx не начинается с строчного письма. Имя функции служит для
+идентификации тестовой процедуры.
+
+where Xxx does not start with a lowercase letter. The function name serves
+to identify the test routine.
+
+В рамках этих функций используют T.Error, T.Fail или связанные с ними методы
+для сбоя сигнала.
+
+Within these functions, use T.Error, T.Fail or related methods to signal
+failure.
+
+|go-api-testing.T.Error|  |go-api-testing.T.Fail|
+
+Чтобы написать новый пакет тестов, создайте файл, который содержит функции
+TestXxx, как описано здесь, и дайте этому файлу имя, заканчивающееся на
+"_test.go". Файл будет исключен из обычных сборок пакетов, но будет включен
+при запуске команды "go test".
+
+To write a new test suite, create a file that contains the TestXxx functions
+as described here, and give that file a name ending in "_test.go". The file
+will be excluded from regular package builds but will be included when the
+"go test" command is run.
+
+Тестовый файл может быть в том же пакете, что и тестируемый, или в
+соответствующем пакете с суффиксом «_test».
+
+The test file can be in the same package as the one being tested, or in a
+corresponding package with the suffix "_test".
+
+Если тестовый файл находится в одном и том же пакете, он может ссылаться на
+неэкспортированные идентификаторы в пакете, как в этом примере:
+
+If the test file is in the same package, it may refer to unexported
+identifiers within the package, as in this example:
+
+>
+    package abs
+<
+
+>
+    import "testing"
+<
+
+>
+    func TestAbs(t *testing.T) {
+        got := abs(-1)
+        if got != 1 {
+            t.Errorf("abs(-1) = %d; want 1", got)
+        }
+    }
+<
+
+Если файл находится в отдельном пакете «_test», тестируемый пакет должен
+быть импортирован явно и могут использоваться только его экспортные
+идентификаторы.
+
+If the file is in a separate "_test" package, the package being tested must
+be imported explicitly and only its exported identifiers may be used. This
+is known as "black box" testing.
+
+>
+    package abs_test
+<
+
+>
+    import (
+        "testing"
+<
+
+>
+        "path_to_pkg/abs"
+    )
+<
+
+>
+    func TestAbs(t *testing.T) {
+        got := abs.Abs(-1)
+        if got != 1 {
+            t.Errorf("Abs(-1) = %d; want 1", got)
+        }
+    }
+<
+
+Для более подробной информации, запустите [помогите тесту] и [помогите
+тестфлагу].
+
+For more detail, run [go help test] and [go help testflag].
+
+# Benchmarks
+
+Функции формы
+
+Functions of the form
+
+>
+    func BenchmarkXxx(*testing.B)
+<
+
+считаются эталонами и выполняются командой «go test», когда предоставляется
+ее флаг -bench.
+
+are considered benchmarks, and are executed by the "go test" command when
+its -bench flag is provided. Benchmarks are run sequentially.
+
+Ознакомиться с описанием флагов испытаний можно в разделе [помогите с флагом
+испытаний].
+
+For a description of the testing flags, see [go help testflag].
+
+Функция эталонного образца выглядит следующим образом:
+
+A sample benchmark function looks like this:
+
+>
+    func BenchmarkRandInt(b *testing.B) {
+        for b.Loop() {
+            rand.Int()
+        }
+    }
+<
+
+The output
+
+>
+    BenchmarkRandInt-8      68453040            17.8 ns/op
+<
+
+Это означает, что корпус петли пробегал 68453040 раз со скоростью 17 .8 нс
+на петлю.
+
+means that the body of the loop ran 68453040 times at a speed of 17.8 ns per
+loop.
+
+Только корпус цикла приурочен, поэтому бенчмарки могут выполнять
+дорогостоящую настройку, прежде чем звонить в b.Loop, который не будет
+засчитываться в сторону эталонного измерения:
+
+Only the body of the loop is timed, so benchmarks may do expensive setup
+before calling b.Loop, which will not be counted toward the benchmark
+measurement:
+
+>
+    func BenchmarkBigLen(b *testing.B) {
+        big := NewBig()
+        for b.Loop() {
+            big.Len()
+        }
+    }
+<
+
+Если эталон должен проверить производительность в параллельной установке, он
+может использовать функцию помощника RunParallel; такие эталоны
+предназначены для использования с флагом go test -cpu:
+
+If a benchmark needs to test performance in a parallel setting, it may use
+the RunParallel helper function; such benchmarks are intended to be used
+with the go test -cpu flag:
+
+>
+    func BenchmarkTemplateParallel(b *testing.B) {
+        templ := template.Must(template.New("test").Parse("Hello, {{.}}!"))
+        b.RunParallel(func(pb *testing.PB) {
+            var buf bytes.Buffer
+            for pb.Next() {
+                buf.Reset()
+                templ.Execute(&buf, "World")
+            }
+        })
+    }
+<
+
+Подробная спецификация формата результатов бенчмарка приведена в
+
+A detailed specification of the benchmark results format is given in
+
+Существуют стандартные инструменты для работы с результатами бенчмарков на
+[golang.org/x/perf/cmd]. В частности, [golang.org/x/perf/cmd/benchstat]
+выполняет статистически надежные сопоставления на уровне А/В.
+
+There are standard tools for working with benchmark results at
+[golang.org/x/perf/cmd]. In particular, [golang.org/x/perf/cmd/benchstat]
+performs statistically robust A/B comparisons.
+
+# b.N -стиль бенчмарков
+
+# b.N-style benchmarks
+
+До введения B.Loop, бенчмарки были написаны в другом стиле с использованием
+B.N.
+
+Prior to the introduction of B.Loop, benchmarks were written in a different
+style using B.N. For example:
+
+|go-api-testing.B.Loop|
+
+>
+    func BenchmarkRandInt(b *testing.B) {
+        for range b.N {
+            rand.Int()
+        }
+    }
+<
+
+В этом стиле бенчмарка эталонная функция должна запускать целевой код b.N
+раз. Функция бенчмарка называется многократно с регулировкой b.N до тех пор,
+пока эталонная функция не продержится достаточно долго, чтобы быть надежно
+рассчитанной по времени. Это также означает любую настройку, выполненную до
+того, как цикл может быть запущен несколько раз.
+
+In this style of benchmark, the benchmark function must run the target code
+b.N times. The benchmark function is called multiple times with b.N adjusted
+until the benchmark function lasts long enough to be timed reliably. This
+also means any setup done before the loop may be run several times.
+
+Если эталону требуется некоторая дорогостоящая настройка перед запуском,
+таймер должен быть явно сброшен:
+
+If a benchmark needs some expensive setup before running, the timer should
+be explicitly reset:
+
+>
+    func BenchmarkBigLen(b *testing.B) {
+        big := NewBig()
+        b.ResetTimer()
+        for range b.N {
+            big.Len()
+        }
+    }
+<
+
+Новые бенчмарки должны предпочесть использование B.Loop, который является
+более надежным и более эффективным.
+
+New benchmarks should prefer using B.Loop, which is more robust and more
+efficient.
+
+|go-api-testing.B.Loop|
+
+# Examples
+
+Пакет также запускает и проверяет примерный код. Примерные функции могут
+включать в себя заключительный комментарий строки, который начинается с
+"Вывод:" и сравнивается со стандартным выводом функции при запуске тестов.
+(Сравнение игнорирует передовое и заднее пространство.) Это примеры примера:
+
+The package also runs and verifies example code. Example functions may
+include a concluding line comment that begins with "Output:" and is compared
+with the standard output of the function when the tests are run. (The
+comparison ignores leading and trailing space.) These are examples of an
+example:
+
+>
+    func ExampleHello() {
+        fmt.Println("hello")
+        // Output: hello
+    }
+<
+
+>
+    func ExampleSalutations() {
+        fmt.Println("hello, and")
+        fmt.Println("goodbye")
+        // Output:
+        // hello, and
+        // goodbye
+    }
+<
+
+Приставка комментария «Неупорядоченный вывод:» похожа на «Вывод:», но
+соответствует любому порядку строки:
+
+The comment prefix "Unordered output:" is like "Output:", but matches any
+line order:
+
+>
+    func ExamplePerm() {
+        for _, value := range Perm(5) {
+            fmt.Println(value)
+        }
+        // Unordered output: 4
+        // 2
+        // 1
+        // 3
+        // 0
+    }
+<
+
+Примерные функции без выходных комментариев компилируются, но не
+выполняются.
+
+Example functions without output comments are compiled but not executed.
+
+В соответствии с Конвенцией об именовании для обозначения примера пакета
+функция F, тип T и метод M на типе T являются:
+
+The naming convention to declare examples for the package, a function F, a
+type T and method M on type T are:
+
+>
+    func Example() { ... }
+    func ExampleF() { ... }
+    func ExampleT() { ... }
+    func ExampleT_M() { ... }
+<
+
+Несколько примеров функций для пакета/типа/функции/метода могут быть
+обеспечены путем добавления отдельного суффикса к названию.
+
+Multiple example functions for a package/type/function/method may be
+provided by appending a distinct suffix to the name. The suffix must start
+with a lower-case letter.
+
+>
+    func Example_suffix() { ... }
+    func ExampleF_suffix() { ... }
+    func ExampleT_suffix() { ... }
+    func ExampleT_M_suffix() { ... }
+<
+
+Весь тестовый файл представлен в качестве примера, когда он содержит одну
+примерную функцию, по меньшей мере одну другую функцию, тип, переменную или
+постоянную декларацию, и никаких тестовых или эталонных функций.
+
+The entire test file is presented as the example when it contains a single
+example function, at least one other function, type, variable, or constant
+declaration, and no test or benchmark functions.
+
+# Fuzzing
+
+«Пойди тест» и пакет тестирования поддерживает Fuzzing, метод тестирования,
+в котором функция вызывается случайным образом сгенерированными входами для
+поиска ошибок, не ожидаемых единичными тестами.
+
+'go test' and the testing package support fuzzing, a testing technique where
+a function is called with randomly generated inputs to find bugs not
+anticipated by unit tests.
+
+Функции формы
+
+Functions of the form
+
+>
+    func FuzzXxx(*testing.F)
+<
+
+Они считаются тестами на фузз.
+
+are considered fuzz tests.
+
+For example:
+
+>
+    func FuzzHex(f *testing.F) {
+      for _, seed := range [][]byte{{}, {0}, {9}, {0xa}, {0xf}, {1, 2, 3, 4}} {
+        f.Add(seed)
+      }
+      f.Fuzz(func(t *testing.T, in []byte) {
+        enc := hex.EncodeToString(in)
+        out, err := hex.DecodeString(enc)
+        if err != nil {
+          t.Fatalf("%v: decode: %v", in, err)
+        }
+        if !bytes.Equal(in, out) {
+          t.Fatalf("%v: not equal after round trip: %v", in, out)
+        }
+      })
+    }
+<
+
+Тест на нечеткость поддерживает семенной корпус или набор входов, которые
+запускаются по умолчанию, и может генерировать ввод семян. Входные данные
+семян могут быть зарегистрированы путем вызова F.Add или путем хранения
+файлов в каталоге testdata/fuzz/<Name> (где <Name> является именем теста на
+нечеткость) в пакете, содержащем нечеткий тест. Входные данные семян
+являются необязательными, но нечеткий движок может найти ошибки более
+эффективно, когда ему предоставляется набор небольших входов семян с хорошим
+покрытием кода. Эти входные данные семян также могут служить в качестве
+регрессионных тестов для ошибок, идентифицированных с помощью нечеткости.
+
+A fuzz test maintains a seed corpus, or a set of inputs which are run by
+default, and can seed input generation. Seed inputs may be registered by
+calling F.Add or by storing files in the directory testdata/fuzz/<Name>
+(where <Name> is the name of the fuzz test) within the package containing
+the fuzz test. Seed inputs are optional, but the fuzzing engine may find
+bugs more efficiently when provided with a set of small seed inputs with
+good code coverage. These seed inputs can also serve as regression tests for
+bugs identified through fuzzing.
+
+|go-api-testing.F.Add|
+
+Функция, переданная F.Fuzz в рамках теста на нечеткость, считается нечеткой
+целью. Нечеткая цель должна принимать параметр [*T], за которым следует один
+или несколько параметров для случайных входов. Типы аргументов, переданных
+F.Add, должны быть идентичны типам этих параметров. Нечеткая цель может
+сигнализировать о том, что она нашла проблему так же, как и тесты: позвонив
+T.Fail (или любой метод, который называет ее как T.Error или T.Fatal) или
+запаниковав.
+
+The function passed to F.Fuzz within the fuzz test is considered the fuzz
+target. A fuzz target must accept a [*T] parameter, followed by one or more
+parameters for random inputs. The types of arguments passed to F.Add must be
+identical to the types of these parameters. The fuzz target may signal that
+it's found a problem the same way tests do: by calling T.Fail (or any method
+that calls it like T.Error or T.Fatal) or by panicking.
+
+|go-api-testing.F.Fuzz|  |go-api-testing.F.Add|  |go-api-testing.T.Fail|
+|go-api-testing.T.Error|  |go-api-testing.T.Fatal|
+
+When fuzzing is enabled (by setting the -fuzz flag to a regular expression
+that matches a specific fuzz test), the fuzz target is called with arguments
+generated by repeatedly making random changes to the seed inputs. On
+supported platforms, 'go test' compiles the test executable with fuzzing
+coverage instrumentation. The fuzzing engine uses that instrumentation to
+find and cache inputs that expand coverage, increasing the likelihood of
+finding bugs. If the fuzz target fails for a given input, the fuzzing engine
+writes the inputs that caused the failure to a file in the directory
+testdata/fuzz/<Name> within the package directory. This file later serves as
+a seed input. If the file can't be written at that location (for example,
+because the directory is read-only), the fuzzing engine writes the file to
+the fuzz cache directory within the build cache instead.
+
+При отключении фюзинга, фюз-мишень вызывается с помощью входов семян,
+зарегистрированных в F.Add, и входов семян из тестовых данных / fuzz /
+<Name>. В этом режиме тест фузза действует так же, как обычный тест, с
+субтестами, начатыми с F.Fuzz вместо T.Run.
+
+When fuzzing is disabled, the fuzz target is called with the seed inputs
+registered with F.Add and seed inputs from testdata/fuzz/<Name>. In this
+mode, the fuzz test acts much like a regular test, with subtests started
+with F.Fuzz instead of T.Run.
+
+|go-api-testing.F.Add|  |go-api-testing.F.Fuzz|  |go-api-testing.T.Run|
+
+См. документацию о фуззинге.
+
+See  for documentation about fuzzing.
+
+# Skipping
+
+Тесты или тесты могут быть пропущены во время выполнения с вызовом T.Skip
+или B.Skip:
+
+Tests or benchmarks may be skipped at run time with a call to T.Skip or
+B.Skip:
+
+|go-api-testing.T.Skip|  |go-api-testing.B.Skip|
+
+>
+    func TestTimeConsuming(t *testing.T) {
+        if testing.Short() {
+            t.Skip("skipping test in short mode.")
+        }
+        ...
+    }
+<
+
+Метод T.Skip может использоваться в нечеткой цели, если вход недействителен,
+но не должен рассматриваться как неисправный вход.
+
+The T.Skip method can be used in a fuzz target if the input is invalid, but
+should not be considered a failing input. For example:
+
+|go-api-testing.T.Skip|
+
+>
+    func FuzzJSONMarshaling(f *testing.F) {
+        f.Fuzz(func(t *testing.T, b []byte) {
+            var v interface{}
+            if err := json.Unmarshal(b, &v); err != nil {
+                t.Skip()
+            }
+            if _, err := json.Marshal(v); err != nil {
+                t.Errorf("Marshal: %v", err)
+            }
+        })
+    }
+<
+
+# Подтесты и подбазовые знаки
+
+# Subtests and Sub-benchmarks
+
+Методы T.Run и B.Run позволяют определять подтесты и подбактериальные знаки,
+не определяя отдельные функции для каждого. Это позволяет использовать такие
+методы, как таблицы, основанные на бенчмарках и создавать иерархические
+тесты. Это также обеспечивает способ совместного использования общего кода
+настройки и вырыва:
+
+The T.Run and B.Run methods allow defining subtests and sub-benchmarks,
+without having to define separate functions for each. This enables uses like
+table-driven benchmarks and creating hierarchical tests. It also provides a
+way to share common setup and tear-down code:
+
+|go-api-testing.T.Run|  |go-api-testing.B.Run|
+
+>
+    func TestFoo(t *testing.T) {
+        // <setup code>
+        t.Run("A=1", func(t *testing.T) { ... })
+        t.Run("A=2", func(t *testing.T) { ... })
+        t.Run("B=1", func(t *testing.T) { ... })
+        // <tear-down code>
+    }
+<
+
+Каждый субтест и суб-бактериальный знак имеют уникальное название: сочетание
+имени теста верхнего уровня и последовательности имен, передаваемых Run,
+разделенных слэшами, с дополнительным порядковым номером для разбора.
+
+Each subtest and sub-benchmark has a unique name: the combination of the
+name of the top-level test and the sequence of names passed to Run,
+separated by slashes, with an optional trailing sequence number for
+disambiguation.
+
+Аргумент в пользу флагов командной строки -run, -bench и -fuzz - является
+непривязанным регулярным выражением, которое соответствует названию теста.
+Для тестов с несколькими разделёнными слэш-элементами, такими как субтесты,
+аргумент сам по себе разделен слэш-сепарированными, с выражениями,
+соответствующими каждому элементу имени в свою очередь. Поскольку он
+непривязанный, пустое выражение соответствует любой строке. Например,
+используя «совпадение» для обозначения «чье имя содержит»:
+
+The argument to the -run, -bench, and -fuzz command-line flags is an
+unanchored regular expression that matches the test's name. For tests with
+multiple slash-separated elements, such as subtests, the argument is itself
+slash-separated, with expressions matching each name element in turn.
+Because it is unanchored, an empty expression matches any string. For
+example, using "matching" to mean "whose name contains":
+
+>
+    go test -run ''        # Run all tests.
+    go test -run Foo       # Run top-level tests matching "Foo", such as "TestFooBar".
+    go test -run Foo/A=    # For top-level tests matching "Foo", run subtests matching "A=".
+    go test -run /A=1      # For all top-level tests, run subtests matching "A=1".
+    go test -fuzz FuzzFoo  # Fuzz the target matching "FuzzFoo"
+<
+
+Аргумент "-run" может также использоваться для запуска определенного
+значения в семенном корпусе, для отладки.
+
+The -run argument can also be used to run a specific value in the seed
+corpus, for debugging. For example:
+
+>
+    go test -run=FuzzFoo/9ddb952d9814
+<
+
+Флаги -fuzz и -run могут быть установлены для того, чтобы размыть цель, но
+пропустить выполнение всех других тестов.
+
+The -fuzz and -run flags can both be set, in order to fuzz a target but skip
+the execution of all other tests.
+
+Подтесты также могут использоваться для контроля параллелизма. Родительский
+тест завершится только после того, как все его подтесты будут завершены. В
+этом примере все тесты выполняются параллельно друг другу и только друг с
+другом, независимо от других тестов верхнего уровня, которые могут быть
+определены:
+
+Subtests can also be used to control parallelism. A parent test will only
+complete once all of its subtests complete. In this example, all tests are
+run in parallel with each other, and only with each other, regardless of
+other top-level tests that may be defined:
+
+>
+    func TestGroupedParallel(t *testing.T) {
+        for _, tc := range tests {
+            t.Run(tc.Name, func(t *testing.T) {
+                t.Parallel()
+                ...
+            })
+        }
+    }
+<
+
+Бег не возвращается до завершения параллельных подтестов, обеспечивая способ
+очистки после группы параллельных тестов:
+
+Run does not return until parallel subtests have completed, providing a way
+to clean up after a group of parallel tests:
+
+>
+    func TestTeardownParallel(t *testing.T) {
+        // This Run will not return until the parallel tests finish.
+        t.Run("group", func(t *testing.T) {
+            t.Run("Test1", parallelTest1)
+            t.Run("Test2", parallelTest2)
+            t.Run("Test3", parallelTest3)
+        })
+        // <tear-down code>
+    }
+<
+
+# Main
+
+Иногда необходимо, чтобы программа тестирования или бенчмарка делала
+дополнительную настройку или срыв до или после ее выполнения. Также иногда
+необходимо контролировать, какой код работает на основном потоке. Для
+поддержки этих и других случаев, если тестовый файл содержит функцию:
+
+It is sometimes necessary for a test or benchmark program to do extra setup
+or teardown before or after it executes. It is also sometimes necessary to
+control which code runs on the main thread. To support these and other
+cases, if a test file contains a function:
+
+>
+    func TestMain(m *testing.M)
+<
+
+Затем сгенерированный тест вызовет TestMain (m) вместо того, чтобы запускать
+тесты или бенчмарки напрямую. TestMain запускается в основном алгоритме и
+может делать все, что необходимо для настройки и стирания вокруг вызова
+m.Run. m.Run вернет код выхода, который может быть передан os.Exit. Если
+TestMain возвращается, тестовая обертка передаст результат m.Run самому
+os.Exit.
+
+then the generated test will call TestMain(m) instead of running the tests
+or benchmarks directly. TestMain runs in the main goroutine and can do
+whatever setup and teardown is necessary around a call to m.Run. m.Run will
+return an exit code that may be passed to os.Exit. If TestMain returns, the
+test wrapper will pass the result of m.Run to os.Exit itself.
+
+|go-api-os.Exit|
+
+Если TestMain зависит от флагов командной строки, в том числе от пакета
+тестирования, он должен явно вызывать flag.Parse. Флаги командной строки
+всегда разбираются по времени выполнения тестовых или эталонных функций.
+
+When TestMain is called, flag.Parse has not been run. If TestMain depends on
+command-line flags, including those of the testing package, it should call
+flag.Parse explicitly. Command line flags are always parsed by the time test
+or benchmark functions run.
+
+|go-api-flag.Parse|
+
+Простая реализация TestMain:
+
+A simple implementation of TestMain is:
+
+>
+    func TestMain(m *testing.M) {
+        // call flag.Parse() here if TestMain uses flags
+        m.Run()
+    }
+<
+
+TestMain является примитивным и не должен быть необходим для случайных
+тестов, где обычного тестирования достаточно.
+
+TestMain is a low-level primitive and should not be necessary for casual
+testing needs, where ordinary test functions suffice.
+
+[помогите с тестом]: [помогите с тест-флагом]:
+
+[go help test]:  [go help testflag]:
+
+СОСТАВ ПАКЕТА ~
+
+  |go-api-testing.AllocsPerRun|  функция
+  |go-api-testing.B|  тип
+  |go-api-testing.Benchmark|  функция
+  |go-api-testing.BenchmarkResult|  тип
+  |go-api-testing.Cover|  тип
+  |go-api-testing.CoverBlock|  тип
+  |go-api-testing.CoverMode|  функция
+  |go-api-testing.Coverage|  функция
+  |go-api-testing.F|  тип
+  |go-api-testing.Init|  функция
+  |go-api-testing.InternalBenchmark|  тип
+  |go-api-testing.InternalExample|  тип
+  |go-api-testing.InternalFuzzTarget|  тип
+  |go-api-testing.InternalTest|  тип
+  |go-api-testing.M|  тип
+  |go-api-testing.Main|  функция
+  |go-api-testing.MainStart|  функция
+  |go-api-testing.PB|  тип
+  |go-api-testing.RegisterCover|  функция
+  |go-api-testing.RunBenchmarks|  функция
+  |go-api-testing.RunExamples|  функция
+  |go-api-testing.RunTests|  функция
+  |go-api-testing.Short|  функция
+  |go-api-testing.T|  тип
+  |go-api-testing.TB|  тип
+  |go-api-testing.Testing|  функция
+  |go-api-testing.Verbose|  функция
+
+============================================================================
+*go-api-testing.AllocsPerRun*
+testing.AllocsPerRun
+
+В перечне API с Go 1.1.
+
+>
+    func AllocsPerRun(runs int, f func()) (avg float64)
+<
+
+AllocsPerRun возвращает среднее количество распределений во время вызовов к
+f. Хотя значение возврата имеет тип float64, оно всегда будет интегральным
+значением.
+
+AllocsPerRun returns the average number of allocations during calls to f.
+Although the return value has type float64, it will always be an integral
+value.
+
+Для вычисления количества выделений сначала функция будет выполняться один
+раз в качестве разминки. Затем будет измерено и возвращено среднее число
+выделений по заданному числу прогонов.
+
+To compute the number of allocations, the function will first be run once as
+a warm-up. The average number of allocations over the specified number of
+runs will then be measured and returned.
+
+AllocsPerRun устанавливает runtime.GOMAXPROCS до 1 во время измерения и
+восстанавливает его перед возвращением.
+
+AllocsPerRun sets runtime.GOMAXPROCS to 1 during its measurement and will
+restore it before returning.
+
+|go-api-runtime.GOMAXPROCS|
+
+Исходник: src/testing/allocs.go
+
+============================================================================
+*go-api-testing.B*
+testing.B
+
+Поля и методы ~
+
+|go-api-testing.B.Elapsed|  |go-api-testing.B.Loop|  |go-api-testing.B.N|
+|go-api-testing.B.ReportAllocs|  |go-api-testing.B.ReportMetric|
+|go-api-testing.B.ResetTimer|  |go-api-testing.B.Run|
+|go-api-testing.B.RunParallel|  |go-api-testing.B.SetBytes|
+|go-api-testing.B.SetParallelism|  |go-api-testing.B.StartTimer|
+|go-api-testing.B.StopTimer|
+
+>
+    type B struct {
+        N int
+    }
+<
+
+B - это тип, передаваемый функциям Benchmark для управления контрольным
+временем и контроля количества итераций.
+
+B is a type passed to Benchmark functions to manage benchmark timing and
+control the number of iterations.
+
+|go-api-testing.Benchmark|
+
+Контрольный показатель заканчивается, когда его функция Benchmark
+возвращается или вызывает любой из методов B.FailNow, B.Fatal, B.Fatalf,
+B.SkipNow, B.Skip или B.Skipf. Эти методы должны быть вызваны только из
+алгоритма, выполняющего функцию Benchmark. Другие методы отчетности, такие
+как вариации B.Log и B.Error, могут быть вызваны одновременно из нескольких
+алгоритмов.
+
+A benchmark ends when its Benchmark function returns or calls any of the
+methods B.FailNow, B.Fatal, B.Fatalf, B.SkipNow, B.Skip, or B.Skipf. Those
+methods must be called only from the goroutine running the Benchmark
+function. The other reporting methods, such as the variations of B.Log and
+B.Error, may be called simultaneously from multiple goroutines.
+
+|go-api-testing.B.FailNow|  |go-api-testing.B.Fatal|
+|go-api-testing.B.Fatalf|  |go-api-testing.B.SkipNow|
+|go-api-testing.B.Skip|  |go-api-testing.B.Skipf|  |go-api-testing.B.Log|
+|go-api-testing.B.Error|
+
+Как и в тестах, журналы бенчмарков накапливаются во время выполнения и
+сбрасываются на стандартный выход, когда это делается. В отличие от тестов
+журналы бенчмарков всегда печатаются, чтобы не скрывать выход, существование
+которого может влиять на результаты бенчмарка.
+
+Like in tests, benchmark logs are accumulated during execution and dumped to
+standard output when done. Unlike in tests, benchmark logs are always
+printed, so as not to hide output whose existence may be affecting benchmark
+results.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.B.ArtifactDir*
+testing.B.ArtifactDir
+
+В перечне API с Go 1.26.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) ArtifactDir() string
+<
+
+============================================================================
+*go-api-testing.B.Attr*
+testing.B.Attr
+
+В перечне API с Go 1.25.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) Attr(string, string)
+<
+
+============================================================================
+*go-api-testing.B.Chdir*
+testing.B.Chdir
+
+В перечне API с Go 1.24.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) Chdir(string)
+<
+
+============================================================================
+*go-api-testing.B.Cleanup*
+testing.B.Cleanup
+
+В перечне API с Go 1.14.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) Cleanup(func())
+<
+
+============================================================================
+*go-api-testing.B.Context*
+testing.B.Context
+
+В перечне API с Go 1.24.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) Context() context.Context
+<
+
+============================================================================
+*go-api-testing.B.Elapsed*
+testing.B.Elapsed
+
+В перечне API с Go 1.20.
+
+>
+    func (b *B) Elapsed() time.Duration
+<
+
+Пропущенное возвращает измеренное пропущенное время
+бенчмарка.Продолжительность, сообщенная пройденным, соответствует измеренной
+B.StartTimer, B.StopTimer и B.ResetTimer.
+
+Elapsed returns the measured elapsed time of the benchmark. The duration
+reported by Elapsed matches the one measured by B.StartTimer, B.StopTimer,
+and B.ResetTimer.
+
+|go-api-testing.B.StartTimer|  |go-api-testing.B.StopTimer|
+|go-api-testing.B.ResetTimer|
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.B.Error*
+testing.B.Error
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) Error(...interface{})
+<
+
+============================================================================
+*go-api-testing.B.Errorf*
+testing.B.Errorf
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) Errorf(string, ...interface{})
+<
+
+============================================================================
+*go-api-testing.B.Fail*
+testing.B.Fail
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) Fail()
+<
+
+============================================================================
+*go-api-testing.B.FailNow*
+testing.B.FailNow
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) FailNow()
+<
+
+============================================================================
+*go-api-testing.B.Failed*
+testing.B.Failed
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) Failed() bool
+<
+
+============================================================================
+*go-api-testing.B.Fatal*
+testing.B.Fatal
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) Fatal(...interface{})
+<
+
+============================================================================
+*go-api-testing.B.Fatalf*
+testing.B.Fatalf
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) Fatalf(string, ...interface{})
+<
+
+============================================================================
+*go-api-testing.B.Helper*
+testing.B.Helper
+
+В перечне API с Go 1.9.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) Helper()
+<
+
+============================================================================
+*go-api-testing.B.Log*
+testing.B.Log
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) Log(...interface{})
+<
+
+============================================================================
+*go-api-testing.B.Logf*
+testing.B.Logf
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) Logf(string, ...interface{})
+<
+
+============================================================================
+*go-api-testing.B.Loop*
+testing.B.Loop
+
+В перечне API с Go 1.24.
+
+>
+    func (b *B) Loop() bool
+<
+
+Loop возвращает true до тех пор, пока эталонный показатель должен продолжать
+работать.
+
+Loop returns true as long as the benchmark should continue running.
+
+Типичный бенчмарк структурирован так:
+
+A typical benchmark is structured like:
+
+>
+    func Benchmark(b *testing.B) {
+        ... setup ...
+        for b.Loop() {
+            ... code to measure ...
+        }
+        ... cleanup ...
+    }
+<
+
+Loop сбрасывает контрольный таймер при первом вызове в эталон, поэтому любая
+настройка, выполненная до запуска контрольного цикла, не учитывается в
+отношении контрольного измерения. Аналогично, когда он возвращает false, он
+останавливает таймер, поэтому код очистки не измеряется.
+
+Loop resets the benchmark timer the first time it is called in a benchmark,
+so any setup performed prior to starting the benchmark loop does not count
+toward the benchmark measurement. Likewise, when it returns false, it stops
+the timer so cleanup code is not measured.
+
+В теле цикла «для b.Loop () {... }» аргументы и результаты вызовов функций и
+назначенных переменных в цикле поддерживаются, не позволяя компилятору
+полностью оптимизировать тело цикла. В настоящее время это реализовано как
+преобразование компилятора, которое обертывает такие переменные внутренним
+вызовом runtime.KeepAlive. Это относится только к заявлениям синтаксически
+между вьющимися брекетами цикла, и условие цикла должно быть записано точно
+как «b.Loop ()».
+
+Within the body of a "for b.Loop() { ... }" loop, arguments to and results
+from function calls and assigned variables within the loop are kept alive,
+preventing the compiler from fully optimizing away the loop body. Currently,
+this is implemented as a compiler transformation that wraps such variables
+with a runtime.KeepAlive intrinsic call. This applies only to statements
+syntactically between the curly braces of the loop, and the loop condition
+must be written exactly as "b.Loop()".
+
+После того, как Loop возвращает false, b.N содержит общее количество
+итераций, которые запускались, поэтому эталон может использовать b.N для
+вычисления других средних показателей.
+
+After Loop returns false, b.N contains the total number of iterations that
+ran, so the benchmark may use b.N to compute other average metrics.
+
+До введения Loop, бенчмарки должны были содержать явную петлю от 0 до b.N.
+Бенчмарки должны либо использовать Loop, либо содержать петлю до b.N, но не
+оба. Loop предлагает более автоматическое управление эталонным таймером и
+запускает каждую функцию бенчмарка только один раз за измерение, тогда как
+бенчмарки на основе b.N должны запускать функцию бенчмарка (и любую
+связанную настройку и очистку) несколько раз.
+
+Prior to the introduction of Loop, benchmarks were expected to contain an
+explicit loop from 0 to b.N. Benchmarks should either use Loop or contain a
+loop to b.N, but not both. Loop offers more automatic management of the
+benchmark timer, and runs each benchmark function only once per measurement,
+whereas b.N-based benchmarks must run the benchmark function (and any
+associated setup and cleanup) several times.
+
+Исходник: src/testing/benchmark.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "math/rand/v2"
+        "testing"
+    )
+    
+    // ExBenchmark shows how to use b.Loop in a benchmark.
+    //
+    // (If this were a real benchmark, not an example, this would be named
+    // BenchmarkSomething.)
+    func ExBenchmark(b *testing.B) {
+        // Generate a large random slice to use as an input.
+        // Since this is done before the first call to b.Loop(),
+        // it doesn't count toward the benchmark time.
+        input := make([]int, 128<<10)
+        for i := range input {
+            input[i] = rand.Int()
+        }
+    
+        // Perform the benchmark.
+        for b.Loop() {
+            // Normally, the compiler would be allowed to optimize away the call
+            // to sum because it has no side effects and the result isn't used.
+            // However, inside a b.Loop loop, the compiler ensures function calls
+            // aren't optimized away.
+            sum(input)
+        }
+    
+        // Outside the loop, the timer is stopped, so we could perform
+        // cleanup if necessary without affecting the result.
+    }
+    
+    func sum(data []int) int {
+        total := 0
+        for _, value := range data {
+            total += value
+        }
+        return total
+    }
+    
+    func main() {
+        testing.Benchmark(ExBenchmark)
+    }
+<
+
+============================================================================
+*go-api-testing.B.N*
+testing.B.N
+
+>
+    N int
+<
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.B.Name*
+testing.B.Name
+
+В перечне API с Go 1.8.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) Name() string
+<
+
+============================================================================
+*go-api-testing.B.Output*
+testing.B.Output
+
+В перечне API с Go 1.25.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) Output() io.Writer
+<
+
+============================================================================
+*go-api-testing.B.ReportAllocs*
+testing.B.ReportAllocs
+
+В перечне API с Go 1.1.
+
+>
+    func (b *B) ReportAllocs()
+<
+
+ReportAllocs позволяет использовать статистику malloc для этого эталона. Это
+эквивалентно установке -test.benchmem, но это влияет только на функцию
+эталона, которая называет ReportAllocs.
+
+ReportAllocs enables malloc statistics for this benchmark. It is equivalent
+to setting -test.benchmem, but it only affects the benchmark function that
+calls ReportAllocs.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.B.ReportMetric*
+testing.B.ReportMetric
+
+В перечне API с Go 1.13.
+
+>
+    func (b *B) ReportMetric(n float64, unit string)
+<
+
+ReportMetric добавляет «n единицу» к отчетным результатам бенчмарка. Если
+метрика является перитированием, абонент должен разделить на b.N, и по
+условным единицам должен заканчиваться на «/op». ReportMetric перекрывает
+любое ранее сообщенное значение для того же блока. ReportMetric паникует,
+если единица является пустой строкой или если единица содержит какое-либо
+белое пространство. Если единица является единицей, обычно сообщаемой самой
+базовой структурой (например, «allocs/op»), ReportMetric переопределит эту
+метрику. Настройка «ns/op» на 0 будет подавлять эту встроенную метрику.
+
+ReportMetric adds "n unit" to the reported benchmark results. If the metric
+is per-iteration, the caller should divide by b.N, and by convention units
+should end in "/op". ReportMetric overrides any previously reported value
+for the same unit. ReportMetric panics if unit is the empty string or if
+unit contains any whitespace. If unit is a unit normally reported by the
+benchmark framework itself (such as "allocs/op"), ReportMetric will override
+that metric. Setting "ns/op" to 0 will suppress that built-in metric.
+
+Исходник: src/testing/benchmark.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "cmp"
+        "slices"
+        "testing"
+    )
+    
+    func main() {
+        // This reports a custom benchmark metric relevant to a
+        // specific algorithm (in this case, sorting).
+        testing.Benchmark(func(b *testing.B) {
+            var compares int64
+            for b.Loop() {
+                s := []int{5, 4, 3, 2, 1}
+                slices.SortFunc(s, func(a, b int) int {
+                    compares++
+                    return cmp.Compare(a, b)
+                })
+            }
+            // This metric is per-operation, so divide by b.N and
+            // report it as a "/op" unit.
+            b.ReportMetric(float64(compares)/float64(b.N), "compares/op")
+            // This metric is per-time, so divide by b.Elapsed and
+            // report it as a "/ns" unit.
+            b.ReportMetric(float64(compares)/float64(b.Elapsed().Nanoseconds()), "compares/ns")
+        })
+    }
+<
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "cmp"
+        "slices"
+        "sync/atomic"
+        "testing"
+    )
+    
+    func main() {
+        // This reports a custom benchmark metric relevant to a
+        // specific algorithm (in this case, sorting) in parallel.
+        testing.Benchmark(func(b *testing.B) {
+            var compares atomic.Int64
+            b.RunParallel(func(pb *testing.PB) {
+                for pb.Next() {
+                    s := []int{5, 4, 3, 2, 1}
+                    slices.SortFunc(s, func(a, b int) int {
+                        // Because RunParallel runs the function many
+                        // times in parallel, we must increment the
+                        // counter atomically to avoid racing writes.
+                        compares.Add(1)
+                        return cmp.Compare(a, b)
+                    })
+                }
+            })
+    
+            // NOTE: Report each metric once, after all of the parallel
+            // calls have completed.
+    
+            // This metric is per-operation, so divide by b.N and
+            // report it as a "/op" unit.
+            b.ReportMetric(float64(compares.Load())/float64(b.N), "compares/op")
+            // This metric is per-time, so divide by b.Elapsed and
+            // report it as a "/ns" unit.
+            b.ReportMetric(float64(compares.Load())/float64(b.Elapsed().Nanoseconds()), "compares/ns")
+        })
+    }
+<
+
+============================================================================
+*go-api-testing.B.ResetTimer*
+testing.B.ResetTimer
+
+>
+    func (b *B) ResetTimer()
+<
+
+ResetTimer обнуляет пропущенные счетчики времени и распределения памяти и
+удаляет метрики, сообщенные пользователем. Это не влияет на то, работает ли
+таймер.
+
+ResetTimer zeroes the elapsed benchmark time and memory allocation counters
+and deletes user-reported metrics. It does not affect whether the timer is
+running.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.B.Run*
+testing.B.Run
+
+В перечне API с Go 1.7.
+
+>
+    func (b *B) Run(name string, f func(b *B)) bool
+<
+
+Проверка f как суббенчмарк с заданным именем. Она сообщает, были ли
+какие-либо сбои.
+
+Run benchmarks f as a subbenchmark with the given name. It reports whether
+there were any failures.
+
+Подбашенный знак похож на любой другой эталон. Контрольный показатель,
+который вызывает Run хотя бы один раз, не будет измеряться сам по себе и
+будет называться один раз с N=1.
+
+A subbenchmark is like any other benchmark. A benchmark that calls Run at
+least once will not be measured itself and will be called once with N=1.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.B.RunParallel*
+testing.B.RunParallel
+
+В перечне API с Go 1.3.
+
+>
+    func (b *B) RunParallel(body func(*PB))
+<
+
+RunParallel запускает бенчмарк параллельно. Он создает несколько горутин и
+распределяет среди них итерации b.N. Число горутин по умолчанию GOMAXPROCS.
+Для увеличения параллелизма для не-CPU-связанных бенчмарков, вызов
+B.SetParallelism перед RunParallel. RunParallel обычно используется с флагом
+go test -cpu.
+
+RunParallel runs a benchmark in parallel. It creates multiple goroutines and
+distributes b.N iterations among them. The number of goroutines defaults to
+GOMAXPROCS. To increase parallelism for non-CPU-bound benchmarks, call
+B.SetParallelism before RunParallel. RunParallel is usually used with the go
+test -cpu flag.
+
+|go-api-testing.B.SetParallelism|
+
+Функция тела будет выполняться в каждой горутине. Она должна настраивать
+любое горутинно-локальное состояние и затем повторяться до тех пор, пока
+pb.Next не вернет false. Она не должна использовать функции B.StartTimer,
+B.StopTimer или B.ResetTimer, потому что они имеют глобальный эффект. Она
+также не должна называть B.Run.
+
+The body function will be run in each goroutine. It should set up any
+goroutine-local state and then iterate until pb.Next returns false. It
+should not use the B.StartTimer, B.StopTimer, or B.ResetTimer functions,
+because they have global effect. It should also not call B.Run.
+
+|go-api-testing.B.StartTimer|  |go-api-testing.B.StopTimer|
+|go-api-testing.B.ResetTimer|  |go-api-testing.B.Run|
+
+RunParallel сообщает значения ns/op как время стенки для эталона в целом, а
+не сумму времени стенки или времени CPU по каждой параллельной программе.
+
+RunParallel reports ns/op values as wall time for the benchmark as a whole,
+not the sum of wall time or CPU time over each parallel goroutine.
+
+Исходник: src/testing/benchmark.go
+
+Пример из исходников Go ~
+
+>
+    package main
+    
+    import (
+        "bytes"
+        "testing"
+        "text/template"
+    )
+    
+    func main() {
+        // Parallel benchmark for text/template.Template.Execute on a single object.
+        testing.Benchmark(func(b *testing.B) {
+            templ := template.Must(template.New("test").Parse("Hello, {{.}}!"))
+            // RunParallel will create GOMAXPROCS goroutines
+            // and distribute work among them.
+            b.RunParallel(func(pb *testing.PB) {
+                // Each goroutine has its own bytes.Buffer.
+                var buf bytes.Buffer
+                for pb.Next() {
+                    // The loop body is executed b.N times total across all goroutines.
+                    buf.Reset()
+                    templ.Execute(&buf, "World")
+                }
+            })
+        })
+    }
+<
+
+============================================================================
+*go-api-testing.B.SetBytes*
+testing.B.SetBytes
+
+>
+    func (b *B) SetBytes(n int64)
+<
+
+SetBytes записывает количество байтов, обработанных в одной операции. Если
+это называется, то эталон будет сообщать о ns/op и MB/s.
+
+SetBytes records the number of bytes processed in a single operation. If
+this is called, the benchmark will report ns/op and MB/s.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.B.SetParallelism*
+testing.B.SetParallelism
+
+В перечне API с Go 1.3.
+
+>
+    func (b *B) SetParallelism(p int)
+<
+
+SetParallelism устанавливает количество горутин, используемых B.RunParallel
+для p* GOMAXPROCS. Обычно нет необходимости вызывать SetParallelism для
+CPU-связанных бенчмарков. Если p меньше 1, этот вызов не будет иметь
+эффекта.
+
+SetParallelism sets the number of goroutines used by B.RunParallel to
+p*GOMAXPROCS. There is usually no need to call SetParallelism for CPU-bound
+benchmarks. If p is less than 1, this call will have no effect.
+
+|go-api-testing.B.RunParallel|
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.B.Setenv*
+testing.B.Setenv
+
+В перечне API с Go 1.17.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) Setenv(string, string)
+<
+
+============================================================================
+*go-api-testing.B.Skip*
+testing.B.Skip
+
+В перечне API с Go 1.1.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) Skip(...interface{})
+<
+
+============================================================================
+*go-api-testing.B.SkipNow*
+testing.B.SkipNow
+
+В перечне API с Go 1.1.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) SkipNow()
+<
+
+============================================================================
+*go-api-testing.B.Skipf*
+testing.B.Skipf
+
+В перечне API с Go 1.1.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) Skipf(string, ...interface{})
+<
+
+============================================================================
+*go-api-testing.B.Skipped*
+testing.B.Skipped
+
+В перечне API с Go 1.1.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) Skipped() bool
+<
+
+============================================================================
+*go-api-testing.B.StartTimer*
+testing.B.StartTimer
+
+>
+    func (b *B) StartTimer()
+<
+
+StartTimer запускает синхронизацию теста. Эта функция называется
+автоматически перед началом бенчмарка, но также может использоваться для
+возобновления синхронизации после вызова B.StopTimer.
+
+StartTimer starts timing a test. This function is called automatically
+before a benchmark starts, but it can also be used to resume timing after a
+call to B.StopTimer.
+
+|go-api-testing.B.StopTimer|
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.B.StopTimer*
+testing.B.StopTimer
+
+>
+    func (b *B) StopTimer()
+<
+
+StopTimer останавливает время проведения теста. Это может быть использовано
+для приостановки таймера при выполнении шагов, которые вы не хотите
+измерять.
+
+StopTimer stops timing a test. This can be used to pause the timer while
+performing steps that you don't want to measure.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.B.TempDir*
+testing.B.TempDir
+
+В перечне API с Go 1.15.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*B) TempDir() string
+<
+
+============================================================================
+*go-api-testing.Benchmark*
+testing.Benchmark
+
+>
+    func Benchmark(f func(b *B)) BenchmarkResult
+<
+
+Бенчмарк бенчмарксирует одну функцию. Полезно для создания пользовательских
+бенчмарков, не использующих команду «go test».
+
+Benchmark benchmarks a single function. It is useful for creating custom
+benchmarks that do not use the "go test" command.
+
+Если f зависит от тестирования флагов, то Init должен использоваться для
+регистрации этих флагов перед вызовом Benchmark и перед вызовом flag.Parse.
+
+If f depends on testing flags, then Init must be used to register those
+flags before calling Benchmark and before calling flag.Parse.
+
+|go-api-testing.Init|  |go-api-flag.Parse|
+
+Если f вызывает Run, результатом будет оценка выполнения всех его
+подбактериальных знаков, которые не называют Run последовательно в одном
+бенчмарке.
+
+If f calls Run, the result will be an estimate of running all its
+subbenchmarks that don't call Run in sequence in a single benchmark.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.BenchmarkResult*
+testing.BenchmarkResult
+
+Поля и методы ~
+
+|go-api-testing.BenchmarkResult.AllocedBytesPerOp|
+|go-api-testing.BenchmarkResult.AllocsPerOp|
+|go-api-testing.BenchmarkResult.Bytes|
+|go-api-testing.BenchmarkResult.Extra|
+|go-api-testing.BenchmarkResult.MemAllocs|
+|go-api-testing.BenchmarkResult.MemBytes|
+|go-api-testing.BenchmarkResult.MemString|
+|go-api-testing.BenchmarkResult.N|  |go-api-testing.BenchmarkResult.NsPerOp|
+|go-api-testing.BenchmarkResult.String|  |go-api-testing.BenchmarkResult.T|
+
+>
+    type BenchmarkResult struct {
+        N         int
+        T         time.Duration
+        Bytes     int64
+        MemAllocs uint64
+        MemBytes  uint64
+    
+        Extra map[string]float64
+    }
+<
+
+BenchmarkResult содержит результаты тестового забега.
+
+BenchmarkResult contains the results of a benchmark run.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.BenchmarkResult.AllocedBytesPerOp*
+testing.BenchmarkResult.AllocedBytesPerOp
+
+В перечне API с Go 1.1.
+
+>
+    func (r BenchmarkResult) AllocedBytesPerOp() int64
+<
+
+AllocedBytesPerOp возвращает метрику «B/op», которая рассчитывается как
+r.MemBytes/r.N.
+
+AllocedBytesPerOp returns the "B/op" metric, which is calculated as
+r.MemBytes / r.N.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.BenchmarkResult.AllocsPerOp*
+testing.BenchmarkResult.AllocsPerOp
+
+В перечне API с Go 1.1.
+
+>
+    func (r BenchmarkResult) AllocsPerOp() int64
+<
+
+AllocsPerOp возвращает метрику «allocs/op», которая рассчитывается как
+r.MemAllocs/r.N.
+
+AllocsPerOp returns the "allocs/op" metric, which is calculated as
+r.MemAllocs / r.N.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.BenchmarkResult.Bytes*
+testing.BenchmarkResult.Bytes
+
+>
+    Bytes int64
+<
+
+Байты, обработанные в одной итерации.
+
+Bytes processed in one iteration.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.BenchmarkResult.Extra*
+testing.BenchmarkResult.Extra
+
+В перечне API с Go 1.13.
+
+>
+    Extra map[string]float64
+<
+
+Дополнительные записи дополнительных метрик, сообщенных ReportMetric.
+
+Extra records additional metrics reported by ReportMetric.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.BenchmarkResult.MemAllocs*
+testing.BenchmarkResult.MemAllocs
+
+В перечне API с Go 1.1.
+
+>
+    MemAllocs uint64
+<
+
+Общее количество выделений памяти.
+
+The total number of memory allocations.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.BenchmarkResult.MemBytes*
+testing.BenchmarkResult.MemBytes
+
+В перечне API с Go 1.1.
+
+>
+    MemBytes uint64
+<
+
+Общее количество выделенных байтов.
+
+The total number of bytes allocated.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.BenchmarkResult.MemString*
+testing.BenchmarkResult.MemString
+
+В перечне API с Go 1.1.
+
+>
+    func (r BenchmarkResult) MemString() string
+<
+
+MemString возвращает r.AllocedBytesPerOp и r.AllocsPerOp в том же формате,
+что и «go test».
+
+MemString returns r.AllocedBytesPerOp and r.AllocsPerOp in the same format
+as 'go test'.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.BenchmarkResult.N*
+testing.BenchmarkResult.N
+
+>
+    N int
+<
+
+Количество итераций.
+
+The number of iterations.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.BenchmarkResult.NsPerOp*
+testing.BenchmarkResult.NsPerOp
+
+>
+    func (r BenchmarkResult) NsPerOp() int64
+<
+
+NsPerOp возвращает метрику «ns/op».
+
+NsPerOp returns the "ns/op" metric.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.BenchmarkResult.String*
+testing.BenchmarkResult.String
+
+>
+    func (r BenchmarkResult) String() string
+<
+
+Струна возвращает сводку результатов бенчмарка. Она следует за форматом
+строки результатов бенчмарка, не включая имя бенчмарка. Дополнительные
+метрики переопределяют встроенные метрики с тем же названием. Струна не
+включает аллоки/op или B/op, поскольку они сообщаются
+BenchmarkResult.MemString.
+
+String returns a summary of the benchmark results. It follows the benchmark
+result line format from  not including the benchmark name. Extra metrics
+override built-in metrics of the same name. String does not include
+allocs/op or B/op, since those are reported by BenchmarkResult.MemString.
+
+|go-api-testing.BenchmarkResult.MemString|
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.BenchmarkResult.T*
+testing.BenchmarkResult.T
+
+>
+    T time.Duration
+<
+
+Общее время, которое потребовалось.
+
+The total time taken.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.Cover*
+testing.Cover
+
+Поля и методы ~
+
+|go-api-testing.Cover.Blocks|  |go-api-testing.Cover.Counters|
+|go-api-testing.Cover.CoveredPackages|  |go-api-testing.Cover.Mode|
+
+В перечне API с Go 1.2.
+
+>
+    type Cover struct {
+        Mode            string
+        Counters        map[string][]uint32
+        Blocks          map[string][]CoverBlock
+        CoveredPackages string
+    }
+<
+
+NOTE: Эта структура является внутренней для инфраструктуры тестирования и
+может меняться. Она не охвачена (пока) руководящими принципами совместимости
+Go 1.
+
+Cover records information about test coverage checking. NOTE: This struct is
+internal to the testing infrastructure and may change. It is not covered
+(yet) by the Go 1 compatibility guidelines.
+
+Исходник: src/testing/cover.go
+
+============================================================================
+*go-api-testing.Cover.Blocks*
+testing.Cover.Blocks
+
+В перечне API с Go 1.2.
+
+>
+    Blocks map[string][]CoverBlock
+<
+
+Исходник: src/testing/cover.go
+
+============================================================================
+*go-api-testing.Cover.Counters*
+testing.Cover.Counters
+
+В перечне API с Go 1.2.
+
+>
+    Counters map[string][]uint32
+<
+
+Исходник: src/testing/cover.go
+
+============================================================================
+*go-api-testing.Cover.CoveredPackages*
+testing.Cover.CoveredPackages
+
+В перечне API с Go 1.2.
+
+>
+    CoveredPackages string
+<
+
+Исходник: src/testing/cover.go
+
+============================================================================
+*go-api-testing.Cover.Mode*
+testing.Cover.Mode
+
+В перечне API с Go 1.2.
+
+>
+    Mode string
+<
+
+Исходник: src/testing/cover.go
+
+============================================================================
+*go-api-testing.CoverBlock*
+testing.CoverBlock
+
+Поля и методы ~
+
+|go-api-testing.CoverBlock.Col0|  |go-api-testing.CoverBlock.Col1|
+|go-api-testing.CoverBlock.Line0|  |go-api-testing.CoverBlock.Line1|
+|go-api-testing.CoverBlock.Stmts|
+
+В перечне API с Go 1.2.
+
+>
+    type CoverBlock struct {
+        Line0 uint32
+        Col0  uint16
+        Line1 uint32
+        Col1  uint16
+        Stmts uint16
+    }
+<
+
+CoverBlock записывает данные покрытия для одного базового блока. Поля
+1-индексированы, как в редакторе: Начальная строка файла - это, например,
+номер 1, столбцы измеряются в байтах. NOTE: Эта структура является
+внутренней для инфраструктуры тестирования и может меняться. Она не охвачена
+(пока) руководящими принципами совместимости Go 1.
+
+CoverBlock records the coverage data for a single basic block. The fields
+are 1-indexed, as in an editor: The opening line of the file is number 1,
+for example. Columns are measured in bytes. NOTE: This struct is internal to
+the testing infrastructure and may change. It is not covered (yet) by the Go
+1 compatibility guidelines.
+
+Исходник: src/testing/cover.go
+
+============================================================================
+*go-api-testing.CoverBlock.Col0*
+testing.CoverBlock.Col0
+
+В перечне API с Go 1.2.
+
+>
+    Col0 uint16
+<
+
+Номер колонки для начала блока.
+
+Column number for block start.
+
+Исходник: src/testing/cover.go
+
+============================================================================
+*go-api-testing.CoverBlock.Col1*
+testing.CoverBlock.Col1
+
+В перечне API с Go 1.2.
+
+>
+    Col1 uint16
+<
+
+Номер колонки для конца блока.
+
+Column number for block end.
+
+Исходник: src/testing/cover.go
+
+============================================================================
+*go-api-testing.CoverBlock.Line0*
+testing.CoverBlock.Line0
+
+В перечне API с Go 1.2.
+
+>
+    Line0 uint32
+<
+
+Номер линии для начала блока.
+
+Line number for block start.
+
+Исходник: src/testing/cover.go
+
+============================================================================
+*go-api-testing.CoverBlock.Line1*
+testing.CoverBlock.Line1
+
+В перечне API с Go 1.2.
+
+>
+    Line1 uint32
+<
+
+Номер линии для конца блока.
+
+Line number for block end.
+
+Исходник: src/testing/cover.go
+
+============================================================================
+*go-api-testing.CoverBlock.Stmts*
+testing.CoverBlock.Stmts
+
+В перечне API с Go 1.2.
+
+>
+    Stmts uint16
+<
+
+Количество заявлений, включенных в данный блок.
+
+Number of statements included in this block.
+
+Исходник: src/testing/cover.go
+
+============================================================================
+*go-api-testing.CoverMode*
+testing.CoverMode
+
+В перечне API с Go 1.8.
+
+>
+    func CoverMode() string
+<
+
+CoverMode сообщает, в каком режиме задан режим покрытия теста. Значения
+«установлены», «счет» или «атомные». Значение возврата будет пустым, если
+покрытие теста не включено.
+
+CoverMode reports what the test coverage mode is set to. The values are
+"set", "count", or "atomic". The return value will be empty if test coverage
+is not enabled.
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.Coverage*
+testing.Coverage
+
+В перечне API с Go 1.4.
+
+>
+    func Coverage() float64
+<
+
+Охват сообщает о текущем покрытии кода как фракции в диапазоне [0, 1]. Если
+покрытие не включено, покрытие возвращает 0.
+
+Coverage reports the current code coverage as a fraction in the range [0,
+1]. If coverage is not enabled, Coverage returns 0.
+
+При запуске большого набора последовательных тестовых случаев проверка
+покрытия после каждого из них может быть полезна для определения того, какие
+тестовые случаи выполняют новые пути кода. Это не замена отчетов,
+генерируемых «go test -cover» и «go tool cover».
+
+When running a large set of sequential test cases, checking Coverage after
+each one can be useful for identifying which test cases exercise new code
+paths. It is not a replacement for the reports generated by 'go test -cover'
+and 'go tool cover'.
+
+Исходник: src/testing/newcover.go
+
+============================================================================
+*go-api-testing.F*
+testing.F
+
+Поля и методы ~
+
+|go-api-testing.F.Add|  |go-api-testing.F.Fail|  |go-api-testing.F.Fuzz|
+|go-api-testing.F.Helper|  |go-api-testing.F.Skipped|
+
+В перечне API с Go 1.18.
+
+>
+    type F struct {
+    }
+<
+
+F - это тип, переданный для тестов на фузз.
+
+F is a type passed to fuzz tests.
+
+Тесты Fuzz запускают генерируемые входы против предоставленной цели Fuzz,
+которая может найти и сообщить о потенциальных ошибках в тестируемом коде.
+
+Fuzz tests run generated inputs against a provided fuzz target, which can
+find and report potential bugs in the code being tested.
+
+Тест на фузз по умолчанию запускает семенной корпус, который включает
+записи, предоставленные F.Add, и записи в каталоге testdata/fuzz/<
+FuzzTestName>. После любой необходимой настройки и вызовов F.Add, тест на
+фузз должен затем позвонить F.Fuzz, чтобы предоставить цель фузза. См.
+документацию пакета тестирования для примера и см. документацию метода
+F.Fuzz и F.Add для деталей.
+
+A fuzz test runs the seed corpus by default, which includes entries provided
+by F.Add and entries in the testdata/fuzz/<FuzzTestName> directory. After
+any necessary setup and calls to F.Add, the fuzz test must then call F.Fuzz
+to provide the fuzz target. See the testing package documentation for an
+example, and see the F.Fuzz and F.Add method documentation for details.
+
+|go-api-testing.F.Add|  |go-api-testing.F.Fuzz|
+
+*F-методы можно назвать только перед F.Fuzz. После выполнения теста нечеткой
+цели можно использовать только [*T]-методы. Единственными *F-методами,
+которые разрешены в функции F.Fuzz, являются F.Failed и F.Name.
+
+*F methods can only be called before F.Fuzz. Once the test is executing the
+fuzz target, only [*T] methods can be used. The only *F methods that are
+allowed in the F.Fuzz function are F.Failed and F.Name.
+
+|go-api-testing.F.Fuzz|  |go-api-testing.F.Failed|  |go-api-testing.F.Name|
+
+Исходник: src/testing/fuzz.go
+
+============================================================================
+*go-api-testing.F.Add*
+testing.F.Add
+
+В перечне API с Go 1.18.
+
+>
+    func (f *F) Add(args ...any)
+<
+
+Добавить аргументы в семенной корпус для теста на нечеткость. Это будет
+невыполнение, если вызов после или в пределах цели нечеткости, и args должны
+соответствовать аргументам для цели нечеткости.
+
+Add will add the arguments to the seed corpus for the fuzz test. This will
+be a no-op if called after or within the fuzz target, and args must match
+the arguments for the fuzz target.
+
+Исходник: src/testing/fuzz.go
+
+============================================================================
+*go-api-testing.F.ArtifactDir*
+testing.F.ArtifactDir
+
+В перечне API с Go 1.26.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*F) ArtifactDir() string
+<
+
+============================================================================
+*go-api-testing.F.Attr*
+testing.F.Attr
+
+В перечне API с Go 1.25.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*F) Attr(string, string)
+<
+
+============================================================================
+*go-api-testing.F.Chdir*
+testing.F.Chdir
+
+В перечне API с Go 1.24.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*F) Chdir(string)
+<
+
+============================================================================
+*go-api-testing.F.Cleanup*
+testing.F.Cleanup
+
+В перечне API с Go 1.18.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*F) Cleanup(func())
+<
+
+============================================================================
+*go-api-testing.F.Context*
+testing.F.Context
+
+В перечне API с Go 1.24.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*F) Context() context.Context
+<
+
+============================================================================
+*go-api-testing.F.Error*
+testing.F.Error
+
+В перечне API с Go 1.18.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*F) Error(...interface{})
+<
+
+============================================================================
+*go-api-testing.F.Errorf*
+testing.F.Errorf
+
+В перечне API с Go 1.18.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*F) Errorf(string, ...interface{})
+<
+
+============================================================================
+*go-api-testing.F.Fail*
+testing.F.Fail
+
+В перечне API с Go 1.18.
+
+>
+    func (f *F) Fail()
+<
+
+Неудача означает, что функция не удалась, но продолжает выполняться.
+
+Fail marks the function as having failed but continues execution.
+
+Исходник: src/testing/fuzz.go
+
+============================================================================
+*go-api-testing.F.FailNow*
+testing.F.FailNow
+
+В перечне API с Go 1.18.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*F) FailNow()
+<
+
+============================================================================
+*go-api-testing.F.Failed*
+testing.F.Failed
+
+В перечне API с Go 1.18.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*F) Failed() bool
+<
+
+============================================================================
+*go-api-testing.F.Fatal*
+testing.F.Fatal
+
+В перечне API с Go 1.18.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*F) Fatal(...interface{})
+<
+
+============================================================================
+*go-api-testing.F.Fatalf*
+testing.F.Fatalf
+
+В перечне API с Go 1.18.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*F) Fatalf(string, ...interface{})
+<
+
+============================================================================
+*go-api-testing.F.Fuzz*
+testing.F.Fuzz
+
+В перечне API с Go 1.18.
+
+>
+    func (f *F) Fuzz(ff any)
+<
+
+Fuzz запускает функцию fuzz, ff, для проверки fuzz. Если ff не работает для
+набора аргументов, эти аргументы будут добавлены в семенной корпус.
+
+Fuzz runs the fuzz function, ff, for fuzz testing. If ff fails for a set of
+arguments, those arguments will be added to the seed corpus.
+
+ff должна быть функцией без обратного значения, первым аргументом которой
+является [*T], а оставшимися аргументами являются типы, которые следует
+стереть.
+
+ff must be a function with no return value whose first argument is [*T] and
+whose remaining arguments are the types to be fuzzed. For example:
+
+>
+    f.Fuzz(func(t *testing.T, b []byte, i int) { ... })
+<
+
+Допускаются следующие типы: []байт, струна, бул, байт, руна, float32,
+float64, int, int8, int16, int32, int64, uint, uint8, uint16, uint32,
+uint64. В будущем могут поддерживаться другие типы.
+
+The following types are allowed: []byte, string, bool, byte, rune, float32,
+float64, int, int8, int16, int32, int64, uint, uint8, uint16, uint32,
+uint64. More types may be supported in the future.
+
+ff не должен вызывать какие-либо методы [*F], например F.Log, F.Error,
+F.Skip. Используйте вместо этого соответствующий метод [*T]. Единственными
+методами [*F], которые разрешены в функции F.Fuzz, являются F.Failed и
+F.Name.
+
+ff must not call any [*F] methods, e.g. F.Log, F.Error, F.Skip. Use the
+corresponding [*T] method instead. The only [*F] methods that are allowed in
+the F.Fuzz function are F.Failed and F.Name.
+
+|go-api-testing.F.Log|  |go-api-testing.F.Error|  |go-api-testing.F.Skip|
+|go-api-testing.F.Failed|  |go-api-testing.F.Name|
+
+Эта функция должна быть быстрой и детерминированной, и ее поведение не
+должно зависеть от общего состояния.Никакие изменяемые входные аргументы или
+указатели на них не должны сохраняться между выполнением функции fuzz,
+поскольку память, поддерживающая их, может быть мутирована во время
+последующего вызова. ff не должен изменять основные данные аргументов,
+предоставленных механизмом fuzzing.
+
+This function should be fast and deterministic, and its behavior should not
+depend on shared state. No mutable input arguments, or pointers to them,
+should be retained between executions of the fuzz function, as the memory
+backing them may be mutated during a subsequent invocation. ff must not
+modify the underlying data of the arguments provided by the fuzzing engine.
+
+При распухании F.Fuzz не возвращается до тех пор, пока не будет найдена
+проблема, время не заканчивается (установлено с -fuzztime), или процесс
+тестирования прерывается сигналом. F.Fuzz следует называть ровно один раз,
+если F.Skip или F.Fail не назван заранее.
+
+When fuzzing, F.Fuzz does not return until a problem is found, time runs out
+(set with -fuzztime), or the test process is interrupted by a signal. F.Fuzz
+should be called exactly once, unless F.Skip or F.Fail is called beforehand.
+
+|go-api-testing.F.Skip|  |go-api-testing.F.Fail|
+
+Исходник: src/testing/fuzz.go
+
+============================================================================
+*go-api-testing.F.Helper*
+testing.F.Helper
+
+В перечне API с Go 1.18.
+
+>
+    func (f *F) Helper()
+<
+
+Помощник отмечает функцию вызова как функцию помощника теста. При печати
+информации о файле и строке эта функция будет пропущена. Помощник может быть
+вызван одновременно из нескольких горутин.
+
+Helper marks the calling function as a test helper function. When printing
+file and line information, that function will be skipped. Helper may be
+called simultaneously from multiple goroutines.
+
+Исходник: src/testing/fuzz.go
+
+============================================================================
+*go-api-testing.F.Log*
+testing.F.Log
+
+В перечне API с Go 1.18.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*F) Log(...interface{})
+<
+
+============================================================================
+*go-api-testing.F.Logf*
+testing.F.Logf
+
+В перечне API с Go 1.18.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*F) Logf(string, ...interface{})
+<
+
+============================================================================
+*go-api-testing.F.Name*
+testing.F.Name
+
+В перечне API с Go 1.18.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*F) Name() string
+<
+
+============================================================================
+*go-api-testing.F.Output*
+testing.F.Output
+
+В перечне API с Go 1.25.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*F) Output() io.Writer
+<
+
+============================================================================
+*go-api-testing.F.Setenv*
+testing.F.Setenv
+
+В перечне API с Go 1.18.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*F) Setenv(string, string)
+<
+
+============================================================================
+*go-api-testing.F.Skip*
+testing.F.Skip
+
+В перечне API с Go 1.18.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*F) Skip(...interface{})
+<
+
+============================================================================
+*go-api-testing.F.SkipNow*
+testing.F.SkipNow
+
+В перечне API с Go 1.18.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*F) SkipNow()
+<
+
+============================================================================
+*go-api-testing.F.Skipf*
+testing.F.Skipf
+
+В перечне API с Go 1.18.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*F) Skipf(string, ...interface{})
+<
+
+============================================================================
+*go-api-testing.F.Skipped*
+testing.F.Skipped
+
+В перечне API с Go 1.18.
+
+>
+    func (f *F) Skipped() bool
+<
+
+Пропустили отчеты о том, был ли пропущен тест.
+
+Skipped reports whether the test was skipped.
+
+Исходник: src/testing/fuzz.go
+
+============================================================================
+*go-api-testing.F.TempDir*
+testing.F.TempDir
+
+В перечне API с Go 1.18.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*F) TempDir() string
+<
+
+============================================================================
+*go-api-testing.Init*
+testing.Init
+
+В перечне API с Go 1.13.
+
+>
+    func Init()
+<
+
+Эти флаги автоматически регистрируются командой «go test» перед запуском
+тестовых функций, поэтому Init необходим только при вызове функций, таких
+как Benchmark, без использования «go test».
+
+Init registers testing flags. These flags are automatically registered by
+the "go test" command before running test functions, so Init is only needed
+when calling functions such as Benchmark without using "go test".
+
+Ини не безопасно звонить одновременно. Он не имеет никакого эффекта, если он
+уже был вызван.
+
+Init is not safe to call concurrently. It has no effect if it was already
+called.
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.InternalBenchmark*
+testing.InternalBenchmark
+
+Поля и методы ~
+
+|go-api-testing.InternalBenchmark.F|
+|go-api-testing.InternalBenchmark.Name|
+
+>
+    type InternalBenchmark struct {
+        Name string
+        F    func(b *B)
+    }
+<
+
+InternalBenchmark является внутренним типом, но экспортируется, потому что
+это кросс-пакет; это часть реализации команды «go test».
+
+InternalBenchmark is an internal type but exported because it is
+cross-package; it is part of the implementation of the "go test" command.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.InternalBenchmark.F*
+testing.InternalBenchmark.F
+
+>
+    F func(b *B)
+<
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.InternalBenchmark.Name*
+testing.InternalBenchmark.Name
+
+>
+    Name string
+<
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.InternalExample*
+testing.InternalExample
+
+Поля и методы ~
+
+|go-api-testing.InternalExample.F|  |go-api-testing.InternalExample.Name|
+|go-api-testing.InternalExample.Output|
+|go-api-testing.InternalExample.Unordered|
+
+>
+    type InternalExample struct {
+        Name      string
+        F         func()
+        Output    string
+        Unordered bool
+    }
+<
+
+Исходник: src/testing/example.go
+
+============================================================================
+*go-api-testing.InternalExample.F*
+testing.InternalExample.F
+
+>
+    F func()
+<
+
+Исходник: src/testing/example.go
+
+============================================================================
+*go-api-testing.InternalExample.Name*
+testing.InternalExample.Name
+
+>
+    Name string
+<
+
+Исходник: src/testing/example.go
+
+============================================================================
+*go-api-testing.InternalExample.Output*
+testing.InternalExample.Output
+
+>
+    Output string
+<
+
+Исходник: src/testing/example.go
+
+============================================================================
+*go-api-testing.InternalExample.Unordered*
+testing.InternalExample.Unordered
+
+В перечне API с Go 1.7.
+
+>
+    Unordered bool
+<
+
+Исходник: src/testing/example.go
+
+============================================================================
+*go-api-testing.InternalFuzzTarget*
+testing.InternalFuzzTarget
+
+Поля и методы ~
+
+|go-api-testing.InternalFuzzTarget.Fn|
+|go-api-testing.InternalFuzzTarget.Name|
+
+В перечне API с Go 1.18.
+
+>
+    type InternalFuzzTarget struct {
+        Name string
+        Fn   func(f *F)
+    }
+<
+
+InternalFuzzTarget является внутренним типом, но экспортируется, потому что
+это кросс-пакет; это часть реализации команды «go test».
+
+InternalFuzzTarget is an internal type but exported because it is
+cross-package; it is part of the implementation of the "go test" command.
+
+Исходник: src/testing/fuzz.go
+
+============================================================================
+*go-api-testing.InternalFuzzTarget.Fn*
+testing.InternalFuzzTarget.Fn
+
+В перечне API с Go 1.18.
+
+>
+    Fn func(f *F)
+<
+
+Исходник: src/testing/fuzz.go
+
+============================================================================
+*go-api-testing.InternalFuzzTarget.Name*
+testing.InternalFuzzTarget.Name
+
+В перечне API с Go 1.18.
+
+>
+    Name string
+<
+
+Исходник: src/testing/fuzz.go
+
+============================================================================
+*go-api-testing.InternalTest*
+testing.InternalTest
+
+Поля и методы ~
+
+|go-api-testing.InternalTest.F|  |go-api-testing.InternalTest.Name|
+
+>
+    type InternalTest struct {
+        Name string
+        F    func(*T)
+    }
+<
+
+InternalTest является внутренним типом, но экспортируется, потому что это
+кросс-пакет; это часть реализации команды «go test».
+
+InternalTest is an internal type but exported because it is cross-package;
+it is part of the implementation of the "go test" command.
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.InternalTest.F*
+testing.InternalTest.F
+
+>
+    F func(*T)
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.InternalTest.Name*
+testing.InternalTest.Name
+
+>
+    Name string
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.M*
+testing.M
+
+Поля и методы ~
+
+|go-api-testing.M.Run|
+
+В перечне API с Go 1.4.
+
+>
+    type M struct {
+    }
+<
+
+M - это тип, передаваемый функции TestMain для выполнения реальных тестов.
+
+M is a type passed to a TestMain function to run the actual tests.
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.M.Run*
+testing.M.Run
+
+В перечне API с Go 1.4.
+
+>
+    func (m *M) Run() (code int)
+<
+
+Бег запускает тесты. Он возвращает выходной код для перехода в os.Exit. Код
+выхода равен нулю, когда все тесты проходят, и ненулевой для любого вида
+отказа. Для машиночитаемых результатов испытаний разберите выход «go test
+-json».
+
+Run runs the tests. It returns an exit code to pass to os.Exit. The exit
+code is zero when all tests pass, and non-zero for any kind of failure. For
+machine readable test results, parse the output of 'go test -json'.
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.Main*
+testing.Main
+
+>
+    func Main(matchString func(pat, str string) (bool, error), tests []InternalTest, benchmarks []InternalBenchmark, examples []InternalExample)
+<
+
+Основная - это внутренняя функция, часть реализации команды "go test". Она
+экспортировалась, поскольку является кросс-пакетом и предшествует
+"внутренним" пакетам. Она больше не используется "go test", но сохраняется,
+насколько это возможно, для других систем, которые имитируют "go test" с
+использованием Main, но Main иногда не может быть обновлен по мере
+добавления новой функциональности в пакет тестирования. Системы, имитирующие
+"go test", должны быть обновлены для использования MainStart.
+
+Main is an internal function, part of the implementation of the "go test"
+command. It was exported because it is cross-package and predates "internal"
+packages. It is no longer used by "go test" but preserved, as much as
+possible, for other systems that simulate "go test" using Main, but Main
+sometimes cannot be updated as new functionality is added to the testing
+package. Systems simulating "go test" should be updated to use MainStart.
+
+|go-api-testing.MainStart|
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.MainStart*
+testing.MainStart
+
+В перечне API с Go 1.4.
+
+>
+    func MainStart(deps testDeps, tests []InternalTest, benchmarks []InternalBenchmark, fuzzTargets []InternalFuzzTarget, examples []InternalExample) *M
+<
+
+MainStart предназначен для использования тестами, генерируемыми «go test».
+Он не предназначен для прямого вызова и не подлежит документу совместимости
+Go 1. Он может изменять подпись от выпуска к выпуску.
+
+MainStart is meant for use by tests generated by 'go test'. It is not meant
+to be called directly and is not subject to the Go 1 compatibility document.
+It may change signature from release to release.
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.PB*
+testing.PB
+
+Поля и методы ~
+
+|go-api-testing.PB.Next|
+
+В перечне API с Go 1.3.
+
+>
+    type PB struct {
+    }
+<
+
+PB используется RunParallel для запуска параллельных тестов.
+
+A PB is used by RunParallel for running parallel benchmarks.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.PB.Next*
+testing.PB.Next
+
+В перечне API с Go 1.3.
+
+>
+    func (pb *PB) Next() bool
+<
+
+Далее сообщается, есть ли больше итераций для выполнения.
+
+Next reports whether there are more iterations to execute.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.RegisterCover*
+testing.RegisterCover
+
+В перечне API с Go 1.2.
+
+>
+    func RegisterCover(c Cover)
+<
+
+RegisterCover записывает аккумуляторы данных покрытия для тестов. NOTE: Эта
+функция является внутренней для инфраструктуры тестирования и может
+меняться. Она не охвачена (пока) руководящими принципами совместимости Go 1.
+
+RegisterCover records the coverage data accumulators for the tests. NOTE:
+This function is internal to the testing infrastructure and may change. It
+is not covered (yet) by the Go 1 compatibility guidelines.
+
+Исходник: src/testing/cover.go
+
+============================================================================
+*go-api-testing.RunBenchmarks*
+testing.RunBenchmarks
+
+>
+    func RunBenchmarks(matchString func(pat, str string) (bool, error), benchmarks []InternalBenchmark)
+<
+
+RunBenchmarks является внутренней функцией, но экспортируется, потому что
+это кросс-пакет; это часть реализации команды «go test».
+
+RunBenchmarks is an internal function but exported because it is
+cross-package; it is part of the implementation of the "go test" command.
+
+Исходник: src/testing/benchmark.go
+
+============================================================================
+*go-api-testing.RunExamples*
+testing.RunExamples
+
+>
+    func RunExamples(matchString func(pat, str string) (bool, error), examples []InternalExample) (ok bool)
+<
+
+RunExamples является внутренней функцией, но экспортируется, потому что это
+кросс-пакет; это часть реализации команды «go test».
+
+RunExamples is an internal function but exported because it is
+cross-package; it is part of the implementation of the "go test" command.
+
+Исходник: src/testing/example.go
+
+============================================================================
+*go-api-testing.RunTests*
+testing.RunTests
+
+>
+    func RunTests(matchString func(pat, str string) (bool, error), tests []InternalTest) (ok bool)
+<
+
+RunTests является внутренней функцией, но экспортируется, потому что это
+кросс-пакет; это часть реализации команды «go test».
+
+RunTests is an internal function but exported because it is cross-package;
+it is part of the implementation of the "go test" command.
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.Short*
+testing.Short
+
+>
+    func Short() bool
+<
+
+Короткие отчеты о том, установлен ли короткий флаг -test.short.
+
+Short reports whether the -test.short flag is set.
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.T*
+testing.T
+
+Поля и методы ~
+
+|go-api-testing.T.Chdir|  |go-api-testing.T.Deadline|
+|go-api-testing.T.Parallel|  |go-api-testing.T.Run|
+|go-api-testing.T.Setenv|
+
+>
+    type T struct {
+    }
+<
+
+T - это тип, передаваемый функциям тестирования для управления состоянием
+теста и поддержки форматированных журналов тестирования.
+
+T is a type passed to Test functions to manage test state and support
+formatted test logs.
+
+Тест заканчивается, когда его функция Теста возвращается или вызывает любой
+из методов T.FailNow, T.Fatal, T.Fatalf, T.SkipNow, T.Skip или T.Skipf. Эти
+методы, а также метод T.Parallel, должны вызываться только из алгоритма,
+выполняющего функцию Теста.
+
+A test ends when its Test function returns or calls any of the methods
+T.FailNow, T.Fatal, T.Fatalf, T.SkipNow, T.Skip, or T.Skipf. Those methods,
+as well as the T.Parallel method, must be called only from the goroutine
+running the Test function.
+
+|go-api-testing.T.FailNow|  |go-api-testing.T.Fatal|
+|go-api-testing.T.Fatalf|  |go-api-testing.T.SkipNow|
+|go-api-testing.T.Skip|  |go-api-testing.T.Skipf|
+|go-api-testing.T.Parallel|
+
+Другие методы отчетности, такие как вариации T.Log и T.Error, могут быть
+названы одновременно из нескольких горутин.
+
+The other reporting methods, such as the variations of T.Log and T.Error,
+may be called simultaneously from multiple goroutines.
+
+|go-api-testing.T.Log|  |go-api-testing.T.Error|
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.T.ArtifactDir*
+testing.T.ArtifactDir
+
+В перечне API с Go 1.26.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) ArtifactDir() string
+<
+
+============================================================================
+*go-api-testing.T.Attr*
+testing.T.Attr
+
+В перечне API с Go 1.25.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) Attr(string, string)
+<
+
+============================================================================
+*go-api-testing.T.Chdir*
+testing.T.Chdir
+
+В перечне API с Go 1.24.
+
+>
+    func (t *T) Chdir(dir string)
+<
+
+Chdir вызывает os.Chdir и использует Cleanup для восстановления текущего
+рабочего каталога до его первоначального значения после теста.На Unix он
+также устанавливает переменную среды PWD на время теста.
+
+Chdir calls os.Chdir and uses Cleanup to restore the current working
+directory to its original value after the test. On Unix, it also sets PWD
+environment variable for the duration of the test.
+
+|go-api-os.Chdir|
+
+Поскольку Чдир влияет на весь процесс, его нельзя использовать в
+параллельных тестах или тестах с параллельными предками.
+
+Because Chdir affects the whole process, it cannot be used in parallel tests
+or tests with parallel ancestors.
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.T.Cleanup*
+testing.T.Cleanup
+
+В перечне API с Go 1.14.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) Cleanup(func())
+<
+
+============================================================================
+*go-api-testing.T.Context*
+testing.T.Context
+
+В перечне API с Go 1.24.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) Context() context.Context
+<
+
+============================================================================
+*go-api-testing.T.Deadline*
+testing.T.Deadline
+
+В перечне API с Go 1.15.
+
+>
+    func (t *T) Deadline() (deadline time.Time, ok bool)
+<
+
+Сроки сообщают о времени, в которое тестовый двоичный код превысит тайм-аут,
+указанный флагом -timeout.
+
+Deadline reports the time at which the test binary will have exceeded the
+timeout specified by the -timeout flag.
+
+ОК результат false, если флаг -timeout указывает "нет тайм-аута" (0).
+
+The ok result is false if the -timeout flag indicates “no timeout” (0).
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.T.Error*
+testing.T.Error
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) Error(...interface{})
+<
+
+============================================================================
+*go-api-testing.T.Errorf*
+testing.T.Errorf
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) Errorf(string, ...interface{})
+<
+
+============================================================================
+*go-api-testing.T.Fail*
+testing.T.Fail
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) Fail()
+<
+
+============================================================================
+*go-api-testing.T.FailNow*
+testing.T.FailNow
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) FailNow()
+<
+
+============================================================================
+*go-api-testing.T.Failed*
+testing.T.Failed
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) Failed() bool
+<
+
+============================================================================
+*go-api-testing.T.Fatal*
+testing.T.Fatal
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) Fatal(...interface{})
+<
+
+============================================================================
+*go-api-testing.T.Fatalf*
+testing.T.Fatalf
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) Fatalf(string, ...interface{})
+<
+
+============================================================================
+*go-api-testing.T.Helper*
+testing.T.Helper
+
+В перечне API с Go 1.9.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) Helper()
+<
+
+============================================================================
+*go-api-testing.T.Log*
+testing.T.Log
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) Log(...interface{})
+<
+
+============================================================================
+*go-api-testing.T.Logf*
+testing.T.Logf
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) Logf(string, ...interface{})
+<
+
+============================================================================
+*go-api-testing.T.Name*
+testing.T.Name
+
+В перечне API с Go 1.8.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) Name() string
+<
+
+============================================================================
+*go-api-testing.T.Output*
+testing.T.Output
+
+В перечне API с Go 1.25.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) Output() io.Writer
+<
+
+============================================================================
+*go-api-testing.T.Parallel*
+testing.T.Parallel
+
+>
+    func (t *T) Parallel()
+<
+
+Параллельные сигналы о том, что этот тест должен проводиться параллельно (и
+только вместе) с другими параллельными тестами, и паузы до тех пор, пока все
+непараллельные тесты не закончатся.
+
+Parallel signals that this test is to be run in parallel with (and only
+with) other parallel tests, and pauses until all non-parallel tests have
+finished.
+
+Когда тест выполняется несколько раз из-за использования -test.count или
+-test.cpu, несколько экземпляров одного теста никогда не выполняются
+параллельно друг другу.
+
+When a test is run multiple times due to use of -test.count or -test.cpu,
+multiple instances of a single test never run in parallel with each other.
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.T.Run*
+testing.T.Run
+
+В перечне API с Go 1.7.
+
+>
+    func (t *T) Run(name string, f func(t *T)) bool
+<
+
+Бег выполняется f как подтест t, называемого именем. Он выполняет f в
+отдельном горутине и блокирует до тех пор, пока f не вернется или не вызовет
+t.Parallel, чтобы стать параллельным тестом. Бег сообщает, удалось ли f
+(или, по крайней мере, не потерпел неудачу, прежде чем позвонить
+t.Parallel).
+
+Run runs f as a subtest of t called name. It runs f in a separate goroutine
+and blocks until f returns or calls t.Parallel to become a parallel test.
+Run reports whether f succeeded (or at least did not fail before calling
+t.Parallel).
+
+Запуск может быть вызван одновременно из нескольких горутин, но все такие
+вызовы должны вернуться до того, как внешняя функция тестирования вернется.
+
+Run may be called simultaneously from multiple goroutines, but all such
+calls must return before the outer test function for t returns.
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.T.Setenv*
+testing.T.Setenv
+
+В перечне API с Go 1.17.
+
+>
+    func (t *T) Setenv(key, value string)
+<
+
+Setenv называет os.Setenv (ключ, значение) и использует Cleanup для
+восстановления переменной среды до ее первоначального значения после теста.
+
+Setenv calls os.Setenv(key, value) and uses Cleanup to restore the
+environment variable to its original value after the test.
+
+Поскольку Сетенв влияет на весь процесс, его нельзя использовать в
+параллельных тестах или тестах с параллельными предками.
+
+Because Setenv affects the whole process, it cannot be used in parallel
+tests or tests with parallel ancestors.
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.T.Skip*
+testing.T.Skip
+
+В перечне API с Go 1.1.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) Skip(...interface{})
+<
+
+============================================================================
+*go-api-testing.T.SkipNow*
+testing.T.SkipNow
+
+В перечне API с Go 1.1.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) SkipNow()
+<
+
+============================================================================
+*go-api-testing.T.Skipf*
+testing.T.Skipf
+
+В перечне API с Go 1.1.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) Skipf(string, ...interface{})
+<
+
+============================================================================
+*go-api-testing.T.Skipped*
+testing.T.Skipped
+
+В перечне API с Go 1.1.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) Skipped() bool
+<
+
+============================================================================
+*go-api-testing.T.TempDir*
+testing.T.TempDir
+
+В перечне API с Go 1.15.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    method (*T) TempDir() string
+<
+
+============================================================================
+*go-api-testing.TB*
+testing.TB
+
+Поля и методы ~
+
+|go-api-testing.TB.ArtifactDir|  |go-api-testing.TB.Attr|
+|go-api-testing.TB.Chdir|  |go-api-testing.TB.Cleanup|
+|go-api-testing.TB.Context|  |go-api-testing.TB.Error|
+|go-api-testing.TB.Errorf|  |go-api-testing.TB.Fail|
+|go-api-testing.TB.FailNow|  |go-api-testing.TB.Failed|
+|go-api-testing.TB.Fatal|  |go-api-testing.TB.Fatalf|
+|go-api-testing.TB.Helper|  |go-api-testing.TB.Log|
+|go-api-testing.TB.Logf|  |go-api-testing.TB.Name|
+|go-api-testing.TB.Output|  |go-api-testing.TB.Setenv|
+|go-api-testing.TB.Skip|  |go-api-testing.TB.SkipNow|
+|go-api-testing.TB.Skipf|  |go-api-testing.TB.Skipped|
+|go-api-testing.TB.TempDir|
+
+>
+    type TB interface {
+        ArtifactDir() string
+        Attr(key, value string)
+        Cleanup(func())
+        Error(args ...any)
+        Errorf(format string, args ...any)
+        Fail()
+        FailNow()
+        Failed() bool
+        Fatal(args ...any)
+        Fatalf(format string, args ...any)
+        Helper()
+        Log(args ...any)
+        Logf(format string, args ...any)
+        Name() string
+        Setenv(key, value string)
+        Chdir(dir string)
+        Skip(args ...any)
+        SkipNow()
+        Skipf(format string, args ...any)
+        Skipped() bool
+        TempDir() string
+        Context() context.Context
+        Output() io.Writer
+    }
+<
+
+TB — это интерфейс, общий для T, B и F.
+
+TB is the interface common to T, B, and F.
+
+|go-api-testing.T|  |go-api-testing.B|  |go-api-testing.F|
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.ArtifactDir*
+testing.TB.ArtifactDir
+
+В перечне API с Go 1.26.
+
+>
+    ArtifactDir() string
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.Attr*
+testing.TB.Attr
+
+В перечне API с Go 1.25.
+
+>
+    Attr(key, value string)
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.Chdir*
+testing.TB.Chdir
+
+В перечне API с Go 1.24.
+
+>
+    Chdir(dir string)
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.Cleanup*
+testing.TB.Cleanup
+
+В перечне API с Go 1.14.
+
+>
+    Cleanup(func())
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.Context*
+testing.TB.Context
+
+В перечне API с Go 1.24.
+
+>
+    Context() context.Context
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.Error*
+testing.TB.Error
+
+В перечне API с Go 1.2.
+
+>
+    Error(args ...any)
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.Errorf*
+testing.TB.Errorf
+
+В перечне API с Go 1.2.
+
+>
+    Errorf(format string, args ...any)
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.Fail*
+testing.TB.Fail
+
+В перечне API с Go 1.2.
+
+>
+    Fail()
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.FailNow*
+testing.TB.FailNow
+
+В перечне API с Go 1.2.
+
+>
+    FailNow()
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.Failed*
+testing.TB.Failed
+
+В перечне API с Go 1.2.
+
+>
+    Failed() bool
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.Fatal*
+testing.TB.Fatal
+
+В перечне API с Go 1.2.
+
+>
+    Fatal(args ...any)
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.Fatalf*
+testing.TB.Fatalf
+
+В перечне API с Go 1.2.
+
+>
+    Fatalf(format string, args ...any)
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.Helper*
+testing.TB.Helper
+
+В перечне API с Go 1.9.
+
+>
+    Helper()
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.Log*
+testing.TB.Log
+
+В перечне API с Go 1.2.
+
+>
+    Log(args ...any)
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.Logf*
+testing.TB.Logf
+
+В перечне API с Go 1.2.
+
+>
+    Logf(format string, args ...any)
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.Name*
+testing.TB.Name
+
+В перечне API с Go 1.8.
+
+>
+    Name() string
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.Output*
+testing.TB.Output
+
+В перечне API с Go 1.25.
+
+>
+    Output() io.Writer
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.Setenv*
+testing.TB.Setenv
+
+В перечне API с Go 1.17.
+
+>
+    Setenv(key, value string)
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.Skip*
+testing.TB.Skip
+
+В перечне API с Go 1.2.
+
+>
+    Skip(args ...any)
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.SkipNow*
+testing.TB.SkipNow
+
+В перечне API с Go 1.2.
+
+>
+    SkipNow()
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.Skipf*
+testing.TB.Skipf
+
+В перечне API с Go 1.2.
+
+>
+    Skipf(format string, args ...any)
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.Skipped*
+testing.TB.Skipped
+
+В перечне API с Go 1.2.
+
+>
+    Skipped() bool
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.TempDir*
+testing.TB.TempDir
+
+В перечне API с Go 1.15.
+
+>
+    TempDir() string
+<
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.TB.unexported*
+testing.TB.unexported
+
+В перечне API с Go 1.2.
+
+Декларации из официального перечня совместимости Go ~
+
+>
+    type TB interface, unexported methods
+<
+
+============================================================================
+*go-api-testing.Testing*
+testing.Testing
+
+В перечне API с Go 1.21.
+
+>
+    func Testing() bool
+<
+
+Тестирование сообщает, выполняется ли текущий код в тесте. Это будет
+сообщать о true в программах, созданных «go test», false в программах,
+созданных «go build».
+
+Testing reports whether the current code is being run in a test. This will
+report true in programs created by "go test", false in programs created by
+"go build".
+
+Исходник: src/testing/testing.go
+
+============================================================================
+*go-api-testing.Verbose*
+testing.Verbose
+
+В перечне API с Go 1.1.
+
+>
+    func Verbose() bool
+<
+
+Verbose сообщает, установлен ли флаг -test.v.
+
+Verbose reports whether the -test.v flag is set.
+
+Исходник: src/testing/testing.go
+
+vim:tw=78:ft=help:norl:

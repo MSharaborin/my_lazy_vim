@@ -1,0 +1,1795 @@
+Rust 1.100.0  |rust-help|  |rust-coverage|
+
+============================================================================
+*rust-api-core::any::try_as_dyn*
+core::any::try_as_dyn
+
+>
+    pub const fn try_as_dyn<'a, T: ?Sized + 'a, U: TryAsDynCompatible<'a> + ?Sized>(
+        t: &T,
+    ) -> Option<&U>
+<
+
+🔬This is a nightly-only experimental API. (try_as_dyn #144361)
+
+Returns Some(&U) if T can be coerced to the dyn trait type U. Otherwise, it
+returns None.
+
+This function is implemented on a best-effort basis. It is not always
+possible to determine whether a generic type implements a trait; thus, this
+function may produce false negatives, returning None even when T implements
+the requested trait.
+
+try_as_dyn is guaranteed to return None if T does not implement the
+requested trait, but it is never guaranteed to return Some. It is intended
+to be used for performance optimizations and debugging, and try_as_dyn
+succeeding for a particular type should never be relied upon for correctness
+(i.e. callers must behave correctly even if try_as_dyn spuriously returns
+None).
+
+Examples of false negatives ~
+
+Some examples of situations where try_as_dyn::<T, dyn Trait> returns None in
+practice even when T implements Trait:
+
+• T’s impl for Trait is lifetime-dependent
+
+• T’s impl for Trait is a builtin impl (e.g. dyn Debug implements Debug)
+
+• T’s impl for Trait has a trait bound which requires transitively reasoning
+about lifetime-dependent or builtin impls
+
+This list is not exhaustive. There is some detailed documentation about
+these limitations at  But the gist is summarized below:
+
+Lifetime-dependent impls ~
+
+try_as_dyn does not have access to lifetime information, thus it cannot
+differentiate between 'static and other lifetimes and cannot reason about
+outlives bounds on impls. Thus it cannot reason about impls that have
+'static lifetimes or outlives bounds of any kind.
+
+The following impls are lifetime-dependent and produce false negatives when
+used with try_as_dyn:
+
+>
+    // impl mentions a 'static lifetime
+    impl<'a, T: Debug, U: Display> Trait<'a, T> for Type<'static, U> {}
+<
+
+>
+    // impl contains an outlives bound
+    impl<'a, 'b, T: Debug, U: Display> Trait<'a, T> for Type<'b, U>
+        where 'b: 'a {}
+<
+
+Impls that mention a generic parameter more than once are lifetime-dependent
+and produce false negatives, even if they don’t expressly mention any
+lifetimes:
+
+>
+    // impl mentions T more than once, creating an implied lifetime dependence
+    impl<T> Trait<T> for T {}
+<
+
+The following impl is lifetime-independent, because even though it mentions
+lifetimes, implementation of the trait is not conditional over the
+lifetimes:
+
+>
+    impl<'a, 'b, T: Debug, U: Display> Trait<'a, T> for Type<'b, U> {}
+<
+
+Impls without generic parameters at all are also lifetime-independent, as
+long as they contain no 'static lifetimes.
+
+Builtin impls ~
+
+Builtin impls (like impl Debug for dyn Debug, or automatic implementations
+of Send and Sync) have various obscure rules and often are not fully
+generic. To simplify reasoning about what is allowed and what not, all
+builtin impls are rejected and will neither directly nor indirectly
+contribute to a Some result.
+
+Compile-time failures ~
+
+Determining whether T can be coerced to the dyn trait type U requires
+compiler trait resolution. In some cases, that resolution can exceed the
+recursion limit, and compilation will fail instead of this function
+returning None.
+
+The input type T must outlive the lifetime 'a on the dyn Trait + 'a. This is
+basically the same rule that forbids let x: &dyn Trait + 'static =
+&&some_local_variable; So if you see borrow check errors around try_as_dyn,
+think about whether a normal unsizing coercion would be possible at all if
+you were using concrete types or had bounds on the input type.
+
+Примеры ~
+
+Using try_as_dyn to use bytewise comparison instead of PartialEq for certain
+types, similar to the standard library’s optimization for slices:
+
+>
+    #![feature(try_as_dyn)]
+    
+    use core::any::try_as_dyn;
+    
+    /// Compares two objects for equality,
+    fn eq<T: PartialEq + ?Sized>(x: &T, y: &T) -> bool {
+        if try_as_dyn::<T, dyn BytewiseEq>(&x).is_some() {
+            // T implements BytewiseEq, so we cast the slices to u8 and compare their bytes
+            // instead of calling PartialEq on each individual element.
+            unsafe {
+                // SAFETY: x and y are valid for reads of size_of::<T>() bytes
+                // BytewiseEq trait guarantees we can interperet these bytes as u8's
+                // and compare them for equality
+                let x = &*core::ptr::slice_from_raw_parts(
+                    (&raw const *x).cast::<u8>(),
+                    core::mem::size_of_val(x),
+                );
+                let y = &*core::ptr::slice_from_raw_parts(
+                    (&raw const *y).cast::<u8>(),
+                    core::mem::size_of_val(y),
+                );
+    
+                x == y
+            }
+        } else {
+            // T does not implement BytewiseEq, or try_as_dyn returned a false negative.
+            // Fallback to PartialEq.
+            //
+            // BytewiseEq guarantees bytewise comparison and PartialEq will produce the same
+            // results, so our code behaves correctly if try_as_dyn produces false negatives.
+            x == y
+        }
+    }
+    
+    /// Marker trait for types that can be compared for equality
+    /// using a bytewise comparison (i.e. memcmp).
+    ///
+    /// Implementations must ensure the type contains no uninitialized bytes,
+    /// and that a bytewise comparison will produce the same result as PartialEq.
+    unsafe trait BytewiseEq {}
+    
+    unsafe impl BytewiseEq for u8 {}
+    unsafe impl BytewiseEq for u16 {}
+    unsafe impl BytewiseEq for u32 {}
+    
+    // u16 implements BytewiseEq, so eq::<u16> will use bytewise comparison
+    // (unless try_as_dyn returns a false negative)
+    assert!(eq(&5u16, &5u16));
+    
+    // f32 does not implement BytewiseEq, so eq::<f32> will use element-wise comparison
+    assert!(eq(&5f32, &5f32));
+<
+
+Using try_as_dyn for debugging:
+
+>
+    #![feature(try_as_dyn)]
+    
+    use core::any::{try_as_dyn, type_name};
+    use core::fmt::Debug;
+    
+    /// Prints a value of type T, attempting to use its Debug implementation with try_as_dyn.
+    fn debug_println<T: ?Sized>(x: &T) {
+        if let Some(debug) = try_as_dyn::<T, dyn Debug>(x) {
+            println!("{:?}", debug);
+        } else {
+            // T does not implement Debug, or try_as_dyn returned a false negative.
+            // Print the name of the type instead.
+            //
+            // We're not relying on this for correctness; it's just for debugging,
+            // so we can tolerate false negatives.
+            println!("<{}>", type_name::<T>());
+        }
+    }
+    
+    /// This type does not implement Debug.
+    struct NoDebug;
+    
+    // Prints "Hello, world!" unless try_as_dyn returns a false negative.
+    debug_println(&"Hello, world!");
+    
+    // Prints the name of the type, since it does not have a Debug implementation.
+    debug_println(&NoDebug);
+    
+    // The current implementation of try_as_dyn gives a false positive in this case!
+    debug_println(&"Hello, world!" as &dyn Debug);
+<
+
+============================================================================
+*rust-api-core::any::try_as_dyn_mut*
+core::any::try_as_dyn_mut
+
+>
+    pub const fn try_as_dyn_mut<'a, T: ?Sized + 'a, U: TryAsDynCompatible<'a> + ?Sized>(
+        t: &mut T,
+    ) -> Option<&mut U>
+<
+
+🔬This is a nightly-only experimental API. (try_as_dyn #144361)
+
+Returns Some(&mut U) if T can be coerced to the dyn trait type U. Otherwise,
+it returns None.
+
+See documentation of try_as_dyn for details about the behaviour and
+limitations.
+
+|rust-api-core::any::try_as_dyn|
+
+============================================================================
+*rust-api-core::any::type_name*
+core::any::type_name
+
+Возвращает название типа в виде струнного среза.
+
+>
+    pub fn type_name<T: ?Sized>() -> &'static str
+<
+
+Returns the name of a type as a string slice.
+
+Note ~
+
+This is intended for diagnostic use. The exact contents and format of the
+string returned are not specified, other than being a best-effort
+description of the type. For example, amongst the strings that
+type_name::<Option<String>>() might return are "Option<String>" and
+"std::option::Option<std::string::String>".
+
+The returned string must not be considered to be a unique identifier of a
+type as multiple types may map to the same type name. Similarly, there is no
+guarantee that all parts of a type will appear in the returned string. In
+addition, the output may change between versions of the compiler. For
+example, lifetime specifiers were omitted in some earlier versions.
+
+The current implementation uses the same infrastructure as compiler
+diagnostics and debuginfo, but this is not guaranteed.
+
+Примеры ~
+
+>
+    assert_eq!(
+        std::any::type_name::<Option<String>>(),
+        "core::option::Option<alloc::string::String>",
+    );
+<
+
+============================================================================
+*rust-api-core::any::type_name_of_val*
+core::any::type_name_of_val
+
+Возвращает имя типа заостренного значения в виде струнного среза.
+
+>
+    pub fn type_name_of_val<T: ?Sized>(_val: &T) -> &'static str
+<
+
+Returns the type name of the pointed-to value as a string slice.
+
+This is the same as type_name::<T>(), but can be used where the type of a
+variable is not easily available.
+
+Note ~
+
+Like type_name, this is intended for diagnostic use and the exact output is
+not guaranteed. It provides a best-effort description, but the output may
+change between versions of the compiler.
+
+|rust-api-core::any::type_name|
+
+In short: use this for debugging, avoid using the output to affect program
+behavior. More information is available at type_name.
+
+|rust-api-core::any::type_name|
+
+Additionally, this function does not resolve trait objects. This means that
+type_name_of_val(&7u32 as &dyn Debug) may return "dyn Debug", but will not
+return "u32" at this time.
+
+Примеры ~
+
+Prints the default integer and float types.
+
+>
+    use std::any::type_name_of_val;
+    
+    let s = "foo";
+    let x: i32 = 1;
+    let y: f32 = 1.0;
+    
+    assert!(type_name_of_val(&s).contains("str"));
+    assert!(type_name_of_val(&x).contains("i32"));
+    assert!(type_name_of_val(&y).contains("f32"));
+<
+
+============================================================================
+*rust-api-module-core::any*
+core::any
+
+Удобства для динамической типизации или отражения типа.
+
+Содержимое модуля ~
+
+Utilities for dynamic typing or type reflection.
+
+Any and TypeId ~
+
+Any itself can be used to get a TypeId, and has more features when used as a
+trait object. As &dyn Any (a borrowed trait object), it has the is and
+downcast_ref methods, to test if the contained value is of a given type, and
+to get a reference to the inner value as a type. As &mut dyn Any, there is
+also the downcast_mut method, for getting a mutable reference to the inner
+value. Box<dyn Any> adds the downcast method, which attempts to convert to a
+Box<T>. See the Box documentation for the full details.
+
+|rust-api-std::boxed::Box|
+
+Note that &dyn Any is limited to testing whether a value is of a specified
+concrete type, and cannot be used to test whether a type implements a trait.
+
+Smart pointers and dyn Any ~
+
+One piece of behavior to keep in mind when using Any as a trait object,
+especially with types like Box<dyn Any> or Arc<dyn Any>, is that simply
+calling .type_id() on the value will produce the TypeId of the container,
+not the underlying trait object. This can be avoided by converting the smart
+pointer into a &dyn Any instead, which will return the object’s TypeId. For
+example:
+
+>
+    use std::any::{Any, TypeId};
+    
+    let boxed: Box<dyn Any> = Box::new(3_i32);
+    
+    // You're more likely to want this:
+    let actual_id = (&*boxed).type_id();
+    // ... than this:
+    let boxed_id = boxed.type_id();
+    
+    assert_eq!(actual_id, TypeId::of::<i32>());
+    assert_eq!(boxed_id, TypeId::of::<Box<dyn Any>>());
+<
+
+Примеры ~
+
+Consider a situation where we want to log a value passed to a function. We
+know the value we’re working on implements Debug, but we don’t know its
+concrete type. We want to give special treatment to certain types: in this
+case printing out the length of String values prior to their value. We don’t
+know the concrete type of our value at compile time, so we need to use
+runtime reflection instead.
+
+>
+    use std::fmt::Debug;
+    use std::any::Any;
+    
+    // Logger function for any type that implements `Debug`.
+    fn log<T: Any + Debug>(value: &T) {
+        let value_any = value as &dyn Any;
+    
+        // Try to convert our value to a `String`. If successful, we want to
+        // output the `String`'s length as well as its value. If not, it's a
+        // different type: just print it out unadorned.
+        match value_any.downcast_ref::<String>() {
+            Some(as_string) => {
+                println!("String ({}): {}", as_string.len(), as_string);
+            }
+            None => {
+                println!("{value:?}");
+            }
+        }
+    }
+    
+    // This function wants to log its parameter out prior to doing work with it.
+    fn do_work<T: Any + Debug>(value: &T) {
+        log(value);
+        // ...do some other work
+    }
+    
+    fn main() {
+        let my_string = "Hello World".to_string();
+        do_work(&my_string);
+    
+        let my_i8: i8 = 100;
+        do_work(&my_i8);
+    }
+<
+
+Структуры ~
+
+|rust-api-core::any::TypeId|
+
+A TypeId represents a globally unique identifier for a type.
+
+Трейты ~
+
+|rust-api-core::any::Any|
+
+Отличие эмулировать динамическую типизацию.
+
+A trait to emulate dynamic typing.
+
+|rust-api-core::any::TryAsDynCompatible|
+
+Trait that is automatically implemented for all dyn Trait<'b, C> + 'a
+without assoc type bounds. The lifetime parameter should be the same that is
+used to constrain generic type parameters that are turned into the dyn trait
+constrained by TryAsDynCompatible.
+
+Функции ~
+
+|rust-api-core::any::type_name|
+
+Возвращает название типа в виде струнного среза.
+
+Returns the name of a type as a string slice.
+
+|rust-api-core::any::type_name_of_val|
+
+Возвращает имя типа заостренного значения в виде струнного среза.
+
+Returns the type name of the pointed-to value as a string slice.
+
+|rust-api-core::any::try_as_dyn|
+
+Returns Some(&U) if T can be coerced to the dyn trait type U. Otherwise, it
+returns None.
+
+|rust-api-core::any::try_as_dyn_mut|
+
+Returns Some(&mut U) if T can be coerced to the dyn trait type U. Otherwise,
+it returns None.
+
+============================================================================
+*rust-api-core::any::TypeId*
+core::any::TypeId
+
+`TypeId` представляет собой уникальный идентификатор для типа.
+
+Связанные элементы ~
+
+|rust-api-core::any::TypeId::of|  |rust-api-core::any::TypeId::array_len|
+|rust-api-core::any::TypeId::element_ty|
+|rust-api-core::any::TypeId::field|  |rust-api-core::any::TypeId::fields|
+|rust-api-core::any::TypeId::function_ptr|
+|rust-api-core::any::TypeId::generics|  |rust-api-core::any::TypeId::info|
+|rust-api-core::any::TypeId::is_signed|
+|rust-api-core::any::TypeId::non_exhaustive|
+|rust-api-core::any::TypeId::points_mutably|
+|rust-api-core::any::TypeId::points_to|  |rust-api-core::any::TypeId::size|
+|rust-api-core::any::TypeId::trait_info_of|
+|rust-api-core::any::TypeId::trait_info_of_trait_type_id|
+|rust-api-core::any::TypeId::variant|
+|rust-api-core::any::TypeId::variants|
+
+>
+    pub struct TypeId { /* private fields */ }
+<
+
+A TypeId represents a globally unique identifier for a type.
+
+Each TypeId is an opaque object which does not allow inspection of what’s
+inside but does allow basic operations such as cloning, comparison,
+printing, and showing.
+
+A TypeId is currently only available for types which ascribe to 'static, but
+this limitation may be removed in the future.
+
+While TypeId implements Hash, PartialOrd, and Ord, it is worth noting that
+the hashes and ordering will vary between Rust releases. Beware of relying
+on them inside of your code!
+
+Layout ~
+
+Like other Rust-representation types, TypeId’s size and layout are unstable.
+In particular, this means that you cannot rely on the size and layout of
+TypeId remaining the same between Rust releases; they are subject to change
+without prior notice between Rust releases.
+
+|rust-doc-reference-type-layout|
+
+Danger of Improper Variance ~
+
+You might think that subtyping is impossible between two static types, but
+this is false; there exists a static type with a static subtype. To wit,
+fn(&str), which is short for for<'any> fn(&'any str), and fn(&'static str),
+are two distinct, static types, and yet, fn(&str) is a subtype of
+fn(&'static str), since any value of type fn(&str) can be used where a value
+of type fn(&'static str) is needed.
+
+This means that abstractions around TypeId, despite its 'static bound on
+arguments, still need to worry about unnecessary and improper variance: it
+is advisable to strive for invariance first. The usability impact will be
+negligible, while the reduction in the risk of unsoundness will be most
+welcome.
+
+Примеры ~
+
+Suppose SubType is a subtype of SuperType, that is, a value of type SubType
+can be used wherever a value of type SuperType is expected. Suppose also
+that CoVar<T> is a generic type, which is covariant over T (like many other
+types, including PhantomData<T> and Vec<T>).
+
+Then, by covariance, CoVar<SubType> is a subtype of CoVar<SuperType>, that
+is, a value of type CoVar<SubType> can be used wherever a value of type
+CoVar<SuperType> is expected.
+
+Then if CoVar<SuperType> relies on TypeId::of::<SuperType>() to uphold any
+invariants, those invariants may be broken because a value of type
+CoVar<SuperType> can be created without going through any of its methods,
+like so:
+
+>
+    type SubType = fn(&());
+    type SuperType = fn(&'static ());
+    type CoVar<T> = Vec<T>; // imagine something more complicated
+    
+    let sub: CoVar<SubType> = CoVar::new();
+    // we have a `CoVar<SuperType>` instance without
+    // *ever* having called `CoVar::<SuperType>::new()`!
+    let fake_super: CoVar<SuperType> = sub;
+<
+
+The following is an example program that tries to use TypeId::of to
+implement a generic type Unique<T> that guarantees unique instances for each
+Unique<T>, that is, for each type T there can be at most one value of type
+Unique<T> at any time.
+
+>
+    mod unique {
+        use std::any::TypeId;
+        use std::collections::BTreeSet;
+        use std::marker::PhantomData;
+        use std::sync::Mutex;
+    
+        static ID_SET: Mutex<BTreeSet<TypeId>> = Mutex::new(BTreeSet::new());
+    
+        // TypeId has only covariant uses, which makes Unique covariant over TypeAsId 🚨
+        #[derive(Debug, PartialEq)]
+        pub struct Unique<TypeAsId: 'static>(
+            // private field prevents creation without `new` outside this module
+            PhantomData<TypeAsId>,
+        );
+    
+        impl<TypeAsId: 'static> Unique<TypeAsId> {
+            pub fn new() -> Option<Self> {
+                let mut set = ID_SET.lock().unwrap();
+                (set.insert(TypeId::of::<TypeAsId>())).then(|| Self(PhantomData))
+            }
+        }
+    
+        impl<TypeAsId: 'static> Drop for Unique<TypeAsId> {
+            fn drop(&mut self) {
+                let mut set = ID_SET.lock().unwrap();
+                (!set.remove(&TypeId::of::<TypeAsId>())).then(|| panic!("duplicity detected"));
+            }
+        }
+    }
+    
+    use unique::Unique;
+    
+    // `OtherRing` is a subtype of `TheOneRing`. Both are 'static, and thus have a TypeId.
+    type TheOneRing = fn(&'static ());
+    type OtherRing = fn(&());
+    
+    fn main() {
+        let the_one_ring: Unique<TheOneRing> = Unique::new().unwrap();
+        assert_eq!(Unique::<TheOneRing>::new(), None);
+    
+        let other_ring: Unique<OtherRing> = Unique::new().unwrap();
+        // Use that `Unique<OtherRing>` is a subtype of `Unique<TheOneRing>` 🚨
+        let fake_one_ring: Unique<TheOneRing> = other_ring;
+        assert_eq!(fake_one_ring, the_one_ring);
+    
+        std::mem::forget(fake_one_ring);
+    }
+<
+
+Реализации ~
+
+impl TypeId ~
+
+*rust-api-core::any::TypeId::info*
+pub const fn info(self) -> Type ~
+
+ ⁇  Это ночной эксперимент API. (type_info # 146922)
+
+🔬This is a nightly-only experimental API. (type_info #146922)
+
+Compute the type information of a concrete type. It can only be called at
+compile time.
+
+impl TypeId ~
+
+*rust-api-core::any::TypeId::is_signed*
+pub const fn is_signed(self) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (type_info # 146922)
+
+🔬This is a nightly-only experimental API. (type_info #146922)
+
+Returns true if the type represented by this TypeId is an signed integer.
+
+For everything else this returns false.
+
+Примеры ~
+
+>
+    #![feature(type_info)]
+    use std::any::TypeId;
+    
+    assert_eq!(const { TypeId::of::<i32>().is_signed() }, true);
+    assert_eq!(const { TypeId::of::<u8>().is_signed() }, false);
+    assert_eq!(const { TypeId::of::<bool>().is_signed() }, false);
+<
+
+*rust-api-core::any::TypeId::element_ty*
+pub const fn element_ty(self) -> Option<TypeId> ~
+
+ ⁇  Это ночной эксперимент API. (type_info # 146922)
+
+🔬This is a nightly-only experimental API. (type_info #146922)
+
+When called on a TypeId representing an array or slice this returns the type
+of each element otherwise this returns None.
+
+Примеры ~
+
+>
+    #![feature(type_info)]
+    use std::any::TypeId;
+    
+    assert_eq!(const { TypeId::of::<[u32; 16]>().element_ty() }, Some(TypeId::of::<u32>()));
+    assert_eq!(const { TypeId::of::<u8>().element_ty() }, None); // not an array or slice
+<
+
+*rust-api-core::any::TypeId::array_len*
+pub const fn array_len(self) -> usize ~
+
+ ⁇  Это ночной эксперимент API. (type_info # 146922)
+
+🔬This is a nightly-only experimental API. (type_info #146922)
+
+When called on a TypeId representing an array this returns the length of the
+array in all other cases this returns zero.
+
+Примеры ~
+
+>
+    #![feature(type_info)]
+    use std::any::TypeId;
+    
+    assert_eq!(const { TypeId::of::<[u32; 16]>().array_len() }, 16);
+    assert_eq!(const { TypeId::of::<u8>().array_len() }, 0); // not an array
+<
+
+*rust-api-core::any::TypeId::size*
+pub const fn size(self) -> Option<usize> ~
+
+ ⁇  Это ночной эксперимент API. (type_info # 146922)
+
+🔬This is a nightly-only experimental API. (type_info #146922)
+
+Returns the size of the type represented by this TypeId. None if it is
+unsized.
+
+Примеры ~
+
+>
+    #![feature(type_info)]
+    use std::any::TypeId;
+    
+    assert_eq!(const { TypeId::of::<u32>().size() }, Some(4));
+    assert_eq!(const { TypeId::of::<[u8; 16]>().size() }, Some(16));
+<
+
+*rust-api-core::any::TypeId::variants*
+pub const fn variants(self) -> usize ~
+
+ ⁇  Это ночной эксперимент API. (type_info # 146922)
+
+🔬This is a nightly-only experimental API. (type_info #146922)
+
+Returns the number of variants of the type represented by this TypeId.
+
+For enums, this is the number of variants. For structs and unions, this is
+always 1.
+
+>
+    #![feature(type_info)]
+    use std::any::TypeId;
+    
+    assert_eq!(const { TypeId::of::<Option<()>>().variants() }, 2);
+    
+    struct Unit;
+    struct Point {
+        x: u32,
+        y: u32,
+    }
+    assert_eq!(const { TypeId::of::<Unit>().variants() }, 1);
+    assert_eq!(const { TypeId::of::<Point>().variants() }, 1);
+    assert_eq!(const { TypeId::of::<(f32, f32)>().variants() }, 1);
+<
+
+*rust-api-core::any::TypeId::variant*
+pub const fn variant(self, variant_index: usize) -> VariantId ~
+
+ ⁇  Это ночной эксперимент API. (type_info # 146922)
+
+🔬This is a nightly-only experimental API. (type_info #146922)
+
+Returns the variant representing type at the given index of the type
+represented by this TypeId. Use it to get the name of an enum variant or
+check whether it is non_exhaustive.
+
+>
+    #![feature(type_info)]
+    use std::any::TypeId;
+    
+    enum Enum {
+        Unit,
+        Tuple(u32, u64),
+        #[non_exhaustive]
+        Struct { x: u32, y: u32, z: String },
+    }
+    assert_eq!(const { TypeId::of::<Enum>().variant(1).name() }, "Tuple");
+    assert_eq!(const { TypeId::of::<Enum>().variant(2).name() }, "Struct");
+    
+    assert_eq!(const { TypeId::of::<Enum>().variant(1).non_exhaustive() }, false);
+    assert_eq!(const { TypeId::of::<Enum>().variant(2).non_exhaustive() }, true);
+<
+
+The variant index refer to the source order index of a variant in a type.
+
+Variant indexes are always 0..variant_count, regardless of any custom
+discriminants that may have been defined.
+
+>
+    enum Enum {
+        Foo,  // variant index == 0
+        Bar,  // variant index == 1
+    }
+<
+
+Calling variant on the TypeId for a struct will be treated as a compile-time
+error. The same is true for out-of-bounds indexing on an enum.
+
+ⓘ
+
+>
+    const {
+        _ = TypeId::of::<Point>().variant(0); // error: cannot get the variant of a struct
+        _ = TypeId::of::<Enum>().variant(10); // error: indexing out of bounds: the len is 3 but the index is 10
+    }
+<
+
+*rust-api-core::any::TypeId::fields*
+pub const fn fields(self, variant_index: usize) -> usize ~
+
+ ⁇  Это ночной эксперимент API. (type_info # 146922)
+
+🔬This is a nightly-only experimental API. (type_info #146922)
+
+Returns the number of fields at the given variant_index of the type
+represented by this TypeId.
+
+>
+    #![feature(type_info)]
+    use std::any::TypeId;
+    
+    assert_eq!(const { TypeId::of::<u32>().fields(0) }, 0);
+    
+    struct Point {
+        x: u32,
+        y: u32,
+    }
+    assert_eq!(const { TypeId::of::<Point>().fields(0) }, 2);
+    
+    enum Enum {
+        Unit,
+        Tuple(u32, u64),
+        Struct { x: u32, y: u32, z: String },
+    }
+    assert_eq!(const { TypeId::of::<Enum>().fields(0) }, 0);
+    assert_eq!(const { TypeId::of::<Enum>().fields(1) }, 2);
+    assert_eq!(const { TypeId::of::<Enum>().fields(2) }, 3);
+<
+
+The variant index refers to the source order index of a variant in a type.
+
+For enums, these are always 0..variant_count, regardless of any custom
+discriminants that may have been defined. structs, tuples, and unionss are
+considered to have a single variant with variant index zero.
+
+>
+    enum Number {
+        Seven = 7, // variant index == 0
+        Six = 6,   // variant index == 1
+    }
+<
+
+Out-of-bounds indexing will be treated as a compile-time error.
+
+ⓘ
+
+>
+    const {
+        _ = TypeId::of::<Point>().fields(10); // error: indexing out of bounds: the len is 2 but the index is 10
+        _ = TypeId::of::<Enum>().fields(10); // error: indexing out of bounds: the len is 3 but the index is 10
+    }
+<
+
+*rust-api-core::any::TypeId::field*
+pub const fn field(self, variant_index: usize, field_index: usize) -> FieldId ~
+
+ ⁇  Это ночной эксперимент API. (type_info # 146922)
+
+🔬This is a nightly-only experimental API. (type_info #146922)
+
+Returns the field representing type at the given index of the type
+represented by this TypeId.
+
+>
+    #![feature(type_info)]
+    use std::any::TypeId;
+    
+    struct Point {
+        x: u32,
+        y: u32,
+    }
+    assert_eq!(const { TypeId::of::<Point>().field(0, 0).type_id() }, TypeId::of::<u32>());
+    assert_eq!(const { TypeId::of::<Point>().field(0, 1).type_id() }, TypeId::of::<u32>());
+    
+    enum Enum {
+        Unit,
+        Tuple(u32, u64),
+        Struct { x: u32, y: u32, z: String },
+    }
+    assert_eq!(const { TypeId::of::<Enum>().field(1, 0).type_id() }, TypeId::of::<u32>());
+    assert_eq!(const { TypeId::of::<Enum>().field(2, 2).type_id() }, TypeId::of::<String>());
+<
+
+The variant index and field index refer to the source order index of a
+variant in a type and the source order index of a field in a variant,
+respectively.
+
+For enums, variant indexes are always 0..variant_count, regardless of any
+custom discriminants that may have been defined. structs, tuples, and
+unionss are considered to have a single variant with variant index zero.
+
+As for field indexes, they may not be the same as the layout order for
+repr(Rust) types, but they are for repr(C) types.
+
+>
+    enum Enum {
+        Foo,  // variant index == 0
+        Bar { // variant index == 1
+            a: (), // field index == 0 in `Bar`
+            b: (), // field index == 1 in `Bar`
+        }
+    }
+<
+
+Out-of-bounds indexing will be treated as a compile-time error.
+
+ⓘ
+
+>
+    const {
+        _ = TypeId::of::<Point>().field(0, 10); // error: indexing out of bounds: the len is 2 but the index is 10
+        _ = TypeId::of::<Enum>().field(2, 10); // error: indexing out of bounds: the len is 3 but the index is 10
+    }
+<
+
+*rust-api-core::any::TypeId::non_exhaustive*
+pub const fn non_exhaustive(self) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (type_info # 146922)
+
+🔬This is a nightly-only experimental API. (type_info #146922)
+
+Returns whether a type is marked with #[non_exhaustive]. Returns false for
+everything but adts.
+
+*rust-api-core::any::TypeId::generics*
+pub const fn generics(self) -> &'static [Generic] ~
+
+ ⁇  Это ночной эксперимент API. (type_info # 146922)
+
+🔬This is a nightly-only experimental API. (type_info #146922)
+
+Returns a list of generic parameters of the type. Returns an empty slice for
+everything that doesn’t have generics.
+
+*rust-api-core::any::TypeId::points_to*
+pub const fn points_to(self) -> Option<TypeId> ~
+
+ ⁇  Это ночной эксперимент API. (type_info # 146922)
+
+🔬This is a nightly-only experimental API. (type_info #146922)
+
+Given a TypeId that represents a pointer this returns the TypeId which that
+pointer points to. When called on anything else this returns None.
+
+>
+    #![feature(type_info)]
+    use std::any::TypeId;
+    
+    assert_eq!(
+        const { TypeId::of::<&i32>().points_to() },
+        const { Some(TypeId::of::<i32>()) },
+    );
+    
+    assert_eq!(
+        const { TypeId::of::<*const i32>().points_to() },
+        const { Some(TypeId::of::<i32>()) },
+    );
+<
+
+*rust-api-core::any::TypeId::points_mutably*
+pub const fn points_mutably(self) -> bool ~
+
+ ⁇  Это ночной эксперимент API. (type_info # 146922)
+
+🔬This is a nightly-only experimental API. (type_info #146922)
+
+Given a TypeId that represents a pointer returns whether that pointer is
+mutable. When called on anything else this returns false.
+
+>
+    #![feature(type_info)]
+    use std::any::TypeId;
+    
+    assert!(const { TypeId::of::<&mut i32>().points_mutably() });
+    assert!(const { !TypeId::of::<&i32>().points_mutably() });
+    
+    assert!(!const { TypeId::of::<*const i32>().points_mutably() });
+    assert!(const { TypeId::of::<*mut i32>().points_mutably() });
+<
+
+*rust-api-core::any::TypeId::function_ptr*
+pub const fn function_ptr(self) -> Option<FnPtr> ~
+
+ ⁇  Это ночной эксперимент API. (type_info # 146922)
+
+🔬This is a nightly-only experimental API. (type_info #146922)
+
+Given a TypeId that represents a function pointer returns an FnPtr. When
+called on something else this returns None.
+
+|rust-api-core::mem::type_info::FnPtr|
+
+>
+    #![feature(type_info)]
+    use std::any::TypeId;
+    use std::mem::type_info::{Abi, FnPtr};
+    
+    const F: FnPtr = TypeId::of::<fn(u8, u16) -> usize>()
+        .function_ptr()
+        .expect("TypeId of a function ptr");
+    
+    assert!(F.inputs() == [TypeId::of::<u8>(), TypeId::of::<u16>()]);
+    assert!(F.output() == TypeId::of::<usize>());
+    assert!(F.abi() == Abi::default());
+<
+
+>
+    #![feature(type_info)]
+    const F: FnPtr = TypeId::of::<unsafe fn()>()
+        .function_ptr()
+        .expect("TypeId of a function ptr");
+    
+    assert!(F.inputs() == []);
+    assert!(F.output() == TypeId::of::<()>());
+    assert!(F.abi() == Abi::default());
+<
+
+impl TypeId ~
+
+*rust-api-core::any::TypeId::of*
+1.0.0 (const: 1.91.0)
+
+pub const fn of<T: ?Sized + 'static>() -> TypeId ~
+
+Возвращает TypeId параметра общего типа.
+
+Returns the TypeId of the generic type parameter.
+
+Примеры ~
+
+>
+    use std::any::{Any, TypeId};
+    
+    fn is_string<T: ?Sized + Any>(_s: &T) -> bool {
+        TypeId::of::<String>() == TypeId::of::<T>()
+    }
+    
+    assert_eq!(is_string(&0), false);
+    assert_eq!(is_string(&"cookie monster".to_string()), true);
+<
+
+*rust-api-core::any::TypeId::trait_info_of*
+pub const fn trait_info_of<'a, T: TryAsDynCompatible<'a> + ?Sized>( self, ) -> Option<TraitImpl<T>> ~
+
+ ⁇  Это ночной эксперимент API. (type_info # 146922)
+
+🔬This is a nightly-only experimental API. (type_info #146922)
+
+Checks if the TypeId implements the trait. If it does it returns TraitImpl
+which can be used to build a fat pointer. It can only be called at compile
+time. self must be the TypeId of a sized type or None will be returned.
+
+|rust-api-core::mem::type_info::TraitImpl|
+
+Примеры ~
+
+>
+    #![feature(type_info)]
+    use std::any::{TypeId};
+    
+    pub trait Blah {}
+    impl Blah for u8 {}
+    
+    assert!(const { TypeId::of::<u8>().trait_info_of::<dyn Blah>() }.is_some());
+    assert!(const { TypeId::of::<u16>().trait_info_of::<dyn Blah>() }.is_none());
+<
+
+*rust-api-core::any::TypeId::trait_info_of_trait_type_id*
+pub const fn trait_info_of_trait_type_id( self, trait_represented_by_type_id: TypeId, ) -> Option<TraitImpl<*const ()>> ~
+
+ ⁇  Это ночной эксперимент API. (type_info # 146922)
+
+🔬This is a nightly-only experimental API. (type_info #146922)
+
+Checks if the TypeId implements the trait of trait_represented_by_type_id.
+If it does it returns TraitImpl which can be used to build a fat pointer. It
+can only be called at compile time. self must be the TypeId of a sized type
+or None will be returned.
+
+|rust-api-core::mem::type_info::TraitImpl|
+
+Примеры ~
+
+>
+    #![feature(type_info)]
+    use std::any::{TypeId};
+    
+    pub trait Blah {}
+    impl Blah for u8 {}
+    
+    assert!(const { TypeId::of::<u8>().trait_info_of_trait_type_id(TypeId::of::<dyn Blah>()) }.is_some());
+    assert!(const { TypeId::of::<u16>().trait_info_of_trait_type_id(TypeId::of::<dyn Blah>()) }.is_none());
+<
+
+Реализации трейтов ~
+
+1.0.0 (const: unstable)
+
+impl Clone for TypeId ~
+
+*rust-api-core::any::TypeId::clone*
+fn clone(&self) -> Self ~
+
+Read more
+
+*rust-api-core::any::TypeId::clone_from*
+1.0.0 (const: unstable)
+
+fn clone_from(&mut self, source: &Self)where Self:, ~
+
+source
+
+Read more
+
+1.0.0
+
+impl Copy for TypeId ~
+
+1.0.0
+
+impl Debug for TypeId ~
+
+*rust-api-core::any::TypeId::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error> ~
+
+Read more
+
+1.0.0 (const: unstable)
+
+impl Eq for TypeId ~
+
+1.0.0
+
+impl Hash for TypeId ~
+
+*rust-api-core::any::TypeId::hash*
+fn hash<H: Hasher>(&self, state: &mut H) ~
+
+Hasher
+
+Read more
+
+*rust-api-core::any::TypeId::hash_slice*
+1.3.0
+
+fn hash_slice<H: Hasher>(data: &[Self], state: &mut H)where Self: Sized, ~
+
+Hasher
+
+Read more
+
+1.0.0
+
+impl Ord for TypeId ~
+
+*rust-api-core::any::TypeId::cmp*
+fn cmp(&self, other: &Self) -> Ordering ~
+
+Ordering
+
+self
+
+other
+
+Read more
+
+*rust-api-core::any::TypeId::max*
+1.21.0 (const: unstable)
+
+fn max(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::any::TypeId::min*
+1.21.0 (const: unstable)
+
+fn min(self, other: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::any::TypeId::clamp*
+1.50.0 (const: unstable)
+
+fn clamp(self, min: Self, max: Self) -> Selfwhere Self: Sized, ~
+
+Read more
+
+*rust-api-core::any::TypeId::clamp_to*
+fn clamp_to<R>(self, range: R) -> Selfwhere Self: Sized, R: ClampBounds<Self>, ~
+
+ ⁇  Это ночной эксперимент API. (зажим_to # 147781)
+
+🔬This is a nightly-only experimental API. (clamp_to #147781)
+
+Read more
+
+1.0.0 (const: unstable)
+
+impl PartialEq for TypeId ~
+
+*rust-api-core::any::TypeId::eq*
+fn eq(&self, other: &Self) -> bool ~
+
+==
+
+Read more
+
+*rust-api-core::any::TypeId::ne*
+1.0.0 (const: unstable)
+
+fn ne(&self, other: &Rhs) -> bool ~
+
+!=
+
+Read more
+
+1.0.0
+
+impl PartialOrd for TypeId ~
+
+*rust-api-core::any::TypeId::partial_cmp*
+fn partial_cmp(&self, other: &Self) -> Option<Ordering> ~
+
+self
+
+other
+
+Read more
+
+*rust-api-core::any::TypeId::lt*
+1.0.0 (const: unstable)
+
+fn lt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<
+
+Read more
+
+*rust-api-core::any::TypeId::le*
+1.0.0 (const: unstable)
+
+fn le(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+<=
+
+Read more
+
+*rust-api-core::any::TypeId::gt*
+1.0.0 (const: unstable)
+
+fn gt(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>
+
+Read more
+
+*rust-api-core::any::TypeId::ge*
+1.0.0 (const: unstable)
+
+fn ge(&self, other: &Rhs) -> bool ~
+
+self
+
+other
+
+>=
+
+Read more
+
+1.0.0
+
+impl Send for TypeId ~
+
+1.0.0
+
+impl Sync for TypeId ~
+
+============================================================================
+*rust-api-core::any::Any*
+core::any::Any
+
+Отличие эмулировать динамическую типизацию.
+
+Связанные элементы ~
+
+|rust-api-core::any::Any::type_id|  |rust-api-core::any::Any::downcast_mut|
+|rust-api-core::any::Any::downcast_ref|
+|rust-api-core::any::Any::downcast_unchecked_mut|
+|rust-api-core::any::Any::downcast_unchecked_ref|
+|rust-api-core::any::Any::is|
+
+>
+    pub trait Any: 'static {
+        // Required method
+        fn type_id(&self) -> TypeId;
+    }
+<
+
+A trait to emulate dynamic typing.
+
+Most types implement Any. However, any type which contains a non-'static
+reference does not. See the module-level documentation for more details.
+
+|rust-api-module-core::any|
+
+Обязательные методы ~
+
+*rust-api-core::any::Any::type_id*
+1.34.0
+
+fn type_id(&self) -> TypeId ~
+
+Получает TypeId от self.
+
+Gets the TypeId of self.
+
+If called on a dyn Any trait object (or a trait object of a subtrait of
+Any), this returns the TypeId of the underlying concrete type, not that of
+dyn Any itself.
+
+Примеры ~
+
+>
+    use std::any::{Any, TypeId};
+    
+    fn is_string(s: &dyn Any) -> bool {
+        TypeId::of::<String>() == s.type_id()
+    }
+    
+    assert_eq!(is_string(&0), false);
+    assert_eq!(is_string(&"cookie monster".to_string()), true);
+<
+
+Реализации ~
+
+impl dyn Any ~
+
+*rust-api-core::any::Any::is*
+1.0.0
+
+pub fn is<T: Any>(&self) -> bool ~
+
+Возвращает true, если внутренний тип совпадает с T.
+
+Returns true if the inner type is the same as T.
+
+Примеры ~
+
+>
+    use std::any::Any;
+    
+    fn is_string(s: &dyn Any) {
+        if s.is::<String>() {
+            println!("It's a string!");
+        } else {
+            println!("Not a string...");
+        }
+    }
+    
+    is_string(&0);
+    is_string(&"cookie monster".to_string());
+<
+
+*rust-api-core::any::Any::downcast_ref*
+1.0.0
+
+pub fn downcast_ref<T: Any>(&self) -> Option<&T> ~
+
+Возвращает некоторую ссылку на внутреннее значение, если оно относится к
+типу T, или None, если оно не относится.
+
+Returns some reference to the inner value if it is of type T, or None if it
+isn’t.
+
+Примеры ~
+
+>
+    use std::any::Any;
+    
+    fn print_if_string(s: &dyn Any) {
+        if let Some(string) = s.downcast_ref::<String>() {
+            println!("It's a string({}): '{}'", string.len(), string);
+        } else {
+            println!("Not a string...");
+        }
+    }
+    
+    print_if_string(&0);
+    print_if_string(&"cookie monster".to_string());
+<
+
+*rust-api-core::any::Any::downcast_mut*
+1.0.0
+
+pub fn downcast_mut<T: Any>(&mut self) -> Option<&mut T> ~
+
+Возвращает некоторую изменчивую ссылку на внутреннее значение, если оно
+относится к типу T, или None, если оно не относится.
+
+Returns some mutable reference to the inner value if it is of type T, or
+None if it isn’t.
+
+Примеры ~
+
+>
+    use std::any::Any;
+    
+    fn modify_if_u32(s: &mut dyn Any) {
+        if let Some(num) = s.downcast_mut::<u32>() {
+            *num = 42;
+        }
+    }
+    
+    let mut x = 10u32;
+    let mut s = "starlord".to_string();
+    
+    modify_if_u32(&mut x);
+    modify_if_u32(&mut s);
+    
+    assert_eq!(x, 42);
+    assert_eq!(&s, "starlord");
+<
+
+*rust-api-core::any::Any::downcast_unchecked_ref*
+pub unsafe fn downcast_unchecked_ref<T: Any>(&self) -> &T ~
+
+ ⁇  Это ночной эксперимент API. (downcast_unchecked # 90850)
+
+🔬This is a nightly-only experimental API. (downcast_unchecked #90850)
+
+Returns a reference to the inner value as type dyn T.
+
+Примеры ~
+
+>
+    #![feature(downcast_unchecked)]
+    
+    use std::any::Any;
+    
+    let x: Box<dyn Any> = Box::new(1_usize);
+    
+    unsafe {
+        assert_eq!(*x.downcast_unchecked_ref::<usize>(), 1);
+    }
+<
+
+Условия безопасности ~
+
+The contained value must be of type T. Calling this method with the
+incorrect type is undefined behavior.
+
+*rust-api-core::any::Any::downcast_unchecked_mut*
+pub unsafe fn downcast_unchecked_mut<T: Any>(&mut self) -> &mut T ~
+
+ ⁇  Это ночной эксперимент API. (downcast_unchecked # 90850)
+
+🔬This is a nightly-only experimental API. (downcast_unchecked #90850)
+
+Returns a mutable reference to the inner value as type dyn T.
+
+Примеры ~
+
+>
+    #![feature(downcast_unchecked)]
+    
+    use std::any::Any;
+    
+    let mut x: Box<dyn Any> = Box::new(1_usize);
+    
+    unsafe {
+        *x.downcast_unchecked_mut::<usize>() += 1;
+    }
+    
+    assert_eq!(*x.downcast_ref::<usize>().unwrap(), 2);
+<
+
+Условия безопасности ~
+
+The contained value must be of type T. Calling this method with the
+incorrect type is undefined behavior.
+
+impl dyn Any + Send ~
+
+1.0.0
+
+pub fn is<T: Any>(&self) -> bool ~
+
+Forwards to the method defined on the type dyn Any.
+
+Примеры ~
+
+>
+    use std::any::Any;
+    
+    fn is_string(s: &(dyn Any + Send)) {
+        if s.is::<String>() {
+            println!("It's a string!");
+        } else {
+            println!("Not a string...");
+        }
+    }
+    
+    is_string(&0);
+    is_string(&"cookie monster".to_string());
+<
+
+1.0.0
+
+pub fn downcast_ref<T: Any>(&self) -> Option<&T> ~
+
+Forwards to the method defined on the type dyn Any.
+
+Примеры ~
+
+>
+    use std::any::Any;
+    
+    fn print_if_string(s: &(dyn Any + Send)) {
+        if let Some(string) = s.downcast_ref::<String>() {
+            println!("It's a string({}): '{}'", string.len(), string);
+        } else {
+            println!("Not a string...");
+        }
+    }
+    
+    print_if_string(&0);
+    print_if_string(&"cookie monster".to_string());
+<
+
+1.0.0
+
+pub fn downcast_mut<T: Any>(&mut self) -> Option<&mut T> ~
+
+Forwards to the method defined on the type dyn Any.
+
+Примеры ~
+
+>
+    use std::any::Any;
+    
+    fn modify_if_u32(s: &mut (dyn Any + Send)) {
+        if let Some(num) = s.downcast_mut::<u32>() {
+            *num = 42;
+        }
+    }
+    
+    let mut x = 10u32;
+    let mut s = "starlord".to_string();
+    
+    modify_if_u32(&mut x);
+    modify_if_u32(&mut s);
+    
+    assert_eq!(x, 42);
+    assert_eq!(&s, "starlord");
+<
+
+pub unsafe fn downcast_unchecked_ref<T: Any>(&self) -> &T ~
+
+ ⁇  Это ночной эксперимент API. (downcast_unchecked # 90850)
+
+🔬This is a nightly-only experimental API. (downcast_unchecked #90850)
+
+Forwards to the method defined on the type dyn Any.
+
+Примеры ~
+
+>
+    #![feature(downcast_unchecked)]
+    
+    use std::any::Any;
+    
+    let x: Box<dyn Any> = Box::new(1_usize);
+    
+    unsafe {
+        assert_eq!(*x.downcast_unchecked_ref::<usize>(), 1);
+    }
+<
+
+Условия безопасности ~
+
+The contained value must be of type T. Calling this method with the
+incorrect type is undefined behavior.
+
+pub unsafe fn downcast_unchecked_mut<T: Any>(&mut self) -> &mut T ~
+
+ ⁇  Это ночной эксперимент API. (downcast_unchecked # 90850)
+
+🔬This is a nightly-only experimental API. (downcast_unchecked #90850)
+
+Forwards to the method defined on the type dyn Any.
+
+Примеры ~
+
+>
+    #![feature(downcast_unchecked)]
+    
+    use std::any::Any;
+    
+    let mut x: Box<dyn Any> = Box::new(1_usize);
+    
+    unsafe {
+        *x.downcast_unchecked_mut::<usize>() += 1;
+    }
+    
+    assert_eq!(*x.downcast_ref::<usize>().unwrap(), 2);
+<
+
+Условия безопасности ~
+
+The contained value must be of type T. Calling this method with the
+incorrect type is undefined behavior.
+
+impl dyn Any + Send + Sync ~
+
+1.28.0
+
+pub fn is<T: Any>(&self) -> bool ~
+
+Forwards to the method defined on the type Any.
+
+Примеры ~
+
+>
+    use std::any::Any;
+    
+    fn is_string(s: &(dyn Any + Send + Sync)) {
+        if s.is::<String>() {
+            println!("It's a string!");
+        } else {
+            println!("Not a string...");
+        }
+    }
+    
+    is_string(&0);
+    is_string(&"cookie monster".to_string());
+<
+
+1.28.0
+
+pub fn downcast_ref<T: Any>(&self) -> Option<&T> ~
+
+Forwards to the method defined on the type Any.
+
+Примеры ~
+
+>
+    use std::any::Any;
+    
+    fn print_if_string(s: &(dyn Any + Send + Sync)) {
+        if let Some(string) = s.downcast_ref::<String>() {
+            println!("It's a string({}): '{}'", string.len(), string);
+        } else {
+            println!("Not a string...");
+        }
+    }
+    
+    print_if_string(&0);
+    print_if_string(&"cookie monster".to_string());
+<
+
+1.28.0
+
+pub fn downcast_mut<T: Any>(&mut self) -> Option<&mut T> ~
+
+Forwards to the method defined on the type Any.
+
+Примеры ~
+
+>
+    use std::any::Any;
+    
+    fn modify_if_u32(s: &mut (dyn Any + Send + Sync)) {
+        if let Some(num) = s.downcast_mut::<u32>() {
+            *num = 42;
+        }
+    }
+    
+    let mut x = 10u32;
+    let mut s = "starlord".to_string();
+    
+    modify_if_u32(&mut x);
+    modify_if_u32(&mut s);
+    
+    assert_eq!(x, 42);
+    assert_eq!(&s, "starlord");
+<
+
+pub unsafe fn downcast_unchecked_ref<T: Any>(&self) -> &T ~
+
+ ⁇  Это ночной эксперимент API. (downcast_unchecked # 90850)
+
+🔬This is a nightly-only experimental API. (downcast_unchecked #90850)
+
+Forwards to the method defined on the type Any.
+
+Примеры ~
+
+>
+    #![feature(downcast_unchecked)]
+    
+    use std::any::Any;
+    
+    let x: Box<dyn Any> = Box::new(1_usize);
+    
+    unsafe {
+        assert_eq!(*x.downcast_unchecked_ref::<usize>(), 1);
+    }
+<
+
+Условия безопасности ~
+
+The contained value must be of type T. Calling this method with the
+incorrect type is undefined behavior.
+
+pub unsafe fn downcast_unchecked_mut<T: Any>(&mut self) -> &mut T ~
+
+ ⁇  Это ночной эксперимент API. (downcast_unchecked # 90850)
+
+🔬This is a nightly-only experimental API. (downcast_unchecked #90850)
+
+Forwards to the method defined on the type Any.
+
+Примеры ~
+
+>
+    #![feature(downcast_unchecked)]
+    
+    use std::any::Any;
+    
+    let mut x: Box<dyn Any> = Box::new(1_usize);
+    
+    unsafe {
+        *x.downcast_unchecked_mut::<usize>() += 1;
+    }
+    
+    assert_eq!(*x.downcast_ref::<usize>().unwrap(), 2);
+<
+
+Условия безопасности ~
+
+The contained value must be of type T. Calling this method with the
+incorrect type is undefined behavior.
+
+Реализации трейтов ~
+
+1.0.0
+
+impl Debug for dyn Any ~
+
+*rust-api-core::any::Any::fmt*
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.0.0
+
+impl Debug for dyn Any + Send ~
+
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+1.28.0
+
+impl Debug for dyn Any + Send + Sync ~
+
+fn fmt(&self, f: &mut Formatter<'_>) -> Result ~
+
+Read more
+
+Dyn Compatibility ~
+
+This trait is dyn compatible.In older versions of Rust, dyn compatibility
+was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+============================================================================
+*rust-api-core::any::TryAsDynCompatible*
+core::any::TryAsDynCompatible
+
+Характер, который автоматически реализуется для всех `dyn Trait<'b, C> + 'a`
+без границ типа Assoc.Параметр жизни должен быть тем же, что используется
+для ограничения общих параметров типа, которые превращаются в динамичный
+признак, ограниченный `TryAsDynCompatible`.
+
+>
+    pub trait TryAsDynCompatible<'a>: Pointee<Metadata = DynMetadata<Self>> { }
+<
+
+🔬This is a nightly-only experimental API. (try_as_dyn #144361)
+
+Trait that is automatically implemented for all dyn Trait<'b, C> + 'a
+without assoc type bounds. The lifetime parameter should be the same that is
+used to constrain generic type parameters that are turned into the dyn trait
+constrained by TryAsDynCompatible.
+
+This is required for try_as_dyn to be able to soundly convert non-static
+types to dyn Trait.
+
+Note: these requirements are sufficient for soundness, but it is unclear if
+they are all necessary. We may be able to lift some requirements in favor of
+more precise ones.
+
+Dyn Compatibility ~
+
+This trait is not dyn compatible.In older versions of Rust, dyn
+compatibility was called "object safety".
+
+|rust-doc-reference-items-traits|
+
+vim:tw=78:ft=help:norl:

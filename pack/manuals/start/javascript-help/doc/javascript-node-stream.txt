@@ -1,0 +1,949 @@
+*javascript-api-module-node:stream*
+Node.js 26.13.0 · stream
+
+Документация Node.js. © OpenJS Foundation и авторы Node.js.
+
+|javascript-node-index|  |javascript-help|
+
+Поток — это абстрактный интерфейс для работы с потоковыми данными в Node.js.
+Модуль node:stream предоставляет API для реализации потокового интерфейса.
+
+A stream is an abstract interface for working with streaming data in
+Node.js. The node:stream module provides an API for implementing the stream
+interface.
+
+Существует много потоковых объектов, предоставляемых Node.js. Например,
+запрос на сервер HTTP и process.stdout являются одновременно экземплярами
+потоков.
+
+There are many stream objects provided by Node.js. For instance, a request
+to an HTTP server and process.stdout are both stream instances.
+
+Потоки могут быть читаемыми, записываемыми или обоими.Все потоки являются
+экземплярами EventEmitter.
+
+Streams can be readable, writable, or both. All streams are instances of
+EventEmitter.
+
+Для доступа к модулю node:stream:
+
+To access the node:stream module:
+
+>
+    const stream = require('node:stream');
+<
+
+Модуль node:stream полезен для создания новых типов экземпляров потока.
+Обычно не требуется использовать модуль node:stream для потребления потоков.
+
+The node:stream module is useful for creating new types of stream instances.
+It is usually not necessary to use the node:stream module to consume
+streams.
+
+|javascript-api-node:stream.Duplex.from|
+|javascript-api-node:stream.Duplex.fromWeb|
+|javascript-api-node:stream.Duplex.toWeb|
+|javascript-api-node:stream.Readable.from|
+|javascript-api-node:stream.Readable.fromWeb|
+|javascript-api-node:stream.Readable.isDisturbed|
+|javascript-api-node:stream.Readable.toWeb|
+|javascript-api-node:stream.Writable.fromWeb|
+|javascript-api-node:stream.Writable.toWeb|
+|javascript-api-node:stream.addAbortSignal|
+|javascript-api-node:stream.compose|  |javascript-api-node:stream.finished|
+|javascript-api-node:stream.getDefaultHighWaterMark|
+|javascript-api-node:stream.isDestroyed|
+|javascript-api-node:stream.isErrored|
+|javascript-api-node:stream.isReadable|
+|javascript-api-node:stream.isWritable|
+|javascript-api-node:stream.organization_of_this_document|
+|javascript-api-node:stream.pipeline|
+|javascript-api-node:stream.readable.push|
+|javascript-api-node:stream.readable.read|
+|javascript-api-node:stream.setDefaultHighWaterMark|
+|javascript-api-node:stream.types_of_streams|
+|javascript-api-node:stream.types_of_streams.object_mode|
+|javascript-api-node:stream.types_of_streams.streams_promises_api|
+
+============================================================================
+*javascript-api-node:stream.Duplex.from*
+stream.Duplex.from
+
+`stream.Duplex.from(src)`
+
+src {Stream|Blob|ArrayBuffer|string|Iterable|AsyncIterable|
+AsyncGeneratorFunction|AsyncFunction|Promise|Object|
+ReadableStream|WritableStream}
+
+A utility method for creating duplex streams.
+
+Stream converts writable stream into writable Duplex and readable stream to
+Duplex. Blob converts into readable Duplex. string converts into readable
+Duplex. ArrayBuffer converts into readable Duplex. AsyncIterable converts
+into a readable Duplex. Cannot yield null. AsyncGeneratorFunction converts
+into a readable/writable transform Duplex. Must take a source AsyncIterable
+as first parameter. Cannot yield null. AsyncFunction converts into a
+writable Duplex. Must return either null or undefined Object ({ writable,
+readable }) converts readable and writable into Stream and then combines
+them into Duplex where the Duplex will write to the writable and read from
+the readable. Promise converts into readable Duplex. Value null is ignored.
+ReadableStream converts into readable Duplex. WritableStream converts into
+writable Duplex. Returns: <stream.Duplex>
+
+If an Iterable object containing promises is passed as an argument, it might
+result in unhandled rejection.
+
+>
+    const { Duplex } = require('node:stream');
+    
+    Duplex.from([
+      new Promise((resolve) => setTimeout(resolve('1'), 1500)),
+      new Promise((_, reject) => setTimeout(reject(new Error('2')), 1000)), // Unhandled rejection
+    ]);
+<
+
+============================================================================
+*javascript-api-node:stream.Duplex.fromWeb*
+stream.Duplex.fromWeb
+
+`stream.Duplex.fromWeb(pair[, options])`
+
+>
+    import { Duplex } from 'node:stream';
+    import {
+      ReadableStream,
+      WritableStream,
+    } from 'node:stream/web';
+    
+    const readable = new ReadableStream({
+      start(controller) {
+        controller.enqueue('world');
+      },
+    });
+    
+    const writable = new WritableStream({
+      write(chunk) {
+        console.log('writable', chunk);
+      },
+    });
+    
+    const pair = {
+      readable,
+      writable,
+    };
+    const duplex = Duplex.fromWeb(pair, { encoding: 'utf8', objectMode: true });
+    
+    duplex.write('hello');
+    
+    for await (const chunk of duplex) {
+      console.log('readable', chunk);
+    }
+<
+
+>
+    const { Duplex } = require('node:stream');
+    const {
+      ReadableStream,
+      WritableStream,
+    } = require('node:stream/web');
+    
+    const readable = new ReadableStream({
+      start(controller) {
+        controller.enqueue('world');
+      },
+    });
+    
+    const writable = new WritableStream({
+      write(chunk) {
+        console.log('writable', chunk);
+      },
+    });
+    
+    const pair = {
+      readable,
+      writable,
+    };
+    const duplex = Duplex.fromWeb(pair, { encoding: 'utf8', objectMode: true });
+    
+    duplex.write('hello');
+    duplex.once('readable', () => console.log('readable', duplex.read()));
+<
+
+============================================================================
+*javascript-api-node:stream.Duplex.toWeb*
+stream.Duplex.toWeb
+
+`stream.Duplex.toWeb(streamDuplex[, options])`
+
+>
+    import { Duplex } from 'node:stream';
+    
+    const duplex = Duplex({
+      objectMode: true,
+      read() {
+        this.push('world');
+        this.push(null);
+      },
+      write(chunk, encoding, callback) {
+        console.log('writable', chunk);
+        callback();
+      },
+    });
+    
+    const { readable, writable } = Duplex.toWeb(duplex);
+    writable.getWriter().write('hello');
+    
+    const { value } = await readable.getReader().read();
+    console.log('readable', value);
+<
+
+>
+    const { Duplex } = require('node:stream');
+    
+    const duplex = Duplex({
+      objectMode: true,
+      read() {
+        this.push('world');
+        this.push(null);
+      },
+      write(chunk, encoding, callback) {
+        console.log('writable', chunk);
+        callback();
+      },
+    });
+    
+    const { readable, writable } = Duplex.toWeb(duplex);
+    writable.getWriter().write('hello');
+    
+    readable.getReader().read().then((result) => {
+      console.log('readable', result.value);
+    });
+<
+
+============================================================================
+*javascript-api-node:stream.Readable.from*
+stream.Readable.from
+
+`stream.Readable.from(iterable[, options])`
+
+A utility method for creating readable streams out of iterators.
+
+>
+    const { Readable } = require('node:stream');
+    
+    async function * generate() {
+      yield 'hello';
+      yield 'streams';
+    }
+    
+    const readable = Readable.from(generate());
+    
+    readable.on('data', (chunk) => {
+      console.log(chunk);
+    });
+<
+
+Calling Readable.from(string) or Readable.from(buffer) will not have the
+strings or buffers be iterated to match the other streams semantics for
+performance reasons.
+
+If an Iterable object containing promises is passed as an argument, it might
+result in unhandled rejection.
+
+>
+    const { Readable } = require('node:stream');
+    
+    Readable.from([
+      new Promise((resolve) => setTimeout(resolve('1'), 1500)),
+      new Promise((_, reject) => setTimeout(reject(new Error('2')), 1000)), // Unhandled rejection
+    ]);
+<
+
+============================================================================
+*javascript-api-node:stream.Readable.fromWeb*
+stream.Readable.fromWeb
+
+`stream.Readable.fromWeb(readableStream[, options])`
+
+============================================================================
+*javascript-api-node:stream.Readable.isDisturbed*
+stream.Readable.isDisturbed
+
+`stream.Readable.isDisturbed(stream)`
+
+Returns whether the stream has been read from or cancelled.
+
+============================================================================
+*javascript-api-node:stream.Readable.toWeb*
+stream.Readable.toWeb
+
+`stream.Readable.toWeb(streamReadable[, options])`
+
+============================================================================
+*javascript-api-node:stream.Writable.fromWeb*
+stream.Writable.fromWeb
+
+`stream.Writable.fromWeb(writableStream[, options])`
+
+============================================================================
+*javascript-api-node:stream.Writable.toWeb*
+stream.Writable.toWeb
+
+`stream.Writable.toWeb(streamWritable)`
+
+============================================================================
+*javascript-api-node:stream.addAbortSignal*
+stream.addAbortSignal
+
+`stream.addAbortSignal(signal, stream)`
+
+Стабильность: Deprecated. Using `stream.addAbortSignal()` to destroy
+long-lived stream resources is documentation-only deprecated. See DEP0209.
+
+Attaches an AbortSignal to a readable or writable stream. This lets code
+control stream destruction using an AbortController.
+
+Calling abort on the AbortController corresponding to the passed AbortSignal
+will behave the same way as calling .destroy(new AbortError()) on the
+stream, and controller.error(new AbortError()) for webstreams.
+
+>
+    const fs = require('node:fs');
+    
+    const controller = new AbortController();
+    const read = addAbortSignal(
+      controller.signal,
+      fs.createReadStream(('object.json')),
+    );
+    // Later, abort the operation closing the stream
+    controller.abort();
+<
+
+Or using an AbortSignal with a readable stream as an async iterable:
+
+>
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 10_000); // set a timeout
+    const stream = addAbortSignal(
+      controller.signal,
+      fs.createReadStream(('object.json')),
+    );
+    (async () => {
+      try {
+        for await (const chunk of stream) {
+          await process(chunk);
+        }
+      } catch (e) {
+        if (e.name === 'AbortError') {
+          // The operation was cancelled
+        } else {
+          throw e;
+        }
+      }
+    })();
+<
+
+Or using an AbortSignal with a ReadableStream:
+
+>
+    const controller = new AbortController();
+    const rs = new ReadableStream({
+      start(controller) {
+        controller.enqueue('hello');
+        controller.enqueue('world');
+        controller.close();
+      },
+    });
+    
+    addAbortSignal(controller.signal, rs);
+    
+    finished(rs, (err) => {
+      if (err) {
+        if (err.name === 'AbortError') {
+          // The operation was cancelled
+        }
+      }
+    });
+    
+    const reader = rs.getReader();
+    
+    reader.read().then(({ value, done }) => {
+      console.log(value); // hello
+      console.log(done); // false
+      controller.abort();
+    });
+<
+
+============================================================================
+*javascript-api-node:stream.compose*
+stream.compose
+
+`stream.compose(...streams)`
+
+streams {Stream[]|Iterable[]|AsyncIterable[]|Function[]|
+ReadableStream[]|WritableStream[]|TransformStream[]|Duplex[]|Function}
+Returns: <stream.Duplex>
+
+Combines two or more streams into a Duplex stream that writes to the first
+stream and reads from the last. Each provided stream is piped into the next,
+using stream.pipeline. If any of the streams error then all are destroyed,
+including the outer Duplex stream.
+
+Because stream.compose returns a new stream that in turn can (and should) be
+piped into other streams, it enables composition. In contrast, when passing
+streams to stream.pipeline, typically the first stream is a readable stream
+and the last a writable stream, forming a closed circuit.
+
+If passed a Function it must be a factory method taking a source Iterable.
+
+>
+    import { compose, Transform } from 'node:stream';
+    
+    const removeSpaces = new Transform({
+      transform(chunk, encoding, callback) {
+        callback(null, String(chunk).replace(' ', ''));
+      },
+    });
+    
+    async function* toUpper(source) {
+      for await (const chunk of source) {
+        yield String(chunk).toUpperCase();
+      }
+    }
+    
+    let res = '';
+    for await (const buf of compose(removeSpaces, toUpper).end('hello world')) {
+      res += buf;
+    }
+    
+    console.log(res); // prints 'HELLOWORLD'
+<
+
+stream.compose can be used to convert async iterables, generators and
+functions into streams.
+
+AsyncIterable converts into a readable Duplex. Cannot yield null.
+AsyncGeneratorFunction converts into a readable/writable transform Duplex.
+Must take a source AsyncIterable as first parameter. Cannot yield null.
+AsyncFunction converts into a writable Duplex. Must return either null or
+undefined.
+
+>
+    import { compose } from 'node:stream';
+    import { finished } from 'node:stream/promises';
+    
+    // Convert AsyncIterable into readable Duplex.
+    const s1 = compose(async function*() {
+      yield 'Hello';
+      yield 'World';
+    }());
+    
+    // Convert AsyncGenerator into transform Duplex.
+    const s2 = compose(async function*(source) {
+      for await (const chunk of source) {
+        yield String(chunk).toUpperCase();
+      }
+    });
+    
+    let res = '';
+    
+    // Convert AsyncFunction into writable Duplex.
+    const s3 = compose(async function(source) {
+      for await (const chunk of source) {
+        res += chunk;
+      }
+    });
+    
+    await finished(compose(s1, s2, s3));
+    
+    console.log(res); // prints 'HELLOWORLD'
+<
+
+For convenience, the readable.compose(stream) method is available on
+<Readable> and <Duplex> streams as a wrapper for this function.
+
+============================================================================
+*javascript-api-node:stream.finished*
+stream.finished
+
+`stream.finished(stream[, options])`
+
+>
+    const { finished } = require('node:stream/promises');
+    const fs = require('node:fs');
+    
+    const rs = fs.createReadStream('archive.tar');
+    
+    async function run() {
+      await finished(rs);
+      console.log('Stream is done reading.');
+    }
+    
+    run().catch(console.error);
+    rs.resume(); // Drain the stream.
+<
+
+>
+    import { finished } from 'node:stream/promises';
+    import { createReadStream } from 'node:fs';
+    
+    const rs = createReadStream('archive.tar');
+    
+    async function run() {
+      await finished(rs);
+      console.log('Stream is done reading.');
+    }
+    
+    run().catch(console.error);
+    rs.resume(); // Drain the stream.
+<
+
+The finished API also provides a callback version.
+
+stream.finished() leaves dangling event listeners (in particular 'error',
+'end', 'finish' and 'close') after the returned promise is resolved or
+rejected. The reason for this is so that unexpected 'error' events (due to
+incorrect stream implementations) do not cause unexpected crashes. If this
+is unwanted behavior then options.cleanup should be set to true:
+
+>
+    await finished(rs, { cleanup: true });
+<
+
+`stream.finished(stream[, options], callback)`
+
+A function to get notified when a stream is no longer readable, writable or
+has experienced an error or a premature close event.
+
+>
+    const { finished } = require('node:stream');
+    const fs = require('node:fs');
+    
+    const rs = fs.createReadStream('archive.tar');
+    
+    finished(rs, (err) => {
+      if (err) {
+        console.error('Stream failed.', err);
+      } else {
+        console.log('Stream is done reading.');
+      }
+    });
+    
+    rs.resume(); // Drain the stream.
+<
+
+Especially useful in error handling scenarios where a stream is destroyed
+prematurely (like an aborted HTTP request), and will not emit 'end' or
+'finish'.
+
+The finished API provides promise version.
+
+stream.finished() leaves dangling event listeners (in particular 'error',
+'end', 'finish' and 'close') after callback has been invoked. The reason for
+this is so that unexpected 'error' events (due to incorrect stream
+implementations) do not cause unexpected crashes. If this is unwanted
+behavior then the returned cleanup function needs to be invoked in the
+callback:
+
+>
+    const cleanup = finished(rs, (err) => {
+      cleanup();
+      // ...
+    });
+<
+
+============================================================================
+*javascript-api-node:stream.getDefaultHighWaterMark*
+stream.getDefaultHighWaterMark
+
+`stream.getDefaultHighWaterMark(objectMode)`
+
+Returns the default highWaterMark used by streams. Defaults to 16 for
+objectMode. For byte streams, it defaults to 65536 (64 KiB) on non-Windows
+platforms and 16384 (16 KiB) on Windows.
+
+============================================================================
+*javascript-api-node:stream.isDestroyed*
+stream.isDestroyed
+
+`stream.isDestroyed(stream)`
+
+Returns whether the stream has been destroyed.
+
+============================================================================
+*javascript-api-node:stream.isErrored*
+stream.isErrored
+
+`stream.isErrored(stream)`
+
+Returns whether the stream has encountered an error.
+
+============================================================================
+*javascript-api-node:stream.isReadable*
+stream.isReadable
+
+`stream.isReadable(stream)`
+
+Returns whether the stream is readable.
+
+============================================================================
+*javascript-api-node:stream.isWritable*
+stream.isWritable
+
+`stream.isWritable(stream)`
+
+Returns whether the stream is writable.
+
+============================================================================
+*javascript-api-node:stream.organization_of_this_document*
+stream.organization_of_this_document
+
+Organization of this document
+
+This document contains two primary sections and a third section for notes.
+The first section explains how to use existing streams within an
+application. The second section explains how to create new types of streams.
+
+============================================================================
+*javascript-api-node:stream.pipeline*
+stream.pipeline
+
+`stream.pipeline(streams[, options])`
+
+`stream.pipeline(source[, ...transforms], destination[, options])`
+
+streams {Stream[]|Iterable[]|AsyncIterable[]|Function[]|
+ReadableStream[]|WritableStream[]|TransformStream[]} source <Stream> |
+<Iterable> | <AsyncIterable> | <Function> | <ReadableStream> Returns:
+<Promise> | <AsyncIterable> ...transforms <Stream> | <Function> |
+<TransformStream> source <AsyncIterable> Returns: <Promise> |
+<AsyncIterable> destination <Stream> | <Function> | <WritableStream> source
+<AsyncIterable> Returns: <Promise> | <AsyncIterable> options <Object>
+Pipeline options signal <AbortSignal> end <boolean> End the destination
+stream when the source stream ends. Transform streams are always ended, even
+if this value is false. Default: true. Returns: <Promise> Fulfills when the
+pipeline is complete.
+
+>
+    const { pipeline } = require('node:stream/promises');
+    const fs = require('node:fs');
+    const zlib = require('node:zlib');
+    
+    async function run() {
+      await pipeline(
+        fs.createReadStream('archive.tar'),
+        zlib.createGzip(),
+        fs.createWriteStream('archive.tar.gz'),
+      );
+      console.log('Pipeline succeeded.');
+    }
+    
+    run().catch(console.error);
+<
+
+>
+    import { pipeline } from 'node:stream/promises';
+    import { createReadStream, createWriteStream } from 'node:fs';
+    import { createGzip } from 'node:zlib';
+    
+    await pipeline(
+      createReadStream('archive.tar'),
+      createGzip(),
+      createWriteStream('archive.tar.gz'),
+    );
+    console.log('Pipeline succeeded.');
+<
+
+To use an AbortSignal, pass it inside an options object, as the last
+argument. When the signal is aborted, destroy will be called on the
+underlying pipeline, with an AbortError.
+
+>
+    const { pipeline } = require('node:stream/promises');
+    const fs = require('node:fs');
+    const zlib = require('node:zlib');
+    
+    async function run() {
+      const ac = new AbortController();
+      const signal = ac.signal;
+    
+      setImmediate(() => ac.abort());
+      await pipeline(
+        fs.createReadStream('archive.tar'),
+        zlib.createGzip(),
+        fs.createWriteStream('archive.tar.gz'),
+        { signal },
+      );
+    }
+    
+    run().catch(console.error); // AbortError
+<
+
+>
+    import { pipeline } from 'node:stream/promises';
+    import { createReadStream, createWriteStream } from 'node:fs';
+    import { createGzip } from 'node:zlib';
+    
+    const ac = new AbortController();
+    const { signal } = ac;
+    setImmediate(() => ac.abort());
+    try {
+      await pipeline(
+        createReadStream('archive.tar'),
+        createGzip(),
+        createWriteStream('archive.tar.gz'),
+        { signal },
+      );
+    } catch (err) {
+      console.error(err); // AbortError
+    }
+<
+
+The pipeline API also supports async generators:
+
+>
+    const { pipeline } = require('node:stream/promises');
+    const fs = require('node:fs');
+    
+    async function run() {
+      await pipeline(
+        fs.createReadStream('lowercase.txt'),
+        async function* (source, { signal }) {
+          source.setEncoding('utf8');  // Work with strings rather than `Buffer`s.
+          for await (const chunk of source) {
+            yield await processChunk(chunk, { signal });
+          }
+        },
+        fs.createWriteStream('uppercase.txt'),
+      );
+      console.log('Pipeline succeeded.');
+    }
+    
+    run().catch(console.error);
+<
+
+>
+    import { pipeline } from 'node:stream/promises';
+    import { createReadStream, createWriteStream } from 'node:fs';
+    
+    await pipeline(
+      createReadStream('lowercase.txt'),
+      async function* (source, { signal }) {
+        source.setEncoding('utf8');  // Work with strings rather than `Buffer`s.
+        for await (const chunk of source) {
+          yield await processChunk(chunk, { signal });
+        }
+      },
+      createWriteStream('uppercase.txt'),
+    );
+    console.log('Pipeline succeeded.');
+<
+
+Remember to handle the signal argument passed into the async generator.
+Especially in the case where the async generator is the source for the
+pipeline (i.e. first argument) or the pipeline will never complete.
+
+>
+    const { pipeline } = require('node:stream/promises');
+    const fs = require('node:fs');
+    
+    async function run() {
+      await pipeline(
+        async function* ({ signal }) {
+          await someLongRunningfn({ signal });
+          yield 'asd';
+        },
+        fs.createWriteStream('uppercase.txt'),
+      );
+      console.log('Pipeline succeeded.');
+    }
+    
+    run().catch(console.error);
+<
+
+>
+    import { pipeline } from 'node:stream/promises';
+    import fs from 'node:fs';
+    await pipeline(
+      async function* ({ signal }) {
+        await someLongRunningfn({ signal });
+        yield 'asd';
+      },
+      fs.createWriteStream('uppercase.txt'),
+    );
+    console.log('Pipeline succeeded.');
+<
+
+The pipeline API provides callback version:
+
+`stream.pipeline(source[, ...transforms], destination, callback)`
+
+`stream.pipeline(streams, callback)`
+
+streams {Stream[]|Iterable[]|AsyncIterable[]|Function[]|
+ReadableStream[]|WritableStream[]|TransformStream[]} source <Stream> |
+<Iterable> | <AsyncIterable> | <Function> | <ReadableStream> Returns:
+<Iterable> | <AsyncIterable> ...transforms <Stream> | <Function> |
+<TransformStream> source <AsyncIterable> Returns: <AsyncIterable>
+destination <Stream> | <Function> | <WritableStream> source <AsyncIterable>
+Returns: <AsyncIterable> | <Promise> callback <Function> Called when the
+pipeline is fully done. err <Error> val Resolved value of Promise returned
+by destination. Returns: <Stream>
+
+A module method to pipe between streams and generators forwarding errors and
+properly cleaning up and provide a callback when the pipeline is complete.
+
+>
+    const { pipeline } = require('node:stream');
+    const fs = require('node:fs');
+    const zlib = require('node:zlib');
+    
+    // Use the pipeline API to easily pipe a series of streams
+    // together and get notified when the pipeline is fully done.
+    
+    // A pipeline to gzip a potentially huge tar file efficiently:
+    
+    pipeline(
+      fs.createReadStream('archive.tar'),
+      zlib.createGzip(),
+      fs.createWriteStream('archive.tar.gz'),
+      (err) => {
+        if (err) {
+          console.error('Pipeline failed.', err);
+        } else {
+          console.log('Pipeline succeeded.');
+        }
+      },
+    );
+<
+
+The pipeline API provides a promise version.
+
+stream.pipeline() will call stream.destroy(err) on all streams except:
+
+Readable streams which have emitted 'end' or 'close'. Writable streams which
+have emitted 'finish' or 'close'.
+
+stream.pipeline() leaves dangling event listeners on the streams after the
+callback has been invoked. In the case of reuse of streams after failure,
+this can cause event listener leaks and swallowed errors. If the last stream
+is readable, dangling event listeners will be removed so that the last
+stream can be consumed later.
+
+stream.pipeline() closes all the streams when an error is raised. The
+IncomingRequest usage with pipeline could lead to an unexpected behavior
+once it would destroy the socket without sending the expected response. See
+the example below:
+
+>
+    const fs = require('node:fs');
+    const http = require('node:http');
+    const { pipeline } = require('node:stream');
+    
+    const server = http.createServer((req, res) => {
+      const fileStream = fs.createReadStream('./fileNotExist.txt');
+      pipeline(fileStream, res, (err) => {
+        if (err) {
+          console.log(err); // No such file
+          // this message can't be sent once `pipeline` already destroyed the socket
+          return res.end('error!!!');
+        }
+      });
+    });
+<
+
+============================================================================
+*javascript-api-node:stream.readable.push*
+stream.readable.push
+
+`readable.push('')`
+
+Use of readable.push('') is not recommended.
+
+Pushing a zero-byte <string>, <Buffer>, <TypedArray> or <DataView> to a
+stream that is not in object mode has an interesting side effect. Because it
+is a call to readable.push(), the call will end the reading process.
+However, because the argument is an empty string, no data is added to the
+readable buffer so there is nothing for a user to consume.
+
+============================================================================
+*javascript-api-node:stream.readable.read*
+stream.readable.read
+
+`readable.read(0)`
+
+There are some cases where it is necessary to trigger a refresh of the
+underlying readable stream mechanisms, without actually consuming any data.
+In such cases, it is possible to call readable.read(0), which will always
+return null.
+
+If the internal read buffer is below the highWaterMark, and the stream is
+not currently reading, then calling stream.read(0) will trigger a low-level
+stream._read() call.
+
+While most applications will almost never need to do this, there are
+situations within Node.js where this is done, particularly in the Readable
+stream class internals.
+
+============================================================================
+*javascript-api-node:stream.setDefaultHighWaterMark*
+stream.setDefaultHighWaterMark
+
+`stream.setDefaultHighWaterMark(objectMode, value)`
+
+Sets the default highWaterMark used by streams.
+
+============================================================================
+*javascript-api-node:stream.types_of_streams*
+stream.types_of_streams
+
+Types of streams
+
+There are four fundamental stream types within Node.js:
+
+Writable: streams to which data can be written (for example,
+fs.createWriteStream()). Readable: streams from which data can be read (for
+example, fs.createReadStream()). Duplex: streams that are both Readable and
+Writable (for example, net.Socket). Transform: Duplex streams that can
+modify or transform the data as it is written and read (for example,
+zlib.createDeflate()).
+
+Additionally, this module includes the utility functions
+stream.duplexPair(), stream.pipeline(), stream.finished()
+stream.Readable.from(), and stream.addAbortSignal().
+
+============================================================================
+*javascript-api-node:stream.types_of_streams.object_mode*
+stream.types_of_streams.object_mode
+
+Object mode
+
+All streams created by Node.js APIs operate exclusively on strings,
+<Buffer>, <TypedArray> and <DataView> objects:
+
+Strings and Buffers are the most common types used with streams. TypedArray
+and DataView lets you handle binary data with types like Int32Array or
+Uint8Array. When you write a TypedArray or DataView to a stream, Node.js
+processes the raw bytes.
+
+It is possible, however, for stream implementations to work with other types
+of JavaScript values (with the exception of null, which serves a special
+purpose within streams). Such streams are considered to operate in "object
+mode".
+
+Stream instances are switched into object mode using the objectMode option
+when the stream is created. Attempting to switch an existing stream into
+object mode is not safe.
+
+============================================================================
+*javascript-api-node:stream.types_of_streams.streams_promises_api*
+stream.types_of_streams.streams_promises_api
+
+Streams Promises API
+
+The stream/promises API provides an alternative set of asynchronous utility
+functions for streams that return Promise objects rather than using
+callbacks. The API is accessible via require('node:stream/promises') or
+require('node:stream').promises.
+
+vim:tw=78:ft=help:norl:

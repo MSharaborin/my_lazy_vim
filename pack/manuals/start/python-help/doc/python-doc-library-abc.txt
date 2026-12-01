@@ -1,0 +1,420 @@
+*python-doc-library-abc*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-abc*
+Перечень элементов: |python-members-api-module-abc|
+
+abc — абстрактные базовые классы
+
+Источник: Lib/abc.py
+
+Этот модуль обеспечивает инфраструктуру для определения абстрактные базовые
+классы (ABC) в Python, как описано в PEP 3119; см. PEP для того, почему это
+было добавлено в Python. (См. также PEP 3141 и модуль numbers относительно
+иерархии типов для чисел на основе ABC).
+|python-api-module-numbers|
+
+Модуль collections имеет некоторые конкретные классы, которые происходят от
+ABC; они, конечно, могут быть получены далее.Кроме того, подмодуль
+collections.abc имеет некоторые ABC, которые могут использоваться для проверки
+того, обеспечивает ли класс или экземпляр конкретный интерфейс, например, если
+это hashable или если это mapping.
+|python-api-module-collections| |python-api-module-collections.abc|
+
+Этот модуль предоставляет метакласс ABCMeta для определения ABC и класс
+помощника ABC для альтернативного определения ABC через наследование:
+|python-api-abc.ABCMeta| |python-api-abc.ABC|
+
+*python-api-abc.ABC*
+
+class abc.ABC
+
+Класс помощника, который имеет ABCMeta в качестве своего метакласса. С этим
+классом абстрактный базовый класс может быть создан просто исходя из ABC,
+избегая иногда путаного использования метакласса, например:
+|python-api-abc.ABCMeta|
+
+>
+    from abc import ABC
+
+    class MyABC(ABC):
+        pass
+<
+
+Обратите внимание, что тип ABC по-прежнему ABCMeta, поэтому наследование от
+ABC требует обычных мер предосторожности в отношении использования метакласса,
+поскольку множественное наследование может привести к конфликтам метакласса.
+Можно также определить абстрактный базовый класс, передав ключевое слово
+метакласса и используя ABCMeta напрямую, например:
+|python-api-abc.ABCMeta|
+
+>
+    from abc import ABCMeta
+
+    class MyABC(metaclass=ABCMeta):
+        pass
+<
+
+Добавлено в версии 3.4.
+
+*python-api-abc.ABCMeta*
+Перечень элементов: |python-members-api-abc.ABCMeta|
+
+class abc.ABCMeta
+
+Метакласс для определения абстрактных базовых классов (ABC).
+
+Используй этот метакласс для создания ABC. ABC может быть подклассирован
+непосредственно, а затем действует как класс микстейна. Вы также можете
+регистрировать несвязанные конкретные классы (даже встроенные классы) и
+несвязанные ABC как «виртуальные подклассы» - эти и их потомки будут считаться
+подклассами регистрирующей ABC встроенной функцией issubclass(), но
+регистрирующая ABC не будет отображаться в их MRO (порядок разрешения метода)
+и не будет вызывать реализации метода, определяемого регистрирующей ABC (даже
+через super()). [1]
+|python-api-issubclass| |python-api-super| |python-doc-library-abc|
+
+Классы, созданные с метаклассом ABCMeta, имеют следующий метод:
+
+*python-api-abc.ABCMeta.register*
+
+register(subclass)
+
+Зарегистрируйте subclass как «виртуальный подкласс» этого ABC.
+
+>
+    from abc import ABC
+
+    class MyABC(ABC):
+        pass
+
+    MyABC.register(tuple)
+
+    assert issubclass(tuple, MyABC)
+    assert isinstance((), MyABC)
+<
+
+Изменено в версии 3.3: Возвращает зарегистрированный подкласс, чтобы
+использовать его в качестве декоратора класса.
+
+Изменено в версии 3.4: Для обнаружения звонков в register() можно использовать
+функцию get_cache_token().
+|python-api-abc.get_cache_token|
+
+Вы также можете переопределить этот метод в абстрактном базовом классе:
+
+*python-api-abc.ABCMeta.__subclasshook__*
+
+__subclasshook__(subclass)
+
+(Следует определить как классный метод.)
+
+Проверьте, subclass считается подклассом этого ABC. Это означает, что вы
+можете настроить поведение issubclass() Далее без необходимости звонить
+register() на каждый класс, который вы хотите рассмотреть подкласс ABC. (Этот
+метод класса называется от __subclasscheck__() Методы ABC.
+|python-api-issubclass| |python-api-abc.ABCMeta.register|
+|python-api-type.__subclasscheck__|
+
+Этот способ должен возвращать True, False или NotImplemented. Если он
+возвращает True, то subclass считается подклассом этой АВС. Если он возвращает
+False, то subclass не считается подклассом этой АВС, даже если он обычно был
+бы таковым. Если он возвращает NotImplemented, проверка подкласса продолжается
+обычным механизмом.
+|python-api-NotImplemented|
+
+Для демонстрации этих понятий, посмотрите на этот пример определения ABC:
+
+>
+    class Foo:
+        def __getitem__(self, index):
+            ...
+        def __len__(self):
+            ...
+        def get_iterator(self):
+            return iter(self)
+
+    class MyIterable(ABC):
+
+        @abstractmethod
+        def __iter__(self):
+            while False:
+                yield None
+
+        def get_iterator(self):
+            return self.__iter__()
+
+        @classmethod
+        def __subclasshook__(cls, C):
+            if cls is MyIterable:
+                if any("__iter__" in B.__dict__ for B in C.__mro__):
+                    return True
+            return NotImplemented
+
+    MyIterable.register(Foo)
+<
+
+ABC MyIterable определяет стандартный итерируемый метод, __iter__(), как
+абстрактный метод. Приведённую здесь реализацию ещё можно назвать из
+подклассов. Метод get_iterator() также является частью абстрактного базового
+класса MyIterable, но он не должен быть переопределён в неабстрактных
+производных классах.
+|python-api-object.__iter__|
+
+Метод класса __subclasshook__(), определенный здесь, говорит, что любой класс,
+который имеет метод __iter__() в своем __dict__ (или в одном из своих базовых
+классов, доступ к которому осуществляется через список __mro__), также
+считается MyIterable.
+|python-api-abc.ABCMeta.__subclasshook__| |python-api-object.__iter__|
+|python-api-object.__dict__| |python-api-type.__mro__|
+
+Наконец, последняя строка делает Foo виртуальным подклассом MyIterable, хотя и
+не определяет метод __iter__() (в нем используется итерируемый протокол
+старого стиля, определяемый в терминах __len__() и __getitem__()).Примечание:
+это не сделает get_iterator доступным как метод Foo, поэтому он
+предоставляется отдельно.
+|python-api-object.__iter__| |python-api-object.__len__|
+|python-api-object.__getitem__|
+
+Модуль abc также предоставляет следующий декоратор:
+
+*python-api-abc.abstractmethod*
+
+@abc.abstractmethod
+
+Декоратор, указывающий абстрактные методы.
+
+Использование этого декоратора требует, чтобы метакласс класса был ABCMeta или
+получен из него. Класс, который имеет метакласс, полученный из ABCMeta, не
+может быть инстанцирован, если все его абстрактные методы и свойства не будут
+переопределены. Абстрактные методы можно назвать с использованием любого из
+нормальных «супер» механизмов вызова. abstractmethod может быть использован
+для объявления абстрактных методов для свойств и дескрипторов.
+|python-api-abc.ABCMeta|
+
+Динамическое добавление абстрактных методов к классу или попытка изменить
+статус абстракции метода или класса после его создания поддерживаются только с
+помощью функции update_abstractmethods(). abstractmethod влияет только на
+подклассы, полученные с использованием регулярного наследования; «виртуальные
+подклассы», зарегистрированные с помощью метода register() ABC, не
+затрагиваются.
+|python-api-abc.update_abstractmethods| |python-api-abc.ABCMeta.register|
+
+Когда abstractmethod применяется в сочетании с другими дескрипторами метода,
+он должен применяться как самый внутренний декоратор, как показано в следующих
+примерах использования:
+
+>
+    class C(ABC):
+        @abstractmethod
+        def my_abstract_method(self, arg1):
+            ...
+        @classmethod
+        @abstractmethod
+        def my_abstract_classmethod(cls, arg2):
+            ...
+        @staticmethod
+        @abstractmethod
+        def my_abstract_staticmethod(arg3):
+            ...
+
+        @property
+        @abstractmethod
+        def my_abstract_property(self):
+            ...
+        @my_abstract_property.setter
+        @abstractmethod
+        def my_abstract_property(self, val):
+            ...
+
+        @abstractmethod
+        def _get_x(self):
+            ...
+        @abstractmethod
+        def _set_x(self, val):
+            ...
+        x = property(_get_x, _set_x)
+<
+
+Для того чтобы правильно взаимодействовать с машинами абстрактного базового
+класса, дескриптор должен идентифицировать себя как абстрактный с
+использованием __isabstractmethod__. В целом этот атрибут должен быть True,
+если любой из методов, используемых для составления дескриптора, является
+абстрактным. Например, встроенный в Python @property делает эквивалент:
+|python-api-property|
+
+>
+    class Descriptor:
+        ...
+        @property
+        def __isabstractmethod__(self):
+            return any(getattr(f, '__isabstractmethod__', False) for
+                       f in (self._fget, self._fset, self._fdel))
+<
+
+Примечание
+
+В отличие от абстрактных методов Java, эти абстрактные методы могут иметь
+реализацию. Эту реализацию можно назвать через механизм super() из класса,
+который ее переопределяет. Это может быть полезно в качестве конечной точки
+для супер-звонка в рамках, использующих кооперативное множественное
+наследование.
+|python-api-super|
+
+Модуль abc также поддерживает следующих дизайнеров:
+
+*python-api-abc.abstractclassmethod*
+
+@abc.abstractclassmethod
+
+Добавлено в версии 3.2.
+
+Устарело, начиная с версии 3.3: Теперь можно использовать @classmethod с
+@abstractmethod, что делает этот декоратор излишним.
+|python-api-classmethod| |python-api-abc.abstractmethod|
+
+Подкласс встроенного classmethod, обозначающий абстрактный классметод.В
+противном случае он похож на @abstractmethod.
+|python-api-classmethod| |python-api-abc.abstractmethod|
+
+Этот особый случай обесценивается, поскольку декоратор @classmethod теперь
+правильно идентифицируется как абстрактный, когда применяется к абстрактному
+методу:
+|python-api-classmethod|
+
+>
+    class C(ABC):
+        @classmethod
+        @abstractmethod
+        def my_abstract_classmethod(cls, arg):
+            ...
+<
+
+*python-api-abc.abstractstaticmethod*
+
+@abc.abstractstaticmethod
+
+Добавлено в версии 3.2.
+
+Устарело, начиная с версии 3.3: Теперь можно использовать @staticmethod с
+@abstractmethod, что делает этот декоратор излишним.
+|python-api-staticmethod| |python-api-abc.abstractmethod|
+
+Подкласс встроенного staticmethod, обозначающий абстрактный статический
+метод.В противном случае он похож на @abstractmethod.
+|python-api-staticmethod| |python-api-abc.abstractmethod|
+
+Этот особый случай обесценивается, поскольку декоратор @staticmethod теперь
+правильно идентифицируется как абстрактный, когда применяется к абстрактному
+методу:
+|python-api-staticmethod|
+
+>
+    class C(ABC):
+        @staticmethod
+        @abstractmethod
+        def my_abstract_staticmethod(arg):
+            ...
+<
+
+*python-api-abc.abstractproperty*
+
+@abc.abstractproperty
+
+Устарело, начиная с версии 3.3: Теперь можно использовать @property,
+@property.getter, @property.setter и @property.deleter с @abstractmethod, что
+делает этот декоратор избыточным.
+|python-api-property| |python-api-property.getter|
+|python-api-property.setter| |python-api-property.deleter|
+|python-api-abc.abstractmethod|
+
+Подкласс встроенного property, обозначающий абстрактное свойство.
+|python-api-property|
+
+Этот особый случай обесценивается, поскольку декоратор @property теперь
+правильно идентифицируется как абстрактный, когда применяется к абстрактному
+методу:
+|python-api-property|
+
+>
+    class C(ABC):
+        @property
+        @abstractmethod
+        def my_abstract_property(self):
+            ...
+<
+
+Приведенный выше пример определяет свойство только для чтения; вы также можете
+определить абстрактное свойство для чтения-записи, соответствующим образом
+пометив один или несколько основных методов как абстрактные:
+
+>
+    class C(ABC):
+        @property
+        def x(self):
+            ...
+
+        @x.setter
+        @abstractmethod
+        def x(self, val):
+            ...
+<
+
+Если только некоторые компоненты являются абстрактными, то только эти
+компоненты должны быть обновлены, чтобы создать конкретное свойство в
+подклассе:
+
+>
+    class D(C):
+        @C.x.setter
+        def x(self, val):
+            ...
+<
+
+Модуль abc также обеспечивает следующие функции:
+
+*python-api-abc.get_cache_token*
+
+abc.get_cache_token()
+
+Возвращает текущий абстрактный токен кэша базового класса.
+
+Токен — непрозрачный объект (поддерживающий тестирование на равенство),
+идентифицирующий текущую версию абстрактного кэша базового класса для
+виртуальных подклассов.Токен меняется с каждым вызовом ABCMeta.register() на
+любой ABC.
+|python-api-abc.ABCMeta.register|
+
+Добавлено в версии 3.4.
+
+*python-api-abc.update_abstractmethods*
+
+abc.update_abstractmethods(cls)
+
+Функция пересчета статуса абстракции абстрактного класса. Эту функцию следует
+называть, если абстрактные методы класса были реализованы или изменены после
+ее создания. Обычно эту функцию следует называть изнутри классного декоратора.
+
+Возвращает cls, чтобы использовать его в качестве декоратора класса.
+
+Если cls не является экземпляром ABCMeta, то ничего не делать.
+|python-api-abc.ABCMeta|
+
+Примечание
+
+Эта функция предполагает, что суперклассы cls уже обновлены.
+
+Добавлено в версии 3.10.
+
+Примечания
+
+[
+1
+]
+
+Программисты C++ должны отметить, что концепция виртуального базового класса
+Python не совпадает с концепцией C++.
+
+
+vim:tw=78:ts=8:ft=help:norl:

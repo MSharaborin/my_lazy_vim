@@ -1,0 +1,1922 @@
+*python-doc-library-subprocess*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-api-module-subprocess*
+Перечень элементов: |python-members-api-module-subprocess|
+
+subprocess - управление субпроцессами
+
+Источник: Lib/subprocess.py
+
+Модуль subprocess позволяет порождать новые процессы, подключаться к их
+входным/выходным/ошибочным трубам и получать их обратные коды. Этот модуль
+намерен заменить несколько более старых модулей и функций:
+
+>
+    os.system
+    os.spawn*
+<
+
+Информация о том, как модуль subprocess может быть использован для замены этих
+модулей и функций, может быть найдена в следующих разделах.
+
+См. также
+
+PEP 324 - PEP предлагает модуль подпроцесса
+
+Доступность: не Android, не iOS, не WASI.
+|python-doc-library-intro|
+
+Этот модуль не поддерживается на Мобильные платформы или Платформы
+WebAssembly.
+|python-doc-library-intro|
+
+*python-doc-library-subprocess--using-the-subprocess-module*
+
+Использование модуля subprocess
+
+Рекомендуемый подход к вызову подпроцессов заключается в использовании функции
+run() для всех вариантов использования, с которыми она может работать. Для
+более продвинутых вариантов использования базовый интерфейс Popen может
+использоваться непосредственно.
+|python-api-subprocess.run| |python-api-subprocess.Popen|
+
+*python-api-subprocess.run*
+
+subprocess.run(args, *, stdin=None, input=None, stdout=None, stderr=None,
+capture_output=False, shell=False, cwd=None, timeout=None, check=False,
+encoding=None, errors=None, text=None, env=None, universal_newlines=None,
+**other_popen_kwargs)
+При check=True ненулевой код завершения вызывает CalledProcessError.
+
+>
+    import subprocess
+    import sys
+    r = subprocess.run([sys.executable, "-c", "print(42)"],
+                       capture_output=True, text=True, check=True, timeout=5)
+    print(r.returncode, r.stdout.strip())  # 0 42
+<
+
+Запускает команду args, дожидается её завершения и возвращает объект
+CompletedProcess.
+|python-api-subprocess.CompletedProcess|
+
+Аргументы, показанные выше, являются лишь наиболее распространенными,
+описанными ниже в Часто используемые аргументы (отсюда использование
+обозначения только по ключевым словам в сокращенной подписи). Полная подпись
+функции в значительной степени такая же, как у конструктора Popen -
+большинство аргументов этой функции передаются через этот интерфейс. (timeout,
+input, check и capture_output не являются).
+|python-doc-library-subprocess--frequently-used-arguments|
+|python-api-subprocess.Popen|
+
+Если capture_output соответствует действительности, то будут захвачены стад и
+стдер. При использовании внутренний объект Popen автоматически создается с
+stdout и stderr, оба набора установлены на PIPE. Аргументы stdout и stderr
+могут не подаваться одновременно с capture_output. Если вы хотите захватить и
+объединить оба потока в один, установите stdout на PIPE и stderr на STDOUT,
+вместо использования capture_output.
+|python-api-subprocess.Popen| |python-api-subprocess.PIPE|
+|python-api-subprocess.STDOUT|
+
+timeout может быть указан в секундах, он передается внутри
+Popen.communicate(). Если тайм-аут истекает, детский процесс будет убит и
+дождался. Исключение TimeoutExpired будет повторно повышено после завершения
+детского процесса. Само создание начального процесса не может быть прервано на
+многих API-интерфейсах платформы, поэтому вы не гарантированно увидите
+исключение тайм-аута до тех пор, пока, по крайней мере, после того, как
+создание процесса займет много времени.
+|python-api-subprocess.Popen.communicate|
+|python-api-subprocess.TimeoutExpired|
+
+Аргумент input передается Popen.communicate() и, таким образом, в строку
+подпроцесса. Если используется, это должна быть последовательность байтов или
+строка, если encoding или errors указаны или text соответствует
+действительности. При использовании внутренний объект Popen автоматически
+создается с stdin, установленным на PIPE, и аргумент stdin может не
+использоваться также.
+|python-api-subprocess.Popen.communicate| |python-api-subprocess.Popen|
+|python-api-subprocess.PIPE|
+
+Если check соответствует действительности, и процесс выходит с ненулевым кодом
+выхода, то будет поднято исключение CalledProcessError.Атрибуты этого
+исключения содержат аргументы, код выхода, а также stdout и stderr, если они
+были захвачены.
+|python-api-subprocess.CalledProcessError|
+
+Если указаны encoding или errors, или text соответствует действительности, то
+объекты файлов для stdin, stdout и stderr открываются в текстовом режиме с
+использованием указанных encoding и errors или io.TextIOWrapper по умолчанию.
+Аргумент universal_newlines эквивалентен text и предусмотрен для обратной
+совместимости. По умолчанию объекты файлов открываются в двоичном режиме.
+|python-api-io.TextIOWrapper|
+
+Если env не является None, то это должно быть отображение, которое определяет
+переменные среды для нового процесса; они используются вместо поведения по
+умолчанию наследования текущей среды процесса. Он передается непосредственно
+Popen. Это отображение может быть от шага к шагу на любой платформе или от
+байта к байту на платформах POSIX, таких как os.environ или os.environb.
+|python-api-subprocess.Popen| |python-api-os.environ| |python-api-os.environb|
+
+Примеры:
+
+>
+    >>> subprocess.run(["ls", "-l"])  # doesn't capture output
+    CompletedProcess(args=['ls', '-l'], returncode=0)
+
+    >>> subprocess.run("exit 1", shell=True, check=True)
+    Traceback (most recent call last):
+      ...
+    subprocess.CalledProcessError: Command 'exit 1' returned non-zero exit status 1
+
+    >>> subprocess.run(["ls", "-l", "/dev/null"], capture_output=True)
+    CompletedProcess(args=['ls', '-l', '/dev/null'], returncode=0,
+    stdout=b'crw-rw-rw- 1 root root 1, 3 Jan 23 16:23 /dev/null\n', stderr=b'')
+<
+
+Добавлено в версии 3.5.
+
+Изменено в версии 3.6: Добавлены параметры encoding и errors
+
+Изменено в версии 3.7: Добавлен параметр text, как более понятное псевдоним
+universal_newlines. Добавлен параметр capture_output.
+
+Изменено в версии 3.12: Изменен порядок поиска оболочки Windows для
+shell=True. Текущие каталоги и %PATH% заменены на %COMSPEC% и
+%SystemRoot%\System32\cmd.exe. В результате, сброс вредоносной программы под
+названием cmd.exe в текущий каталог больше не работает.
+
+*python-api-subprocess.CompletedProcess*
+Перечень элементов: |python-members-api-subprocess.CompletedProcess|
+
+class subprocess.CompletedProcess
+
+Возвратное значение от run(), представляющее собой завершенный процесс.
+|python-api-subprocess.run|
+
+*python-api-subprocess.CompletedProcess.args*
+
+args
+
+Аргументы, используемые для запуска процесса. Это может быть список или
+строка.
+
+*python-api-subprocess.CompletedProcess.returncode*
+
+returncode
+
+Состояние выхода из детского процесса.Как правило, состояние выхода 0
+указывает на то, что он успешно пробежал.
+
+Отрицательное значение -N указывает на то, что ребенок был остановлен сигналом
+N (только POSIX).
+
+*python-api-subprocess.CompletedProcess.stdout*
+
+stdout
+
+Захваченная стад из процесса ребенка. Последовательность байтов или строка,
+если run() был вызван с кодированием, ошибками или текстом = Правда. None,
+если стад не был захвачен.
+|python-api-subprocess.run|
+
+Если вы запускали процесс с stderr=subprocess.STDOUT, то в этом атрибуте будут
+объединены stdout и stderr, а stderr будет None.
+|python-api-subprocess.CompletedProcess.stderr|
+
+*python-api-subprocess.CompletedProcess.stderr*
+
+stderr
+
+Захваченный stderr из детского процесса. Последовательность байтов или строка,
+если run() был вызван с кодированием, ошибками или текстом=True. None, если
+stderr не был захвачен.
+|python-api-subprocess.run|
+
+*python-api-subprocess.CompletedProcess.check_returncode*
+
+check_returncode()
+
+Если returncode не равен нулю, то нужно поднять CalledProcessError.
+|python-api-subprocess.CompletedProcess.returncode|
+|python-api-subprocess.CalledProcessError|
+
+Добавлено в версии 3.5.
+
+*python-api-subprocess.DEVNULL*
+
+subprocess.DEVNULL
+
+Специальное значение, которое может быть использовано в качестве аргумента
+stdin, stdout или stderr в Popen и указывает на то, что будет использоваться
+специальный файл os.devnull.
+|python-api-subprocess.Popen| |python-api-os.devnull|
+
+Добавлено в версии 3.3.
+
+*python-api-subprocess.PIPE*
+
+subprocess.PIPE
+
+Особое значение, которое может быть использовано в качестве stdin, stdout или
+stderr аргументировать Popen и указывает, что трубу к стандартному потоку
+следует вскрыть. Popen.communicate().
+|python-api-subprocess.Popen| |python-api-subprocess.Popen.communicate|
+
+*python-api-subprocess.STDOUT*
+
+subprocess.STDOUT
+
+Специальное значение, которое может быть использовано в качестве аргумента
+stderr к Popen и указывает на то, что стандартная ошибка должна идти в ту же
+ручку, что и стандартный вывод.
+|python-api-subprocess.Popen|
+
+*python-api-subprocess.SubprocessError*
+
+exception subprocess.SubprocessError
+
+Базовый класс для всех остальных исключений из данного модуля.
+
+Добавлено в версии 3.3.
+
+*python-api-subprocess.TimeoutExpired*
+Перечень элементов: |python-members-api-subprocess.TimeoutExpired|
+
+exception subprocess.TimeoutExpired
+
+Подкласс SubprocessError, поднятый, когда тайм-аут истекает в ожидании
+детского процесса.
+|python-api-subprocess.SubprocessError|
+
+*python-api-subprocess.TimeoutExpired.cmd*
+
+cmd
+
+Командование, которое использовалось для создания процесса ребенка.
+
+*python-api-subprocess.TimeoutExpired.timeout*
+
+timeout
+
+Время в секундах.
+
+*python-api-subprocess.TimeoutExpired.output*
+
+output
+
+Выход детского процесса, если он был захвачен run() или check_output(). В
+противном случае None. Это всегда bytes, когда любой выход был захвачен
+независимо от настроек text=True. Он может оставаться None вместо b'', когда
+выход не наблюдался.
+|python-api-subprocess.run| |python-api-subprocess.check_output|
+|python-api-bytes|
+
+*python-api-subprocess.TimeoutExpired.stdout*
+
+stdout
+
+Для вывода, для симметрии с stderr.
+|python-api-subprocess.TimeoutExpired.stderr|
+
+*python-api-subprocess.TimeoutExpired.stderr*
+
+stderr
+
+Stderr выходной сигнал процесса ребенка, если он был захвачен run(). В
+противном случае None. Это всегда bytes, когда выходной сигнал Stderr был
+захвачен независимо от установки text=True. Он может оставаться None вместо
+b'', когда не наблюдалось никакого выхода Stderr.
+|python-api-subprocess.run| |python-api-bytes|
+
+Добавлено в версии 3.3.
+
+Изменено в версии 3.5: Добавлены атрибуты stdout и stderr
+
+*python-api-subprocess.CalledProcessError*
+Перечень элементов: |python-members-api-subprocess.CalledProcessError|
+
+exception subprocess.CalledProcessError
+
+Подкласс SubprocessError, поднятый, когда процесс, выполняемый check_call(),
+check_output() или run() (с check=True), возвращает статус выхода без нуля.
+|python-api-subprocess.SubprocessError| |python-api-subprocess.check_call|
+|python-api-subprocess.check_output| |python-api-subprocess.run|
+
+*python-api-subprocess.CalledProcessError.returncode*
+
+returncode
+
+Состояние выхода детского процесса, целое число. Если процесс вышел из-за
+сигнала, это будет отрицательный номер сигнала.
+
+*python-api-subprocess.CalledProcessError.cmd*
+
+cmd
+
+Командование, которое использовалось для создания процесса ребенка.
+
+*python-api-subprocess.CalledProcessError.output*
+
+output
+
+Результат детского процесса, если он был захвачен run() или check_output() В
+противном случае, None.
+|python-api-subprocess.run| |python-api-subprocess.check_output|
+
+*python-api-subprocess.CalledProcessError.stdout*
+
+stdout
+
+Для вывода, для симметрии с stderr.
+|python-api-subprocess.CalledProcessError.stderr|
+
+*python-api-subprocess.CalledProcessError.stderr*
+
+stderr
+
+Штраф выходной детского процесса, если он был захвачен run(). в противном
+случае None.
+|python-api-subprocess.run|
+
+Изменено в версии 3.5: Добавлены атрибуты stdout и stderr
+
+*python-doc-library-subprocess--frequently-used-arguments*
+
+Часто используемые аргументы
+
+Для поддержки широкого спектра вариантов использования конструктор Popen (и
+функции удобства) принимают большое количество необязательных аргументов. Для
+большинства типичных вариантов использования многие из этих аргументов можно
+смело оставить на своих значениях по умолчанию. Аргументами, которые наиболее
+часто необходимы, являются:
+|python-api-subprocess.Popen|
+
+args требуется для всех вызовов и должен быть строкой или последовательностью
+аргументов программы.Предоставление последовательности аргументов обычно
+предпочтительнее, поскольку оно позволяет модулю позаботиться о любом
+необходимом убегании и цитировании аргументов (например, чтобы разрешить
+пробелы в именах файлов). Если прохождение одной строки, либо shell должен
+быть True (см. ниже), либо строка должна просто назвать программу, которая
+должна быть выполнена без указания каких-либо аргументов.
+|python-api-True|
+
+stdin, stdout и stderr указывают стандартные вводные, выходные и стандартные
+ручки файлов ошибок исполняемой программы соответственно. Действительными
+значениями являются None, PIPE, DEVNULL, существующий дескриптор файлов
+(положительное целое число) и существующий File Object объект с действительным
+дескриптором файлов. При настройках по умолчанию None перенаправления не
+произойдет. PIPE указывает, что должна быть создана новая трубка для ребенка.
+DEVNULL указывает, что будет использоваться специальный файл os.devnull. Кроме
+того, stderr может быть STDOUT, что указывает на то, что данные stderr из
+процесса ребенка должны быть захвачены в ту же ручку файлов, что и для stdout.
+|python-api-subprocess.PIPE| |python-api-subprocess.DEVNULL|
+|python-api-os.devnull| |python-api-subprocess.STDOUT|
+
+Если encoding или errors указаны, или text (также известный как
+universal_newlines) является истинным, то объекты файлов stdin, stdout и
+stderr будут открыты в текстовом режиме с использованием encoding и errors,
+указанных в вызове или по умолчанию для io.TextIOWrapper.
+|python-api-io.TextIOWrapper|
+
+Для stdin линейные оконечные символы '\n' во входе будут преобразованы в
+сепаратор os.linesep по умолчанию. Для stdout и stderr все линейные окончания
+на выходе будут преобразованы в '\n'. Для получения дополнительной информации
+см. документацию класса io.TextIOWrapper, когда аргумент newline для его
+конструктора является None.
+|python-api-os.linesep| |python-api-io.TextIOWrapper|
+
+Если текстовый режим не используется, stdin, stdout и stderr будут открыты в
+виде двоичных потоков. Никакого кодирования или конверсии окончания строки не
+выполняется.
+
+Изменено в версии 3.6: Добавлены параметры encoding и errors.
+
+Изменено в версии 3.7: Добавлен параметр text в качестве псевдонима для
+universal_newlines.
+
+Примечание
+
+Атрибут новых строк файловых объектов Popen.stdin, Popen.stdout и Popen.stderr
+не обновляется методом Popen.communicate().
+|python-api-subprocess.Popen.stdin| |python-api-subprocess.Popen.stdout|
+|python-api-subprocess.Popen.stderr| |python-api-subprocess.Popen.communicate|
+
+Если shell является True, указанная команда будет выполняться через оболочку.
+Это может быть полезно, если вы используете Python в первую очередь для
+расширенного потока управления, который он предлагает по большинству системных
+оболочек, и все еще хотите удобный доступ к другим функциям оболочки, таким
+как оболочные трубы, wildcards имени файла, расширение переменной среды и
+расширение ~ в домашний каталог пользователя. Однако обратите внимание, что
+сам Python предлагает реализации многих оболочек, подобных функциям (в
+частности, glob, fnmatch, os.walk(), os.path.expandvars(),
+os.path.expanduser() и shutil).
+|python-api-module-glob| |python-api-module-fnmatch| |python-api-os.walk|
+|python-api-os.path.expandvars| |python-api-os.path.expanduser|
+|python-api-module-shutil|
+
+Изменено в версии 3.3: Когда universal_newlines является True, класс
+использует кодирование locale.getpreferredencoding(False) вместо
+locale.getpreferredencoding().См. класс io.TextIOWrapper для получения
+дополнительной информации об этом изменении.
+|python-api-locale.getpreferredencoding| |python-api-io.TextIOWrapper|
+
+Примечание
+
+Прочитайте раздел Рассмотрение вопросов безопасности перед использованием
+shell=True.
+|python-doc-library-subprocess--security-considerations|
+
+Эти варианты, наряду со всеми другими вариантами, более подробно описаны в
+конструкторской документации Popen.
+|python-api-subprocess.Popen|
+
+*python-doc-library-subprocess--popen-constructor*
+
+Поупэн Конструктор
+
+Создание и управление базовым процессом в этом модуле обрабатывается классом
+Popen. Он предлагает большую гибкость, чтобы разработчики могли обрабатывать
+менее распространенные случаи, не охваченные функциями удобства.
+|python-api-subprocess.Popen|
+
+*python-api-subprocess.Popen*
+Перечень элементов: |python-members-api-subprocess.Popen|
+
+class subprocess.Popen(args, bufsize=-1, executable=None, stdin=None,
+stdout=None, stderr=None, preexec_fn=None, close_fds=True, shell=False,
+cwd=None, env=None, universal_newlines=None, startupinfo=None,
+creationflags=0, restore_signals=True, start_new_session=False, pass_fds=(),
+*, group=None, extra_groups=None, user=None, umask=-1, encoding=None,
+errors=None, text=None, pipesize=-1, process_group=None)
+
+Выполнить детскую программу в новом процессе. На POSIX класс использует
+os.execvpe()-подобное поведение для выполнения детской программы. На Windows
+класс использует функцию Windows CreateProcess(). Аргументы в пользу Popen
+следующие.
+|python-api-os.execvpe|
+
+args должна быть последовательностью аргументов программы или другой одной
+строкой или тропоподобный объект. По умолчанию программа для выполнения
+является первым пунктом в args, если args является последовательностью. Если
+args является строкой, интерпретация зависит от платформы и описана ниже. См.
+аргументы shell и executable для дополнительных отличий от поведения по
+умолчанию. Если не указано иное, рекомендуется передать args в качестве
+последовательности.
+
+Предупреждение
+
+Для максимальной надежности используйте полностью квалифицированный путь для
+исполняемого файла. Для поиска неквалифицированного имени на PATH используйте
+shutil.which(). На всех платформах прохождение sys.executable является
+рекомендуемым способом запуска текущего интерпретатора Python снова, а для
+запуска установленного модуля используйте формат командной строки -m.
+|python-api-shutil.which| |python-api-sys.executable|
+
+Решение пути executable (или первого элемента args) зависит от платформы. Для
+POSIX см. os.execvpe(), и обратите внимание, что при разрешении или поиске
+исполняемого пути cwd переопределяет текущую рабочую директорию, а env может
+переопределить переменную среды PATH. Для Windows см. документацию параметров
+lpApplicationName и lpCommandLine WinAPI CreateProcess, и обратите внимание,
+что при разрешении или поиске исполняемого пути с shell=False cwd не
+переопределяет текущую рабочую директорию, а env не может переопределить
+переменную среды PATH. Использование полного пути позволяет избежать всех этих
+вариаций.
+|python-api-os.execvpe|
+
+Примером передачи некоторых аргументов внешней программе в виде
+последовательности является:
+
+>
+    Popen(["/usr/bin/git", "commit", "-m", "Fixes a bug."])
+<
+
+На POSIX, если args — строка, строка интерпретируется как имя или путь
+выполнения программы, однако это можно сделать только в том случае, если не
+передать в программу аргументы.
+
+Примечание
+
+Может быть неочевидным, как разбить команду оболочки на последовательность
+аргументов, особенно в сложных случаях. shlex.split() может проиллюстрировать,
+как определить правильную токенизацию для args:
+|python-api-shlex.split|
+
+>
+    >>> import shlex, subprocess
+    >>> command_line = input()
+    /bin/vikings -input eggs.txt -output "spam spam.txt" -cmd "echo '$MONEY'"
+    >>> args = shlex.split(command_line)
+    >>> print(args)
+    ['/bin/vikings', '-input', 'eggs.txt', '-output', 'spam spam.txt', '-cmd', "echo '$MONEY'"]
+    >>> p = subprocess.Popen(args) # Success!
+<
+
+Обратите внимание, в частности, что варианты (такие как -input) и аргументы
+(такие как eggs.txt), которые разделены белым пространством в оболочке, идут в
+отдельных элементах списка, в то время как аргументы, которые нуждаются в
+цитировании или обратном слэше, ускользают при использовании в оболочке (такие
+как имена файлов, содержащие пробелы или команда echo, показанная выше),
+являются элементами одного списка.
+
+В Windows, если args является последовательностью, он будет преобразован в
+строку способом, описанным в Преобразование последовательности аргументов в
+строку в Windows. Это связано с тем, что базовый CreateProcess() работает на
+строках.
+|python-doc-library-subprocess|
+
+Изменено в версии 3.6: Параметр args принимает тропоподобный объект, если
+shell является False, и последовательность, содержащую объекты, подобные пути
+на POSIX.
+
+Изменено в версии 3.8: Параметр args принимает тропоподобный объект, если
+shell является False, и последовательность, содержащую байты и объекты,
+похожие на пути в Windows.
+
+Аргумент shell (который по умолчанию относится к False) определяет, следует ли
+использовать оболочку в качестве программы для выполнения. Если shell является
+True, рекомендуется передавать args в виде строки, а не в виде
+последовательности.
+
+На POSIX с shell=True оболочка по умолчанию /bin/sh. Если args — строка, то
+строка указывает команду для выполнения через оболочку. Это означает, что
+строка должна быть отформатирована точно так, как это было бы при вводе в
+строку оболочки. Это включает, например, цитирование или обход фамилий с
+пробелами в них. Если args — последовательность, то первый элемент указывает
+строку команды, и любые дополнительные элементы будут рассматриваться как
+дополнительные аргументы к самой оболочке. То есть Popen делает эквивалент:
+
+>
+    Popen(['/bin/sh', '-c', args[0], args[1], ...])
+<
+
+В Windows с shell=True переменная среды COMSPEC указывает оболочку по
+умолчанию.Единственный раз, когда вам нужно указать shell=True в Windows, это
+когда команда, которую вы хотите выполнить, встроена в оболочку (например, dir
+или copy). Вам не нужен shell=True для запуска пакетного файла или
+исполняемого файла на консоли.
+
+Примечание
+
+Прочитайте раздел Рассмотрение вопросов безопасности перед использованием
+shell=True.
+|python-doc-library-subprocess--security-considerations|
+
+bufsize будет приведен в качестве соответствующего аргумента функции open()
+при создании объектов файла трубы stdin/stdout/stderr:
+|python-api-open|
+
+0 означает небуферизованный (чтение и запись - это один системный вызов и
+может вернуться коротким)
+
+1 означает буферизованную линию (только если text=True или
+universal_newlines=True)
+
+Любое другое положительное значение означает использование буфера примерно
+такого размера.
+
+Отрицательный буфраз (по умолчанию) означает, что будет использоваться
+системный дефолт io.DEFAULT_BUFFER_SIZE.
+
+Изменено в версии 3.3.1: bufsize теперь по умолчанию -1, чтобы включить
+буферизацию по умолчанию, чтобы соответствовать поведению, которое ожидает
+большинство кода. В версиях до Python 3.2.4 и 3.3.1 он неправильно по
+умолчанию до 0, который был небуферизован и позволял короткие чтения. Это было
+непреднамеренно и не соответствовало поведению Python 2, как ожидало
+большинство кода.
+
+Аргумент executable указывает программу замены для выполнения. Это очень редко
+требуется. Когда shell=False, executable заменяет программу для выполнения,
+указанную args. Однако оригинальный args все еще передается программе.
+Большинство программ рассматривают программу, указанную args, как имя команды,
+которое затем может отличаться от программы, фактически выполненной. На POSIX
+имя args становится именем отображения для исполняемого в утилитах, таких как
+ps. Если shell=True, на POSIX аргумент executable указывает заменяющую
+оболочку для по умолчанию /bin/sh.
+
+Изменено в версии 3.6: Параметр executable принимает тропоподобный объект на
+POSIX.
+
+Изменено в версии 3.8: Параметр executable принимает байты и тропоподобный
+объект в Windows.
+
+Изменено в версии 3.12: Изменен порядок поиска оболочки Windows для
+shell=True. Текущие каталоги и %PATH% заменены на %COMSPEC% и
+%SystemRoot%\System32\cmd.exe. В результате, сброс вредоносной программы под
+названием cmd.exe в текущий каталог больше не работает.
+
+stdin, stdout и stderr указывают стандартные вводные, выходные и стандартные
+ручки файлов ошибок исполняемой программы соответственно. Действительными
+значениями являются None, PIPE, DEVNULL, существующий дескриптор файлов
+(положительное целое число) и существующий File Object объект с действительным
+дескриптором файлов. При настройках по умолчанию None перенаправления не
+произойдет. PIPE указывает, что должна быть создана новая трубка для ребенка.
+DEVNULL указывает, что будет использоваться специальный файл os.devnull. Кроме
+того, stderr может быть STDOUT, что указывает на то, что данные stderr из
+приложений должны быть захвачены в ту же ручку файлов, что и для stdout.
+|python-api-subprocess.PIPE| |python-api-subprocess.DEVNULL|
+|python-api-os.devnull| |python-api-subprocess.STDOUT|
+
+Если preexec_fn установлен на вызывающий объект, этот объект будет вызван в
+процессе ребенка непосредственно перед его выполнением.
+
+Предупреждение
+
+Параметр preexec_fn НЕ БЕЗОПАСНО использовать при наличии потоков в вашем
+приложении. Процесс ребенка может зайти в тупик, прежде чем вызов exec.
+
+Примечание
+
+Если вам нужно изменить среду для ребенка, используйте параметр env, а не
+делайте это в preexec_fn. Параметры start_new_session и process_group должны
+заменить код, использующий preexec_fn для вызова os.setsid() или os.setpgid()
+у ребенка.
+|python-api-os.setsid| |python-api-os.setpgid|
+
+Изменено в версии 3.8: Параметр preexec_fn больше не поддерживается в
+субинтерпретаторах. Использование параметра в субинтерпретаторах повышает
+RuntimeError. Новое ограничение может повлиять на приложения, которые
+развернуты в mod_wsgi, uWSGI и других встроенных средах.
+|python-api-RuntimeError|
+
+Если close_fds соответствует действительности, все дескрипторы файлов, за
+исключением 0, 1 и 2, будут закрыты до того, как будет выполнен процесс
+ребенка.В противном случае, когда close_fds является ложным, дескрипторы
+файлов подчиняются своему наследуемому флагу, как описано в Наследование
+файловых дескрипторов.
+|python-doc-library-os|
+
+В Windows, если close_fds соответствует действительности, то никакие ручки не
+будут унаследованы в процессе ребенка, если они не будут явно переданы в
+элементе handle_list STARTUPINFO.lpAttributeList или стандартным
+перенаправлением ручки.
+|python-api-subprocess.STARTUPINFO.lpAttributeList|
+
+Изменено в версии 3.2: По умолчанию close_fds был изменен с False на то, что
+описано выше.
+|python-api-False|
+
+Изменено в версии 3.7: В Windows по умолчанию для close_fds был изменен с
+False на True при перенаправлении стандартных ручек. Теперь можно установить
+close_fds на True при перенаправлении стандартных ручек.
+|python-api-False| |python-api-True|
+
+pass_fds - это необязательная последовательность файловых дескрипторов, чтобы
+оставаться открытой между родителем и ребенком. Предоставляя любые силы
+pass_fds, close_fds должен быть True.
+|python-api-True|
+
+Изменено в версии 3.2: Добавлен параметр pass_fds.
+
+Если cwd не является None, функция изменяет рабочий каталог на cwd перед
+выполнением ребенка. cwd может быть строкой, байтами или объектом тропинчатый.
+На POSIX функция ищет executable (или первый элемент в args) относительно cwd,
+если исполняемый путь является относительным путем.
+
+Изменено в версии 3.6: Параметр cwd принимает тропоподобный объект на POSIX.
+
+Изменено в версии 3.7: Параметр cwd принимает тропоподобный объект в Windows.
+
+Изменено в версии 3.8: Параметр cwd принимает байтовый объект в Windows.
+
+Если restore_signals соответствует действительности (по умолчанию), все
+сигналы, которые Python установил на SIG_IGN, восстанавливаются в SIG_DFL в
+процессе ребенка до начала работы. В настоящее время это включает сигналы
+SIGPIPE, SIGXFZ и SIGXFSZ.
+
+Изменено в версии 3.2: Добавлено restore_signals.
+
+Если start_new_session соответствует действительности, то системный вызов
+setsid() будет сделан в процессе ребенка до выполнения подпроцесса.
+
+Доступность: POSIX
+|python-doc-library-intro|
+
+Изменено в версии 3.2: Добавлено start_new_session.
+
+Если process_group является неотрицательным целым числом, то системный вызов
+setpgid(0, value) будет сделан в процессе ребенка до выполнения подпроцесса.
+
+Доступность: POSIX
+|python-doc-library-intro|
+
+Изменено в версии 3.11: Добавлено process_group.
+
+Если group не является None, системный вызов setregid() будет сделан в
+процессе ребенка до выполнения подпроцесса. Если предоставленное значение
+является строкой, оно будет просматриваться через grp.getgrnam(), и значение в
+gr_gid будет использоваться. Если значение является целым числом, оно будет
+передано дословно. (только POSIX)
+|python-api-grp.getgrnam|
+
+Доступность: POSIX
+|python-doc-library-intro|
+
+Добавлено в версии 3.9.
+
+Если extra_groups не является None, системный вызов setgroups() будет сделан в
+процессе ребенка до выполнения подпроцесса. Струны, предусмотренные в
+extra_groups, будут просматриваться через grp.getgrnam(), и будут
+использоваться значения в gr_gid. Целые значения будут передаваться дословно.
+(только POSIX)
+|python-api-grp.getgrnam|
+
+Доступность: POSIX
+|python-doc-library-intro|
+
+Добавлено в версии 3.9.
+
+Если user не является None, системный вызов setreuid() будет сделан в процессе
+ребенка до выполнения подпроцесса. Если предоставленное значение является
+строкой, оно будет просматриваться через pwd.getpwnam(), и значение в pw_uid
+будет использоваться. Если значение является целым числом, оно будет передано
+дословно. (только POSIX)
+|python-api-pwd.getpwnam|
+
+Примечание
+
+Указание user не отменяет существующие дополнительные членства в группе!
+Звонящий также должен пройти extra_groups=(), чтобы уменьшить членство в
+группе в процессе для целей безопасности.
+
+Доступность: POSIX
+|python-doc-library-intro|
+
+Добавлено в версии 3.9.
+
+Если umask не является отрицательным, системный вызов umask() будет сделан в
+процессе ребенка до выполнения подпроцесса.
+
+Доступность: POSIX
+|python-doc-library-intro|
+
+Добавлено в версии 3.9.
+
+Если env не является None, то это должно быть отображение, которое определяет
+переменные среды для нового процесса; они используются вместо поведения по
+умолчанию наследования текущей среды процесса. Это отображение может быть от
+шага к шагу на любой платформе или от байта к байту на платформах POSIX, таких
+как os.environ или os.environb.
+|python-api-os.environ| |python-api-os.environb|
+
+Примечание
+
+Если указано, env должен предоставить любые переменные, необходимые для
+выполнения программы.В Windows для запуска боковая сборка указанный env must
+включает в себя действительный %SystemRoot%.
+
+Если encoding или errors указаны, или text соответствует действительности, то
+объекты файлов stdin, stdout и stderr открываются в текстовом режиме с
+указанными encoding и errors, как описано выше в Часто используемые аргументы.
+Аргумент universal_newlines эквивалентен text и предусмотрен для обратной
+совместимости. По умолчанию объекты файлов открываются в двоичном режиме.
+|python-doc-library-subprocess--frequently-used-arguments|
+
+Добавлено в версии 3.6: Добавлены encoding и errors.
+
+Добавлено в версии 3.7: text был добавлен в качестве более читаемого
+псевдонима для universal_newlines.
+
+Если дано, startupinfo будет объектом STARTUPINFO, который передается основной
+функции CreateProcess.
+|python-api-subprocess.STARTUPINFO|
+
+Если дано, то creationflags может быть одним или несколькими из следующих
+флагов:
+
+CREATE_NEW_CONSOLE
+|python-api-subprocess.CREATE_NEW_CONSOLE|
+
+CREATE_NEW_PROCESS_GROUP
+|python-api-subprocess.CREATE_NEW_PROCESS_GROUP|
+
+ABOVE_NORMAL_PRIORITY_CLASS
+|python-api-subprocess.ABOVE_NORMAL_PRIORITY_CLASS|
+
+BELOW_NORMAL_PRIORITY_CLASS
+|python-api-subprocess.BELOW_NORMAL_PRIORITY_CLASS|
+
+HIGH_PRIORITY_CLASS
+|python-api-subprocess.HIGH_PRIORITY_CLASS|
+
+IDLE_PRIORITY_CLASS
+|python-api-subprocess.IDLE_PRIORITY_CLASS|
+
+NORMAL_PRIORITY_CLASS
+|python-api-subprocess.NORMAL_PRIORITY_CLASS|
+
+REALTIME_PRIORITY_CLASS
+|python-api-subprocess.REALTIME_PRIORITY_CLASS|
+
+CREATE_NO_WINDOW
+|python-api-subprocess.CREATE_NO_WINDOW|
+
+DETACHED_PROCESS
+|python-api-subprocess.DETACHED_PROCESS|
+
+CREATE_DEFAULT_ERROR_MODE
+|python-api-subprocess.CREATE_DEFAULT_ERROR_MODE|
+
+CREATE_BREAKAWAY_FROM_JOB
+|python-api-subprocess.CREATE_BREAKAWAY_FROM_JOB|
+
+pipesize может использоваться для изменения размера трубы, когда PIPE
+используется для stdin, stdout или stderr. Размер трубы изменяется только на
+платформах, которые поддерживают это (только Linux на данный момент
+написания).
+|python-api-subprocess.PIPE|
+
+Изменено в версии 3.10: Добавлен параметр pipesize.
+
+Объекты Popen поддерживаются в качестве менеджеров контекста через утверждение
+with: при выходе стандартные дескрипторы файлов закрыты, а процесс ждет.
+|python-doc-reference-compound_stmts|
+
+>
+    with Popen(["ifconfig"], stdout=PIPE) as proc:
+        log.write(proc.stdout.read())
+<
+
+Попен и другие функции в этом модуле, которые используют его, поднимают
+событие аудита subprocess.Popen с аргументами executable, args, cwd и env.
+Значение для args может быть одной строкой или списком строк, в зависимости от
+платформы.
+|python-doc-library-sys|
+
+Изменено в версии 3.2: Добавлена поддержка контекст-менеджера.
+
+Изменено в версии 3.6: Деструктор Папена теперь издает предупреждение
+ResourceWarning, если процесс ребенка все еще работает.
+|python-api-ResourceWarning|
+
+Изменено в версии 3.8: Popen can use os.posix_spawn() in some cases for better
+performance. On Windows Subsystem for Linux and QEMU User Emulation, Popen
+constructor using os.posix_spawn() no longer raise an exception on errors like
+missing program, but the child process fails with a non-zero returncode.
+|python-api-os.posix_spawn| |python-api-subprocess.Popen.returncode|
+
+*python-doc-library-subprocess--exceptions*
+
+Исключения
+
+Исключения, которые были сделаны в процессе воспитания ребенка, до того, как
+новая программа начала выполняться, будут повторно воспитаны в родителях.
+
+Наиболее распространенным исключением является OSError. Это происходит,
+например, при попытке выполнить несуществующий файл. Приложения должны
+готовиться к исключениям OSError. Обратите внимание, что, когда shell=True,
+OSError будет поднят ребенком только в том случае, если выбранная оболочка
+сама не была найдена. Чтобы определить, не нашла ли оболочка запрошенную
+заявку, необходимо проверить обратный код или вывод из подпроцесса.
+|python-api-OSError|
+
+ValueError будет поднят, если Popen будет вызван с недействительными
+аргументами.
+|python-api-ValueError| |python-api-subprocess.Popen|
+
+check_call() и check_output() будут повышать CalledProcessError, если
+названный процесс возвращает ненулевой код возврата.
+|python-api-subprocess.check_call| |python-api-subprocess.check_output|
+|python-api-subprocess.CalledProcessError|
+
+Все функции и методы, которые принимают параметр timeout, такие как run() и
+Popen.communicate(), будут повышать TimeoutExpired, если тайм-аут истекает до
+выхода процесса.
+|python-api-subprocess.run| |python-api-subprocess.Popen.communicate|
+|python-api-subprocess.TimeoutExpired|
+
+Исключения, определенные в этом модуле, наследуются от SubprocessError.
+|python-api-subprocess.SubprocessError|
+
+Добавлено в версии 3.3: Был добавлен базовый класс SubprocessError.
+|python-api-subprocess.SubprocessError|
+
+*python-doc-library-subprocess--security-considerations*
+
+Рассмотрение вопросов безопасности
+
+В отличие от некоторых других всплывающих функций, эта библиотека не будет
+неявно выбирать вызов системной оболочки. Это означает, что все символы,
+включая метасимволы оболочки, могут безопасно передаваться в детские процессы.
+Если оболочка вызывается явно, через shell=True, то ответственностью
+приложения является обеспечение того, чтобы все белое пространство и
+метасимволы цитировались надлежащим образом, чтобы избежать уязвимостей
+инъекция оболочки. На Некоторые платформы можно использовать shlex.quote() для
+этого побега.
+|python-doc-library-shlex| |python-api-shlex.quote|
+
+На Windows пакетные файлы (*.bat или *.cmd) могут запускаться операционной
+системой в системной оболочке независимо от доводов, переданных в эту
+библиотеку. Это может привести к тому, что аргументы будут разбираться по
+правилам оболочки, но без какого-либо ускользания, добавленного Python. Если
+вы намеренно запускаете пакетный файл с аргументами из ненадежных источников,
+рассмотрите возможность передачи shell=True, чтобы позволить Python избежать
+специальных символов. См. gh-114539 для дополнительного обсуждения.
+
+*python-doc-library-subprocess--popen-objects*
+
+Папские объекты
+
+Случаи класса Popen имеют следующие способы:
+|python-api-subprocess.Popen|
+
+*python-api-subprocess.Popen.poll*
+
+Popen.poll()
+
+Проверьте, закончился ли процесс над ребенком. Установите и верните атрибут
+returncode. В противном случае, возвращайте None.
+|python-api-subprocess.Popen.returncode|
+
+*python-api-subprocess.Popen.wait*
+
+Popen.wait(timeout=None)
+
+Подождите, пока закончится процесс над ребенком. Установите и верните атрибут
+returncode.
+|python-api-subprocess.Popen.returncode|
+
+Если процесс не завершается через timeout секунд, поднимите исключение
+TimeoutExpired. Безопасно поймать это исключение и повторить ожидание.
+|python-api-subprocess.TimeoutExpired|
+
+Примечание
+
+Это заведет в тупик при использовании stdout=PIPE или stderr=PIPE, и детский
+процесс генерирует достаточно выходного сигнала в трубу, чтобы блокировать
+ожидание, пока буфер трубы ОС примет больше данных. Используйте
+Popen.communicate() при использовании труб, чтобы избежать этого.
+|python-api-subprocess.Popen.communicate|
+
+Примечание
+
+Когда timeout не является None, а платформа поддерживает его, для ожидания
+завершения процесса используется эффективный механизм, управляемый событиями:
+
+Linux >= 5.3 использует os.pidfd_open() + select.poll()
+|python-api-os.pidfd_open| |python-api-select.poll|
+
+macOS и другие варианты BSD используют select.kqueue() + KQ_FILTER_PROC +
+KQ_NOTE_EXIT
+|python-api-select.kqueue|
+
+Windows использует WaitForSingleObject
+
+Если ни один из этих механизмов не доступен, функция возвращается к занятому
+циклу (неблокирующий звонок и короткий сон).
+
+Примечание
+
+Используйте модуль asyncio для асинхронного ожидания: см.
+asyncio.create_subprocess_exec.
+|python-api-module-asyncio| |python-api-asyncio.create_subprocess_exec|
+
+Изменено в версии 3.3: Добавлено timeout.
+
+Изменено в версии 3.15: Если timeout не является None, используйте эффективную
+реализацию на основе событий в Linux >= 5.3 и macOS / BSD.
+
+*python-api-subprocess.Popen.communicate*
+
+Popen.communicate(input=None, timeout=None)
+
+Взаимодействие с процессом: Отправляйте данные в stdin. Прочитайте данные из
+stdout и stderr, пока не будет достигнут конец файла. Дождитесь окончания
+процесса и установите атрибут returncode. Необязательным аргументом input
+должны быть данные, которые должны быть отправлены в детский процесс, или
+None, если данные не должны быть отправлены ребенку. Если потоки были открыты
+в текстовом режиме, input должна быть строкой. В противном случае это должны
+быть байты.
+|python-api-subprocess.Popen.returncode|
+
+communicate() возвращает кортеж (stdout_data, stderr_data). Данные будут
+строками, если потоки были открыты в текстовом режиме; в противном случае,
+байтами.
+
+Обратите внимание, что если вы хотите отправить данные в строку процесса, вам
+нужно создать объект Popen с stdin=PIPE. Аналогично, чтобы получить что-либо,
+кроме None в результирующей трубке, вам нужно дать stdout=PIPE и / или
+stderr=PIPE.
+
+Если процесс не завершится через timeout секунд, будет поднято исключение
+TimeoutExpired. Ловля этого исключения и перезапуск связи не потеряют никакого
+вывода. Поставка input на последующий вызов communicate() после тайм-аута
+находится в неопределенном поведении и может стать ошибкой в будущем.
+|python-api-subprocess.TimeoutExpired|
+
+Процесс ребенка не убивается, если истекает тайм-аут, поэтому для правильной
+очистки правильного применения следует убить процесс ребенка и завершить
+общение:
+
+>
+    proc = subprocess.Popen(...)
+    try:
+        outs, errs = proc.communicate(timeout=15)
+    except TimeoutExpired:
+        proc.kill()
+        outs, errs = proc.communicate()
+<
+
+После вызова communicate() поднимает TimeoutExpired, не звоните wait().
+Используйте дополнительный вызов communicate() для завершения обработки труб и
+заселите атрибут returncode.
+|python-api-subprocess.TimeoutExpired| |python-api-subprocess.Popen.wait|
+|python-api-subprocess.Popen.returncode|
+
+Примечание
+
+Данные считываются в памяти, поэтому не используйте этот метод, если размер
+данных большой или неограниченный.
+
+Изменено в версии 3.3: Добавлено timeout.
+
+*python-api-subprocess.Popen.send_signal*
+
+Popen.send_signal(signal)
+
+Посылает сигнал signal ребенку.
+
+Ничего не делайте, если процесс завершен.
+
+Примечание
+
+В Windows SIGTERM является псевдонимом для terminate(). CTRL_C_EVENT и
+CTRL_BREAK_EVENT могут быть отправлены в процессы, начатые с параметра
+creationflags, который включает в себя CREATE_NEW_PROCESS_GROUP.
+|python-api-subprocess.Popen.terminate|
+
+*python-api-subprocess.Popen.terminate*
+
+Popen.terminate()
+
+На POSIX OS метод отправляет SIGTERM ребенку. На Windows для остановки ребенка
+призвана функция Win32 API TerminateProcess().
+|python-api-signal.SIGTERM|
+
+*python-api-subprocess.Popen.kill*
+
+Popen.kill()
+
+На POSIX OS функция отправляет SIGKILL ребенку. На Windows kill() - псевдоним
+для terminate().
+|python-api-subprocess.Popen.terminate|
+
+Следующие атрибуты также устанавливаются классом для доступа. Переназначение
+их на новые значения не поддерживается:
+
+*python-api-subprocess.Popen.args*
+
+Popen.args
+
+Аргумент args как бы перешел к Popen — последовательности аргументов программы
+или же одной строке.
+|python-api-subprocess.Popen|
+
+Добавлено в версии 3.3.
+
+*python-api-subprocess.Popen.stdin*
+
+Popen.stdin
+
+Если аргумент stdin был PIPE, этот атрибут является записываемым объектом
+потока, как возвращено open(). Если аргументы encoding или errors были указаны
+или аргумент text или universal_newlines был True, поток является текстовым
+потоком, в противном случае это поток байт. Если аргумент stdin не был PIPE,
+этот атрибут является None.
+|python-api-subprocess.PIPE| |python-api-open|
+
+*python-api-subprocess.Popen.stdout*
+
+Popen.stdout
+
+Если аргумент stdout был PIPE, то этот атрибут является читаемым объектом
+потока, возвращаемым open(). Чтение из потока обеспечивает вывод из процесса
+ребенка. Если аргументы encoding или errors были указаны или аргумент text или
+universal_newlines был True, поток является текстовым потоком, в противном
+случае это поток байта. Если аргумент stdout не был PIPE, этот атрибут
+является None.
+|python-api-subprocess.PIPE| |python-api-open|
+
+*python-api-subprocess.Popen.stderr*
+
+Popen.stderr
+
+Если аргумент stderr был PIPE, то этот атрибут является читаемым объектом
+потока, возвращаемым open(). Чтение из потока обеспечивает вывод ошибки из
+процесса ребенка. Если аргументы encoding или errors были указаны или аргумент
+text или universal_newlines был True, поток является текстовым потоком, в
+противном случае это поток байта. Если аргумент stderr не был PIPE, этот
+атрибут является None.
+|python-api-subprocess.PIPE| |python-api-open|
+
+Предупреждение
+
+Используйте communicate(), а не.stdin.write,.stdout.read или.stderr.read,
+чтобы избежать тупиков из-за заполнения и блокировки процесса.
+|python-api-subprocess.Popen.communicate| |python-api-subprocess.Popen.stdin|
+|python-api-subprocess.Popen.stdout| |python-api-subprocess.Popen.stderr|
+
+*python-api-subprocess.Popen.pid*
+
+Popen.pid
+
+Идентификатор процесса ребенка.
+
+Обратите внимание, что если вы установите аргумент shell на True, это
+идентификатор процесса нерестовой оболочки.
+
+*python-api-subprocess.Popen.returncode*
+
+Popen.returncode
+
+Код возврата ребенка.Вначале None, returncode устанавливается путем вызова
+методов poll(), wait() или communicate(), если они обнаруживают, что процесс
+завершен.
+|python-api-subprocess.Popen.returncode| |python-api-subprocess.Popen.poll|
+|python-api-subprocess.Popen.wait| |python-api-subprocess.Popen.communicate|
+
+Значение None указывает на то, что процесс еще не был завершен во время
+последнего вызова метода.
+
+Отрицательное значение -N указывает на то, что ребенок был остановлен сигналом
+N (только POSIX).
+
+Когда shell=True, обратный код отражает состояние выхода самой оболочки
+(например, /bin/sh), которая может отображать сигналы в коды, такие как 128+N.
+
+*python-doc-library-subprocess--windows-popen-helpers*
+
+Помощники Поупа Windows
+
+Класс STARTUPINFO и следующие константы доступны только в Windows.
+|python-api-subprocess.STARTUPINFO|
+
+*python-api-subprocess.STARTUPINFO*
+Перечень элементов: |python-members-api-subprocess.STARTUPINFO|
+
+class subprocess.STARTUPINFO(*, dwFlags=0, hStdInput=None, hStdOutput=None,
+hStdError=None, wShowWindow=0, lpAttributeList=None)
+
+Частичное обеспечение структуры Windows STARTUPINFO используется для создания
+Popen. Следующие атрибуты могут быть установлены путем передачи их в качестве
+аргументов только по ключевым словам.
+|python-api-subprocess.Popen|
+
+Изменено в версии 3.7: Добавлена поддержка аргументов только с ключевыми
+словами.
+
+*python-api-subprocess.STARTUPINFO.dwFlags*
+
+dwFlags
+
+Битовое поле, определяющее, используются ли определенные атрибуты STARTUPINFO
+при создании окна.
+
+>
+    si = subprocess.STARTUPINFO()
+    si.dwFlags = subprocess.STARTF_USESTDHANDLES | subprocess.STARTF_USESHOWWINDOW
+<
+
+*python-api-subprocess.STARTUPINFO.hStdInput*
+
+hStdInput
+
+Если dwFlags указывает STARTF_USESTDHANDLES, то этот атрибут является
+стандартной рукояткой ввода для процесса. Если STARTF_USESTDHANDLES не указан,
+по умолчанию для стандартного ввода является буфер клавиатуры.
+|python-api-subprocess.STARTUPINFO.dwFlags|
+|python-api-subprocess.STARTF_USESTDHANDLES|
+
+*python-api-subprocess.STARTUPINFO.hStdOutput*
+
+hStdOutput
+
+Если dwFlags указывает STARTF_USESTDHANDLES, этот атрибут является стандартной
+рабочей рукояткой для процесса. В противном случае этот атрибут игнорируется,
+а по умолчанию для стандартного вывода является буфером консольного окна.
+|python-api-subprocess.STARTUPINFO.dwFlags|
+|python-api-subprocess.STARTF_USESTDHANDLES|
+
+*python-api-subprocess.STARTUPINFO.hStdError*
+
+hStdError
+
+Если dwFlags указывает STARTF_USESTDHANDLES, этот атрибут является стандартной
+обработкой ошибок для процесса. В противном случае этот атрибут игнорируется,
+а по умолчанию стандартной ошибкой является буфер консольного окна.
+|python-api-subprocess.STARTUPINFO.dwFlags|
+|python-api-subprocess.STARTF_USESTDHANDLES|
+
+*python-api-subprocess.STARTUPINFO.wShowWindow*
+
+wShowWindow
+
+Если dwFlags указывает STARTF_USESHOWWINDOW, то этот атрибут может быть любым
+из значений, которые могут быть указаны в параметре nCmdShow для функции
+ShowWindow, за исключением SW_SHOWDEFAULT.
+|python-api-subprocess.STARTUPINFO.dwFlags|
+|python-api-subprocess.STARTF_USESHOWWINDOW|
+
+Для этого атрибута предусмотрен SW_HIDE. Он используется, когда Popen
+называется shell=True.
+|python-api-subprocess.SW_HIDE| |python-api-subprocess.Popen|
+
+*python-api-subprocess.STARTUPINFO.lpAttributeList*
+
+lpAttributeList
+
+Словарь дополнительных атрибутов для создания процесса, приведенный в
+STARTUPINFOEX, см. UpdateProcThreadAttribute.
+
+Поддерживаемые атрибуты:
+
+handle_list
+
+Последовательность рукояток, которые будут наследоваться. close_fds должна
+быть истинной, если не пуста.
+
+Ручки должны быть временно наследуются os.set_handle_inheritable() при
+передаче конструктору Popen, иначе OSError будет поднят с ошибкой Windows
+ERROR_INVALID_PARAMETER (87).
+|python-api-os.set_handle_inheritable| |python-api-subprocess.Popen|
+|python-api-OSError|
+
+Предупреждение
+
+В многопоточном процессе, используйте осторожность, чтобы избежать утечки
+рукояток, которые помечены наследуемыми при сочетании этой функции с
+параллельными вызовами к другим функциям создания процесса, которые наследуют
+все ручки, такие как os.system(). Это также относится к стандартному
+перенаправлению рукоятки, которая временно создает наследуемые ручки.
+|python-api-os.system|
+
+Добавлено в версии 3.7.
+
+*python-doc-library-subprocess--windows-constants*
+
+Константы Windows
+
+Модуль subprocess показывает следующие константы.
+
+*python-api-subprocess.STD_INPUT_HANDLE*
+
+subprocess.STD_INPUT_HANDLE
+
+Стандартное устройство ввода. Изначально это буфер ввода консоли, CONIN$.
+
+*python-api-subprocess.STD_OUTPUT_HANDLE*
+
+subprocess.STD_OUTPUT_HANDLE
+
+Стандартное устройство вывода. Изначально это активный буфер экрана консоли,
+CONOUT$.
+
+*python-api-subprocess.STD_ERROR_HANDLE*
+
+subprocess.STD_ERROR_HANDLE
+
+Стандартное устройство ошибки. Изначально это активный буфер экрана консоли,
+CONOUT$.
+
+*python-api-subprocess.SW_HIDE*
+
+subprocess.SW_HIDE
+
+Спрятал окно, и еще одно окно будет активировано.
+
+*python-api-subprocess.STARTF_USESTDHANDLES*
+
+subprocess.STARTF_USESTDHANDLES
+
+Указывается, что атрибуты STARTUPINFO.hStdInput, STARTUPINFO.hStdOutput и
+STARTUPINFO.hStdError содержат дополнительную информацию.
+|python-api-subprocess.STARTUPINFO.hStdInput|
+|python-api-subprocess.STARTUPINFO.hStdOutput|
+|python-api-subprocess.STARTUPINFO.hStdError|
+
+*python-api-subprocess.STARTF_USESHOWWINDOW*
+
+subprocess.STARTF_USESHOWWINDOW
+
+Указывается, что атрибут STARTUPINFO.wShowWindow содержит дополнительную
+информацию.
+|python-api-subprocess.STARTUPINFO.wShowWindow|
+
+*python-api-subprocess.STARTF_FORCEONFEEDBACK*
+
+subprocess.STARTF_FORCEONFEEDBACK
+
+Параметр STARTUPINFO.dwFlags, указывающий, что курсор мыши Working in
+Background будет отображаться во время запуска процесса. Это поведение по
+умолчанию для процессов GUI.
+|python-api-subprocess.STARTUPINFO.dwFlags|
+
+Добавлено в версии 3.13.
+
+*python-api-subprocess.STARTF_FORCEOFFFEEDBACK*
+
+subprocess.STARTF_FORCEOFFFEEDBACK
+
+Параметр STARTUPINFO.dwFlags, указывающий, что курсор мыши не будет изменен
+при запуске процесса.
+|python-api-subprocess.STARTUPINFO.dwFlags|
+
+Добавлено в версии 3.13.
+
+*python-api-subprocess.CREATE_NEW_CONSOLE*
+
+subprocess.CREATE_NEW_CONSOLE
+
+Новый процесс имеет новую консоль, вместо того, чтобы наследовать консоль
+своего родителя (по умолчанию).
+
+*python-api-subprocess.CREATE_NEW_PROCESS_GROUP*
+
+subprocess.CREATE_NEW_PROCESS_GROUP
+
+Параметр Popen creationflags для указания того, что будет создана новая группа
+процессов. Этот флаг необходим для использования os.kill() на подпроцессе.
+|python-api-subprocess.Popen| |python-api-os.kill|
+
+Этот флаг игнорируется, если CREATE_NEW_CONSOLE указан.
+|python-api-subprocess.CREATE_NEW_CONSOLE|
+
+*python-api-subprocess.ABOVE_NORMAL_PRIORITY_CLASS*
+
+subprocess.ABOVE_NORMAL_PRIORITY_CLASS
+
+Параметр Popen creationflags указывает, что новый процесс будет иметь
+приоритет выше среднего.
+|python-api-subprocess.Popen|
+
+Добавлено в версии 3.7.
+
+*python-api-subprocess.BELOW_NORMAL_PRIORITY_CLASS*
+
+subprocess.BELOW_NORMAL_PRIORITY_CLASS
+
+Параметр Popen creationflags указывает, что новый процесс будет иметь
+приоритет ниже среднего.
+|python-api-subprocess.Popen|
+
+Добавлено в версии 3.7.
+
+*python-api-subprocess.HIGH_PRIORITY_CLASS*
+
+subprocess.HIGH_PRIORITY_CLASS
+
+Параметр Popen creationflags указывает, что новый процесс будет иметь высокий
+приоритет.
+|python-api-subprocess.Popen|
+
+Добавлено в версии 3.7.
+
+*python-api-subprocess.IDLE_PRIORITY_CLASS*
+
+subprocess.IDLE_PRIORITY_CLASS
+
+Параметр Popen creationflags указывает, что новый процесс будет иметь
+неработающий (самый низкий) приоритет.
+|python-api-subprocess.Popen|
+
+Добавлено в версии 3.7.
+
+*python-api-subprocess.NORMAL_PRIORITY_CLASS*
+
+subprocess.NORMAL_PRIORITY_CLASS
+
+Параметр Popen creationflags, указывающий, что новый процесс будет иметь
+нормальный приоритет.
+|python-api-subprocess.Popen|
+
+Добавлено в версии 3.7.
+
+*python-api-subprocess.REALTIME_PRIORITY_CLASS*
+
+subprocess.REALTIME_PRIORITY_CLASS
+
+Параметр Popen creationflags для указания того, что новый процесс будет иметь
+приоритет в реальном времени. Вы почти никогда не должны использовать
+REALTIME_PRIORITY_CLASS, потому что это прерывает системные потоки, которые
+управляют вводом мыши, входом клавиатуры и промывкой фонового диска. Этот
+класс может быть подходящим для приложений, которые «разговаривают»
+непосредственно с аппаратным обеспечением или выполняют короткие задачи,
+которые должны иметь ограниченные прерывания.
+|python-api-subprocess.Popen|
+
+Добавлено в версии 3.7.
+
+*python-api-subprocess.CREATE_NO_WINDOW*
+
+subprocess.CREATE_NO_WINDOW
+
+Параметр Popen creationflags указывает, что новый процесс не создает окно.
+|python-api-subprocess.Popen|
+
+Добавлено в версии 3.7.
+
+*python-api-subprocess.DETACHED_PROCESS*
+
+subprocess.DETACHED_PROCESS
+
+Параметр Popen creationflags указывает, что новый процесс не наследует консоль
+своего родителя. Это значение не может быть использовано с помощью
+CREATE_NEW_CONSOLE.
+|python-api-subprocess.Popen|
+
+Добавлено в версии 3.7.
+
+*python-api-subprocess.CREATE_DEFAULT_ERROR_MODE*
+
+subprocess.CREATE_DEFAULT_ERROR_MODE
+
+Параметр Popen creationflags, чтобы указать, что новый процесс не наследует
+режим ошибки процесса вызова. Вместо этого новый процесс получает режим ошибки
+по умолчанию. Эта функция особенно полезна для многопоточных оболочек
+приложений, которые работают с отключенными жесткими ошибками.
+|python-api-subprocess.Popen|
+
+Добавлено в версии 3.7.
+
+*python-api-subprocess.CREATE_BREAKAWAY_FROM_JOB*
+
+subprocess.CREATE_BREAKAWAY_FROM_JOB
+
+Параметр Popen creationflags, указывающий, что новый процесс не связан с
+работой.
+|python-api-subprocess.Popen|
+
+Добавлено в версии 3.7.
+
+*python-doc-library-subprocess--older-high-level-api*
+
+Старый API высокого уровня
+
+До Python 3.5 эти три функции включали в себя API высокого уровня для
+подпроцессов. Теперь вы можете использовать run() во многих случаях, но многие
+существующие коды называют эти функции.
+|python-api-subprocess.run|
+
+*python-api-subprocess.call*
+
+subprocess.call(args, *, stdin=None, stdout=None, stderr=None, shell=False,
+cwd=None, timeout=None, **other_popen_kwargs)
+
+Запустите команду, описанную args.Подождите, пока команда завершится, затем
+верните атрибут returncode.
+|python-api-subprocess.Popen.returncode|
+
+Код, который должен захватывать stdout или stderr, должен использовать run():
+|python-api-subprocess.run|
+
+>
+    run(...).returncode
+<
+
+Чтобы подавить stdout или stderr, поставьте значение DEVNULL.
+|python-api-subprocess.DEVNULL|
+
+Приведенные выше аргументы являются лишь некоторыми общими.Полная подпись
+функции такая же, как у конструктора Popen — эта функция передает все
+поставляемые аргументы, кроме timeout, непосредственно в этот интерфейс.
+|python-api-subprocess.Popen|
+
+Примечание
+
+Не используйте stdout=PIPE или stderr=PIPE с этой функцией.Детский процесс
+блокируется, если он генерирует достаточно выходной сигнал для заполнения
+буфера трубы ОС, так как трубы не считываются.
+
+Изменено в версии 3.3: Добавлено timeout.
+
+Изменено в версии 3.12: Изменен порядок поиска оболочки Windows для
+shell=True. Текущие каталоги и %PATH% заменены на %COMSPEC% и
+%SystemRoot%\System32\cmd.exe. В результате, сброс вредоносной программы под
+названием cmd.exe в текущий каталог больше не работает.
+
+*python-api-subprocess.check_call*
+
+subprocess.check_call(args, *, stdin=None, stdout=None, stderr=None,
+shell=False, cwd=None, timeout=None, **other_popen_kwargs)
+
+Запуск команды с аргументами. Ждите, пока команда завершится. Если обратный
+код был нулевым, то возвращайте, иначе поднимите CalledProcessError. Объект
+CalledProcessError будет иметь обратный код в атрибуте returncode. Если
+check_call() не смог запустить процесс, он будет распространять исключение,
+которое было поднято.
+|python-api-subprocess.CalledProcessError|
+|python-api-subprocess.CalledProcessError.returncode|
+
+Код, который должен захватывать stdout или stderr, должен использовать run():
+|python-api-subprocess.run|
+
+>
+    run(..., check=True)
+<
+
+Чтобы подавить stdout или stderr, поставьте значение DEVNULL.
+|python-api-subprocess.DEVNULL|
+
+Приведенные выше аргументы являются лишь некоторыми общими.Полная подпись
+функции такая же, как у конструктора Popen — эта функция передает все
+поставляемые аргументы, кроме timeout, непосредственно в этот интерфейс.
+|python-api-subprocess.Popen|
+
+Примечание
+
+Не используйте stdout=PIPE или stderr=PIPE с этой функцией.Детский процесс
+блокируется, если он генерирует достаточно выходной сигнал для заполнения
+буфера трубы ОС, так как трубы не считываются.
+
+Изменено в версии 3.3: Добавлено timeout.
+
+Изменено в версии 3.12: Изменен порядок поиска оболочки Windows для
+shell=True. Текущие каталоги и %PATH% заменены на %COMSPEC% и
+%SystemRoot%\System32\cmd.exe. В результате, сброс вредоносной программы под
+названием cmd.exe в текущий каталог больше не работает.
+
+*python-api-subprocess.check_output*
+
+subprocess.check_output(args, *, stdin=None, stderr=None, shell=False,
+cwd=None, encoding=None, errors=None, universal_newlines=None, timeout=None,
+text=None, **other_popen_kwargs)
+
+Запускайте команду с аргументами и возвращайте ее результат.
+
+Если обратный код был ненулевым, он поднимает CalledProcessError. Объект
+CalledProcessError будет иметь обратный код в атрибуте returncode и любой
+выход в атрибуте output.
+|python-api-subprocess.CalledProcessError|
+|python-api-subprocess.CalledProcessError.returncode|
+|python-api-subprocess.CalledProcessError.output|
+
+Это эквивалентно:
+
+>
+    run(..., check=True, stdout=PIPE).stdout
+<
+
+Приведенные выше аргументы являются лишь некоторыми общими. Полная подпись
+функции в значительной степени такая же, как у run() - большинство аргументов
+передаются непосредственно этому интерфейсу. Существует одно отклонение API от
+поведения run(): прохождение input=None будет вести себя так же, как input=b''
+(или input='', в зависимости от других аргументов), а не с использованием
+стандартной ручки ввода файла родителя.
+|python-api-subprocess.run|
+
+По умолчанию эта функция возвращает данные в виде закодированных байтов.
+Фактическое кодирование выходных данных может зависеть от запрашиваемой
+команды, поэтому декодирование текста часто необходимо обрабатывать на уровне
+приложения.
+
+Это поведение может быть преодолено путем установки text, encoding, errors или
+universal_newlines на True, как описано в Часто используемые аргументы и
+run().
+|python-doc-library-subprocess--frequently-used-arguments|
+|python-api-subprocess.run|
+
+Чтобы также уловить стандартную ошибку в результате, используйте
+stderr=subprocess.STDOUT:
+
+>
+    >>> subprocess.check_output(
+    ...     "ls non_existent_file; exit 0",
+    ...     stderr=subprocess.STDOUT,
+    ...     shell=True)
+    'ls: non_existent_file: No such file or directory\n'
+<
+
+Добавлено в версии 3.1.
+
+Изменено в версии 3.3: Добавлено timeout.
+
+Изменено в версии 3.4: Добавлена поддержка аргумента ключевого слова input.
+
+Изменено в версии 3.6: Добавлены encoding и errors. См. run() для
+подробностей.
+|python-api-subprocess.run|
+
+Добавлено в версии 3.7: text был добавлен в качестве более читаемого
+псевдонима для universal_newlines.
+
+Изменено в версии 3.12: Изменен порядок поиска оболочки Windows для
+shell=True. Текущие каталоги и %PATH% заменены на %COMSPEC% и
+%SystemRoot%\System32\cmd.exe. В результате, сброс вредоносной программы под
+названием cmd.exe в текущий каталог больше не работает.
+
+*python-doc-library-subprocess--replacing-older-functions-with-the-subprocess-module*
+
+Замена старых функций на модуль subprocess
+
+В этом разделе «а становится b» означает, что b может использоваться в
+качестве замены для a.
+
+Примечание
+
+Все функции «а» в этом разделе не работают (более или менее) бесшумно, если
+исполняемая программа не может быть найдена; вместо этого замена «b» повышает
+OSError.
+|python-api-OSError|
+
+Кроме того, замены с использованием check_output() не будут работать с
+CalledProcessError, если запрашиваемая операция производит ненулевой код
+возврата. Выход по-прежнему доступен в качестве атрибута output поднятого
+исключения.
+|python-api-subprocess.check_output|
+|python-api-subprocess.CalledProcessError|
+|python-api-subprocess.CalledProcessError.output|
+
+В следующих примерах мы предполагаем, что соответствующие функции уже
+импортированы из модуля subprocess.
+
+*python-doc-library-subprocess--replacing-bin-sh-shell-command-substitution*
+
+Замена командной замены /bin/sh shell
+
+>
+    output=$(mycmd myarg)
+<
+
+становится:
+
+>
+    output = check_output(["mycmd", "myarg"])
+<
+
+*python-doc-library-subprocess--replacing-shell-pipeline*
+
+Замена трубопровода оболочки
+
+>
+    output=$(dmesg | grep hda)
+<
+
+становится:
+
+>
+    p1 = Popen(["dmesg"], stdout=PIPE)
+    p2 = Popen(["grep", "hda"], stdin=p1.stdout, stdout=PIPE)
+    p1.stdout.close()  # Allow p1 to receive a SIGPIPE if p2 exits.
+    output = p2.communicate()[0]
+<
+
+Звонок p1.stdout.close() после запуска p2 важен для того, чтобы p1 получил
+SIGPIPE, если p2 выходит перед p1.
+
+В качестве альтернативы, для надежного ввода, собственная поддержка
+трубопровода оболочки может по-прежнему использоваться непосредственно:
+
+>
+    output=$(dmesg | grep hda)
+<
+
+становится:
+
+>
+    output = check_output("dmesg | grep hda", shell=True)
+<
+
+*python-doc-library-subprocess--replacing-os-system*
+
+Замена os.system()
+|python-api-os.system|
+
+>
+    sts = os.system("mycmd" + " myarg")
+    # becomes
+    retcode = call("mycmd" + " myarg", shell=True)
+<
+
+Примечания:
+
+Звонить в программу через оболочку обычно не требуется.
+
+Значение возврата call() кодируется иначе, чем значение os.system().
+|python-api-subprocess.call| |python-api-os.system|
+
+Функция os.system() игнорирует сигналы SIGINT и SIGQUIT во время работы
+команды, но абонент должен делать это отдельно при использовании модуля
+subprocess.
+|python-api-os.system|
+
+Более реалистичный пример будет выглядеть так:
+
+>
+    try:
+        retcode = call("mycmd" + " myarg", shell=True)
+        if retcode < 0:
+            print("Child was terminated by signal", -retcode, file=sys.stderr)
+        else:
+            print("Child returned", retcode, file=sys.stderr)
+    except OSError as e:
+        print("Execution failed:", e, file=sys.stderr)
+<
+
+*python-doc-library-subprocess--replacing-the-os-spawn-family*
+
+Замена семейства os.spawn
+|python-api-os.spawnl|
+
+P_NOWAIT пример:
+
+>
+    pid = os.spawnlp(os.P_NOWAIT, "/bin/mycmd", "mycmd", "myarg")
+    ==>
+    pid = Popen(["/bin/mycmd", "myarg"]).pid
+<
+
+P_WAIT пример:
+
+>
+    retcode = os.spawnlp(os.P_WAIT, "/bin/mycmd", "mycmd", "myarg")
+    ==>
+    retcode = call(["/bin/mycmd", "myarg"])
+<
+
+Векторный пример:
+
+>
+    os.spawnvp(os.P_NOWAIT, path, args)
+    ==>
+    Popen([path] + args[1:])
+<
+
+Пример окружающей среды:
+
+>
+    os.spawnlpe(os.P_NOWAIT, "/bin/mycmd", "mycmd", "myarg", env)
+    ==>
+    Popen(["/bin/mycmd", "myarg"], env={"PATH": "/usr/bin"})
+<
+
+*python-doc-library-subprocess--replacing-os-popen*
+
+Замена os.popen()
+|python-api-os.popen|
+
+Обработка обратного кода переводится следующим образом:
+
+>
+    pipe = os.popen(cmd, 'w')
+    ...
+    rc = pipe.close()
+    if rc is not None and rc >> 8:
+        print("There were some errors")
+    ==>
+    process = Popen(cmd, stdin=PIPE)
+    ...
+    process.stdin.close()
+    if process.wait() != 0:
+        print("There were some errors")
+<
+
+*python-doc-library-subprocess--legacy-shell-invocation-functions*
+
+Функции вызова Legacy Shell
+
+Этот модуль также обеспечивает следующие функции, унаследованные от модуля 2.x
+commands. Эти операции подразумевают вызов системной оболочки, и ни одна из
+гарантий, описанных выше в отношении безопасности и согласованности обработки
+исключений, не действительна для этих функций.
+
+*python-api-subprocess.getstatusoutput*
+
+subprocess.getstatusoutput(cmd, *, encoding=None, errors=None)
+
+Возврат (exitcode, output) выполнения cmd в оболочке.
+
+Исполните строку cmd в оболочке с check_output() и верните 2-х тройной
+(exitcode, output). encoding и errors используются для декодирования вывода;
+см. примечания к Часто используемые аргументы для более подробной информации.
+|python-api-subprocess.check_output|
+|python-doc-library-subprocess--frequently-used-arguments|
+
+От выхода отрывная новая строка. Код выхода команды может быть интерпретирован
+как код возврата подпроцесса. Пример:
+
+>
+    >>> subprocess.getstatusoutput('ls /bin/ls')
+    (0, '/bin/ls')
+    >>> subprocess.getstatusoutput('cat /bin/junk')
+    (1, 'cat: /bin/junk: No such file or directory')
+    >>> subprocess.getstatusoutput('/bin/junk')
+    (127, 'sh: /bin/junk: not found')
+    >>> subprocess.getstatusoutput('/bin/kill $$')
+    (-15, '')
+<
+
+Доступность: Unix, Windows.
+|python-doc-library-intro|
+
+Изменено в версии 3.3.4: Добавлена поддержка Windows.
+
+Функция теперь возвращает (exitcode, output) вместо (status, output), как это
+было в Python 3.3.3 и ранее. exitcode имеет то же значение, что и returncode.
+|python-api-subprocess.Popen.returncode|
+
+Изменено в версии 3.11: Добавлены параметры encoding и errors.
+
+*python-api-subprocess.getoutput*
+
+subprocess.getoutput(cmd, *, encoding=None, errors=None)
+
+Возвратный выход (stdout и stderr) выполнения cmd в оболочке.
+
+Как и getstatusoutput(), за исключением того, что код выхода игнорируется, а
+значение возврата представляет собой строку, содержащую выход команды.
+|python-api-subprocess.getstatusoutput|
+
+>
+    >>> subprocess.getoutput('ls /bin/ls')
+    '/bin/ls'
+<
+
+Доступность: Unix, Windows.
+|python-doc-library-intro|
+
+Изменено в версии 3.3.4: Поддержка Windows добавлена
+
+Изменено в версии 3.11: Добавлены параметры encoding и errors.
+
+*python-doc-library-subprocess--notes*
+
+Заметки
+
+*python-doc-library-subprocess--timeout-behavior*
+
+Поведение тайм-аута
+
+При использовании параметра timeout в таких функциях, как run(), Popen.wait()
+или Popen.communicate(), пользователи должны знать о следующих действиях:
+|python-api-subprocess.run| |python-api-subprocess.Popen.wait|
+|python-api-subprocess.Popen.communicate|
+
+Задержка создания процесса: само создание процесса не может быть прервано на
+многих API-интерфейсах платформы. Это означает, что даже при указании
+тайм-аута вы не гарантированно увидите исключение тайм-аута, по крайней мере,
+после того, как создание процесса займет много времени.
+
+Очень малые значения тайм-аута: установка очень малых значений тайм-аута
+(например, несколько миллисекунд) может привести к почти немедленным
+исключениям TimeoutExpired, поскольку создание процесса и планирование системы
+по своей сути требуют времени.
+|python-api-subprocess.TimeoutExpired|
+
+*python-doc-library-subprocess--converting-an-argument-sequence-to-a-string-on-windows*
+
+Преобразование последовательности аргументов в строку в Windows
+
+В Windows последовательность args преобразуется в строку, которую можно
+разобрать, используя следующие правила (которые соответствуют правилам,
+используемым во время выполнения MS C):
+
+Аргументы ограничены белым пространством, которое является либо пространством,
+либо вкладкой.
+
+Струна, окруженная двойными кавычками, интерпретируется как единый аргумент,
+независимо от белого пространства, содержащегося внутри.
+
+Двойной кавычековый знак, которому предшествует обратная реакция,
+интерпретируется как буквальный двойной кавычековый знак.
+
+Обратные удары интерпретируются буквально, если они непосредственно не
+предшествуют двойной кавычке.
+
+Если обратные слэши непосредственно предшествуют двойной кавычке, каждая пара
+обратных слэшей интерпретируется как буквальная обратная слэш. Если число
+обратных слэшей является нечетным, последняя обратная слэш ускользает от
+следующей двойной кавычки, как описано в правиле 3.
+
+См. также
+
+shlex
+|python-api-module-shlex|
+
+Модуль, который обеспечивает функцию разбора и выхода командных строк.
+
+*python-doc-library-subprocess--disable-use-of-posix-spawn*
+
+Отключение использования posix_spawn()
+
+В Linux subprocess по умолчанию использует систему vfork() для внутреннего
+вызова, когда это безопасно, а не fork().
+
+>
+    subprocess._USE_POSIX_SPAWN = False  # See CPython issue gh-NNNNNN.
+<
+
+Безопасно устанавливать это на ложные версии на любом Python. Это не повлияет
+на старые или новые версии, где не поддерживается. Не думайте, что атрибут
+доступен для чтения. Несмотря на название, истинное значение не указывает на
+то, что будет использоваться соответствующая функция, только на то, что это
+может быть.
+
+Пожалуйста, подайте вопросы в любое время, когда вам нужно использовать эти
+частные ручки, чтобы воспроизвести проблему, которую вы видели. Ссылка на эту
+проблему из комментария в вашем коде.
+
+Добавлено в версии 3.8: _USE_POSIX_SPAWN
+
+
+vim:tw=78:ts=8:ft=help:norl:

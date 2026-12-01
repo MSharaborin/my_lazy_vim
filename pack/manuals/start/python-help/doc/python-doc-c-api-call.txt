@@ -1,0 +1,599 @@
+*python-doc-c-api-call*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-c-api-call--call-protocol*
+
+Протокол вызова
+
+CPython поддерживает два разных протокола вызова: tp_call и векторный вызов.
+
+*python-doc-c-api-call--the-tp-call-protocol*
+
+Протокол tp_call
+
+Случаи классов, которые устанавливают tp_call, можно назвать. Подпись слота:
+|python-capi-PyTypeObject.tp_call|
+
+>
+    PyObject *tp_call(PyObject *callable, PyObject *args, PyObject *kwargs);
+<
+
+Звонок выполняется с помощью кортежа для позиционных аргументов и дикта для
+аргументов ключевых слов, аналогично callable(*args, **kwargs) в коде Python.
+args должен быть не NULL (используйте пустой кортеж, если нет аргументов), но
+kwargs может быть NULL, если нет аргументов ключевых слов.
+
+Эта конвенция используется не только в tp_call: tp_new и tp_init, но и в
+других случаях.
+|python-capi-PyTypeObject.tp_new| |python-capi-PyTypeObject.tp_init|
+
+Чтобы вызвать объект, используйте PyObject_Call() или другой вызов API.
+|python-capi-PyObject_Call| |python-doc-c-api-call|
+
+*python-doc-c-api-call--the-vectorcall-protocol*
+
+Протокол Vectorcall
+
+Добавлено в версии 3.9.
+
+Протокол векторного вызова был введен в PEP 590 в качестве дополнительного
+протокола для повышения эффективности вызовов.
+
+Как правило, CPython будет предпочитать векторный вызов для внутренних
+вызовов, если вызывающий поддерживает его. Однако это не является жестким
+правилом. Кроме того, некоторые сторонние расширения используют tp_call
+напрямую (а не используя PyObject_Call()). Поэтому поддерживающий класс
+векторный вызов также должен реализовывать tp_call. Более того, вызывающий
+должен вести себя одинаково независимо от того, какой протокол используется.
+Рекомендуемый способ достичь этого - установить tp_call на
+PyVectorcall_Call(). Это означает повторение:
+|python-capi-PyObject_Call| |python-capi-PyTypeObject.tp_call|
+|python-capi-PyVectorcall_Call|
+
+Предупреждение
+
+Класс, поддерживающий векторный вызов must, также реализует tp_call с той же
+семантикой.
+|python-capi-PyTypeObject.tp_call|
+
+Изменено в версии 3.12: Флаг Py_TPFLAGS_HAVE_VECTORCALL теперь удаляется из
+класса, когда метод __call__() класса переназначен. (Это внутренне
+устанавливает только tp_call, и, таким образом, может заставить его вести себя
+иначе, чем функция векторного вызова.) В более ранних версиях Python векторный
+вызов должен использоваться только с immutable или статичными типами.
+|python-capi-Py_TPFLAGS_HAVE_VECTORCALL| |python-api-object.__call__|
+|python-capi-PyTypeObject.tp_call| |python-capi-Py_TPFLAGS_IMMUTABLETYPE|
+
+Класс не должен реализовывать векторный вызов, если он будет медленнее, чем
+tp_call. Например, если абоненту необходимо преобразовать аргументы в канву
+args и дикт kwargs, тогда нет смысла в реализации векторного вызова.
+
+Классы могут реализовать протокол векторного вызова, включив флаг
+Py_TPFLAGS_HAVE_VECTORCALL и установив tp_vectorcall_offset на смещение внутри
+структуры объекта, где появляется vectorcallfunc. Это указатель на функцию со
+следующей подписью:
+|python-capi-Py_TPFLAGS_HAVE_VECTORCALL|
+|python-capi-PyTypeObject.tp_vectorcall_offset|
+
+*python-capi-vectorcallfunc*
+
+typedef PyObject *(*vectorcallfunc)(PyObject *callable, PyObject *const *args,
+size_t nargsf, PyObject *kwnames)
+Часть
+Стабильный ABI
+начиная с версии 3.12.
+
+callable — это объект, который называется.
+
+args представляет собой C-массив, состоящий из позиционных аргументов, за
+которыми следуют значения аргументов ключевого слова. Это может быть NULL,
+если аргументов нет.
+
+nargsf — это число позиционных аргументов плюс, возможно, флаг
+PY_VECTORCALL_ARGUMENTS_OFFSET. Чтобы получить фактическое число позиционных
+аргументов от nargsf, используйте PyVectorcall_NARGS().
+|python-capi-PY_VECTORCALL_ARGUMENTS_OFFSET| |python-capi-PyVectorcall_NARGS|
+
+kwnames — это кортеж, содержащий имена аргументов ключевых слов; другими
+словами, ключи kwargs диктуют. Эти имена должны быть строками (инстанции str
+или подкласса) и они должны быть уникальными. Если аргументов ключевых слов
+нет, то kwnames может вместо этого быть NULL.
+
+*python-capi-PY_VECTORCALL_ARGUMENTS_OFFSET*
+
+PY_VECTORCALL_ARGUMENTS_OFFSET
+Часть
+Стабильный ABI
+начиная с версии 3.12.
+
+Если этот флаг установлен в аргументе векторного вызова nargsf, то абоненту
+разрешается временно изменить args[-1]. Другими словами, args указывает на
+аргумент 1 (не 0) в выделенном векторе. Абонент должен восстановить значение
+args[-1] перед возвращением.
+
+Для PyObject_VectorcallMethod() этот флаг означает, что args[0] может быть
+изменен.
+|python-capi-PyObject_VectorcallMethod|
+
+Всякий раз, когда они могут сделать это дешево (без дополнительного
+распределения), абонентам рекомендуется использовать
+PY_VECTORCALL_ARGUMENTS_OFFSET. Это позволит абонентам, таким как связанные
+методы, очень эффективно совершать свои последующие звонки (которые включают в
+себя предварительно подготовленный аргумент self).
+|python-capi-PY_VECTORCALL_ARGUMENTS_OFFSET|
+
+Добавлено в версии 3.8.
+
+Чтобы вызвать объект, который реализует векторный вызов, используйте функцию
+вызов API, как и в случае с любым другим вызывающим. PyObject_Vectorcall()
+обычно будет наиболее эффективным.
+|python-doc-c-api-call| |python-capi-PyObject_Vectorcall|
+
+*python-doc-c-api-call--recursion-control*
+
+Рекурсионный контроль
+
+При использовании tp_call, абонентам не нужно беспокоиться о рекурсия: CPython
+использует Py_EnterRecursiveCall() и Py_LeaveRecursiveCall() для звонков,
+сделанных с использованием tp_call.
+|python-doc-c-api-exceptions| |python-capi-Py_EnterRecursiveCall|
+|python-capi-Py_LeaveRecursiveCall|
+
+Для эффективности это не относится к вызовам, выполняемым с использованием
+векторного вызова: абонент должен использовать Py_EnterRecursiveCall и
+Py_LeaveRecursiveCall, если это необходимо.
+
+*python-doc-c-api-call--vectorcall-support-api*
+
+Поддержка векторных вызовов API
+
+*python-capi-PyVectorcall_NARGS*
+
+Py_ssize_t PyVectorcall_NARGS(size_t nargsf)
+Часть
+Стабильный ABI
+начиная с версии 3.12.
+
+Учитывая векторный вызов аргумента nargsf, верните фактическое число
+аргументов. В настоящее время эквивалентно:
+
+>
+    (Py_ssize_t)(nargsf & ~PY_VECTORCALL_ARGUMENTS_OFFSET)
+<
+
+Однако функция PyVectorcall_NARGS должна использоваться для будущих
+расширений.
+
+Добавлено в версии 3.8.
+
+*python-capi-PyVectorcall_Function*
+
+vectorcallfunc PyVectorcall_Function(PyObject *op)
+
+Если op не поддерживает протокол векторного вызова (либо потому, что тип не
+поддерживает, либо потому, что конкретный экземпляр не поддерживает),
+возвращайте NULL. В противном случае возвращайте указатель функции векторного
+вызова, хранящийся в op.
+
+Это в основном полезно для проверки того, поддерживает ли op векторный вызов,
+что можно сделать, проверив PyVectorcall_Function(op)!= NULL.
+
+Добавлено в версии 3.9.
+
+*python-capi-PyVectorcall_Call*
+
+PyObject *PyVectorcall_Call(PyObject *callable, PyObject *tuple, PyObject
+*dict)
+Часть
+Стабильный ABI
+начиная с версии 3.12.
+
+Позвоните callable vectorcallfunc с аргументами позиционного и ключевого слов,
+приведенными в кортеже и дикте, соответственно.
+|python-capi-vectorcallfunc|
+
+Это специализированная функция, предназначенная для установки в слот tp_call
+или использования в реализации tp_call. Она не проверяет флаг
+Py_TPFLAGS_HAVE_VECTORCALL и не отступает к tp_call.
+|python-capi-PyTypeObject.tp_call| |python-capi-Py_TPFLAGS_HAVE_VECTORCALL|
+
+Добавлено в версии 3.8.
+
+*python-doc-c-api-call--object-calling-api*
+
+Объектный вызов API
+
+Для вызова объекта Python доступны различные функции. Каждый преобразует свои
+аргументы в конвенцию, поддерживаемую так называемым объектом — либо tp_call,
+либо векторный вызов. Для того, чтобы сделать как можно меньше конверсии,
+выберите ту, которая наилучшим образом соответствует формату имеющихся у вас
+данных.
+
+В нижеследующей таблице кратко излагаются имеющиеся функции; см. подробнее
+отдельные документы.
+
+Функция
+
+вызывающий
+
+аргс
+
+кварги
+
+PyObject_Call()
+|python-capi-PyObject_Call|
+
+PyObject *
+
+трость
+
+дикт/NULL
+
+PyObject_CallNoArgs()
+|python-capi-PyObject_CallNoArgs|
+
+PyObject *
+
+—
+
+—
+
+PyObject_CallOneArg()
+|python-capi-PyObject_CallOneArg|
+
+PyObject *
+
+1 объект
+
+—
+
+PyObject_CallObject()
+|python-capi-PyObject_CallObject|
+
+PyObject *
+
+стружка/NULL
+
+—
+
+PyObject_CallFunction()
+|python-capi-PyObject_CallFunction|
+
+PyObject *
+
+формат
+
+—
+
+PyObject_CallMethod()
+|python-capi-PyObject_CallMethod|
+
+obj + char*
+
+формат
+
+—
+
+PyObject_CallFunctionObjArgs()
+|python-capi-PyObject_CallFunctionObjArgs|
+
+PyObject *
+
+вариадичная
+
+—
+
+PyObject_CallMethodObjArgs()
+|python-capi-PyObject_CallMethodObjArgs|
+
+obj + имя
+
+вариадичная
+
+—
+
+PyObject_CallMethodNoArgs()
+|python-capi-PyObject_CallMethodNoArgs|
+
+obj + имя
+
+—
+
+—
+
+PyObject_CallMethodOneArg()
+|python-capi-PyObject_CallMethodOneArg|
+
+obj + имя
+
+1 объект
+
+—
+
+PyObject_Vectorcall()
+|python-capi-PyObject_Vectorcall|
+
+PyObject *
+
+векторный вызов
+
+векторный вызов
+
+PyObject_VectorcallDict()
+|python-capi-PyObject_VectorcallDict|
+
+PyObject *
+
+векторный вызов
+
+дикт/NULL
+
+PyObject_VectorcallMethod()
+|python-capi-PyObject_VectorcallMethod|
+
+Арг + имя
+
+векторный вызов
+
+векторный вызов
+
+*python-capi-PyObject_Call*
+
+PyObject *PyObject_Call(PyObject *callable, PyObject *args, PyObject *kwargs)
+Возвращаемое значение: Новая ссылка.
+Часть
+Стабильный ABI
+.
+
+Назовите объект callable, который можно назвать Python, с аргументами,
+приведенными кортежем args, и названными аргументами, приведенными в словаре
+kwargs.
+
+args не должен быть NULL; используйте пустой кортеж, если не нужны никакие
+аргументы.Если не нужны именованные аргументы, kwargs может быть NULL.
+
+Возвращайте результат призыва к успеху, или поднимайте исключение и
+возвращайте NULL к неудаче.
+
+Это эквивалент выражения Python: callable(*args, **kwargs).
+
+*python-capi-PyObject_CallNoArgs*
+
+PyObject *PyObject_CallNoArgs(PyObject *callable)
+Возвращаемое значение: Новая ссылка.
+Часть
+Стабильный ABI
+начиная с версии 3.10.
+
+Назовите объект callable без каких-либо аргументов. Это самый эффективный
+способ вызвать объект Python без каких-либо аргументов.
+
+Возвращайте результат призыва к успеху, или поднимайте исключение и
+возвращайте NULL к неудаче.
+
+Добавлено в версии 3.9.
+
+*python-capi-PyObject_CallOneArg*
+
+PyObject *PyObject_CallOneArg(PyObject *callable, PyObject *arg)
+Возвращаемое значение: Новая ссылка.
+
+Вызовите объект callable с 1 позиционным аргументом arg и без аргументов
+ключевых слов.
+
+Возвращайте результат призыва к успеху, или поднимайте исключение и
+возвращайте NULL к неудаче.
+
+Добавлено в версии 3.9.
+
+*python-capi-PyObject_CallObject*
+
+PyObject *PyObject_CallObject(PyObject *callable, PyObject *args)
+Возвращаемое значение: Новая ссылка.
+Часть
+Стабильный ABI
+.
+
+Вызовите объект callable, который можно назвать Python, с аргументами,
+приведенными кортежем args. Если аргументы не нужны, то args может быть NULL.
+
+Возвращайте результат призыва к успеху, или поднимайте исключение и
+возвращайте NULL к неудаче.
+
+Это эквивалент выражения Python: callable(*args).
+
+*python-capi-PyObject_CallFunction*
+
+PyObject *PyObject_CallFunction(PyObject *callable, const char *format, ...)
+Возвращаемое значение: Новая ссылка.
+Часть
+Стабильный ABI
+.
+
+Вызовите вызывающий Python объект callable, с переменным числом аргументов C.
+Аргументы C описаны с помощью строки формата стиля Py_BuildValue(). Формат
+может быть NULL, что указывает на отсутствие аргументов.
+|python-capi-Py_BuildValue|
+
+Возвращайте результат призыва к успеху, или поднимайте исключение и
+возвращайте NULL к неудаче.
+
+Это эквивалент выражения Python: callable(*args).
+
+Обратите внимание, что если вы проходите только PyObject * args,
+PyObject_CallFunctionObjArgs() является более быстрой альтернативой.
+|python-capi-PyObject| |python-capi-PyObject_CallFunctionObjArgs|
+
+Изменено в версии 3.4: Тип format был изменен с char *.
+
+*python-capi-PyObject_CallMethod*
+
+PyObject *PyObject_CallMethod(PyObject *obj, const char *name, const char
+*format, ...)
+Возвращаемое значение: Новая ссылка.
+Часть
+Стабильный ABI
+.
+
+Назовите метод, названный name объекта obj, с переменным числом аргументов C.
+Аргументы C описываются строкой формата Py_BuildValue(), которая должна
+производить кортеж.
+|python-capi-Py_BuildValue|
+
+Формат может быть NULL, что указывает на отсутствие аргументов.
+
+Возвращайте результат призыва к успеху, или поднимайте исключение и
+возвращайте NULL к неудаче.
+
+Это эквивалент выражения Python: obj.name(arg1, arg2,...).
+
+Обратите внимание, что если вы проходите только PyObject * args,
+PyObject_CallMethodObjArgs() является более быстрой альтернативой.
+|python-capi-PyObject| |python-capi-PyObject_CallMethodObjArgs|
+
+Изменено в версии 3.4: Типы name и format были изменены с char *.
+
+*python-capi-PyObject_CallFunctionObjArgs*
+
+PyObject *PyObject_CallFunctionObjArgs(PyObject *callable, ...)
+Возвращаемое значение: Новая ссылка.
+Часть
+Стабильный ABI
+.
+
+Вызовите вызывающий Python объект callable, с переменным числом аргументов
+PyObject *. Аргументы приведены в виде переменного числа параметров, за
+которыми следует NULL.
+|python-capi-PyObject|
+
+Возвращайте результат призыва к успеху, или поднимайте исключение и
+возвращайте NULL к неудаче.
+
+Это эквивалент выражения Python: callable(arg1, arg2,...).
+
+*python-capi-PyObject_CallMethodObjArgs*
+
+PyObject *PyObject_CallMethodObjArgs(PyObject *obj, PyObject *name, ...)
+Возвращаемое значение: Новая ссылка.
+Часть
+Стабильный ABI
+.
+
+Назовите метод объекта obj Python, где название метода дано как объект строки
+Python в name. Он называется переменным числом аргументов PyObject *.
+Аргументы приведены как переменное число параметров, за которыми следует NULL.
+|python-capi-PyObject|
+
+Возвращайте результат призыва к успеху, или поднимайте исключение и
+возвращайте NULL к неудаче.
+
+*python-capi-PyObject_CallMethodNoArgs*
+
+PyObject *PyObject_CallMethodNoArgs(PyObject *obj, PyObject *name)
+
+Назовите метод объекта obj Python без аргументов, где название метода дается
+как объект строки Python в name.
+
+Возвращайте результат призыва к успеху, или поднимайте исключение и
+возвращайте NULL к неудаче.
+
+Добавлено в версии 3.9.
+
+*python-capi-PyObject_CallMethodOneArg*
+
+PyObject *PyObject_CallMethodOneArg(PyObject *obj, PyObject *name, PyObject
+*arg)
+
+Назовите метод объекта obj Python с единственным позиционным аргументом arg,
+где название метода дано как объект строки Python в name.
+
+Возвращайте результат призыва к успеху, или поднимайте исключение и
+возвращайте NULL к неудаче.
+
+Добавлено в версии 3.9.
+
+*python-capi-_PyObject_Vectorcall*
+
+*python-capi-PyObject_Vectorcall*
+
+PyObject *PyObject_Vectorcall(PyObject *callable, PyObject *const *args,
+size_t nargsf, PyObject *kwnames)
+Часть
+Стабильный ABI
+начиная с версии 3.12.
+
+Вызовите вызывающий Python объект callable. Аргументы те же, что и для
+vectorcallfunc. Если callable поддерживает векторный вызов, это напрямую
+вызывает функцию векторного вызова, хранящуюся в callable.
+|python-capi-vectorcallfunc| |python-doc-c-api-call|
+
+Возвращайте результат призыва к успеху, или поднимайте исключение и
+возвращайте NULL к неудаче.
+
+Добавлено в версии 3.8: как _PyObject_Vectorcall
+
+Изменено в версии 3.9: Переименован в нынешнее имя, без главного акцента.
+Старое временное имя мягкий обесценивается.
+
+*python-capi-PyObject_VectorcallDict*
+
+PyObject *PyObject_VectorcallDict(PyObject *callable, PyObject *const *args,
+size_t nargsf, PyObject *kwdict)
+
+Звони. callable позиционные аргументы, принятые точно так же, как и в
+векторный вызов протокол, но с аргументами ключевых слов, передаваемыми в виде
+словаря kwdict - Вон там. args В массиве содержатся только позиционные
+аргументы.
+|python-doc-c-api-call|
+
+Независимо от того, какой протокол используется внутри, необходимо сделать
+конверсию аргументов.Поэтому эту функцию следует использовать только в том
+случае, если у абонента уже есть словарь, готовый к использованию для
+аргументов ключевых слов, но не набор для аргументов позиционных.
+
+Добавлено в версии 3.9.
+
+*python-capi-PyObject_VectorcallMethod*
+
+PyObject *PyObject_VectorcallMethod(PyObject *name, PyObject *const *args,
+size_t nargsf, PyObject *kwnames)
+Часть
+Стабильный ABI
+начиная с версии 3.12.
+
+Вызов метода с использованием конвенции вызова векторных вызовов. Название
+метода дается как строка name Python. Объект, метод которого называется
+args[0], и массив args, начинающийся с args[1], представляет собой аргументы
+вызова. Должен быть по меньшей мере один позиционный аргумент. nargsf — это
+число позиционных аргументов, включающих args[0], плюс
+PY_VECTORCALL_ARGUMENTS_OFFSET, если значение args[0] может временно быть
+изменено. Аргументы ключевых слов могут быть переданы так же, как в
+PyObject_Vectorcall().
+|python-capi-PY_VECTORCALL_ARGUMENTS_OFFSET| |python-capi-PyObject_Vectorcall|
+
+Если объект имеет функцию Py_TPFLAGS_METHOD_DESCRIPTOR, это будет называть
+объект несвязанного метода с полным вектором args в качестве аргументов.
+|python-capi-Py_TPFLAGS_METHOD_DESCRIPTOR|
+
+Возвращайте результат призыва к успеху, или поднимайте исключение и
+возвращайте NULL к неудаче.
+
+Добавлено в версии 3.9.
+
+*python-doc-c-api-call--call-support-api*
+
+Поддержка звонков API
+
+*python-capi-PyCallable_Check*
+
+int PyCallable_Check(PyObject *o)
+Часть
+Стабильный ABI
+.
+
+Определить, является ли объект o вызывающим. Возврат 1, если объект вызывается
+и 0 в противном случае. Эта функция всегда удаётся.
+
+
+vim:tw=78:ts=8:ft=help:norl:

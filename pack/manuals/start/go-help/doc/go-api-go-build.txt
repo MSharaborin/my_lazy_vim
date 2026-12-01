@@ -1,0 +1,1884 @@
+*go-api-module-go/build*
+Пакет go/build · Go 1.27.4
+
+|go-help|  |go-api-index|
+
+Package build собирает информацию о пакетах Go.
+
+Package build gathers information about Go packages.
+
+# Build Constraints
+
+A build constraint, also known as a build tag, is a condition under which a
+file should be included in the package. Build constraints are given by a
+line comment that begins
+
+>
+    //go:build
+<
+
+Build constraints may also be part of a file's name (for example,
+source_windows.go will only be included if the target operating system is
+windows).
+
+See 'go help buildconstraint' ( for details.
+
+# Go Path
+
+The Go path is a list of directory trees containing Go source code. It is
+consulted to resolve imports that cannot be found in the standard Go tree.
+The default path is the value of the GOPATH environment variable,
+interpreted as a path list appropriate to the operating system (on Unix, the
+variable is a colon-separated string; on Windows, a semicolon-separated
+string; on Plan 9, a list).
+
+Each directory listed in the Go path must have a prescribed structure:
+
+The src/ directory holds source code. The path below 'src' determines the
+import path or executable name.
+
+The pkg/ directory holds installed package objects. As in the Go tree, each
+target operating system and architecture pair has its own subdirectory of
+pkg (pkg/GOOS_GOARCH).
+
+If DIR is a directory listed in the Go path, a package with source in
+DIR/src/foo/bar can be imported as "foo/bar" and has its compiled form
+installed to "DIR/pkg/GOOS_GOARCH/foo/bar.a" (or, for gccgo,
+"DIR/pkg/gccgo/foo/libbar.a").
+
+The bin/ directory holds compiled commands. Each command is named for its
+source directory, but only using the final element, not the entire path.
+That is, the command with source in DIR/src/foo/quux is installed into
+DIR/bin/quux, not DIR/bin/foo/quux. The foo/ is stripped so that you can add
+DIR/bin to your PATH to get at the installed commands.
+
+Here's an example directory layout:
+
+>
+    GOPATH=/home/user/gocode
+<
+
+>
+    /home/user/gocode/
+        src/
+            foo/
+                bar/               (go code in package bar)
+                    x.go
+                quux/              (go code in package main)
+                    y.go
+        bin/
+            quux                   (installed command)
+        pkg/
+            linux_amd64/
+                foo/
+                    bar.a          (installed package object)
+<
+
+# Binary-Only Packages
+
+In Go 1.12 and earlier, it was possible to distribute packages in binary
+form without including the source code used for compiling the package. The
+package was distributed with a source file not excluded by build constraints
+and containing a "//go:binary-only-package" comment. Like a build
+constraint, this comment appeared at the top of a file, preceded only by
+blank lines and other line comments and with a blank line following the
+comment, to separate it from the package documentation. Unlike build
+constraints, this comment is only recognized in non-test Go source files.
+
+The minimal source code for a binary-only package was therefore:
+
+>
+    //go:binary-only-package
+<
+
+>
+    package mypkg
+<
+
+The source code could include additional Go code. That code was never
+compiled but would be processed by tools like godoc and might be useful as
+end-user documentation.
+
+"go build" and other commands no longer support binary-only-packages. Import
+and ImportDir will still set the BinaryOnly flag in packages containing
+these comments for use in tools and error messages.
+
+|go-api-go/build.Import|  |go-api-go/build.ImportDir|
+
+СОСТАВ ПАКЕТА ~
+
+  |go-api-go/build.AllowBinary|  константа
+  |go-api-go/build.ArchChar|  функция
+  |go-api-go/build.Context|  тип
+  |go-api-go/build.Default|  переменная
+  |go-api-go/build.Directive|  тип
+  |go-api-go/build.FindOnly|  константа
+  |go-api-go/build.IgnoreVendor|  константа
+  |go-api-go/build.Import|  функция
+  |go-api-go/build.ImportComment|  константа
+  |go-api-go/build.ImportDir|  функция
+  |go-api-go/build.ImportMode|  тип
+  |go-api-go/build.IsLocalImport|  функция
+  |go-api-go/build.MultiplePackageError|  тип
+  |go-api-go/build.NoGoError|  тип
+  |go-api-go/build.Package|  тип
+  |go-api-go/build.ToolDir|  переменная
+
+============================================================================
+*go-api-go/build.AllowBinary*
+go/build.AllowBinary
+
+>
+    const AllowBinary
+<
+
+Если AllowBinary установлен, Импорт может быть удовлетворен скомпилированным
+объектом пакета без соответствующих источников.
+
+If AllowBinary is set, Import can be satisfied by a compiled package object
+without corresponding sources.
+
+Deprecated: The supported way to create a compiled-only package is to write
+source code containing a //go:binary-only-package comment at the top of the
+file. Such a package will be recognized regardless of this flag setting
+(because it has source code) and will have BinaryOnly set to true in the
+returned Package.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.ArchChar*
+go/build.ArchChar
+
+>
+    func ArchChar(goarch string) (string, error)
+<
+
+ArchChar возвращает «?» и ошибку. В более ранних версиях Go возвращаемая
+строка использовалась для получения имен инструментов компилятора и линкера,
+суффикса объектного файла по умолчанию и выходного имени линкера по
+умолчанию. По состоянию на Go 1.5 эти строки больше не изменяются по
+архитектуре; они являются компиляторами, ссылками, .o и a.out
+соответственно.
+
+ArchChar returns "?" and an error. In earlier versions of Go, the returned
+string was used to derive the compiler and linker tool names, the default
+object file suffix, and the default linker output name. As of Go 1.5, those
+strings no longer vary by architecture; they are compile, link, .o, and
+a.out, respectively.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context*
+go/build.Context
+
+Поля и методы ~
+
+|go-api-go/build.Context.BuildTags|  |go-api-go/build.Context.CgoEnabled|
+|go-api-go/build.Context.Compiler|  |go-api-go/build.Context.Dir|
+|go-api-go/build.Context.GOARCH|  |go-api-go/build.Context.GOOS|
+|go-api-go/build.Context.GOPATH|  |go-api-go/build.Context.GOROOT|
+|go-api-go/build.Context.HasSubdir|  |go-api-go/build.Context.Import|
+|go-api-go/build.Context.ImportDir|  |go-api-go/build.Context.InstallSuffix|
+|go-api-go/build.Context.IsAbsPath|  |go-api-go/build.Context.IsDir|
+|go-api-go/build.Context.JoinPath|  |go-api-go/build.Context.MatchFile|
+|go-api-go/build.Context.OpenFile|  |go-api-go/build.Context.ReadDir|
+|go-api-go/build.Context.ReleaseTags|
+|go-api-go/build.Context.SplitPathList|  |go-api-go/build.Context.SrcDirs|
+|go-api-go/build.Context.ToolTags|  |go-api-go/build.Context.UseAllFiles|
+
+>
+    type Context struct {
+        GOARCH string
+        GOOS   string
+        GOROOT string
+        GOPATH string
+    
+        Dir string
+    
+        CgoEnabled  bool
+        UseAllFiles bool
+        Compiler    string
+    
+        BuildTags   []string
+        ToolTags    []string
+        ReleaseTags []string
+    
+        InstallSuffix string
+    
+        JoinPath func(elem ...string) string
+    
+        SplitPathList func(list string) []string
+    
+        IsAbsPath func(path string) bool
+    
+        IsDir func(path string) bool
+    
+        HasSubdir func(root, dir string) (rel string, ok bool)
+    
+        ReadDir func(dir string) ([]fs.FileInfo, error)
+    
+        OpenFile func(path string) (io.ReadCloser, error)
+    }
+<
+
+Контекст определяет поддерживающий контекст для построения.
+
+A Context specifies the supporting context for a build.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.BuildTags*
+go/build.Context.BuildTags
+
+>
+    BuildTags []string
+<
+
+The build, tool, and release tags specify build constraints that should be
+considered satisfied when processing go:build lines. Clients creating a new
+context may customize BuildTags, which defaults to empty, but it is usually
+an error to customize ToolTags or ReleaseTags. ToolTags defaults to build
+tags appropriate to the current Go toolchain configuration. ReleaseTags
+defaults to the list of Go releases the current release is compatible with.
+BuildTags is not set for the Default build Context. In addition to the
+BuildTags, ToolTags, and ReleaseTags, build constraints consider the values
+of GOARCH and GOOS as satisfied tags. The last element in ReleaseTags is
+assumed to be the current release.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.CgoEnabled*
+go/build.Context.CgoEnabled
+
+>
+    CgoEnabled bool
+<
+
+Включены ли файлы Cgo
+
+whether cgo files are included
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.Compiler*
+go/build.Context.Compiler
+
+>
+    Compiler string
+<
+
+Компилятор, который должен принимать во внимание при вычислении целевых
+путей
+
+compiler to assume when computing target paths
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.Dir*
+go/build.Context.Dir
+
+В перечне API с Go 1.14.
+
+>
+    Dir string
+<
+
+Дир — рабочий каталог вызывающего абонента, или пустая строка для
+использования текущего каталога запущенного процесса.В модуле это
+используется для определения местоположения основного модуля.
+
+Dir is the caller's working directory, or the empty string to use the
+current directory of the running process. In module mode, this is used to
+locate the main module.
+
+If Dir is non-empty, directories passed to Import and ImportDir must be
+absolute.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.GOARCH*
+go/build.Context.GOARCH
+
+>
+    GOARCH string
+<
+
+target architecture
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.GOOS*
+go/build.Context.GOOS
+
+>
+    GOOS string
+<
+
+целевая операционная система
+
+target operating system
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.GOPATH*
+go/build.Context.GOPATH
+
+>
+    GOPATH string
+<
+
+Go paths
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.GOROOT*
+go/build.Context.GOROOT
+
+>
+    GOROOT string
+<
+
+Go root
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.HasSubdir*
+go/build.Context.HasSubdir
+
+>
+    HasSubdir func(root, dir string) (rel string, ok bool)
+<
+
+HasSubdir сообщает, является ли dir лексически подкаталогом корня, возможно,
+нескольких уровней ниже. Он не пытается проверить, существует ли дир. Если
+это так, HasSubdir устанавливает rel к разделенному слэш-путь, который может
+быть присоединен к корню для получения пути, эквивалентного dir. Если
+HasSubdir является nil, Import использует реализацию, построенную на
+filepath.EvalSymlinks.
+
+HasSubdir reports whether dir is lexically a subdirectory of root, perhaps
+multiple levels below. It does not try to check whether dir exists. If so,
+HasSubdir sets rel to a slash-separated path that can be joined to root to
+produce a path equivalent to dir. If HasSubdir is nil, Import uses an
+implementation built on filepath.EvalSymlinks.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.Import*
+go/build.Context.Import
+
+>
+    func (ctxt *Context) Import(path string, srcDir string, mode ImportMode) (*Package, error)
+<
+
+Импорт возвращает детали о пакете Go, названном по пути импорта,
+интерпретируя местные пути импорта относительно каталога srcDir. Если путь
+является местным путем импорта, именующим пакет, который может быть
+импортирован с использованием стандартного пути импорта, возвращенный пакет
+установит p.ImportPath на этот путь.
+
+Import returns details about the Go package named by the import path,
+interpreting local import paths relative to the srcDir directory. If the
+path is a local import path naming a package that can be imported using a
+standard import path, the returned package will set p.ImportPath to that
+path.
+
+In the directory containing the package, .go, .c, .h, and .s files are
+considered part of the package except for:
+
+>
+    - .go files in package documentation
+    - files starting with _ or . (likely editor temporary files)
+    - files with build constraints not satisfied by the context
+<
+
+If an error occurs, Import returns a non-nil error and a non-nil *Package
+containing partial information.
+
+|go-api-go/build.Package|
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.ImportDir*
+go/build.Context.ImportDir
+
+>
+    func (ctxt *Context) ImportDir(dir string, mode ImportMode) (*Package, error)
+<
+
+ImportDir похож на Import, но обрабатывает пакет Go, найденный в названном
+каталоге.
+
+ImportDir is like Import but processes the Go package found in the named
+directory.
+
+|go-api-go/build.Import|
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.InstallSuffix*
+go/build.Context.InstallSuffix
+
+В перечне API с Go 1.1.
+
+>
+    InstallSuffix string
+<
+
+Суффикс установки указывает суффикс для использования в имени каталога
+установки. По умолчанию он пуст, но пользовательские сборки, которые должны
+держать свои выходы отдельно, могут установить InstallSuffix для этого.
+Например, при использовании детектора гонки команда go использует
+InstallSuffix = «race», так что на системе Linux/386 пакеты пишутся в
+каталог под названием «linux_386_race» вместо обычного «linux_386».
+
+The install suffix specifies a suffix to use in the name of the installation
+directory. By default it is empty, but custom builds that need to keep their
+outputs separate can set InstallSuffix to do so. For example, when using the
+race detector, the go command uses InstallSuffix = "race", so that on a
+Linux/386 system, packages are written to a directory named "linux_386_race"
+instead of the usual "linux_386".
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.IsAbsPath*
+go/build.Context.IsAbsPath
+
+>
+    IsAbsPath func(path string) bool
+<
+
+IsAbsPath сообщает, является ли путь абсолютным путем. Если IsAbsPath
+является nil, Импорт использует filepath.IsAbs.
+
+IsAbsPath reports whether path is an absolute path. If IsAbsPath is nil,
+Import uses filepath.IsAbs.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.IsDir*
+go/build.Context.IsDir
+
+>
+    IsDir func(path string) bool
+<
+
+IsDir сообщает, именует ли путь каталог. Если IsDir — nil, Импорт вызывает
+os.Stat и использует метод IsDir результата.
+
+IsDir reports whether the path names a directory. If IsDir is nil, Import
+calls os.Stat and uses the result's IsDir method.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.JoinPath*
+go/build.Context.JoinPath
+
+>
+    JoinPath func(elem ...string) string
+<
+
+JoinPath соединяет последовательность фрагментов пути в один путь.Если
+JoinPath — nil, Import использует filepath.Join.
+
+JoinPath joins the sequence of path fragments into a single path. If
+JoinPath is nil, Import uses filepath.Join.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.MatchFile*
+go/build.Context.MatchFile
+
+В перечне API с Go 1.2.
+
+>
+    func (ctxt *Context) MatchFile(dir, name string) (match bool, err error)
+<
+
+MatchFile сообщает, соответствует ли файл с заданным именем в данном
+каталоге контексту и будет ли он включен в пакет, созданный ImportDir этого
+каталога.
+
+MatchFile reports whether the file with the given name in the given
+directory matches the context and would be included in a Package created by
+ImportDir of that directory.
+
+|go-api-go/build.Package|  |go-api-go/build.ImportDir|
+
+MatchFile considers the name of the file and may use ctxt.OpenFile to read
+some or all of the file's content.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.OpenFile*
+go/build.Context.OpenFile
+
+>
+    OpenFile func(path string) (io.ReadCloser, error)
+<
+
+OpenFile открывает файл (не каталог) для чтения.Если OpenFile — nil, Import
+использует os.Open.
+
+OpenFile opens a file (not a directory) for reading. If OpenFile is nil,
+Import uses os.Open.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.ReadDir*
+go/build.Context.ReadDir
+
+>
+    ReadDir func(dir string) ([]fs.FileInfo, error)
+<
+
+ReadDir возвращает кусочек fs.FileInfo, отсортированный по имени,
+описывающий содержимое именованного каталога.Если ReadDir — nil, Import
+использует os.ReadDir.
+
+ReadDir returns a slice of fs.FileInfo, sorted by Name, describing the
+content of the named directory. If ReadDir is nil, Import uses os.ReadDir.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.ReleaseTags*
+go/build.Context.ReleaseTags
+
+В перечне API с Go 1.1.
+
+>
+    ReleaseTags []string
+<
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.SplitPathList*
+go/build.Context.SplitPathList
+
+>
+    SplitPathList func(list string) []string
+<
+
+SplitPathList разделяет список путей на кусочек отдельных путей.Если
+SplitPathList — nil, Import использует filepath.SplitList.
+
+SplitPathList splits the path list into a slice of individual paths. If
+SplitPathList is nil, Import uses filepath.SplitList.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.SrcDirs*
+go/build.Context.SrcDirs
+
+>
+    func (ctxt *Context) SrcDirs() []string
+<
+
+SrcDirs возвращает список корневых каталогов исходных пакетов. Он извлекает
+из текущего корня Go и пути Go, но опускает каталоги, которых не существует.
+
+SrcDirs returns a list of package source root directories. It draws from the
+current Go root and Go path but omits directories that do not exist.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.ToolTags*
+go/build.Context.ToolTags
+
+В перечне API с Go 1.17.
+
+>
+    ToolTags []string
+<
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Context.UseAllFiles*
+go/build.Context.UseAllFiles
+
+>
+    UseAllFiles bool
+<
+
+Используйте файлы независимо от go: Build Lines, File Names
+
+use files regardless of go:build lines, file names
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Default*
+go/build.Default
+
+>
+    var Default Context
+<
+
+По умолчанию используется GOARCH, GOOS, GOROOT и GOPATH переменных среды,
+если установлен, или компилируемый код GOARCH, GOOS и GOROOT.
+
+Default is the default Context for builds. It uses the GOARCH, GOOS, GOROOT,
+and GOPATH environment variables if set, or else the compiled code's GOARCH,
+GOOS, and GOROOT.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Directive*
+go/build.Directive
+
+Поля и методы ~
+
+|go-api-go/build.Directive.Pos|  |go-api-go/build.Directive.Text|
+
+В перечне API с Go 1.21.
+
+>
+    type Directive struct {
+        Text string
+        Pos  token.Position
+    }
+<
+
+Директива - это комментарий директивы Go (//go:zzz...), найденный в исходном
+файле.
+
+A Directive is a Go directive comment (//go:zzz...) found in a source file.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Directive.Pos*
+go/build.Directive.Pos
+
+В перечне API с Go 1.21.
+
+>
+    Pos token.Position
+<
+
+позиция комментария
+
+position of comment
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Directive.Text*
+go/build.Directive.Text
+
+В перечне API с Go 1.21.
+
+>
+    Text string
+<
+
+Полный комментарий, включая ведущие слэши
+
+full line comment including leading slashes
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.FindOnly*
+go/build.FindOnly
+
+>
+    const FindOnly ImportMode = 1 << iota
+<
+
+Если установлен FindOnly, Импорт останавливается после нахождения каталога,
+который должен содержать источники для пакета. Он не читает никаких файлов в
+каталоге.
+
+If FindOnly is set, Import stops after locating the directory that should
+contain the sources for a package. It does not read any files in the
+directory.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.IgnoreVendor*
+go/build.IgnoreVendor
+
+В перечне API с Go 1.6.
+
+>
+    const IgnoreVendor
+<
+
+По умолчанию импорт ищет каталоги поставщиков, которые применяются в данном
+каталоге источников, прежде чем искать корни GOROOT и GOPATH. Если импорт
+находит и возвращает пакет с использованием каталога поставщиков, полученный
+ImportPath является полным путем к пакету, включая элементы пути, ведущие к
+и включающие в себя «поставщик». Например, если импорт ( «y», «x / subdir»,
+0) находит «x /vendor /y», ImportPath возвращенного пакета является «x
+/vendor /y», а не простым «y».
+
+By default, Import searches vendor directories that apply in the given
+source directory before searching the GOROOT and GOPATH roots. If an Import
+finds and returns a package using a vendor directory, the resulting
+ImportPath is the complete path to the package, including the path elements
+leading up to and including "vendor". For example, if Import("y",
+"x/subdir", 0) finds "x/vendor/y", the returned package's ImportPath is
+"x/vendor/y", not plain "y". See golang.org/s/go15vendor for more
+information.
+
+Setting IgnoreVendor ignores vendor directories.
+
+In contrast to the package's ImportPath, the returned package's Imports,
+TestImports, and XTestImports are always the exact import paths from the
+source files: Import makes no attempt to resolve or check those paths.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Import*
+go/build.Import
+
+>
+    func Import(path, srcDir string, mode ImportMode) (*Package, error)
+<
+
+Импорт является сокращением для Default.Import.
+
+Import is shorthand for Default.Import.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.ImportComment*
+go/build.ImportComment
+
+В перечне API с Go 1.4.
+
+>
+    const ImportComment
+<
+
+Если ImportComment установлен, анализируйте комментарии импорта на
+заявлениях пакетов. Импорт возвращает ошибку, если он находит комментарий,
+который он не может понять, или находит противоречивые комментарии в
+нескольких исходных файлах. См. golang.org/s/go14customimport для получения
+дополнительной информации.
+
+If ImportComment is set, parse import comments on package statements. Import
+returns an error if it finds a comment it cannot understand or finds
+conflicting comments in multiple source files. See
+golang.org/s/go14customimport for more information.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.ImportDir*
+go/build.ImportDir
+
+>
+    func ImportDir(dir string, mode ImportMode) (*Package, error)
+<
+
+ImportDir — сокращение от Default.ImportDir.
+
+ImportDir is shorthand for Default.ImportDir.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.ImportMode*
+go/build.ImportMode
+
+>
+    type ImportMode uint
+<
+
+ImportMode контролирует поведение метода импорта.
+
+An ImportMode controls the behavior of the Import method.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.IsLocalImport*
+go/build.IsLocalImport
+
+>
+    func IsLocalImport(path string) bool
+<
+
+IsLocalImport сообщает, является ли путь импорта локальным путем импорта,
+таким как «.», «..», «./foo» или «../foo».
+
+IsLocalImport reports whether the import path is a local import path, like
+".", "..", "./foo", or "../foo".
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.MultiplePackageError*
+go/build.MultiplePackageError
+
+Поля и методы ~
+
+|go-api-go/build.MultiplePackageError.Dir|
+|go-api-go/build.MultiplePackageError.Error|
+|go-api-go/build.MultiplePackageError.Files|
+|go-api-go/build.MultiplePackageError.Packages|
+
+В перечне API с Go 1.4.
+
+>
+    type MultiplePackageError struct {
+        Dir      string
+        Packages []string
+        Files    []string
+    }
+<
+
+MultiplePackageError описывает каталог, содержащий несколько встроенных
+файлов исходного кода Go для нескольких пакетов.
+
+MultiplePackageError describes a directory containing multiple buildable Go
+source files for multiple packages.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.MultiplePackageError.Dir*
+go/build.MultiplePackageError.Dir
+
+В перечне API с Go 1.4.
+
+>
+    Dir string
+<
+
+каталог, содержащий файлы
+
+directory containing files
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.MultiplePackageError.Error*
+go/build.MultiplePackageError.Error
+
+В перечне API с Go 1.4.
+
+>
+    func (e *MultiplePackageError) Error() string
+<
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.MultiplePackageError.Files*
+go/build.MultiplePackageError.Files
+
+В перечне API с Go 1.4.
+
+>
+    Files []string
+<
+
+соответствующие файлы: файлы[i] объявляет пакеты пакетов[i]
+
+corresponding files: Files[i] declares package Packages[i]
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.MultiplePackageError.Packages*
+go/build.MultiplePackageError.Packages
+
+В перечне API с Go 1.4.
+
+>
+    Packages []string
+<
+
+Названы имена пакетов
+
+package names found
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.NoGoError*
+go/build.NoGoError
+
+Поля и методы ~
+
+|go-api-go/build.NoGoError.Dir|  |go-api-go/build.NoGoError.Error|
+
+>
+    type NoGoError struct {
+        Dir string
+    }
+<
+
+NoGoError — это ошибка, используемая Import для описания каталога, не
+содержащего встроенных исходных файлов Go. (Он может по-прежнему содержать
+тестовые файлы, файлы, скрытые теги сборки, и так далее).
+
+NoGoError is the error used by Import to describe a directory containing no
+buildable Go source files. (It may still contain test files, files hidden by
+build tags, and so on.)
+
+|go-api-go/build.Import|
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.NoGoError.Dir*
+go/build.NoGoError.Dir
+
+>
+    Dir string
+<
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.NoGoError.Error*
+go/build.NoGoError.Error
+
+>
+    func (e *NoGoError) Error() string
+<
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package*
+go/build.Package
+
+Поля и методы ~
+
+|go-api-go/build.Package.AllTags|  |go-api-go/build.Package.BinDir|
+|go-api-go/build.Package.BinaryOnly|  |go-api-go/build.Package.CFiles|
+|go-api-go/build.Package.CXXFiles|  |go-api-go/build.Package.CgoCFLAGS|
+|go-api-go/build.Package.CgoCPPFLAGS|  |go-api-go/build.Package.CgoCXXFLAGS|
+|go-api-go/build.Package.CgoFFLAGS|  |go-api-go/build.Package.CgoFiles|
+|go-api-go/build.Package.CgoLDFLAGS|  |go-api-go/build.Package.CgoPkgConfig|
+|go-api-go/build.Package.ConflictDir|  |go-api-go/build.Package.Dir|
+|go-api-go/build.Package.Directives|  |go-api-go/build.Package.Doc|
+|go-api-go/build.Package.EmbedPatternPos|
+|go-api-go/build.Package.EmbedPatterns|  |go-api-go/build.Package.FFiles|
+|go-api-go/build.Package.GoFiles|  |go-api-go/build.Package.Goroot|
+|go-api-go/build.Package.HFiles|  |go-api-go/build.Package.IgnoredGoFiles|
+|go-api-go/build.Package.IgnoredOtherFiles|
+|go-api-go/build.Package.ImportComment|
+|go-api-go/build.Package.ImportPath|  |go-api-go/build.Package.ImportPos|
+|go-api-go/build.Package.Imports|  |go-api-go/build.Package.InvalidGoFiles|
+|go-api-go/build.Package.IsCommand|  |go-api-go/build.Package.MFiles|
+|go-api-go/build.Package.Name|  |go-api-go/build.Package.PkgObj|
+|go-api-go/build.Package.PkgRoot|  |go-api-go/build.Package.PkgTargetRoot|
+|go-api-go/build.Package.Root|  |go-api-go/build.Package.SFiles|
+|go-api-go/build.Package.SrcRoot|  |go-api-go/build.Package.SwigCXXFiles|
+|go-api-go/build.Package.SwigFiles|  |go-api-go/build.Package.SysoFiles|
+|go-api-go/build.Package.TestDirectives|
+|go-api-go/build.Package.TestEmbedPatternPos|
+|go-api-go/build.Package.TestEmbedPatterns|
+|go-api-go/build.Package.TestGoFiles|
+|go-api-go/build.Package.TestImportPos|
+|go-api-go/build.Package.TestImports|
+|go-api-go/build.Package.XTestDirectives|
+|go-api-go/build.Package.XTestEmbedPatternPos|
+|go-api-go/build.Package.XTestEmbedPatterns|
+|go-api-go/build.Package.XTestGoFiles|
+|go-api-go/build.Package.XTestImportPos|
+|go-api-go/build.Package.XTestImports|
+
+>
+    type Package struct {
+        Dir           string
+        Name          string
+        ImportComment string
+        Doc           string
+        ImportPath    string
+        Root          string
+        SrcRoot       string
+        PkgRoot       string
+        PkgTargetRoot string
+        BinDir        string
+        Goroot        bool
+        PkgObj        string
+        AllTags       []string
+        ConflictDir   string
+        BinaryOnly    bool
+    
+        GoFiles           []string
+        CgoFiles          []string
+        IgnoredGoFiles    []string
+        InvalidGoFiles    []string
+        IgnoredOtherFiles []string
+        CFiles            []string
+        CXXFiles          []string
+        MFiles            []string
+        HFiles            []string
+        FFiles            []string
+        SFiles            []string
+        SwigFiles         []string
+        SwigCXXFiles      []string
+        SysoFiles         []string
+    
+        CgoCFLAGS    []string
+        CgoCPPFLAGS  []string
+        CgoCXXFLAGS  []string
+        CgoFFLAGS    []string
+        CgoLDFLAGS   []string
+        CgoPkgConfig []string
+    
+        TestGoFiles  []string
+        XTestGoFiles []string
+    
+        Directives      []Directive
+        TestDirectives  []Directive
+        XTestDirectives []Directive
+    
+        Imports        []string
+        ImportPos      map[string][]token.Position
+        TestImports    []string
+        TestImportPos  map[string][]token.Position
+        XTestImports   []string
+        XTestImportPos map[string][]token.Position
+    
+        EmbedPatterns        []string
+        EmbedPatternPos      map[string][]token.Position
+        TestEmbedPatterns    []string
+        TestEmbedPatternPos  map[string][]token.Position
+        XTestEmbedPatterns   []string
+        XTestEmbedPatternPos map[string][]token.Position
+    }
+<
+
+Пакет описывает пакет Go, найденный в каталоге.
+
+A Package describes the Go package found in a directory.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.AllTags*
+go/build.Package.AllTags
+
+В перечне API с Go 1.2.
+
+>
+    AllTags []string
+<
+
+теги, которые могут влиять на выбор файлов в этом каталоге
+
+tags that can influence file selection in this directory
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.BinDir*
+go/build.Package.BinDir
+
+>
+    BinDir string
+<
+
+каталог установки команд («если неизвестен»)
+
+command install directory ("" if unknown)
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.BinaryOnly*
+go/build.Package.BinaryOnly
+
+В перечне API с Go 1.7.
+
+>
+    BinaryOnly bool
+<
+
+не может быть восстановлен из источника (замечание //go:binary-only-package)
+
+cannot be rebuilt from source (has //go:binary-only-package comment)
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.CFiles*
+go/build.Package.CFiles
+
+>
+    CFiles []string
+<
+
+.c исходные файлы
+
+.c source files
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.CXXFiles*
+go/build.Package.CXXFiles
+
+В перечне API с Go 1.2.
+
+>
+    CXXFiles []string
+<
+
+.cc, .cpp и .cxx исходные файлы
+
+.cc, .cpp and .cxx source files
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.CgoCFLAGS*
+go/build.Package.CgoCFLAGS
+
+>
+    CgoCFLAGS []string
+<
+
+Cgo directives
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.CgoCPPFLAGS*
+go/build.Package.CgoCPPFLAGS
+
+В перечне API с Go 1.2.
+
+>
+    CgoCPPFLAGS []string
+<
+
+Cgo CPPFLAGS директивы
+
+Cgo CPPFLAGS directives
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.CgoCXXFLAGS*
+go/build.Package.CgoCXXFLAGS
+
+В перечне API с Go 1.2.
+
+>
+    CgoCXXFLAGS []string
+<
+
+Cgo CXXFLAGS директивы
+
+Cgo CXXFLAGS directives
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.CgoFFLAGS*
+go/build.Package.CgoFFLAGS
+
+В перечне API с Go 1.7.
+
+>
+    CgoFFLAGS []string
+<
+
+Cgo FFLAGS директивы
+
+Cgo FFLAGS directives
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.CgoFiles*
+go/build.Package.CgoFiles
+
+>
+    CgoFiles []string
+<
+
+.go исходные файлы, импортирующие "C"
+
+.go source files that import "C"
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.CgoLDFLAGS*
+go/build.Package.CgoLDFLAGS
+
+>
+    CgoLDFLAGS []string
+<
+
+Cgo LDFLAGS директивы
+
+Cgo LDFLAGS directives
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.CgoPkgConfig*
+go/build.Package.CgoPkgConfig
+
+>
+    CgoPkgConfig []string
+<
+
+Директивы Cgo Pkg-Config
+
+Cgo pkg-config directives
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.ConflictDir*
+go/build.Package.ConflictDir
+
+В перечне API с Go 1.2.
+
+>
+    ConflictDir string
+<
+
+Этот каталог теней Dir в $ GOPATH
+
+this directory shadows Dir in $GOPATH
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.Dir*
+go/build.Package.Dir
+
+>
+    Dir string
+<
+
+каталог, содержащий источники пакетов
+
+directory containing package sources
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.Directives*
+go/build.Package.Directives
+
+В перечне API с Go 1.21.
+
+>
+    Directives []Directive
+<
+
+Перейдите в комментарии директивы (//go:zzz...), найденные в исходных
+файлах.
+
+Go directive comments (//go:zzz...) found in source files.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.Doc*
+go/build.Package.Doc
+
+>
+    Doc string
+<
+
+documentation synopsis
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.EmbedPatternPos*
+go/build.Package.EmbedPatternPos
+
+В перечне API с Go 1.16.
+
+>
+    EmbedPatternPos map[string][]token.Position
+<
+
+Информация о линии EmbedPatterns
+
+line information for EmbedPatterns
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.EmbedPatterns*
+go/build.Package.EmbedPatterns
+
+В перечне API с Go 1.16.
+
+>
+    EmbedPatterns []string
+<
+
+//go:embed шаблоны, найденные в исходных файлах Go Например, если исходный
+файл говорит
+
+//go:embed patterns found in Go source files For example, if a source file
+says
+
+>
+    //go:embed a* b.c
+<
+
+then the list will contain those two strings as separate entries. (See
+package embed for more details about //go:embed.)
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.FFiles*
+go/build.Package.FFiles
+
+В перечне API с Go 1.7.
+
+>
+    FFiles []string
+<
+
+.f, .F, .for и .f90 Файлы источника Fortran
+
+.f, .F, .for and .f90 Fortran source files
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.GoFiles*
+go/build.Package.GoFiles
+
+>
+    GoFiles []string
+<
+
+Source files
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.Goroot*
+go/build.Package.Goroot
+
+>
+    Goroot bool
+<
+
+Пакет найден в корне Go
+
+package found in Go root
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.HFiles*
+go/build.Package.HFiles
+
+>
+    HFiles []string
+<
+
+.h, .hh, .hpp и .hxx исходные файлы
+
+.h, .hh, .hpp and .hxx source files
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.IgnoredGoFiles*
+go/build.Package.IgnoredGoFiles
+
+В перечне API с Go 1.1.
+
+>
+    IgnoredGoFiles []string
+<
+
+.go исходные файлы, проигнорированные для этой сборки (включая
+проигнорированные файлы _test.go)
+
+.go source files ignored for this build (including ignored _test.go files)
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.IgnoredOtherFiles*
+go/build.Package.IgnoredOtherFiles
+
+В перечне API с Go 1.16.
+
+>
+    IgnoredOtherFiles []string
+<
+
+Исходные файлы non.go игнорируются для этой сборки
+
+non-.go source files ignored for this build
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.ImportComment*
+go/build.Package.ImportComment
+
+В перечне API с Go 1.4.
+
+>
+    ImportComment string
+<
+
+Путь в комментарии импорта к заявлению о пакете
+
+path in import comment on package statement
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.ImportPath*
+go/build.Package.ImportPath
+
+>
+    ImportPath string
+<
+
+Путь импорта упаковки («если неизвестен»)
+
+import path of package ("" if unknown)
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.ImportPos*
+go/build.Package.ImportPos
+
+>
+    ImportPos map[string][]token.Position
+<
+
+Информация о линии для импорта
+
+line information for Imports
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.Imports*
+go/build.Package.Imports
+
+>
+    Imports []string
+<
+
+Dependency information
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.InvalidGoFiles*
+go/build.Package.InvalidGoFiles
+
+В перечне API с Go 1.6.
+
+>
+    InvalidGoFiles []string
+<
+
+.go исходные файлы с обнаруженными проблемами (ошибка разбора, неправильное
+имя пакета и т.д.)
+
+.go source files with detected problems (parse error, wrong package name,
+and so on)
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.IsCommand*
+go/build.Package.IsCommand
+
+>
+    func (p *Package) IsCommand() bool
+<
+
+IsCommand сообщает, считается ли пакет установленной командой (а не просто
+библиотекой). Пакеты с названием «основной» рассматриваются как команды.
+
+IsCommand reports whether the package is considered a command to be
+installed (not just a library). Packages named "main" are treated as
+commands.
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.MFiles*
+go/build.Package.MFiles
+
+В перечне API с Go 1.3.
+
+>
+    MFiles []string
+<
+
+.m (Objective-C) исходные файлы
+
+.m (Objective-C) source files
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.Name*
+go/build.Package.Name
+
+>
+    Name string
+<
+
+package name
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.PkgObj*
+go/build.Package.PkgObj
+
+>
+    PkgObj string
+<
+
+Устанавливается файл .a
+
+installed .a file
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.PkgRoot*
+go/build.Package.PkgRoot
+
+>
+    PkgRoot string
+<
+
+Установить root каталог (если неизвестен)
+
+package install root directory ("" if unknown)
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.PkgTargetRoot*
+go/build.Package.PkgTargetRoot
+
+В перечне API с Go 1.5.
+
+>
+    PkgTargetRoot string
+<
+
+Зависимая от архитектуры установка root-каталога («если неизвестно»)
+
+architecture dependent install root directory ("" if unknown)
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.Root*
+go/build.Package.Root
+
+>
+    Root string
+<
+
+Корень дерева Го, где живет этот пакет
+
+root of Go tree where this package lives
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.SFiles*
+go/build.Package.SFiles
+
+>
+    SFiles []string
+<
+
+.s исходные файлы
+
+.s source files
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.SrcRoot*
+go/build.Package.SrcRoot
+
+>
+    SrcRoot string
+<
+
+Корневой каталог источника пакета (если неизвестен)
+
+package source root directory ("" if unknown)
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.SwigCXXFiles*
+go/build.Package.SwigCXXFiles
+
+В перечне API с Go 1.1.
+
+>
+    SwigCXXFiles []string
+<
+
+.swigcxx files
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.SwigFiles*
+go/build.Package.SwigFiles
+
+В перечне API с Go 1.1.
+
+>
+    SwigFiles []string
+<
+
+.swig files
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.SysoFiles*
+go/build.Package.SysoFiles
+
+>
+    SysoFiles []string
+<
+
+.syso System Object Files для добавления в архив
+
+.syso system object files to add to archive
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.TestDirectives*
+go/build.Package.TestDirectives
+
+В перечне API с Go 1.21.
+
+>
+    TestDirectives []Directive
+<
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.TestEmbedPatternPos*
+go/build.Package.TestEmbedPatternPos
+
+В перечне API с Go 1.16.
+
+>
+    TestEmbedPatternPos map[string][]token.Position
+<
+
+Информация о линии TestEmbedPatterns
+
+line information for TestEmbedPatterns
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.TestEmbedPatterns*
+go/build.Package.TestEmbedPatterns
+
+В перечне API с Go 1.16.
+
+>
+    TestEmbedPatterns []string
+<
+
+Скриншоты из TestGoFiles
+
+patterns from TestGoFiles
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.TestGoFiles*
+go/build.Package.TestGoFiles
+
+>
+    TestGoFiles []string
+<
+
+Test information
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.TestImportPos*
+go/build.Package.TestImportPos
+
+>
+    TestImportPos map[string][]token.Position
+<
+
+Информация о линии TestImports
+
+line information for TestImports
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.TestImports*
+go/build.Package.TestImports
+
+>
+    TestImports []string
+<
+
+Пути импорта из TestGoFiles
+
+import paths from TestGoFiles
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.XTestDirectives*
+go/build.Package.XTestDirectives
+
+В перечне API с Go 1.21.
+
+>
+    XTestDirectives []Directive
+<
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.XTestEmbedPatternPos*
+go/build.Package.XTestEmbedPatternPos
+
+В перечне API с Go 1.16.
+
+>
+    XTestEmbedPatternPos map[string][]token.Position
+<
+
+Информация о линии XTestEmbedPatternPos
+
+line information for XTestEmbedPatternPos
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.XTestEmbedPatterns*
+go/build.Package.XTestEmbedPatterns
+
+В перечне API с Go 1.16.
+
+>
+    XTestEmbedPatterns []string
+<
+
+Скриншоты из XTestGoFiles
+
+patterns from XTestGoFiles
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.XTestGoFiles*
+go/build.Package.XTestGoFiles
+
+>
+    XTestGoFiles []string
+<
+
+_test.go файлы вне пакета
+
+_test.go files outside package
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.XTestImportPos*
+go/build.Package.XTestImportPos
+
+>
+    XTestImportPos map[string][]token.Position
+<
+
+Информация о линии XTestImports
+
+line information for XTestImports
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.Package.XTestImports*
+go/build.Package.XTestImports
+
+>
+    XTestImports []string
+<
+
+Пути импорта из XTestGoFiles
+
+import paths from XTestGoFiles
+
+Исходник: src/go/build/build.go
+
+============================================================================
+*go-api-go/build.ToolDir*
+go/build.ToolDir
+
+>
+    var ToolDir
+<
+
+ToolDir — это каталог, содержащий инструменты сборки.
+
+ToolDir is the directory containing build tools.
+
+Исходник: src/go/build/build.go
+
+vim:tw=78:ft=help:norl:

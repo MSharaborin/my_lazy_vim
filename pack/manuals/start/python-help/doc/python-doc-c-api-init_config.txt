@@ -1,0 +1,3273 @@
+*python-doc-c-api-init_config*
+
+Python 3.15.2  ·  |python-help|  ·  |python-modules|
+
+*python-doc-c-api-init_config--python-initialization-configuration*
+
+Конфигурация инициализации Python
+
+*python-doc-c-api-init_config--pyinitconfig-c-api*
+
+PyInitConfig C API
+
+Добавлено в версии 3.14.
+
+Python можно инициализировать с помощью Py_InitializeFromInitConfig().
+|python-capi-Py_InitializeFromInitConfig|
+
+Функция Py_RunMain() может быть использована для написания настраиваемой
+программы Python.
+|python-capi-Py_RunMain|
+
+См. также Инициализация, финализация и нити.
+|python-doc-c-api-interp-lifecycle|
+
+См. также
+
+PEP 741 «Python Configuration C API»
+
+*python-doc-c-api-init_config--example*
+
+Пример
+
+Пример настраиваемого Python, всегда работающего с включенным Режим разработки
+Python; возврат -1 по ошибке:
+|python-doc-library-devmode|
+
+>
+    int init_python(void)
+    {
+        PyInitConfig *config = PyInitConfig_Create();
+        if (config == NULL) {
+            printf("PYTHON INIT ERROR: memory allocation failed\n");
+            return -1;
+        }
+
+        // Enable the Python Development Mode
+        if (PyInitConfig_SetInt(config, "dev_mode", 1) < 0) {
+            goto error;
+        }
+
+        // Initialize Python with the configuration
+        if (Py_InitializeFromInitConfig(config) < 0) {
+            goto error;
+        }
+        PyInitConfig_Free(config);
+        return 0;
+
+    error:
+        {
+            // Display the error message.
+            //
+            // This uncommon braces style is used, because you cannot make
+            // goto targets point to variable declarations.
+            const char *err_msg;
+            (void)PyInitConfig_GetError(config, &err_msg);
+            printf("PYTHON INIT ERROR: %s\n", err_msg);
+            PyInitConfig_Free(config);
+            return -1;
+        }
+    }
+<
+
+*python-doc-c-api-init_config--create-config*
+
+Создать конфигурацию
+
+*python-capi-PyInitConfig*
+
+struct PyInitConfig
+
+Непрозрачная структура для настройки инициализации Python.
+
+*python-capi-PyInitConfig_Create*
+
+PyInitConfig *PyInitConfig_Create(void)
+
+Создайте новую конфигурацию инициализации с использованием значений по
+умолчанию Изолированная конфигурация.
+|python-doc-c-api-init_config|
+
+Он должен быть освобожден PyInitConfig_Free().
+|python-capi-PyInitConfig_Free|
+
+Возврат NULL при сбое распределения памяти.
+
+*python-capi-PyInitConfig_Free*
+
+void PyInitConfig_Free(PyInitConfig *config)
+
+Свободная память начальной конфигурации config.
+
+Если config — NULL, то операция не выполняется.
+
+*python-doc-c-api-init_config--error-handling*
+
+Обработка ошибок
+
+*python-capi-PyInitConfig_GetError*
+
+int PyInitConfig_GetError(PyInitConfig *config, const char **err_msg)
+
+Получите сообщение об ошибке config.
+
+Установите *err_msg и верните 1, если установлена ошибка.
+
+Установите *err_msg на NULL и верните 0 в обратном порядке.
+
+Сообщение об ошибке представляет собой кодированную строку UTF-8.
+
+Если у config есть код выхода, отформатируйте код выхода как сообщение об
+ошибке.
+
+Сообщение об ошибке остается действительным до тех пор, пока не будет вызвана
+другая функция PyInitConfig с config.
+
+*python-capi-PyInitConfig_GetExitCode*
+
+int PyInitConfig_GetExitCode(PyInitConfig *config, int *exitcode)
+
+Получите код выхода config.
+
+Установите *exitcode и верните 1, если config имеет набор кода выхода.
+
+Возврат 0, если у config нет кода выхода.
+
+Только функция Py_InitializeFromInitConfig() может установить выходной код,
+если опция parse_argv ненулевая.
+
+Код выхода может быть установлен при разборе неисправной командной строки (код
+выхода 2) или когда опция командной строки просит отобразить помощь командной
+строки (код выхода 0).
+
+*python-doc-c-api-init_config--get-options*
+
+Получить опции
+
+Параметр конфигурации name должен быть не NULL-нуль-концевой строкой с
+кодировкой UTF-8. См. Конфигурационные опции.
+|python-doc-c-api-init_config|
+
+*python-capi-PyInitConfig_HasOption*
+
+int PyInitConfig_HasOption(PyInitConfig *config, const char *name)
+
+Тестирование, если конфигурация имеет опцию name.
+
+Возврат 1, если есть возможность, или возврат 0 в противном случае.
+
+*python-capi-PyInitConfig_GetInt*
+
+int PyInitConfig_GetInt(PyInitConfig *config, const char *name, int64_t
+*value)
+
+Получите опцию целочисленной конфигурации.
+
+Установите значение * и верните 0 на успех.
+
+Установите ошибку в config и верните -1 по ошибке.
+
+*python-capi-PyInitConfig_GetStr*
+
+int PyInitConfig_GetStr(PyInitConfig *config, const char *name, char **value)
+
+Получите опцию конфигурации строки в виде нулевой UTF-8, закодированной
+строки.
+
+Установите значение * и верните 0 на успех.
+
+Установите ошибку в config и верните -1 по ошибке.
+
+*значение может быть установлено на NULL, если опция не установлена или если
+опция является необязательной строкой.Необязательные строки документируются с
+типом str | None в таблице Конфигурационные опции.
+|python-doc-c-api-init_config|
+
+После успеха строка должна быть выпущена с free(value), если это не NULL.
+
+*python-capi-PyInitConfig_GetStrList*
+
+int PyInitConfig_GetStrList(PyInitConfig *config, const char *name, size_t
+*length, char ***items)
+
+Получите опцию конфигурации списка строк в виде массива нуль-концевых
+кодированных строк UTF-8.
+
+Установите *длину и *предметы и верните 0 на успех.
+
+Установите ошибку в config и верните -1 по ошибке.
+
+При успехе список строк должен быть выпущен с PyInitConfig_FreeStrList(length,
+items).
+
+*python-capi-PyInitConfig_FreeStrList*
+
+void PyInitConfig_FreeStrList(size_t length, char **items)
+
+Бесплатная память списка строк, созданного PyInitConfig_GetStrList().
+
+*python-doc-c-api-init_config--set-options*
+
+Установите опции
+
+Параметр конфигурации name должен быть не NULL-нуль-концевой строкой с
+кодировкой UTF-8. См. Конфигурационные опции.
+|python-doc-c-api-init_config|
+
+Некоторые варианты конфигурации имеют побочные эффекты на другие варианты. Эта
+логика реализуется только тогда, когда Py_InitializeFromInitConfig()
+называется, а не функциями «Настройки» ниже. Например, настройка dev_mode на 1
+не устанавливает faulthandler на 1.
+
+*python-capi-PyInitConfig_SetInt*
+
+int PyInitConfig_SetInt(PyInitConfig *config, const char *name, int64_t value)
+
+Установите опцию целочисленной конфигурации.
+
+Верните 0 к успеху.
+
+Установите ошибку в config и верните -1 по ошибке.
+
+*python-capi-PyInitConfig_SetStr*
+
+int PyInitConfig_SetStr(PyInitConfig *config, const char *name, const char
+*value)
+
+Установите опцию конфигурации строки из закодированной строки с нулевым
+окончанием UTF-8.
+
+Варианты, задокументированные с типом str | None в таблице Конфигурационные
+опции, могут быть установлены на NULL.
+|python-doc-c-api-init_config|
+
+Верните 0 к успеху.
+
+Установите ошибку в config и верните -1 по ошибке.
+
+*python-capi-PyInitConfig_SetStrList*
+
+int PyInitConfig_SetStrList(PyInitConfig *config, const char *name, size_t
+length, char *const *items)
+
+Установите опцию конфигурации списка строк из массива нуль-концевых
+кодированных строк UTF-8. Список строк копируется.
+
+Верните 0 к успеху.
+
+Установите ошибку в config и верните -1 по ошибке.
+
+*python-doc-c-api-init_config--module*
+
+Модуль
+
+*python-capi-PyInitConfig_AddModule*
+
+int PyInitConfig_AddModule(PyInitConfig *config, const char *name, PyObject
+*(*initfunc)(void))
+
+Добавить встроенный модуль расширения в таблицу встроенных модулей.
+
+Новый модуль может быть импортирован под именем name и использует функцию
+initfunc в качестве функции инициализации, названной при первой попытке
+импорта.
+
+Верните 0 к успеху.
+
+Установите ошибку в config и верните -1 по ошибке.
+
+Если Python инициализируется несколько раз, PyInitConfig_AddModule() должен
+быть вызван при каждой инициализации Python.
+
+Похожие на PyImport_AppendInittab() функции.
+|python-capi-PyImport_AppendInittab|
+
+*python-doc-c-api-init_config--initialize-python*
+
+Инициировать Python
+
+*python-capi-Py_InitializeFromInitConfig*
+
+int Py_InitializeFromInitConfig(PyInitConfig *config)
+
+Инициализируйте Python из конфигурации инициализации.
+
+Верните 0 к успеху.
+
+Установите ошибку в config и верните -1 по ошибке.
+
+Установите код выхода в config и верните -1, если Python хочет выйти.
+
+См. PyInitConfig_GetExitcode() для случая с кодом выхода.
+
+*python-doc-c-api-init_config--configuration-options*
+
+Конфигурационные опции
+
+Вариант
+
+PyConfig/PyPreConfig
+
+Тип
+
+видимость
+
+"allocator"
+
+allocator
+|python-capi-PyPreConfig.allocator|
+
+int
+
+только для чтения
+
+"argv"
+
+argv
+|python-capi-PyConfig.argv|
+
+list[str]
+
+Публичное
+
+"base_exec_prefix"
+
+base_exec_prefix
+|python-capi-PyConfig.base_exec_prefix|
+
+str | None
+
+Публичное
+
+"base_executable"
+
+base_executable
+|python-capi-PyConfig.base_executable|
+
+str | None
+
+Публичное
+
+"base_prefix"
+
+base_prefix
+|python-capi-PyConfig.base_prefix|
+
+str | None
+
+Публичное
+
+"buffered_stdio"
+
+buffered_stdio
+|python-capi-PyConfig.buffered_stdio|
+
+bool
+
+только для чтения
+
+"bytes_warning"
+
+bytes_warning
+|python-capi-PyConfig.bytes_warning|
+
+int
+
+Публичное
+
+"check_hash_pycs_mode"
+
+check_hash_pycs_mode
+|python-capi-PyConfig.check_hash_pycs_mode|
+
+str
+
+только для чтения
+
+"code_debug_ranges"
+
+code_debug_ranges
+|python-capi-PyConfig.code_debug_ranges|
+
+bool
+
+только для чтения
+
+"coerce_c_locale"
+
+coerce_c_locale
+|python-capi-PyPreConfig.coerce_c_locale|
+
+bool
+
+только для чтения
+
+"coerce_c_locale_warn"
+
+coerce_c_locale_warn
+|python-capi-PyPreConfig.coerce_c_locale_warn|
+
+bool
+
+только для чтения
+
+"configure_c_stdio"
+
+configure_c_stdio
+|python-capi-PyConfig.configure_c_stdio|
+
+bool
+
+только для чтения
+
+"configure_locale"
+
+configure_locale
+|python-capi-PyPreConfig.configure_locale|
+
+bool
+
+только для чтения
+
+"cpu_count"
+
+cpu_count
+|python-capi-PyConfig.cpu_count|
+
+int
+
+Публичное
+
+"dev_mode"
+
+dev_mode
+|python-capi-PyConfig.dev_mode|
+
+bool
+
+только для чтения
+
+"dump_refs"
+
+dump_refs
+|python-capi-PyConfig.dump_refs|
+
+bool
+
+только для чтения
+
+"dump_refs_file"
+
+dump_refs_file
+|python-capi-PyConfig.dump_refs_file|
+
+str | None
+
+только для чтения
+
+"exec_prefix"
+
+exec_prefix
+|python-capi-PyConfig.exec_prefix|
+
+str | None
+
+Публичное
+
+"executable"
+
+executable
+|python-capi-PyConfig.executable|
+
+str | None
+
+Публичное
+
+"faulthandler"
+
+faulthandler
+|python-capi-PyConfig.faulthandler|
+
+bool
+
+только для чтения
+
+"filesystem_encoding"
+
+filesystem_encoding
+|python-capi-PyConfig.filesystem_encoding|
+
+str
+
+только для чтения
+
+"filesystem_errors"
+
+filesystem_errors
+|python-capi-PyConfig.filesystem_errors|
+
+str
+
+только для чтения
+
+"hash_seed"
+
+hash_seed
+|python-capi-PyConfig.hash_seed|
+
+int
+
+только для чтения
+
+"home"
+
+home
+|python-capi-PyConfig.home|
+
+str | None
+
+только для чтения
+
+"import_time"
+
+import_time
+|python-capi-PyConfig.import_time|
+
+int
+
+только для чтения
+
+"inspect"
+
+inspect
+|python-capi-PyConfig.inspect|
+
+bool
+
+Публичное
+
+"install_signal_handlers"
+
+install_signal_handlers
+|python-capi-PyConfig.install_signal_handlers|
+
+bool
+
+только для чтения
+
+"int_max_str_digits"
+
+int_max_str_digits
+|python-capi-PyConfig.int_max_str_digits|
+
+int
+
+Публичное
+
+"interactive"
+
+interactive
+|python-capi-PyConfig.interactive|
+
+bool
+
+Публичное
+
+"isolated"
+
+isolated
+|python-capi-PyConfig.isolated|
+
+bool
+
+только для чтения
+
+"lazy_imports"
+
+lazy_imports
+|python-capi-PyConfig.lazy_imports|
+
+int
+
+Публичное
+
+"legacy_windows_fs_encoding"
+
+legacy_windows_fs_encoding
+|python-capi-PyPreConfig.legacy_windows_fs_encoding|
+
+bool
+
+только для чтения
+
+"legacy_windows_stdio"
+
+legacy_windows_stdio
+|python-capi-PyConfig.legacy_windows_stdio|
+
+bool
+
+только для чтения
+
+"malloc_stats"
+
+malloc_stats
+|python-capi-PyConfig.malloc_stats|
+
+bool
+
+только для чтения
+
+"module_search_paths"
+
+module_search_paths
+|python-capi-PyConfig.module_search_paths|
+
+list[str]
+
+Публичное
+
+"optimization_level"
+
+optimization_level
+|python-capi-PyConfig.optimization_level|
+
+int
+
+Публичное
+
+"orig_argv"
+
+orig_argv
+|python-capi-PyConfig.orig_argv|
+
+list[str]
+
+только для чтения
+
+"parse_argv"
+
+parse_argv
+|python-capi-PyConfig.parse_argv|
+
+bool
+
+только для чтения
+
+"parser_debug"
+
+parser_debug
+|python-capi-PyConfig.parser_debug|
+
+bool
+
+Публичное
+
+"pathconfig_warnings"
+
+pathconfig_warnings
+|python-capi-PyConfig.pathconfig_warnings|
+
+bool
+
+только для чтения
+
+"perf_profiling"
+
+perf_profiling
+|python-capi-PyConfig.perf_profiling|
+
+bool
+
+только для чтения
+
+"platlibdir"
+
+platlibdir
+|python-capi-PyConfig.platlibdir|
+
+str
+
+Публичное
+
+"prefix"
+
+prefix
+|python-capi-PyConfig.prefix|
+
+str | None
+
+Публичное
+
+"program_name"
+
+program_name
+|python-capi-PyConfig.program_name|
+
+str
+
+только для чтения
+
+"pycache_prefix"
+
+pycache_prefix
+|python-capi-PyConfig.pycache_prefix|
+
+str | None
+
+Публичное
+
+"quiet"
+
+quiet
+|python-capi-PyConfig.quiet|
+
+bool
+
+Публичное
+
+"run_command"
+
+run_command
+|python-capi-PyConfig.run_command|
+
+str | None
+
+только для чтения
+
+"run_filename"
+
+run_filename
+|python-capi-PyConfig.run_filename|
+
+str | None
+
+только для чтения
+
+"run_module"
+
+run_module
+|python-capi-PyConfig.run_module|
+
+str | None
+
+только для чтения
+
+"run_presite"
+
+run_presite
+|python-capi-PyConfig.run_presite|
+
+str | None
+
+только для чтения
+
+"safe_path"
+
+safe_path
+|python-capi-PyConfig.safe_path|
+
+bool
+
+только для чтения
+
+"show_ref_count"
+
+show_ref_count
+|python-capi-PyConfig.show_ref_count|
+
+bool
+
+только для чтения
+
+"site_import"
+
+site_import
+|python-capi-PyConfig.site_import|
+
+bool
+
+только для чтения
+
+"skip_source_first_line"
+
+skip_source_first_line
+|python-capi-PyConfig.skip_source_first_line|
+
+bool
+
+только для чтения
+
+"stdio_encoding"
+
+stdio_encoding
+|python-capi-PyConfig.stdio_encoding|
+
+str | None
+
+только для чтения
+
+"stdio_errors"
+
+stdio_errors
+|python-capi-PyConfig.stdio_errors|
+
+str
+
+только для чтения
+
+"stdlib_dir"
+
+stdlib_dir
+|python-capi-PyConfig.stdlib_dir|
+
+str | None
+
+Публичное
+
+"tracemalloc"
+
+tracemalloc
+|python-capi-PyConfig.tracemalloc|
+
+int
+
+только для чтения
+
+"use_environment"
+
+use_environment
+|python-capi-PyConfig.use_environment|
+
+bool
+
+Публичное
+
+"use_frozen_modules"
+
+use_frozen_modules
+|python-capi-PyConfig.use_frozen_modules|
+
+bool
+
+только для чтения
+
+"use_hash_seed"
+
+use_hash_seed
+|python-capi-PyConfig.use_hash_seed|
+
+bool
+
+только для чтения
+
+"use_system_logger"
+
+use_system_logger
+|python-capi-PyConfig.use_system_logger|
+
+bool
+
+только для чтения
+
+"user_site_directory"
+
+user_site_directory
+|python-capi-PyConfig.user_site_directory|
+
+bool
+
+только для чтения
+
+"utf8_mode"
+
+utf8_mode
+|python-capi-PyPreConfig.utf8_mode|
+
+bool
+
+только для чтения
+
+"verbose"
+
+verbose
+|python-capi-PyConfig.verbose|
+
+int
+
+Публичное
+
+"warn_default_encoding"
+
+warn_default_encoding
+|python-capi-PyConfig.warn_default_encoding|
+
+bool
+
+только для чтения
+
+"warnoptions"
+
+warnoptions
+|python-capi-PyConfig.warnoptions|
+
+list[str]
+
+Публичное
+
+"write_bytecode"
+
+write_bytecode
+|python-capi-PyConfig.write_bytecode|
+
+bool
+
+Публичное
+
+"xoptions"
+
+xoptions
+|python-capi-PyConfig.xoptions|
+
+dict[str, str]
+
+Публичное
+
+"_pystats"
+
+_pystats
+|python-capi-PyConfig._pystats|
+
+bool
+
+только для чтения
+
+Тип str | None означает, что опция является необязательной строкой, которая
+может быть установлена на NULL.
+
+Видимость:
+
+Публичный: может быть восстановлен PyConfig_Get() и установлен PyConfig_Set().
+|python-capi-PyConfig_Get| |python-capi-PyConfig_Set|
+
+Только для чтения: может быть восстановлена PyConfig_Get(), но не может быть
+установлена PyConfig_Set().
+|python-capi-PyConfig_Get| |python-capi-PyConfig_Set|
+
+*python-doc-c-api-init_config--runtime-python-configuration-api*
+
+Runtime Python конфигурация API
+
+Во время выполнения можно получить и установить параметры конфигурации с
+помощью функций PyConfig_Get() и PyConfig_Set().
+|python-capi-PyConfig_Get| |python-capi-PyConfig_Set|
+
+Параметр конфигурации name должен быть не NULL-нуль-концевой строкой с
+кодировкой UTF-8. См. Конфигурационные опции.
+|python-doc-c-api-init_config|
+
+Некоторые опции считываются из атрибутов sys. Например, опция "argv"
+считывается из sys.argv.
+|python-api-module-sys| |python-api-sys.argv|
+
+*python-capi-PyConfig_Get*
+
+PyObject *PyConfig_Get(const char *name)
+
+Получите текущее значение времени выполнения опции конфигурации в качестве
+объекта Python.
+
+Верните новую ссылку на успех.
+
+Установите исключение и верните NULL по ошибке.
+
+Тип объекта зависит от опции конфигурации. Он может быть:
+
+bool
+
+int
+
+str
+
+list[str]
+
+dict[str, str]
+
+Звонящий должен иметь состояние прикрепленной нити Функция не может быть
+названа до инициализации Python или после завершения Python.
+
+Добавлено в версии 3.14.
+
+*python-capi-PyConfig_GetInt*
+
+int PyConfig_GetInt(const char *name, int *value)
+
+Похож на PyConfig_Get(), но получим значение как C int.
+|python-capi-PyConfig_Get|
+
+Верните 0 к успеху.
+
+Установите исключение и верните -1 по ошибке.
+
+Добавлено в версии 3.14.
+
+*python-capi-PyConfig_Names*
+
+PyObject *PyConfig_Names(void)
+
+Получите все имена опций конфигурации как frozenset.
+
+Верните новую ссылку на успех.
+
+Установите исключение и верните NULL по ошибке.
+
+Звонящий должен иметь состояние прикрепленной нити Функция не может быть
+названа до инициализации Python или после завершения Python.
+
+Добавлено в версии 3.14.
+
+*python-capi-PyConfig_Set*
+
+int PyConfig_Set(const char *name, PyObject *value)
+
+Установите текущее значение времени выполнения опции конфигурации.
+
+Поднимите ValueError, если нет опции name.
+|python-api-ValueError|
+
+Поднимите ValueError, если value является недействительным значением.
+|python-api-ValueError|
+
+Поднимите ValueError, если опция только для чтения (не может быть
+установлена).
+|python-api-ValueError|
+
+Поднимите TypeError, если value не имеет подходящего типа.
+|python-api-TypeError|
+
+Звонящий должен иметь состояние прикрепленной нити Функция не может быть
+названа до инициализации Python или после завершения Python.
+
+Поднимает событие аудита cpython.PyConfig_Set с аргументами name, value.
+|python-doc-library-sys|
+
+Добавлено в версии 3.14.
+
+Изменено в версии 3.15: Теперь функция заменяет sys.flags (создает новый
+объект), вместо того, чтобы модифицировать sys.flags на месте.
+|python-api-sys.flags|
+
+*python-doc-c-api-init_config--pyconfig-c-api*
+
+PyConfig C API
+
+Добавлено в версии 3.8.
+
+Python может быть инициализирован с Py_InitializeFromConfig() и структурой
+PyConfig. Он может быть инициализирован с Py_PreInitialize() и структурой
+PyPreConfig.
+|python-capi-Py_InitializeFromConfig| |python-capi-PyConfig|
+|python-capi-Py_PreInitialize| |python-capi-PyPreConfig|
+
+Существует два вида конфигурации:
+
+Конфигурация Python может использоваться для создания настраиваемого Python,
+который ведет себя как обычный Python. Например, для настройки Python
+используются переменные среды и аргументы командной строки.
+|python-doc-c-api-init_config|
+
+Изолированная конфигурация может использоваться для встраивания Python в
+приложение. Он изолирует Python от системы. Например, игнорируются переменные
+среды, LC_CTYPE locale остается неизменным и обработчик сигналов не
+регистрируется.
+|python-doc-c-api-init_config|
+
+Функция Py_RunMain() может быть использована для написания настраиваемой
+программы Python.
+|python-capi-Py_RunMain|
+
+См. также Инициализация, финализация и нити.
+|python-doc-c-api-interp-lifecycle|
+
+См. также
+
+PEP 587 «Конфигурация инициализации Python».
+
+*python-doc-c-api-init_config--id1*
+
+Пример
+
+Пример настраиваемого Python, который всегда работает в изолированном режиме:
+
+>
+    int main(int argc, char **argv)
+    {
+        PyStatus status;
+
+        PyConfig config;
+        PyConfig_InitPythonConfig(&config);
+        config.isolated = 1;
+
+        /* Decode command line arguments.
+           Implicitly preinitialize Python (in isolated mode). */
+        status = PyConfig_SetBytesArgv(&config, argc, argv);
+        if (PyStatus_Exception(status)) {
+            goto exception;
+        }
+
+        status = Py_InitializeFromConfig(&config);
+        if (PyStatus_Exception(status)) {
+            goto exception;
+        }
+        PyConfig_Clear(&config);
+
+        return Py_RunMain();
+
+    exception:
+        PyConfig_Clear(&config);
+        if (PyStatus_IsExit(status)) {
+            return status.exitcode;
+        }
+        /* Display the error message and exit the process with
+           non-zero exit code */
+        Py_ExitStatusException(status);
+    }
+<
+
+*python-doc-c-api-init_config--pywidestringlist*
+
+PyWideStringList
+
+*python-capi-PyWideStringList*
+Перечень элементов: |python-members-capi-PyWideStringList|
+
+type PyWideStringList
+
+Список строк wchar_t*.
+
+Если length не равен нулю, то items должен быть не NULL, а все струны должны
+быть не NULL.
+
+Методы:
+
+*python-capi-PyWideStringList_Append*
+
+PyStatus PyWideStringList_Append(PyWideStringList *list, const wchar_t *item)
+
+Добавить item в list.
+
+Python должен быть предварительно инициализирован, чтобы называть эту функцию.
+
+*python-capi-PyWideStringList_Insert*
+
+PyStatus PyWideStringList_Insert(PyWideStringList *list, Py_ssize_t index,
+const wchar_t *item)
+
+Вставьте item в list в index.
+
+Если index больше или равен длине list, добавьте item к list.
+
+index должен быть больше или равен 0.
+
+Python должен быть предварительно инициализирован, чтобы называть эту функцию.
+
+Поля структуры:
+
+*python-capi-PyWideStringList.length*
+
+Py_ssize_t length
+
+Длина списка.
+
+*python-capi-PyWideStringList.items*
+
+wchar_t **items
+
+Перечислите предметы.
+
+*python-doc-c-api-init_config--pystatus*
+
+ПиСтатус
+
+*python-capi-PyStatus*
+Перечень элементов: |python-members-capi-PyStatus|
+
+type PyStatus
+
+Структура для хранения статуса функции инициализации: успех, ошибка или выход.
+
+Для ошибки он может хранить имя функции C, которая создала ошибку.
+
+Поля структуры:
+
+*python-capi-PyStatus.exitcode*
+
+int exitcode
+
+Код выхода. Аргумент передан exit().
+
+*python-capi-PyStatus.err_msg*
+
+const char *err_msg
+
+Сообщение об ошибке.
+
+*python-capi-PyStatus.func*
+
+const char *func
+
+Название функции, создавшей ошибку, может быть NULL.
+
+Функции для создания статуса:
+
+*python-capi-PyStatus_Ok*
+
+PyStatus PyStatus_Ok(void)
+
+Успех.
+
+*python-capi-PyStatus_Error*
+
+PyStatus PyStatus_Error(const char *err_msg)
+
+Ошибка инициализации с сообщением.
+
+err_msg не должен быть NULL.
+
+*python-capi-PyStatus_NoMemory*
+
+PyStatus PyStatus_NoMemory(void)
+
+Неисправность распределения памяти (вне памяти).
+
+*python-capi-PyStatus_Exit*
+
+PyStatus PyStatus_Exit(int exitcode)
+
+Выход Python с указанным кодом выхода.
+
+Функции для обработки статуса:
+
+*python-capi-PyStatus_Exception*
+
+int PyStatus_Exception(PyStatus status)
+
+Если это правда, то исключение должно быть обработано; например, позвонив
+Py_ExitStatusException().
+|python-capi-Py_ExitStatusException|
+
+*python-capi-PyStatus_IsError*
+
+int PyStatus_IsError(PyStatus status)
+
+Является ли результат ошибкой?
+
+*python-capi-PyStatus_IsExit*
+
+int PyStatus_IsExit(PyStatus status)
+
+Является ли результат выходом?
+
+*python-capi-Py_ExitStatusException*
+
+void Py_ExitStatusException(PyStatus status)
+
+Позвоните exit(exitcode), если status является выходом. Печать сообщения об
+ошибке и выход с ненулевым кодом выхода, если status является ошибкой.
+Называться нужно только, если PyStatus_Exception(status) ненулевой.
+
+Примечание
+
+Внутри Python использует макросы, которые устанавливают PyStatus.func, в то
+время как функции создают набор статусов func-NULL.
+
+Пример:
+
+>
+    PyStatus alloc(void **ptr, size_t size)
+    {
+        *ptr = PyMem_RawMalloc(size);
+        if (*ptr == NULL) {
+            return PyStatus_NoMemory();
+        }
+        return PyStatus_Ok();
+    }
+
+    int main(int argc, char **argv)
+    {
+        void *ptr;
+        PyStatus status = alloc(&ptr, 16);
+        if (PyStatus_Exception(status)) {
+            Py_ExitStatusException(status);
+        }
+        PyMem_RawFree(ptr);
+        return 0;
+    }
+<
+
+*python-doc-c-api-init_config--pypreconfig*
+
+PyPreConfig
+
+*python-capi-PyPreConfig*
+Перечень элементов: |python-members-capi-PyPreConfig|
+
+type PyPreConfig
+
+Структура, используемая для инициализации Python.
+
+Функция инициализации предварительной конфигурации:
+
+*python-capi-PyPreConfig_InitPythonConfig*
+
+void PyPreConfig_InitPythonConfig(PyPreConfig *preconfig)
+
+Инициировать предварительную конфигурацию с Конфигурация Python.
+|python-doc-c-api-init_config|
+
+*python-capi-PyPreConfig_InitIsolatedConfig*
+
+void PyPreConfig_InitIsolatedConfig(PyPreConfig *preconfig)
+
+Инициировать предварительную конфигурацию с Изолированная конфигурация.
+|python-doc-c-api-init_config|
+
+Поля структуры:
+
+*python-capi-PyPreConfig.allocator*
+
+int allocator
+
+Наименование распределителей памяти Python:
+
+PYMEM_ALLOCATOR_NOT_SET (0): не меняйте распределители памяти (используйте по
+умолчанию).
+
+PYMEM_ALLOCATOR_DEFAULT ( 1): Распределители памяти по умолчанию.
+|python-doc-c-api-memory--default-memory-allocators|
+
+PYMEM_ALLOCATOR_DEBUG (2): Распределители памяти по умолчанию с отладочные
+крючки.
+|python-doc-c-api-memory--default-memory-allocators| |python-doc-c-api-memory|
+
+PYMEM_ALLOCATOR_MALLOC (3): использовать malloc() библиотеки C.
+
+PYMEM_ALLOCATOR_MALLOC_DEBUG (4): использование силы malloc() с отладочные
+крючки.
+|python-doc-c-api-memory|
+
+PYMEM_ALLOCATOR_PYMALLOC ( 5): Python
+pymalloc,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,.
+|python-doc-c-api-memory|
+
+PYMEM_ALLOCATOR_PYMALLOC_DEBUG (6): Python
+pymalloc,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+с отладочные крючки.
+|python-doc-c-api-memory|
+
+PYMEM_ALLOCATOR_MIMALLOC (7): используйте mimalloc, быструю замену моллока.
+
+PYMEM_ALLOCATOR_MIMALLOC_DEBUG (8): используйте mimalloc, быструю замену на
+отладочные крючки.
+|python-doc-c-api-memory|
+
+PYMEM_ALLOCATOR_PYMALLOC и PYMEM_ALLOCATOR_PYMALLOC_DEBUG не поддерживаются,
+если Python configured using --without-pymalloc.
+|python-doc-using-configure|
+
+PYMEM_ALLOCATOR_MIMALLOC и PYMEM_ALLOCATOR_MIMALLOC_DEBUG не поддерживаются,
+если Python configured using --without-mimalloc или если базовая атомная
+поддержка недоступна.
+|python-doc-using-configure|
+
+См. Управление памятью.
+|python-doc-c-api-memory|
+
+По умолчанию: PYMEM_ALLOCATOR_NOT_SET.
+
+*python-capi-PyPreConfig.configure_locale*
+
+int configure_locale
+
+Установите LC_CTYPE локально, чтобы пользователь предпочел локально.
+
+Если равно 0, то установите coerce_c_locale и coerce_c_locale_warn членов на
+0.
+|python-capi-PyPreConfig.coerce_c_locale|
+|python-capi-PyPreConfig.coerce_c_locale_warn|
+
+Смотрите кодирование локальной.
+
+По умолчанию: 1 в конфигурации Python, 0 в изолированной конфигурации.
+
+*python-capi-PyPreConfig.coerce_c_locale*
+
+int coerce_c_locale
+
+Если равно 2, то принудить к локализации C.
+
+Если он равен 1, прочитайте LC_CTYPE, чтобы решить, следует ли его принудить.
+
+Смотрите кодирование локальной.
+
+По умолчанию: -1 в конфигурации Python, 0 в изолированной конфигурации.
+
+*python-capi-PyPreConfig.coerce_c_locale_warn*
+
+int coerce_c_locale_warn
+
+Если ненулевой, выдайте предупреждение, если местность C принуждена.
+
+По умолчанию: -1 в конфигурации Python, 0 в изолированной конфигурации.
+
+*python-capi-PyPreConfig.dev_mode*
+
+int dev_mode
+
+Режим разработки Python: см. PyConfig.dev_mode.
+|python-doc-library-devmode| |python-capi-PyConfig.dev_mode|
+
+По умолчанию: -1 в режиме Python, 0 в изолированном режиме.
+
+*python-capi-PyPreConfig.isolated*
+
+int isolated
+
+Изолированный режим: см. PyConfig.isolated.
+|python-capi-PyConfig.isolated|
+
+По умолчанию: 0 в режиме Python, 1 в изолированном режиме.
+
+*python-capi-PyPreConfig.legacy_windows_fs_encoding*
+
+int legacy_windows_fs_encoding
+
+Если ненулевой:
+
+Установить PyPreConfig.utf8_mode на 0,
+|python-capi-PyPreConfig.utf8_mode|
+
+Установить PyConfig.filesystem_encoding на "mbcs",
+|python-capi-PyConfig.filesystem_encoding|
+
+Установите PyConfig.filesystem_errors на "replace".
+|python-capi-PyConfig.filesystem_errors|
+
+Инициализирован из переменного значения среды PYTHONLEGACYWINDOWSFSENCODING.
+
+Доступен только в Windows. #ifdef MS_WINDOWS макрос может использоваться для
+Windows конкретного кода.
+
+По умолчанию: 0.
+
+*python-capi-PyPreConfig.parse_argv*
+
+int parse_argv
+
+Если ненулевой, Py_PreInitializeFromArgs() и Py_PreInitializeFromBytesArgs()
+разбирают аргумент argv так же, как обычный Python разбирает аргументы
+командной строки: см. Аргументы командной строки.
+|python-capi-Py_PreInitializeFromArgs|
+|python-capi-Py_PreInitializeFromBytesArgs|
+
+По умолчанию: 1 в конфигурации Python, 0 в изолированной конфигурации.
+
+*python-capi-PyPreConfig.use_environment*
+
+int use_environment
+
+Используйте переменные среды? См. PyConfig.use_environment.
+|python-capi-PyConfig.use_environment|
+
+По умолчанию: 1 в конфигурации Python и 0 в изолированной конфигурации.
+
+*python-capi-PyPreConfig.utf8_mode*
+
+int utf8_mode
+
+Если ненулевой, то включите Python UTF-8 режим.
+|python-doc-library-os|
+
+Устанавливается на 0 или 1 опцией командной строки -X utf8 и переменной среды
+PYTHONUTF8.
+
+По умолчанию: 1.
+
+*python-doc-c-api-init_config--preinitialize-python-with-pypreconfig*
+
+Преинитиализация Python с помощью PyPreConfig
+
+Преинициализация Python:
+
+Настройка аллокаторов памяти Python (PyPreConfig.allocator)
+|python-capi-PyPreConfig.allocator|
+
+Настройка локальной LC_CTYPE (кодирование локальной)
+
+Установите Python UTF-8 режим (PyPreConfig.utf8_mode)
+|python-doc-library-os| |python-capi-PyPreConfig.utf8_mode|
+
+Текущая предконфигурация (тип PyPreConfig) хранится в _PyRuntime.preconfig.
+
+Функции для предварительного запуска Python:
+
+*python-capi-Py_PreInitialize*
+
+PyStatus Py_PreInitialize(const PyPreConfig *preconfig)
+
+Предисловие Python от преконфигурации preconfig.
+
+preconfig не должен быть NULL.
+
+*python-capi-Py_PreInitializeFromBytesArgs*
+
+PyStatus Py_PreInitializeFromBytesArgs(const PyPreConfig *preconfig, int argc,
+char *const *argv)
+
+Предисловие Python от преконфигурации preconfig.
+
+Параметры argv аргументов командной строки (байтовые строки), если parse_argv
+из preconfig ненулевой.
+|python-capi-PyPreConfig.parse_argv|
+
+preconfig не должен быть NULL.
+
+*python-capi-Py_PreInitializeFromArgs*
+
+PyStatus Py_PreInitializeFromArgs(const PyPreConfig *preconfig, int argc,
+wchar_t *const *argv)
+
+Предисловие Python от преконфигурации preconfig.
+
+Параметры argv аргументов командной строки (широкие строки), если parse_argv
+из preconfig ненулевой.
+|python-capi-PyPreConfig.parse_argv|
+
+preconfig не должен быть NULL.
+
+Абонент несет ответственность за обработку исключений (ошибок или выхода) с
+использованием PyStatus_Exception() и Py_ExitStatusException().
+|python-capi-PyStatus_Exception| |python-capi-Py_ExitStatusException|
+
+Для Конфигурация Python ( PyPreConfig_InitPythonConfig()), если Python
+инициализируется с помощью аргументов командной строки, аргументы командной
+строки также должны быть переданы для предварительной инициализации Python,
+поскольку они оказывают влияние на предварительную конфигурацию, такую как
+кодирование. -X utf8 Командная строка позволяет Python UTF-8 режим.
+|python-doc-c-api-init_config| |python-capi-PyPreConfig_InitPythonConfig|
+|python-doc-library-os|
+
+PyMem_SetAllocator() можно вызвать после Py_PreInitialize() и до
+Py_InitializeFromConfig() для установки пользовательского распределителя
+памяти. Его можно вызвать до Py_PreInitialize(), если PyPreConfig.allocator
+установлен на PYMEM_ALLOCATOR_NOT_SET.
+|python-capi-Py_PreInitialize| |python-capi-Py_InitializeFromConfig|
+|python-capi-PyPreConfig.allocator|
+
+Функции распределения памяти Python, такие как PyMem_RawMalloc(), не должны
+использоваться до предварительной инициализации Python, тогда как вызов
+непосредственно malloc() и free() всегда безопасен. Py_DecodeLocale() не
+должен называться до предварительной инициализации Python.
+|python-capi-PyMem_RawMalloc| |python-capi-Py_DecodeLocale|
+
+Пример использования предварительной инициализации для включения Python UTF-8
+режим:
+|python-doc-library-os|
+
+>
+    PyStatus status;
+    PyPreConfig preconfig;
+    PyPreConfig_InitPythonConfig(&preconfig);
+
+    preconfig.utf8_mode = 1;
+
+    status = Py_PreInitialize(&preconfig);
+    if (PyStatus_Exception(status)) {
+        Py_ExitStatusException(status);
+    }
+
+    /* at this point, Python speaks UTF-8 */
+
+    Py_Initialize();
+    /* ... use Python API here ... */
+    Py_Finalize();
+<
+
+*python-doc-c-api-init_config--pyconfig*
+
+PyConfig
+
+*python-capi-PyConfig*
+Перечень элементов: |python-members-capi-PyConfig|
+
+type PyConfig
+
+Структура, содержащая большинство параметров для настройки Python.
+
+После завершения работы функция PyConfig_Clear() должна использоваться для
+высвобождения памяти конфигурации.
+|python-capi-PyConfig_Clear|
+
+Методы построения:
+
+*python-capi-PyConfig_InitPythonConfig*
+
+void PyConfig_InitPythonConfig(PyConfig *config)
+
+Инициировать конфигурацию с Конфигурация Python.
+|python-doc-c-api-init_config|
+
+*python-capi-PyConfig_InitIsolatedConfig*
+
+void PyConfig_InitIsolatedConfig(PyConfig *config)
+
+Инициировать конфигурацию с Изолированная конфигурация.
+|python-doc-c-api-init_config|
+
+*python-capi-PyConfig_SetString*
+
+PyStatus PyConfig_SetString(PyConfig *config, wchar_t *const *config_str,
+const wchar_t *str)
+
+Скопируйте широкую строку символов str в *config_str.
+
+Преинициализация Python, если это необходимо.
+|python-doc-c-api-init_config|
+
+*python-capi-PyConfig_SetBytesString*
+
+PyStatus PyConfig_SetBytesString(PyConfig *config, wchar_t *const *config_str,
+const char *str)
+
+Декодируйте str с помощью Py_DecodeLocale() и установите результат в
+*config_str.
+|python-capi-Py_DecodeLocale|
+
+Преинициализация Python, если это необходимо.
+|python-doc-c-api-init_config|
+
+*python-capi-PyConfig_SetArgv*
+
+PyStatus PyConfig_SetArgv(PyConfig *config, int argc, wchar_t *const *argv)
+
+Установите аргументы командной строки (argv член config) из списка широких
+строк символов argv.
+|python-capi-PyConfig.argv|
+
+Преинициализация Python, если это необходимо.
+|python-doc-c-api-init_config|
+
+*python-capi-PyConfig_SetBytesArgv*
+
+PyStatus PyConfig_SetBytesArgv(PyConfig *config, int argc, char *const *argv)
+
+Установите аргументы командной строки (argv член config) из списка байтов
+argv. Декодируйте байты с помощью Py_DecodeLocale().
+|python-capi-PyConfig.argv| |python-capi-Py_DecodeLocale|
+
+Преинициализация Python, если это необходимо.
+|python-doc-c-api-init_config|
+
+*python-capi-PyConfig_SetWideStringList*
+
+PyStatus PyConfig_SetWideStringList(PyConfig *config, PyWideStringList *list,
+Py_ssize_t length, wchar_t **items)
+
+Установите список широких строк list на length и items.
+
+Преинициализация Python, если это необходимо.
+|python-doc-c-api-init_config|
+
+*python-capi-PyConfig_Read*
+
+PyStatus PyConfig_Read(PyConfig *config)
+
+Прочитайте все настройки Python.
+
+Поля, которые уже инициализированы, остаются неизменными.
+
+Поля для конфигурация пути больше не рассчитываются и не изменяются при вызове
+этой функции, как у Python 3.11.
+|python-doc-c-api-init_config|
+
+Функция PyConfig_Read() только разбирает аргументы PyConfig.argv:
+PyConfig.parse_argv устанавливается на 2 после того, как аргументы будут
+разобраны. Поскольку аргументы Python лишены PyConfig.argv, два раза разбора
+аргументов будут разбирать варианты приложений как варианты Python.
+|python-capi-PyConfig_Read| |python-capi-PyConfig.argv|
+|python-capi-PyConfig.parse_argv|
+
+Преинициализация Python, если это необходимо.
+|python-doc-c-api-init_config|
+
+Изменено в версии 3.10: Аргументы PyConfig.argv теперь разбираются только один
+раз, PyConfig.parse_argv устанавливается на 2 после разбора аргументов, а
+аргументы разбираются только в том случае, если PyConfig.parse_argv равен 1.
+|python-capi-PyConfig.argv| |python-capi-PyConfig.parse_argv|
+
+Изменено в версии 3.11: PyConfig_Read() больше не вычисляет все пути, и
+поэтому поля, перечисленные в разделе Python Path Configuration, могут больше
+не обновляться, пока не будет вызван Py_InitializeFromConfig().
+|python-capi-PyConfig_Read| |python-doc-c-api-init_config|
+|python-capi-Py_InitializeFromConfig|
+
+*python-capi-PyConfig_Clear*
+
+void PyConfig_Clear(PyConfig *config)
+
+Выпустить конфигурационную память.
+
+Большинство PyConfig методы Преинициировать Python В этом случае конфигурация
+предварительной инициализации Python (см. PyPreConfig) основывается на
+PyConfig Если поля конфигурации, которые являются общими для PyPreConfig Они
+должны быть настроены, прежде чем звонить PyConfig метод:
+|python-doc-c-api-init_config| |python-capi-PyPreConfig|
+|python-capi-PyConfig|
+
+PyConfig.dev_mode
+|python-capi-PyConfig.dev_mode|
+
+PyConfig.isolated
+|python-capi-PyConfig.isolated|
+
+PyConfig.parse_argv
+|python-capi-PyConfig.parse_argv|
+
+PyConfig.use_environment
+|python-capi-PyConfig.use_environment|
+
+Более того, если используется PyConfig_SetArgv() или PyConfig_SetBytesArgv(),
+этот метод должен быть назван перед другими методами, поскольку конфигурация
+преинициализации зависит от аргументов командной строки (если parse_argv
+ненулевой).
+|python-capi-PyConfig_SetArgv| |python-capi-PyConfig_SetBytesArgv|
+|python-capi-PyConfig.parse_argv|
+
+Абонент этих методов отвечает за обработку исключений (ошибок или выхода) с
+использованием PyStatus_Exception() и Py_ExitStatusException().
+
+Поля структуры:
+
+*python-capi-PyConfig.argv*
+
+PyWideStringList argv
+
+Установите аргументы командной строки sys.argv на основе argv. Эти параметры
+аналогичны тем, которые передаются в функцию main() программы с той разницей,
+что первая запись должна относиться к исполняемому файлу сценария, а не к
+исполняемому хостингу интерпретатора Python. Если сценария не будет запущено,
+первая запись в argv может быть пустой строкой.
+|python-api-sys.argv| |python-capi-PyConfig.argv|
+
+Установите parse_argv на 1, чтобы разобрать argv так же, как обычный Python
+анализирует аргументы командной строки Python, а затем отстраните аргументы
+Python от argv.
+|python-capi-PyConfig.parse_argv| |python-capi-PyConfig.argv|
+
+Если argv пуст, то добавляется пустая строка, чтобы убедиться, что sys.argv
+всегда существует и никогда не пуст.
+|python-capi-PyConfig.argv| |python-api-sys.argv|
+
+По умолчанию: NULL.
+
+См. также раздел orig_argv.
+|python-capi-PyConfig.orig_argv|
+
+*python-capi-PyConfig.safe_path*
+
+int safe_path
+
+Если значение равно нулю, Py_RunMain() предсказывает потенциально небезопасный
+sys._path0-sys.path при запуске:
+|python-api-sys._path0| |python-api-sys.path|
+
+Если argv[0] равен L"-m" (python -m module), то следует предварительно
+подготовить текущий рабочий каталог.
+|python-capi-PyConfig.argv|
+
+Если выполняется скрипт (python script.py), подготовьте каталог сценария. Если
+это символическая ссылка, разрешите символические ссылки.
+
+В противном случае (python -c code и python) предваряйте пустую строку, что
+означает текущий рабочий каталог.
+
+Настройка на 1 с помощью опции командной строки -P и переменной среды
+PYTHONSAFEPATH.
+
+По умолчанию: 0 в конфигурации Python, 1 в изолированной конфигурации.
+
+Добавлено в версии 3.11.
+
+*python-capi-PyConfig.base_exec_prefix*
+
+wchar_t *base_exec_prefix
+
+sys.base_exec_prefix.
+|python-api-sys.base_exec_prefix|
+
+По умолчанию: NULL.
+
+Часть выходного Python Path Configuration.
+|python-doc-c-api-init_config|
+
+См. также PyConfig.exec_prefix.
+|python-capi-PyConfig.exec_prefix|
+
+*python-capi-PyConfig.base_executable*
+
+wchar_t *base_executable
+
+Исполняемый файл Python base: sys._base_executable.
+
+Устанавливается переменной среды __PYVENV_LAUNCHER__.
+
+Набор от PyConfig.executable, если NULL.
+|python-capi-PyConfig.executable|
+
+По умолчанию: NULL.
+
+Часть выходного Python Path Configuration.
+|python-doc-c-api-init_config|
+
+См. также PyConfig.executable.
+|python-capi-PyConfig.executable|
+
+*python-capi-PyConfig.base_prefix*
+
+wchar_t *base_prefix
+
+sys.base_prefix.
+|python-api-sys.base_prefix|
+
+По умолчанию: NULL.
+
+Часть выходного Python Path Configuration.
+|python-doc-c-api-init_config|
+
+См. также PyConfig.prefix.
+|python-capi-PyConfig.prefix|
+
+*python-capi-PyConfig.buffered_stdio*
+
+int buffered_stdio
+
+Если равно 0 и configure_c_stdio ненулевое значение, отключите буферизацию на
+потоках C stdout и stderr.
+|python-capi-PyConfig.configure_c_stdio|
+
+Настройка на 0 с помощью опции командной строки -u и переменной среды
+PYTHONUNBUFFERED.
+
+Stdin всегда открывается в буферном режиме.
+
+По умолчанию: 1.
+
+*python-capi-PyConfig.bytes_warning*
+
+int bytes_warning
+
+Если это равно 1, выдайте предупреждение при сравнении bytes или bytearray с
+str или при сравнении bytes с int.
+|python-api-bytes| |python-api-bytearray| |python-api-str| |python-api-int|
+
+Если он равен или больше 2, то в этих случаях следует сделать исключение для
+BytesWarning.
+|python-api-BytesWarning|
+
+Добавлено опцией командной строки -b.
+
+По умолчанию: 0.
+
+Устарело с версии 3.15, будет удалено в версии 3.17: Варианты -b и -bb станут
+нерабочими в 3.17. Член bytes_warning будет удален в 3.17.
+|python-capi-PyConfig.bytes_warning|
+
+*python-capi-PyConfig.warn_default_encoding*
+
+int warn_default_encoding
+
+Если ненулевой, то излучать EncodingWarning Предупреждение о том, что
+io.TextIOWrapper использует кодирование по умолчанию. Opt-in Encoding Warning
+Для деталей.
+|python-api-EncodingWarning| |python-api-io.TextIOWrapper|
+|python-doc-library-io|
+
+По умолчанию: 0.
+
+Добавлено в версии 3.10.
+
+*python-capi-PyConfig.code_debug_ranges*
+
+int code_debug_ranges
+
+Если равно 0, отключается включение в объекты кода конечных линий и столбцовых
+отображений. Также отключается отслеживание печатных карет к конкретным местам
+ошибок.
+
+Настройка на 0 переменной среды PYTHONNODEBUGRANGES и опцией командной строки
+-X no_debug_ranges.
+
+По умолчанию: 1.
+
+Добавлено в версии 3.11.
+
+*python-capi-PyConfig.check_hash_pycs_mode*
+
+wchar_t *check_hash_pycs_mode
+
+Контроль поведения проверки файлов.pyc на основе хэша: значение опции
+командной строки --check-hash-based-pycs.
+
+Действительные значения:
+
+L"always": Хеширование исходного файла для признания недействительным
+независимо от значения флага «check_source».
+
+L"never": Предположим, что хеш-память всегда действительна.
+
+L"default": Флаг «check_source» в хэш-памяти определяет недействительность.
+
+По умолчанию: L"default".
+
+См. также PEP 552 «Детерминистические pycs».
+
+*python-capi-PyConfig.configure_c_stdio*
+
+int configure_c_stdio
+
+Если ненулевой, настройте стандартные потоки C:
+
+В Windows установите бинарный режим (O_BINARY) на stdin, stdout и stderr.
+
+Если buffered_stdio равен нулю, отключите буферизацию потоков stdin, stdout и
+stderr.
+|python-capi-PyConfig.buffered_stdio|
+
+Если interactive ненулевой, включите буферизацию потоков на stdin и stdout
+(только на Stdout в Windows).
+|python-capi-PyConfig.interactive|
+
+По умолчанию: 1 в конфигурации Python, 0 в изолированной конфигурации.
+
+*python-capi-PyConfig.dev_mode*
+
+int dev_mode
+
+Если ненулевой, то включите Режим разработки Python.
+|python-doc-library-devmode|
+
+Устанавливается на 1 по опции -X dev и переменной среды PYTHONDEVMODE.
+
+По умолчанию: -1 в режиме Python, 0 в изолированном режиме.
+
+*python-capi-PyConfig.dump_refs*
+
+int dump_refs
+
+Отзывы о Dump Python?
+
+Если ненулевой, сбрасывать все предметы, которые еще живы на выходе.
+
+Устанавливается на 1 переменной среды PYTHONDUMPREFS.
+
+Нужна специальная сборка Python с макроопределением Py_TRACE_REFS: см.
+configure --with-trace-refs option.
+|python-doc-using-configure|
+
+По умолчанию: 0.
+
+*python-capi-PyConfig.dump_refs_file*
+
+wchar_t *dump_refs_file
+
+Файловое имя, где можно скачать ссылки на Python.
+
+Устанавливается переменной среды PYTHONDUMPREFSFILE.
+
+По умолчанию: NULL.
+
+Добавлено в версии 3.11.
+
+*python-capi-PyConfig.exec_prefix*
+
+wchar_t *exec_prefix
+
+Префикс каталога, специфичный для сайта, где установлены зависящие от
+платформы файлы Python: sys.exec_prefix.
+|python-api-sys.exec_prefix|
+
+По умолчанию: NULL.
+
+Часть выходного Python Path Configuration.
+|python-doc-c-api-init_config|
+
+См. также PyConfig.base_exec_prefix.
+|python-capi-PyConfig.base_exec_prefix|
+
+*python-capi-PyConfig.executable*
+
+wchar_t *executable
+
+Абсолютный путь исполняемого двоичного кода для интерпретатора Python:
+sys.executable.
+|python-api-sys.executable|
+
+По умолчанию: NULL.
+
+Часть выходного Python Path Configuration.
+|python-doc-c-api-init_config|
+
+См. также PyConfig.base_executable.
+|python-capi-PyConfig.base_executable|
+
+*python-capi-PyConfig.faulthandler*
+
+int faulthandler
+
+Включить неисправность?
+
+Если ненулевой, позвоните faulthandler.enable() при запуске.
+|python-api-faulthandler.enable|
+
+Устанавливается на 1 по -X faulthandler и переменной среды PYTHONFAULTHANDLER.
+
+По умолчанию: -1 в режиме Python, 0 в изолированном режиме.
+
+*python-capi-PyConfig.filesystem_encoding*
+
+wchar_t *filesystem_encoding
+
+Кодирование файловой системы: sys.getfilesystemencoding().
+|python-api-sys.getfilesystemencoding|
+
+На macOS, Android и VxWorks: используйте "utf-8" по умолчанию.
+
+В Windows: используйте "utf-8" по умолчанию или "mbcs", если
+legacy_windows_fs_encoding из PyPreConfig ненулевой.
+|python-capi-PyPreConfig.legacy_windows_fs_encoding| |python-capi-PyPreConfig|
+
+Кодирование по умолчанию на других платформах:
+
+"utf-8", если PyPreConfig.utf8_mode не равен нулю.
+|python-capi-PyPreConfig.utf8_mode|
+
+"ascii", если Python обнаруживает, что nl_langinfo(CODESET) объявляет
+кодирование ASCII, тогда как функция mbstowcs() декодирует из другого
+кодирования (обычно латинского1).
+
+"utf-8", если nl_langinfo(CODESET) возвращает пустую строку.
+
+В противном случае используйте результат кодирование
+локальной:nl_langinfo(CODESET).
+
+При запуске Python кодирующее имя нормализуется до кодека Python. Например,
+"ANSI_X3.4-1968" заменяется на "ascii".
+
+См. также раздел filesystem_errors.
+|python-capi-PyConfig.filesystem_errors|
+
+См. также PyUnicode_EncodeFSDefault() и связанные функции для кодирования
+путей во время выполнения.
+|python-capi-PyUnicode_EncodeFSDefault| |python-doc-c-api-unicode|
+
+*python-capi-PyConfig.filesystem_errors*
+
+wchar_t *filesystem_errors
+
+Обработчик ошибок файловой системы: sys.getfilesystemencodeerrors().
+|python-api-sys.getfilesystemencodeerrors|
+
+В Windows: используйте "surrogatepass" по умолчанию или "replace", если
+legacy_windows_fs_encoding из PyPreConfig ненулевой.
+|python-capi-PyPreConfig.legacy_windows_fs_encoding| |python-capi-PyPreConfig|
+
+На других платформах: используйте "surrogateescape" по умолчанию.
+
+Поддерживаемые обработчики ошибок:
+
+"strict"
+
+"surrogateescape"
+
+"surrogatepass" (поддерживается только кодированием UTF-8)
+
+См. также раздел filesystem_encoding.
+|python-capi-PyConfig.filesystem_encoding|
+
+*python-capi-PyConfig.use_frozen_modules*
+
+int use_frozen_modules
+
+Если нет нуля, используйте замороженные модули.
+
+Устанавливается переменной среды PYTHON_FROZEN_MODULES.
+
+По умолчанию: 1 в сборке релиза или 0 в сборка отладочных материалов.
+|python-doc-using-configure|
+
+*python-capi-PyConfig.hash_seed*
+
+unsigned long hash_seed
+
+*python-capi-PyConfig.use_hash_seed*
+
+int use_hash_seed
+
+Случайное семя хеш-функции.
+
+Если use_hash_seed равен нулю, то в Python стартапе случайным образом выбирают
+семя, а hash_seed игнорируют.
+|python-capi-PyConfig.use_hash_seed| |python-capi-PyConfig.hash_seed|
+
+Устанавливается переменной среды PYTHONHASHSEED.
+
+Значение по умолчанию use_hash_seed: -1 в режиме Python, 0 в изолированном
+режиме.
+
+*python-capi-PyConfig.home*
+
+wchar_t *home
+
+Установите по умолчанию каталог Python «home», то есть местоположение
+стандартных библиотек Python (см. PYTHONHOME).
+
+Устанавливается переменной среды PYTHONHOME.
+
+По умолчанию: NULL.
+
+Часть входа Python Path Configuration.
+|python-doc-c-api-init_config|
+
+*python-capi-PyConfig.import_time*
+
+int import_time
+
+Если 1, то время импорта профиля. Если 2, включите дополнительный выход,
+который указывает, когда импортированный модуль уже был загружен.
+
+Устанавливается опцией -X importtime и переменной среды
+PYTHONPROFILEIMPORTTIME.
+
+По умолчанию: 0.
+
+Изменено в версии 3.14: Добавлена поддержка import_time = 2
+
+*python-capi-PyConfig.inspect*
+
+int inspect
+
+Введите интерактивный режим после выполнения сценария или команды.
+
+Если больше 0, включите проверку: когда сценарий принят в качестве первого
+аргумента или используется опция -c, введите интерактивный режим после
+выполнения сценария или команды, даже когда sys.stdin не кажется терминалом.
+|python-api-sys.stdin|
+
+Устанавливается опцией командной строки -i. Устанавливается на 1, если
+переменная среды PYTHONINSPECT не пуста.
+
+По умолчанию: 0.
+
+*python-capi-PyConfig.install_signal_handlers*
+
+int install_signal_handlers
+
+Установите обработчики сигналов Python?
+
+По умолчанию: 1 в режиме Python, 0 в изолированном режиме.
+
+*python-capi-PyConfig.interactive*
+
+int interactive
+
+Если больше 0, включите интерактивный режим (REPL).
+
+Добавлено опцией командной строки -i.
+
+По умолчанию: 0.
+
+*python-capi-PyConfig.int_max_str_digits*
+
+int int_max_str_digits
+
+Конфигурирует ограничение длины целочисленной строки преобразования -
+начальная величина -1 означает, что значение будет взято из командной строки
+или среды или по умолчанию до 4300 ( sys.int_info.default_max_str_digits)
+Ценность 0 - отключает ограничение. Значения больше нуля, но меньше 640 (
+sys.int_info.str_digits_check_threshold) не поддерживаются и будут приводить к
+ошибке.
+|python-doc-builtins-stdtypes|
+|python-api-sys.int_info.default_max_str_digits|
+|python-api-sys.int_info.str_digits_check_threshold|
+
+Настроенный флагом командной строки -X int_max_str_digits или переменной среды
+PYTHONINTMAXSTRDIGITS.
+
+По умолчанию: -1 в режиме Python. 4300 (sys.int_info.default_max_str_digits) в
+изолированном режиме.
+|python-api-sys.int_info.default_max_str_digits|
+
+Добавлено в версии 3.12.
+
+*python-capi-PyConfig.cpu_count*
+
+int cpu_count
+
+Если значение cpu_count не является -1, то оно будет переопределять значения
+возврата os.cpu_count(), os.process_cpu_count() и multiprocessing.cpu_count().
+|python-capi-PyConfig.cpu_count| |python-api-os.cpu_count|
+|python-api-os.process_cpu_count| |python-api-multiprocessing.cpu_count|
+
+Настроенный флагом командной строки -X cpu_count=n|default или переменной
+среды PYTHON_CPU_COUNT.
+
+По умолчанию: -1.
+
+Добавлено в версии 3.13.
+
+*python-capi-PyConfig.isolated*
+
+int isolated
+
+Если больше 0, включите изолированный режим:
+
+Настройте safe_path на 1: не предвосхищайте потенциально небезопасный путь к
+sys.path в запуске Python, например, текущий каталог, каталог сценария или
+пустая строка.
+|python-capi-PyConfig.safe_path| |python-api-sys.path|
+
+Настройка use_environment на 0: игнорируйте переменные среды PYTHON.
+|python-capi-PyConfig.use_environment|
+
+Настройка user_site_directory на 0: не добавляйте каталог сайта пользователя в
+sys.path.
+|python-capi-PyConfig.user_site_directory| |python-api-sys.path|
+
+Python REPL не импортирует readline и не позволяет выполнять конфигурацию по
+умолчанию в интерактивных подсказках.
+|python-api-module-readline|
+
+Настройка на 1 с помощью опции командной строки -I.
+
+По умолчанию: 0 в режиме Python, 1 в изолированном режиме.
+
+См. также Изолированная конфигурация и PyPreConfig.isolated.
+|python-doc-c-api-init_config| |python-capi-PyPreConfig.isolated|
+
+*python-capi-PyConfig.lazy_imports*
+
+int lazy_imports
+
+Контроль ленивый импорт.
+|python-doc-reference-simple_stmts|
+
+Значение -1 сохраняет поведение по умолчанию, когда только импорт, отмеченный
+ключевым словом lazy, является ленивым. Значение 1 делает каждый импорт
+ленивым. 0 отклоняется.
+
+Настроены по опции командной строки -X lazy_imports или переменной среды
+PYTHON_LAZY_IMPORTS.
+
+По умолчанию: -1.
+
+Добавлено в версии 3.15.
+
+*python-capi-PyConfig.legacy_windows_stdio*
+
+int legacy_windows_stdio
+
+Если ненулевой, используйте io.FileIO вместо io._WindowsConsoleIO для
+sys.stdin, sys.stdout и sys.stderr.
+|python-api-io.FileIO| |python-api-sys.stdin| |python-api-sys.stdout|
+|python-api-sys.stderr|
+
+Настройка на 1, если переменная среды PYTHONLEGACYWINDOWSSTDIO установлена на
+непустую строку.
+
+Доступен только в Windows. #ifdef MS_WINDOWS макрос может использоваться для
+Windows конкретного кода.
+
+По умолчанию: 0.
+
+См. также PEP 528 (Изменить кодировку консоли Windows на UTF-8).
+
+*python-capi-PyConfig.malloc_stats*
+
+int malloc_stats
+
+Если не ноль, то сбрасывайте статистику по Python
+pymalloc,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+при выходе.
+|python-doc-c-api-memory|
+
+Устанавливается на 1 переменной среды PYTHONMALLOCSTATS.
+
+Опция не учитывается, если Python configured using the --without-pymalloc
+option.
+|python-doc-using-configure|
+
+По умолчанию: 0.
+
+*python-capi-PyConfig.platlibdir*
+
+wchar_t *platlibdir
+
+Название каталога библиотеки платформы: sys.platlibdir.
+|python-api-sys.platlibdir|
+
+Устанавливается переменной среды PYTHONPLATLIBDIR.
+
+По умолчанию: значение макроса PLATLIBDIR, которое устанавливается configure
+--with-platlibdir option (по умолчанию: "lib" или "DLLs" в Windows).
+|python-doc-using-configure|
+
+Часть входа Python Path Configuration.
+|python-doc-c-api-init_config|
+
+Добавлено в версии 3.9.
+
+Изменено в версии 3.11: Этот макрос теперь используется в Windows для
+определения местоположения стандартных модулей расширения библиотеки, как
+правило, под DLLs. Однако для совместимости обратите внимание, что это
+значение игнорируется для любых нестандартных макетов, включая сборки внутри
+дерева и виртуальные среды.
+
+*python-capi-PyConfig.pythonpath_env*
+
+wchar_t *pythonpath_env
+
+Пути поиска модуля (sys.path) в виде строки, разделенной DELIM (os.pathsep).
+|python-api-sys.path| |python-api-os.pathsep|
+
+Устанавливается переменной среды PYTHONPATH.
+
+По умолчанию: NULL.
+
+Часть входа Python Path Configuration.
+|python-doc-c-api-init_config|
+
+*python-capi-PyConfig.module_search_paths*
+
+PyWideStringList module_search_paths
+
+*python-capi-PyConfig.module_search_paths_set*
+
+int module_search_paths_set
+
+Пути поиска модуля: sys.path.
+|python-api-sys.path|
+
+Если module_search_paths_set равен 0, Py_InitializeFromConfig() заменит
+module_search_paths и установит module_search_paths_set на 1.
+|python-capi-PyConfig.module_search_paths_set|
+|python-capi-Py_InitializeFromConfig|
+|python-capi-PyConfig.module_search_paths|
+
+По умолчанию: пустой список (module_search_paths) и 0
+(module_search_paths_set).
+
+Часть выходного Python Path Configuration.
+|python-doc-c-api-init_config|
+
+*python-capi-PyConfig.optimization_level*
+
+int optimization_level
+
+Уровень оптимизации компиляции:
+
+0: Оптимизатор Peephole, установлен __debug__ на True.
+
+1: Уровень 0, удалите утверждения, установите __debug__ на False.
+
+2: Уровень 1, полосовые докстринги.
+
+Добавлено опцией командной строки -O. Устанавливается переменное значение
+среды PYTHONOPTIMIZE.
+
+По умолчанию: 0.
+
+*python-capi-PyConfig.orig_argv*
+
+PyWideStringList orig_argv
+
+Список исходных аргументов командной строки перешел к исполняемому Python:
+sys.orig_argv.
+|python-api-sys.orig_argv|
+
+Если список orig_argv пуст, а argv не является списком, содержащим только
+пустую строку, PyConfig_Read() копирует argv в orig_argv перед модификацией
+argv (если parse_argv ненулевой).
+|python-capi-PyConfig.orig_argv| |python-capi-PyConfig.argv|
+|python-capi-PyConfig_Read| |python-capi-PyConfig.parse_argv|
+
+См. также элемент argv и функцию Py_GetArgcArgv().
+|python-capi-PyConfig.argv| |python-capi-Py_GetArgcArgv|
+
+По умолчанию: пустой список.
+
+Добавлено в версии 3.10.
+
+*python-capi-PyConfig.parse_argv*
+
+int parse_argv
+
+Аргументы командной строки?
+
+Если равно 1, то разберите argv так же, как обычный Python разбирает Аргументы
+командной строки, и отнимите аргументы Python от argv.
+|python-capi-PyConfig.argv|
+
+Функция PyConfig_Read() только разбирает аргументы PyConfig.argv:
+PyConfig.parse_argv устанавливается на 2 после того, как аргументы будут
+разобраны. Поскольку аргументы Python лишены PyConfig.argv, два раза разбора
+аргументов будут разбирать варианты приложений как варианты Python.
+|python-capi-PyConfig_Read| |python-capi-PyConfig.argv|
+|python-capi-PyConfig.parse_argv|
+
+По умолчанию: 1 в режиме Python, 0 в изолированном режиме.
+
+Изменено в версии 3.10: Аргументы PyConfig.argv теперь разбираются только в
+том случае, если PyConfig.parse_argv равен 1.
+|python-capi-PyConfig.argv| |python-capi-PyConfig.parse_argv|
+
+*python-capi-PyConfig.parser_debug*
+
+int parser_debug
+
+Если больше 0, включите выход отладки парсера (только для экспертов, в
+зависимости от вариантов компиляции).
+
+Добавлено опцией командной строки -d. Устанавливается переменное значение
+среды PYTHONDEBUG.
+
+Нужен Debug сборка Python (макро Py_DEBUG должен быть определен).
+|python-doc-using-configure|
+
+По умолчанию: 0.
+
+*python-capi-PyConfig.pathconfig_warnings*
+
+int pathconfig_warnings
+
+Если ненулевой, то расчет конфигурации пути позволяет вводить предупреждения в
+stderr. Если равно 0, то подавить эти предупреждения.
+
+По умолчанию: 1 в режиме Python, 0 в изолированном режиме.
+
+Часть входа Python Path Configuration.
+|python-doc-c-api-init_config|
+
+Изменено в версии 3.11: Теперь это также относится и к Windows.
+
+*python-capi-PyConfig.prefix*
+
+wchar_t *prefix
+
+Префикс каталога, специфичный для сайта, где установлены независимые файлы
+Python: sys.prefix.
+|python-api-sys.prefix|
+
+По умолчанию: NULL.
+
+Часть выходного Python Path Configuration.
+|python-doc-c-api-init_config|
+
+См. также PyConfig.base_prefix.
+|python-capi-PyConfig.base_prefix|
+
+*python-capi-PyConfig.program_name*
+
+wchar_t *program_name
+
+Имя программы используется для инициализации executable и ранних сообщений об
+ошибках при инициализации Python.
+|python-capi-PyConfig.executable|
+
+В macOS используйте переменную среды PYTHONEXECUTABLE, если она установлена.
+
+Если макро WITH_NEXT_FRAMEWORK определено, используйте переменную среды
+__PYVENV_LAUNCHER__, если она установлена.
+
+Используйте argv[0] из argv, если он доступен и не пуст.
+|python-capi-PyConfig.argv|
+
+В противном случае используйте L"python" в Windows или L"python3" на других
+платформах.
+
+По умолчанию: NULL.
+
+Часть входа Python Path Configuration.
+|python-doc-c-api-init_config|
+
+*python-capi-PyConfig.pycache_prefix*
+
+wchar_t *pycache_prefix
+
+Каталог, где кэшируются файлы.pyc: sys.pycache_prefix.
+|python-api-sys.pycache_prefix|
+
+Устанавливается опцией командной строки -X pycache_prefix=PATH и переменной
+среды PYTHONPYCACHEPREFIX. Опция командной строки имеет приоритет.
+
+Если NULL, то sys.pycache_prefix устанавливается на None.
+|python-api-sys.pycache_prefix|
+
+По умолчанию: NULL.
+
+*python-capi-PyConfig.quiet*
+
+int quiet
+
+Если больше 0, не отображайте авторские права и версию в запуске Python в
+интерактивном режиме.
+
+Добавлено опцией командной строки -q.
+
+По умолчанию: 0.
+
+*python-capi-PyConfig.run_command*
+
+wchar_t *run_command
+
+Значение опции командной строки -c.
+
+Используется Py_RunMain().
+|python-capi-Py_RunMain|
+
+По умолчанию: NULL.
+
+*python-capi-PyConfig.run_filename*
+
+wchar_t *run_filename
+
+Файловое имя, переданное в командной строке: аргументы командной строки без -c
+или -m Используется в Py_RunMain() функция.
+|python-capi-Py_RunMain|
+
+Например, он устанавливается на script.py по командной строке python3
+script.py arg.
+
+Также смотрите опцию PyConfig.skip_source_first_line.
+|python-capi-PyConfig.skip_source_first_line|
+
+По умолчанию: NULL.
+
+*python-capi-PyConfig.run_module*
+
+wchar_t *run_module
+
+Значение опции командной строки -m.
+
+Используется Py_RunMain().
+|python-capi-Py_RunMain|
+
+По умолчанию: NULL.
+
+*python-capi-PyConfig.run_presite*
+
+wchar_t *run_presite
+
+Точка входа module или module:func, которая должна быть выполнена до импорта
+модуля site.
+|python-api-module-site|
+
+Устанавливается опцией командной строки -X presite=module:func и переменной
+среды PYTHON_PRESITE. Опция командной строки имеет приоритет.
+
+Нужен Debug сборка Python (макро Py_DEBUG должен быть определен).
+|python-doc-using-configure|
+
+По умолчанию: NULL.
+
+*python-capi-PyConfig.show_ref_count*
+
+int show_ref_count
+
+Показать общее количество ссылок при выходе (исключая объекты immortal)?
+
+Настройка на 1 по опции командной строки -X showrefcount.
+
+Нужен Debug сборка Python (макро Py_REF_DEBUG должен быть определен).
+|python-doc-using-configure|
+
+По умолчанию: 0.
+
+*python-capi-PyConfig.site_import*
+
+int site_import
+
+Импортировать модуль site при запуске?
+|python-api-module-site|
+
+Если он равен нулю, отключите импорт сайта модуля и связанные с ним
+манипуляции sys.path.
+|python-api-sys.path|
+
+Также отключите эти манипуляции, если модуль site явно импортирован позже
+(позвоните site.main(), если хотите, чтобы они были запущены).
+|python-api-module-site| |python-api-site.main|
+
+Настройка на 0 с помощью опции командной строки -S.
+
+sys.flags.no_site устанавливается на инвертированное значение site_import.
+|python-api-sys.flags| |python-capi-PyConfig.site_import|
+
+По умолчанию: 1.
+
+*python-capi-PyConfig.skip_source_first_line*
+
+int skip_source_first_line
+
+Если ненулевой, пропустите первую строку источника PyConfig.run_filename.
+|python-capi-PyConfig.run_filename|
+
+Он позволяет использовать не-Unix формы #!cmd. Это предназначено только для
+DOS-специфического взлома.
+
+Настройка на 1 с помощью опции командной строки -x.
+
+По умолчанию: 0.
+
+*python-capi-PyConfig.stdio_encoding*
+
+wchar_t *stdio_encoding
+
+*python-capi-PyConfig.stdio_errors*
+
+wchar_t *stdio_errors
+
+Кодирование и кодирование ошибок sys.stdin, sys.stdout и sys.stderr (но
+sys.stderr всегда использует обработчик ошибок "backslashreplace").
+|python-api-sys.stdin| |python-api-sys.stdout| |python-api-sys.stderr|
+
+Используйте переменную среды PYTHONIOENCODING, если она не пустая.
+
+Кодирование по умолчанию:
+
+"UTF-8", если PyPreConfig.utf8_mode не равен нулю.
+|python-capi-PyPreConfig.utf8_mode|
+
+В противном случае используйте кодирование локальной.
+
+Обработчик ошибок по умолчанию:
+
+Windows: используйте "surrogateescape".
+
+"surrogateescape", если PyPreConfig.utf8_mode ненулевой, или если LC_CTYPE
+локально — «C» или «POSIX».
+|python-capi-PyPreConfig.utf8_mode|
+
+"strict" в противном случае.
+
+См. также PyConfig.legacy_windows_stdio.
+|python-capi-PyConfig.legacy_windows_stdio|
+
+*python-capi-PyConfig.tracemalloc*
+
+int tracemalloc
+
+Включить микромаллок?
+
+Если ненулевой, позвоните tracemalloc.start() при запуске.
+|python-api-tracemalloc.start|
+
+Устанавливается опцией командной строки -X tracemalloc=N и переменной среды
+PYTHONTRACEMALLOC.
+
+По умолчанию: -1 в режиме Python, 0 в изолированном режиме.
+
+*python-capi-PyConfig.perf_profiling*
+
+int perf_profiling
+
+Включить поддержку профилировщика Linux perf?
+
+Если он равен 1, включите поддержку профилера Linux perf.
+
+Если он равен 2, включите поддержку профилера Linux perf с поддержкой DWARF
+JIT.
+
+Настройка на 1 по опции командной строки -X perf и переменной среды
+PYTHONPERFSUPPORT.
+
+Настройка на 2 с помощью опции командной строки -X perf_jit и переменной среды
+PYTHON_PERF_JIT_SUPPORT.
+
+По умолчанию: -1.
+
+См. также
+
+См. Поддержка Python для совместимых профилировщиков карт Perf для получения
+дополнительной информации.
+
+Добавлено в версии 3.12.
+
+*python-capi-PyConfig.stdlib_dir*
+
+wchar_t *stdlib_dir
+
+Каталог стандартной библиотеки Python.
+
+По умолчанию: NULL.
+
+Добавлено в версии 3.11.
+
+*python-capi-PyConfig.use_environment*
+
+int use_environment
+
+Используем переменные среды?
+
+Если он равен нулю, игнорируйте переменные среды.
+
+Настройка на 0 с помощью опции командной строки -E.
+
+По умолчанию: 1 в конфигурации Python и 0 в изолированной конфигурации.
+
+*python-capi-PyConfig.use_system_logger*
+
+int use_system_logger
+
+Если ненулевой, то stdout и stderr будут перенаправлены в системный журнал.
+
+Доступен только на macOS 10.12 и более поздней версии, а также на iOS.
+
+По умолчанию: 0 (не используйте системный журнал) на macOS; 1 на iOS
+(используйте системный журнал).
+
+Добавлено в версии 3.14.
+
+*python-capi-PyConfig.user_site_directory*
+
+int user_site_directory
+
+Если ненулевой, добавьте каталог сайта пользователя в sys.path.
+|python-api-sys.path|
+
+Настройка на 0 с помощью опций командной строки -s и -I.
+
+Устанавливается на 0 переменной среды PYTHONNOUSERSITE.
+
+По умолчанию: 1 в режиме Python, 0 в изолированном режиме.
+
+*python-capi-PyConfig.verbose*
+
+int verbose
+
+Если больше 0, печатайте сообщение каждый раз, когда модуль импортируется,
+показывая место (имя файла или встроенный модуль), из которого он загружается.
+
+Если больше или равно 2, распечатайте сообщение для каждого файла, которое
+проверяется при поиске модуля. Также приводится информация о очистке модуля
+при выходе.
+
+Добавлено опцией командной строки -v.
+
+Устанавливается переменным значением среды PYTHONVERBOSE.
+
+По умолчанию: 0.
+
+*python-capi-PyConfig.warnoptions*
+
+PyWideStringList warnoptions
+
+Варианты модуля warnings для построения фильтров предупреждений, от низшего до
+высшего приоритета: sys.warnoptions.
+|python-api-module-warnings| |python-api-sys.warnoptions|
+
+Модуль warnings добавляет sys.warnoptions в обратном порядке: последний
+элемент PyConfig.warnoptions становится первым элементом warnings.filters,
+который проверяется первым (высший приоритет).
+|python-api-module-warnings| |python-api-sys.warnoptions|
+|python-capi-PyConfig.warnoptions|
+
+Опции командной строки -W добавляют значение warnoptions, его можно
+использовать несколько раз.
+|python-capi-PyConfig.warnoptions|
+
+Переменная среды PYTHONWARNINGS также может использоваться для добавления
+опций предупреждения.Множественные опции могут быть указаны, разделенные
+запятыми (,).
+
+По умолчанию: пустой список.
+
+*python-capi-PyConfig.write_bytecode*
+
+int write_bytecode
+
+Если он равен 0, Python не будет пытаться записывать файлы.pyc на импорт
+исходных модулей.
+
+Настройка на 0 с помощью опции командной строки -B и переменной среды
+PYTHONDONTWRITEBYTECODE.
+
+sys.dont_write_bytecode инициализируется до инвертированного значения
+write_bytecode.
+|python-api-sys.dont_write_bytecode| |python-capi-PyConfig.write_bytecode|
+
+По умолчанию: 1.
+
+*python-capi-PyConfig.xoptions*
+
+PyWideStringList xoptions
+
+Значения опций командной строки -X: sys._xoptions.
+|python-api-sys._xoptions|
+
+По умолчанию: пустой список.
+
+*python-capi-PyConfig._pystats*
+
+int _pystats
+
+Если ненулевой, напишите статистику производительности на выходе Python.
+
+Нужна специальная сборка с макросом Py_STATS: см. --enable-pystats.
+|python-doc-using-configure|
+
+По умолчанию: 0.
+
+Если parse_argv не равен нулю, аргументы argv разбираются так же, как обычные
+парсы Python Аргументы командной строки, а аргументы Python удаляются из argv.
+|python-capi-PyConfig.parse_argv| |python-capi-PyConfig.argv|
+
+Опции xoptions разобраны для установки других опций: см. опцию командной
+строки -X.
+|python-capi-PyConfig.xoptions|
+
+Изменено в версии 3.9: Поле show_alloc_count было удалено.
+
+*python-doc-c-api-init_config--initialization-with-pyconfig*
+
+Инициализация с помощью PyConfig
+
+Инициирование интерпретатора из структуры населенных конфигураций
+обрабатывается вызовом Py_InitializeFromConfig().
+|python-capi-Py_InitializeFromConfig|
+
+Абонент несет ответственность за обработку исключений (ошибок или выхода) с
+использованием PyStatus_Exception() и Py_ExitStatusException().
+|python-capi-PyStatus_Exception| |python-capi-Py_ExitStatusException|
+
+Если используются PyImport_FrozenModules(), PyImport_AppendInittab() или
+PyImport_ExtendInittab(), они должны быть установлены или вызовены после
+предварительной инициализации Python и до инициализации Python.Если Python
+инициализируется несколько раз, PyImport_AppendInittab() или
+PyImport_ExtendInittab() должны быть вызваны до каждой инициализации Python.
+|python-capi-PyImport_FrozenModules| |python-capi-PyImport_AppendInittab|
+|python-capi-PyImport_ExtendInittab|
+
+Текущая конфигурация (тип PyConfig) хранится в PyInterpreterState.config.
+
+Пример установки имени программы:
+
+>
+    void init_python(void)
+    {
+        PyStatus status;
+
+        PyConfig config;
+        PyConfig_InitPythonConfig(&config);
+
+        /* Set the program name. Implicitly preinitialize Python. */
+        status = PyConfig_SetString(&config, &config.program_name,
+                                    L"/path/to/my_program");
+        if (PyStatus_Exception(status)) {
+            goto exception;
+        }
+
+        status = Py_InitializeFromConfig(&config);
+        if (PyStatus_Exception(status)) {
+            goto exception;
+        }
+        PyConfig_Clear(&config);
+        return;
+
+    exception:
+        PyConfig_Clear(&config);
+        Py_ExitStatusException(status);
+    }
+<
+
+Более полный пример изменения конфигурации по умолчанию, считывания
+конфигурации, а затем переопределения некоторых параметров. Обратите внимание,
+что с 3.11 многие параметры не вычисляются до инициализации, и поэтому
+значения не могут быть считаны из структуры конфигурации. Любые значения,
+установленные до инициализации, называются, останутся неизменными после
+инициализации:
+
+>
+    PyStatus init_python(const char *program_name)
+    {
+        PyStatus status;
+
+        PyConfig config;
+        PyConfig_InitPythonConfig(&config);
+
+        /* Set the program name before reading the configuration
+           (decode byte string from the locale encoding).
+
+           Implicitly preinitialize Python. */
+        status = PyConfig_SetBytesString(&config, &config.program_name,
+                                         program_name);
+        if (PyStatus_Exception(status)) {
+            goto done;
+        }
+
+        /* Read all configuration at once */
+        status = PyConfig_Read(&config);
+        if (PyStatus_Exception(status)) {
+            goto done;
+        }
+
+        /* Specify sys.path explicitly */
+        /* If you want to modify the default set of paths, finish
+           initialization first and then use PySys_GetAttrString("path") */
+        config.module_search_paths_set = 1;
+        status = PyWideStringList_Append(&config.module_search_paths,
+                                         L"/path/to/stdlib");
+        if (PyStatus_Exception(status)) {
+            goto done;
+        }
+        status = PyWideStringList_Append(&config.module_search_paths,
+                                         L"/path/to/more/modules");
+        if (PyStatus_Exception(status)) {
+            goto done;
+        }
+
+        /* Override executable computed by PyConfig_Read() */
+        status = PyConfig_SetString(&config, &config.executable,
+                                    L"/path/to/my_executable");
+        if (PyStatus_Exception(status)) {
+            goto done;
+        }
+
+        status = Py_InitializeFromConfig(&config);
+
+    done:
+        PyConfig_Clear(&config);
+        return status;
+    }
+<
+
+*python-doc-c-api-init_config--isolated-configuration*
+
+Изолированная конфигурация
+
+Функции PyPreConfig_InitIsolatedConfig() и PyConfig_InitIsolatedConfig()
+создают конфигурацию для изоляции Python от системы. Например, для встраивания
+Python в приложение.
+|python-capi-PyPreConfig_InitIsolatedConfig|
+|python-capi-PyConfig_InitIsolatedConfig|
+
+Эта конфигурация игнорирует глобальные переменные конфигурации, переменные
+среды, аргументы командной строки (PyConfig.argv не разбирается) и каталог
+сайта пользователя. Стандартные потоки C (ex: stdout) и LC_CTYPE локаль
+остались без изменений. Обработчики сигналов не установлены.
+|python-capi-PyConfig.argv|
+
+Конфигурационные файлы по-прежнему используются с этой конфигурацией для
+определения путей, которые не указаны. Убедитесь, что PyConfig.home указан,
+чтобы избежать вычисления конфигурации пути по умолчанию.
+|python-capi-PyConfig.home|
+
+*python-doc-c-api-init_config--python-configuration*
+
+Конфигурация Python
+
+Функции PyPreConfig_InitPythonConfig() и PyConfig_InitPythonConfig() создают
+конфигурацию для создания настраиваемого Python, который ведет себя как
+обычный Python.
+|python-capi-PyPreConfig_InitPythonConfig|
+|python-capi-PyConfig_InitPythonConfig|
+
+Для настройки Python используются переменные среды и аргументы командной
+строки, в то время как глобальные переменные конфигурации игнорируются.
+
+Эта функция позволяет применять локальное принуждение (PEP 538) и Python UTF-8
+режим (PEP 540) в зависимости от локальных переменных среды LC_CTYPE,
+PYTHONUTF8 и PYTHONCOERCECLOCALE.
+|python-doc-library-os|
+
+*python-doc-c-api-init_config--python-path-configuration*
+
+Python Path Configuration
+
+PyConfig содержит несколько полей для конфигурации пути:
+|python-capi-PyConfig|
+
+Входные данные конфигурации пути:
+
+PyConfig.home
+|python-capi-PyConfig.home|
+
+PyConfig.platlibdir
+|python-capi-PyConfig.platlibdir|
+
+PyConfig.pathconfig_warnings
+|python-capi-PyConfig.pathconfig_warnings|
+
+PyConfig.program_name
+|python-capi-PyConfig.program_name|
+
+PyConfig.pythonpath_env
+|python-capi-PyConfig.pythonpath_env|
+
+Текущий рабочий каталог: получить абсолютные пути
+
+переменная среды PATH для получения полного пути программы (от
+PyConfig.program_name)
+|python-capi-PyConfig.program_name|
+
+__PYVENV_LAUNCHER__ переменная среды
+
+(Только Windows) Пути приложений в реестре в разделе «Программное
+обеспечениеPythonPythonCoreX.YPythonPath» от HKEY_CURRENT_USER и
+HKEY_LOCAL_MACHINE (где X.Y является версией Python).
+
+Поля вывода конфигурации пути:
+
+PyConfig.base_exec_prefix
+|python-capi-PyConfig.base_exec_prefix|
+
+PyConfig.base_executable
+|python-capi-PyConfig.base_executable|
+
+PyConfig.base_prefix
+|python-capi-PyConfig.base_prefix|
+
+PyConfig.exec_prefix
+|python-capi-PyConfig.exec_prefix|
+
+PyConfig.executable
+|python-capi-PyConfig.executable|
+
+PyConfig.module_search_paths_set, PyConfig.module_search_paths
+|python-capi-PyConfig.module_search_paths_set|
+|python-capi-PyConfig.module_search_paths|
+
+PyConfig.prefix
+|python-capi-PyConfig.prefix|
+
+Если не установлено хотя бы одно «выводное поле», Python вычисляет
+конфигурацию пути для заполнения незаданных полей.Если module_search_paths_set
+равен 0, module_search_paths перезагружен и module_search_paths_set установлен
+на 1.
+|python-capi-PyConfig.module_search_paths_set|
+|python-capi-PyConfig.module_search_paths|
+
+Можно полностью игнорировать функцию вычисления конфигурации пути по
+умолчанию, задав явно все поля вывода конфигурации пути, перечисленные выше.
+Струна считается заданной, даже если она не пуста. module_search_paths
+считается заданной, если module_search_paths_set установлен на 1. В этом
+случае module_search_paths будет использоваться без модификации.
+
+Настройте pathconfig_warnings на 0 для подавления предупреждений при расчете
+конфигурации пути (только в Unix, Windows не регистрирует никаких
+предупреждений).
+|python-capi-PyConfig.pathconfig_warnings|
+
+Если поля base_prefix или base_exec_prefix не установлены, они наследуют их
+значение от prefix и exec_prefix соответственно.
+|python-capi-PyConfig.base_prefix| |python-capi-PyConfig.base_exec_prefix|
+|python-capi-PyConfig.prefix| |python-capi-PyConfig.exec_prefix|
+
+Py_RunMain() и Py_Main() модифицируют sys.path:
+|python-capi-Py_RunMain| |python-capi-Py_Main| |python-api-sys.path|
+
+Если run_filename установлен и является каталогом, который содержит скрипт
+__main__.py, представьте run_filename sys.path.
+|python-capi-PyConfig.run_filename| |python-api-sys.path|
+
+Если isolated равен нулю:
+|python-capi-PyConfig.isolated|
+
+Если run_module установлен, приготовьте текущий каталог к sys.path. ничего не
+делайте, если текущий каталог не может быть прочитан.
+|python-capi-PyConfig.run_module| |python-api-sys.path|
+
+Если run_filename установлен, то представьте каталог имени файла sys.path.
+|python-capi-PyConfig.run_filename| |python-api-sys.path|
+
+В противном случае, подготовьте пустую строку к sys.path.
+|python-api-sys.path|
+
+Если site_import ненулевой, sys.path может быть изменен модулем site. Если
+user_site_directory ненулевой и каталог сайта-пакета пользователя существует,
+модуль site добавляет каталог сайта-пакета пользователя к sys.path.
+|python-capi-PyConfig.site_import| |python-api-sys.path|
+|python-api-module-site| |python-capi-PyConfig.user_site_directory|
+
+Следующие конфигурационные файлы используются конфигурацией пути:
+
+pyvenv.cfg
+
+._pth файл (ex: python._pth)
+
+pybuilddir.txt (только для Unix)
+
+Если файл._pth присутствует:
+
+Установите isolated на 1.
+|python-capi-PyConfig.isolated|
+
+Установите use_environment на 0.
+|python-capi-PyConfig.use_environment|
+
+Установите site_import на 0.
+|python-capi-PyConfig.site_import|
+
+Установите user_site_directory на 0 (с 3.15).
+|python-capi-PyConfig.user_site_directory|
+
+Установите safe_path на 1.
+|python-capi-PyConfig.safe_path|
+
+Если home не установлен и файл pyvenv.cfg присутствует в той же директории,
+что и executable, или его родитель, prefix и exec_prefix установлены в этом
+месте. Когда это происходит, base_prefix и base_exec_prefix по-прежнему
+сохраняют свое значение, указывая на базовую установку. См. Виртуальные среды
+для получения дополнительной информации.
+|python-capi-PyConfig.home| |python-capi-PyConfig.executable|
+|python-capi-PyConfig.prefix| |python-capi-PyConfig.exec_prefix|
+|python-capi-PyConfig.base_prefix| |python-capi-PyConfig.base_exec_prefix|
+|python-doc-library-sys_path_init|
+
+Переменная среды __PYVENV_LAUNCHER__ используется для установки
+PyConfig.base_executable.
+|python-capi-PyConfig.base_executable|
+
+Изменено в версии 3.14: prefix и exec_prefix теперь установлены в каталоге
+pyvenv.cfg. Это было ранее сделано site, поэтому на него повлиял -S.
+|python-capi-PyConfig.prefix| |python-capi-PyConfig.exec_prefix|
+|python-api-module-site|
+
+Изменено в версии 3.15: user_site_directory теперь устанавливается на 0, когда
+присутствует файл._pth.
+|python-capi-PyConfig.user_site_directory|
+
+*python-doc-c-api-init_config--py-getargcargv*
+
+Py_GetArgcArgv()
+
+*python-capi-Py_GetArgcArgv*
+
+void Py_GetArgcArgv(int *argc, wchar_t ***argv)
+
+Получите исходные аргументы командной строки, прежде чем Python изменит их.
+
+См. также: PyConfig.orig_argv.
+|python-capi-PyConfig.orig_argv|
+
+*python-doc-c-api-init_config--multi-phase-initialization-private-provisional-api*
+
+Многофазная инициализация Private Provisional API
+
+Этот раздел представляет собой частный временный API, вводящий многофазную
+инициализацию, основную особенность PEP 432:
+
+«Бесплатный» этап инициализации, «Безумный минимум Python»:
+
+встроенные типы;
+
+встроенные исключения;
+
+Встроенные и замороженные модули;
+
+Модуль sys инициализируется только частично (например, sys.path еще не
+существует).
+|python-api-module-sys| |python-api-sys.path|
+
+«Главная» фаза инициализации, Python полностью инициализируется:
+
+Установить и настроить importlib;
+|python-api-module-importlib|
+
+Применять Конфигурация пути;
+|python-doc-c-api-init_config|
+
+Установить обработчики сигналов;
+
+Завершить инициализацию модуля sys (например: создать sys.stdout и sys.path);
+|python-api-module-sys| |python-api-sys.stdout| |python-api-sys.path|
+
+Включите дополнительные функции, такие как faulthandler и tracemalloc;
+|python-api-module-faulthandler| |python-api-module-tracemalloc|
+
+Импорт модуля site;
+|python-api-module-site|
+
+и т.д.
+
+Частный предварительный API:
+
+*python-capi-PyConfig._init_main*
+
+int PyConfig._init_main
+
+Если установить на 0, Py_InitializeFromConfig() останавливается на фазе
+инициализации «Ядро».
+|python-capi-Py_InitializeFromConfig|
+
+*python-capi-_Py_InitializeMain*
+
+PyStatus _Py_InitializeMain(void)
+
+Перейдите к фазе инициализации «Главный», закончите инициализацию Python.
+
+Ни один модуль не импортируется во время фазы «Core», и модуль importlib не
+настроен: Конфигурация пути применяется только во время фазы «Main». Он может
+позволить настроить Python в Python для переопределения или настройки
+Конфигурация пути, может установить пользовательский импортер sys.meta_path
+или импортный крюк и т. Д.
+|python-doc-c-api-init_config| |python-api-sys.meta_path|
+
+Вычислить Конфигурация пути в Python можно будет после фазы Core и до фазы
+Main, что является одной из мотиваций PEP 432.
+|python-doc-c-api-init_config|
+
+Фаза «ядра» не определена должным образом: что должно быть и что не должно
+быть доступно на этой фазе, пока не определено. API помечается как частный и
+временный: API может быть изменен или даже удален в любое время, пока не будет
+разработан соответствующий публичный API.
+
+Пример выполнения кода Python между «основной» и «основной» фазами
+инициализации:
+
+>
+    void init_python(void)
+    {
+        PyStatus status;
+
+        PyConfig config;
+        PyConfig_InitPythonConfig(&config);
+        config._init_main = 0;
+
+        /* ... customize 'config' configuration ... */
+
+        status = Py_InitializeFromConfig(&config);
+        PyConfig_Clear(&config);
+        if (PyStatus_Exception(status)) {
+            Py_ExitStatusException(status);
+        }
+
+        /* Use sys.stderr because sys.stdout is only created
+           by _Py_InitializeMain() */
+        int res = PyRun_SimpleString(
+            "import sys; "
+            "print('Run Python code before _Py_InitializeMain', "
+                   "file=sys.stderr)");
+        if (res < 0) {
+            exit(1);
+        }
+
+        /* ... put more configuration code here ... */
+
+        status = _Py_InitializeMain();
+        if (PyStatus_Exception(status)) {
+            Py_ExitStatusException(status);
+        }
+    }
+<
+
+vim:tw=78:ts=8:ft=help:norl:

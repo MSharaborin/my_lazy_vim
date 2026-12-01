@@ -1,0 +1,234 @@
+JSON И БАЗЫ ДАННЫХ                                      *cpp-data* *cpp-базы*
+
+C++23 предоставляет строки, файлы и управление ресурсами. Для этих
+форматов и сервисов используются отдельные библиотеки:
+
+  |cpp-json|           Разобрать JSON библиотекой nlohmann/json
+  |cpp-sqlite|         Связать параметр SQLite
+  |cpp-postgresql|     Запросить PostgreSQL через libpq
+  |cpp-mongodb|        Найти документ MongoDB
+  |cpp-elasticsearch|  Прочитать состояние Elasticsearch по HTTP
+
+Каждый пример — самостоятельный main.cpp. Сборка первых примеров
+требует заголовков и библиотек, серверы нужны только для сетевых задач.
+Текст статей доступен локально.
+
+РАЗБОР JSON                                                    *cpp-json*
+
+Установленная nlohmann/json предоставляет <nlohmann/json.hpp>.
+json::parse разбирает текст. at("name") проверяет наличие поля, get<T>()
+проверяет тип и создаёт значение T. Обработчик печатает причину ошибки.
+Вывод — «Яна».
+>
+    #include <iostream>
+    #include <nlohmann/json.hpp>
+    #include <string>
+
+    int main() try
+    {
+        auto doc = nlohmann::json::parse(R"({"name":"Яна","active":true})");
+        auto name = doc.at("name").get<std::string>();
+        std::cout << name << '\n';
+    } catch (const nlohmann::json::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+<
+>
+    clang++ -std=c++23 main.cpp $(pkg-config --cflags nlohmann_json) -o app
+    ./app
+<
+Для входного файла ограничьте размер перед разбором. Для вывода текста
+используйте dump(), для отступа в два пробела — dump(2). См. |cpp-files|.
+
+SQLITE В ПАМЯТИ                                              *cpp-sqlite*
+
+sqlite3_prepare_v2 компилирует выражение, sqlite3_bind_text задаёт
+параметр отдельно от SQL. Программа выводит «HELLO». Деструкторы
+в обратном порядке освобождают запрос и соединение.
+>
+    #include <iostream>
+    #include <memory>
+    #include <sqlite3.h>
+
+    int main()
+    {
+        sqlite3* raw_db = nullptr;
+        int opened = sqlite3_open(":memory:", &raw_db);
+        std::unique_ptr<sqlite3, decltype(&sqlite3_close)>
+            db(raw_db, sqlite3_close);
+        if (opened != SQLITE_OK)
+            return 1;
+
+        sqlite3_stmt* raw_query = nullptr;
+        int prepared = sqlite3_prepare_v2(db.get(), "SELECT upper(?)",
+                                          -1, &raw_query, nullptr);
+        std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)>
+            query(raw_query, sqlite3_finalize);
+        if (prepared != SQLITE_OK ||
+            sqlite3_bind_text(query.get(), 1, "hello", -1, SQLITE_STATIC) != SQLITE_OK ||
+            sqlite3_step(query.get()) != SQLITE_ROW) {
+            std::cerr << sqlite3_errmsg(db.get()) << '\n';
+            return 1;
+        }
+        const auto* text = sqlite3_column_text(query.get(), 0);
+        if (!text)
+            return 1;
+        std::cout << reinterpret_cast<const char*>(text) << '\n';
+    }
+<
+Выражение upper(?) преобразует латинские буквы. SQLITE_STATIC
+подходит для литерала с достаточным
+временем жизни. Для временной строки используйте SQLITE_TRANSIENT.
+>
+    clang++ -std=c++23 main.cpp -lsqlite3 -o app
+    ./app
+<
+POSTGRESQL ЧЕРЕЗ LIBPQ                                    *cpp-postgresql*
+
+Настройте параметры соединения с тестовой БД через PGHOST, PGDATABASE
+и нужную роль. PQconnectdb("") берёт настройки из окружения. PQexecParams
+получает SQL и отдельный текстовый параметр. Ожидается 42.
+>
+    #include <iostream>
+    #include <libpq-fe.h>
+    #include <memory>
+
+    int main()
+    {
+        std::unique_ptr<PGconn, decltype(&PQfinish)> db(PQconnectdb(""), PQfinish);
+        if (!db)
+            return 1;
+        if (PQstatus(db.get()) != CONNECTION_OK) {
+            std::cerr << PQerrorMessage(db.get());
+            return 1;
+        }
+        const char* values[] = {"21"};
+        std::unique_ptr<PGresult, decltype(&PQclear)> result(
+            PQexecParams(db.get(), "SELECT $1::int * 2", 1, nullptr, values,
+                         nullptr, nullptr, 0),
+            PQclear);
+        if (!result || PQresultStatus(result.get()) != PGRES_TUPLES_OK ||
+            PQntuples(result.get()) != 1 || PQgetisnull(result.get(), 0, 0)) {
+            std::cerr << PQerrorMessage(db.get());
+            return 1;
+        }
+        std::cout << PQgetvalue(result.get(), 0, 0) << '\n';
+    }
+<
+>
+    clang++ -std=c++23 -I"$(pg_config --includedir)" main.cpp \
+      -L"$(pg_config --libdir)" -lpq -o app
+    ./app
+<
+Указатель PQgetvalue действителен, пока жив результат. Скопируйте
+строку для дальнейшего использования. См. |cpp-api-unique_ptr|.
+
+MONGODB ЧЕРЕЗ MONGOCXX                                        *cpp-mongodb*
+
+Требуется MongoDB C++ Driver. Задайте MONGODB_URI и добавьте тестовый
+документ {tag: "cpp", body: "hello"} в sandbox.notes. Пример выводит
+документ как Extended JSON либо «пусто».
+>
+    #include <bsoncxx/builder/basic/document.hpp>
+    #include <bsoncxx/json.hpp>
+    #include <cstdlib>
+    #include <exception>
+    #include <iostream>
+    #include <mongocxx/client.hpp>
+    #include <mongocxx/instance.hpp>
+    #include <mongocxx/uri.hpp>
+
+    int main() try
+    {
+        const char* address = std::getenv("MONGODB_URI");
+        if (!address || !*address)
+            return 1;
+
+        mongocxx::instance driver{};
+        mongocxx::client client{mongocxx::uri{address}};
+        using bsoncxx::builder::basic::kvp;
+        using bsoncxx::builder::basic::make_document;
+        auto notes = client["sandbox"]["notes"];
+        auto filter = make_document(kvp("tag", "cpp"));
+        if (auto doc = notes.find_one(filter.view()))
+            std::cout << bsoncxx::to_json(doc->view()) << '\n';
+        else
+            std::cout << "пусто\n";
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+<
+>
+    clang++ -std=c++23 main.cpp $(pkg-config --cflags --libs libmongocxx) -o app
+    ./app
+<
+mongocxx::instance должен жить дольше подключения и коллекции.
+Для определения границ ожидания используйте настройки тестового URI.
+
+ELASTICSEARCH ЧЕРЕЗ LIBCURL                              *cpp-elasticsearch*
+
+Укажите в ELASTIC_HEALTH_URL адрес с путём /_cluster/health.
+Для HTTPS можно передать ключ через ELASTIC_API_KEY. Роль ключа
+должна иметь привилегию monitor. Требуется libcurl 7.85+.
+>
+    #include <cstdlib>
+    #include <curl/curl.h>
+    #include <iostream>
+    #include <memory>
+    #include <string>
+    #include <string_view>
+
+    int main()
+    {
+        const char* url = std::getenv("ELASTIC_HEALTH_URL");
+        const char* key = std::getenv("ELASTIC_API_KEY");
+        if (!url || !*url ||
+            (key && (!std::string_view(url).starts_with("https://") ||
+                     std::string_view(key).find_first_of("\r\n") !=
+                         std::string_view::npos)))
+            return 1;
+        if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK)
+            return 1;
+        struct Cleanup { ~Cleanup() { curl_global_cleanup(); } } cleanup;
+        std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)>
+            headers(nullptr, curl_slist_free_all);
+        if (key) {
+            std::string auth = std::string("Authorization: ApiKey ") + key;
+            headers.reset(curl_slist_append(nullptr, auth.c_str()));
+            if (!headers)
+                return 1;
+        }
+        std::unique_ptr<CURL, decltype(&curl_easy_cleanup)>
+            request(curl_easy_init(), curl_easy_cleanup);
+        if (!request ||
+            curl_easy_setopt(request.get(), CURLOPT_URL, url) != CURLE_OK ||
+            curl_easy_setopt(request.get(), CURLOPT_PROTOCOLS_STR, "https,http")
+                != CURLE_OK ||
+            curl_easy_setopt(request.get(), CURLOPT_HTTPHEADER, headers.get())
+                != CURLE_OK ||
+            curl_easy_setopt(request.get(), CURLOPT_TIMEOUT, 5L) != CURLE_OK ||
+            curl_easy_setopt(request.get(), CURLOPT_FAILONERROR, 1L) != CURLE_OK)
+            return 1;
+        auto result = curl_easy_perform(request.get());
+        if (result != CURLE_OK) {
+            std::cerr << curl_easy_strerror(result) << '\n';
+            return 1;
+        }
+        long status{};
+        if (curl_easy_getinfo(request.get(), CURLINFO_RESPONSE_CODE, &status) !=
+                CURLE_OK || status < 200 || status >= 300)
+            return 1;
+    }
+<
+>
+    clang++ -std=c++23 main.cpp $(pkg-config --cflags --libs libcurl) -o app
+    ./app
+<
+При успехе libcurl выводит тело JSON в stdout. Поле status описывает
+состояние кластера. Для разбора тела в программе задайте
+CURLOPT_WRITEFUNCTION, ограничьте размер и передайте его парсеру.
+См. |cpp-json| и |cpp-posix|.
+
+vim:tw=78:ft=help:norl:

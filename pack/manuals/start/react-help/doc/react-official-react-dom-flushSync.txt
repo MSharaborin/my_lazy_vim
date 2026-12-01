@@ -1,0 +1,301 @@
+*react-api-flushSync*
+flushSync
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+Использование `flushSync` является необычным и может повредить
+производительности вашего приложения.
+
+Using `flushSync` is uncommon and can hurt the performance of your app.
+
+`flushSync` позволяет заставить React синхронно смывать любые обновления
+внутри предоставленного обратного вызова. Это гарантирует, что DOM
+обновляется немедленно.
+
+`flushSync` lets you force React to flush any updates inside the provided
+callback synchronously. This ensures that the DOM is updated immediately.
+
+>
+    flushSync(callback)
+<
+
+Справка ~
+
+`flushSync(callback)` ~
+
+Позвоните в `flushSync`, чтобы заставить React смыть все ожидающие работы и
+синхронно обновить DOM.
+
+Call `flushSync` to force React to flush any pending work and update the DOM
+synchronously.
+
+>
+    import { flushSync } from 'react-dom';
+    
+    flushSync(() => {
+      setSomething(123);
+    });
+<
+
+Большую часть времени можно избежать `flushSync`. Используйте `flushSync` в
+качестве последнего средства.
+
+Most of the time, `flushSync` can be avoided. Use `flushSync` as last
+resort.
+
+Смотрите больше примеров ниже.
+
+See more examples below.
+
+Параметры ~
+
+* `callback`: Функция. React немедленно вызовет этот обратный вызов и смоет
+любые обновления, которые он содержит синхронно. Он также может смыть любые
+ожидающие обновления, или Эффекты, или обновления внутри Эффектов. Если
+обновление приостанавливается в результате этого вызова `flushSync`,
+резервные копии могут быть повторно показаны.
+
+* `callback`: A function. React will immediately call this callback and
+flush any updates it contains synchronously. It may also flush any pending
+updates, or Effects, or updates inside of Effects. If an update suspends as
+a result of this `flushSync` call, the fallbacks may be re-shown.
+
+Возвращаемое значение ~
+
+`flushSync` returns `undefined`.
+
+Особенности ~
+
+* `flushSync` can significantly hurt performance. Use sparingly. *
+`flushSync` may force pending Suspense boundaries to show their `fallback`
+state. * `flushSync` may run pending Effects and synchronously apply any
+updates they contain before returning. * `flushSync` may flush updates
+outside the callback when necessary to flush the updates inside the
+callback. For example, if there are pending updates from a click, React may
+flush those before flushing the updates inside the callback.
+
+Использование ~
+
+Flushing updates for third-party integrations ~
+
+При интеграции со сторонним кодом, таким как API браузера или библиотеки UI,
+может потребоваться заставить React смыть обновления. Используйте
+`flushSync`, чтобы заставить React смыть любые < CodeStep шаг ={1}>
+обновления состояния </ CodeStep> внутри обратного вызова синхронно:
+
+When integrating with third-party code such as browser APIs or UI libraries,
+it may be necessary to force React to flush updates. Use `flushSync` to
+force React to flush any <CodeStep step={1}>state updates</CodeStep> inside
+the callback synchronously:
+
+>
+    flushSync(() => {
+      setSomething(123);
+    });
+    // By this line, the DOM is updated.
+<
+
+Это гарантирует, что к моменту запуска следующей строки кода React уже
+обновил DOM.
+
+This ensures that, by the time the next line of code runs, React has already
+updated the DOM.
+
+Использование `flushSync` является необычным, и его использование часто
+может значительно повредить производительности вашего приложения. ** Если
+ваше приложение использует только API React и не интегрируется со сторонними
+библиотеками, `flushSync` должен быть ненужным.
+
+**Using `flushSync` is uncommon, and using it often can significantly hurt
+the performance of your app.** If your app only uses React APIs, and does
+not integrate with third-party libraries, `flushSync` should be unnecessary.
+
+Тем не менее, он может быть полезен для интеграции со сторонним кодом, таким
+как API браузера.
+
+However, it can be helpful for integrating with third-party code like
+browser APIs.
+
+Некоторые API браузера ожидают, что результаты внутри возврата вызовов будут
+записаны в DOM синхронно, к концу возврата вызова, поэтому браузер может
+что-то сделать с визуализированным DOM. В большинстве случаев React
+обрабатывает это для вас автоматически. Но в некоторых случаях может
+потребоваться принудительное синхронное обновление.
+
+Some browser APIs expect results inside of callbacks to be written to the
+DOM synchronously, by the end of the callback, so the browser can do
+something with the rendered DOM. In most cases, React handles this for you
+automatically. But in some cases it may be necessary to force a synchronous
+update.
+
+Например, браузер `onbeforeprint` API позволяет изменять страницу
+непосредственно перед открытием диалога печати. Это полезно для применения
+пользовательских стилей печати, которые позволяют документу лучше
+отображаться для печати. В приведенном ниже примере вы используете
+`flushSync` внутри обратного вызова `onbeforeprint`, чтобы немедленно
+«смыть» состояние React на DOM. Затем, к моменту открытия диалога печати,
+`isPrinting` отображает «да»:
+
+For example, the browser `onbeforeprint` API allows you to change the page
+immediately before the print dialog opens. This is useful for applying
+custom print styles that allow the document to display better for printing.
+In the example below, you use `flushSync` inside of the `onbeforeprint`
+callback to immediately "flush" the React state to the DOM. Then, by the
+time the print dialog opens, `isPrinting` displays "yes":
+
+>
+    import { useState, useEffect } from 'react';
+    import { flushSync } from 'react-dom';
+    
+    export default function PrintApp() {
+      const [isPrinting, setIsPrinting] = useState(false);
+    
+      useEffect(() => {
+        function handleBeforePrint() {
+          flushSync(() => {
+            setIsPrinting(true);
+          })
+        }
+    
+        function handleAfterPrint() {
+          setIsPrinting(false);
+        }
+    
+        window.addEventListener('beforeprint', handleBeforePrint);
+        window.addEventListener('afterprint', handleAfterPrint);
+        return () => {
+          window.removeEventListener('beforeprint', handleBeforePrint);
+          window.removeEventListener('afterprint', handleAfterPrint);
+        }
+      }, []);
+    
+      return (
+        <>
+          <h1>isPrinting: {isPrinting ? 'yes' : 'no'}</h1>
+          <button onClick={() => window.print()}>
+            Print
+          </button>
+        </>
+      );
+    }
+<
+
+Без `flushSync` диалог печати будет отображать `isPrinting` как «нет». Это
+связано с тем, что React пакетирует обновления асинхронно, а диалог печати
+отображается до обновления состояния.
+
+Without `flushSync`, the print dialog will display `isPrinting` as "no".
+This is because React batches the updates asynchronously and the print
+dialog is displayed before the state is updated.
+
+`flushSync` может значительно повредить производительности и может
+неожиданно заставить отложенные границы Suspense показать их резервное
+состояние.
+
+`flushSync` can significantly hurt performance, and may unexpectedly force
+pending Suspense boundaries to show their fallback state.
+
+В большинстве случаев `flushSync` можно избежать, поэтому используйте
+`flushSync` в качестве последнего средства.
+
+Most of the time, `flushSync` can be avoided, so use `flushSync` as a last
+resort.
+
+Разбор ошибок ~
+
+I'm getting an error: "flushSync was called from inside a lifecycle method" ~
+
+Реагировать не может `flushSync` в середине рендеринга. Если вы это
+сделаете, он будет подпрыгивать и предупреждать:
+
+React cannot `flushSync` in the middle of a render. If you do, it will noop
+and warn:
+
+Предупреждение: flushSync был вызван изнутри методом жизненного цикла. React
+не может смываться, когда React уже визуализирует. Подумайте о переносе
+этого вызова на задачу планировщика или микрозадачу.
+
+Warning: flushSync was called from inside a lifecycle method. React cannot
+flush when React is already rendering. Consider moving this call to a
+scheduler task or micro task.
+
+Это включает в себя вызов `flushSync` внутри:
+
+This includes calling `flushSync` inside:
+
+- рендеринг компонента. - Крючки `useLayoutEffect` или `useEffect`. - Методы
+жизненного цикла компонента класса.
+
+- rendering a component. - `useLayoutEffect` or `useEffect` hooks. - Class
+component lifecycle methods.
+
+Например, вызов `flushSync` в эффекте будет наклоняться и предупреждать:
+
+For example, calling `flushSync` in an Effect will noop and warn:
+
+>
+    import { useEffect } from 'react';
+    import { flushSync } from 'react-dom';
+    
+    function MyComponent() {
+      useEffect(() => {
+        // 🚩 Wrong: calling flushSync inside an effect
+        flushSync(() => {
+          setSomething(newValue);
+        });
+      }, []);
+    
+      return <div></div>;
+    }
+<
+
+Чтобы исправить это, вы обычно хотите перенести вызов `flushSync` на
+событие:
+
+To fix this, you usually want to move the `flushSync` call to an event:
+
+>
+    function handleClick() {
+      // ✅ Correct: flushSync in event handlers is safe
+      flushSync(() => {
+        setSomething(newValue);
+      });
+    }
+<
+
+Если вам трудно перейти на мероприятие, вы можете отложить `flushSync` в
+микрозадаче:
+
+If it's difficult to move to an event, you can defer `flushSync` in a
+microtask:
+
+>
+    useEffect(() => {
+      // ✅ Correct: defer flushSync to a microtask
+      queueMicrotask(() => {
+        flushSync(() => {
+          setSomething(newValue);
+        });
+      });
+    }, []);
+<
+
+Это позволит текущему рендеру завершить и запланировать другой синхронный
+рендер для смывания обновлений.
+
+This will allow the current render to finish and schedule another
+synchronous render to flush the updates.
+
+`flushSync` может значительно повредить производительности, но этот
+конкретный шаблон еще хуже для производительности. Исчерпайте все другие
+варианты, прежде чем звонить `flushSync` в микрозадаче в качестве аварийного
+люка.
+
+`flushSync` can significantly hurt performance, but this particular pattern
+is even worse for performance. Exhaust all other options before calling
+`flushSync` in a microtask as an escape hatch.
+
+vim:tw=78:ft=help:norl:

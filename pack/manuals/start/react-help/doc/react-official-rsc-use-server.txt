@@ -1,0 +1,351 @@
+*react-api-rsc-use-server*
+'use server'
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+<RSC>
+
+`'use server'` используется в компонентах React Server.
+
+`'use server'` is for use with React Server Components.
+
+|react-api-rsc-server-components|
+
+</RSC>
+
+`'use server'` обозначает функции на стороне сервера, которые могут быть
+вызваны из кода на стороне клиента.
+
+`'use server'` marks server-side functions that can be called from
+client-side code.
+
+Справка ~
+
+`'use server'` ~
+
+Добавить `'use server'` в верхней части тела функции асинхронизации, чтобы
+отметить функцию, которую клиент может вызвать. Мы называем эти функции
+_Server Functions_.
+
+Add `'use server'` at the top of an async function body to mark the function
+as callable by the client. We call these functions _Server Functions_.
+
+|react-api-rsc-server-functions|
+
+>
+    async function addToCart(data) {
+      'use server';
+      // ...
+    }
+<
+
+При вызове функции сервера на клиент он сделает сетевой запрос на сервер,
+который включает в себя сериализованную копию любых переданных
+аргументов.Если функция сервера возвращает значение, то это значение будет
+сериализовано и возвращено клиенту.
+
+When calling a Server Function on the client, it will make a network request
+to the server that includes a serialized copy of any arguments passed. If
+the Server Function returns a value, that value will be serialized and
+returned to the client.
+
+Вместо того, чтобы по отдельности маркировать функции `'use server'`, вы
+можете добавить директиву в верхнюю часть файла, чтобы отметить весь экспорт
+в этом файле как функции сервера, которые могут использоваться в любом
+месте, включая импортированный в код клиента.
+
+Instead of individually marking functions with `'use server'`, you can add
+the directive to the top of a file to mark all exports within that file as
+Server Functions that can be used anywhere, including imported in client
+code.
+
+#### Caveats * `'use server'` must be at the very beginning of their
+function or module; above any other code including imports (comments above
+directives are OK). They must be written with single or double quotes, not
+backticks. * `'use server'` can only be used in server-side files. The
+resulting Server Functions can be passed to Client Components through props.
+See supported types for serialization. * To import a Server Functions from
+client code, the directive must be used on a module level. * Because the
+underlying network calls are always asynchronous, `'use server'` can only be
+used on async functions. * Always treat arguments to Server Functions as
+untrusted input and authorize any mutations. See security considerations. *
+Server Functions should be called in a Transition. Server Functions passed
+to `<form action>` or `formAction` will automatically be called in a
+transition. * Server Functions are designed for mutations that update
+server-side state; they are not recommended for data fetching. Accordingly,
+frameworks implementing Server Functions typically process one action at a
+time and do not have a way to cache the return value.
+
+|react-api-rsc-use-client|  |react-api-useTransition|  |react-api-form|
+|react-api-input|
+
+Security considerations ~
+
+Аргументы в отношении функций сервера полностью контролируются клиентом. Для
+обеспечения безопасности всегда рассматривайте их как ненадежный ввод и
+убедитесь, что аргументы проверены и не приводятся.
+
+Arguments to Server Functions are fully client-controlled. For security,
+always treat them as untrusted input, and make sure to validate and escape
+arguments as appropriate.
+
+В любой функции сервера убедитесь, что зарегистрированный пользователь может
+выполнить это действие.
+
+In any Server Function, make sure to validate that the logged-in user is
+allowed to perform that action.
+
+Чтобы предотвратить отправку конфиденциальных данных из функции сервера,
+существуют экспериментальные API-интерфейсы, чтобы предотвратить передачу
+уникальных значений и объектов в клиентский код.
+
+To prevent sending sensitive data from a Server Function, there are
+experimental taint APIs to prevent unique values and objects from being
+passed to client code.
+
+См. experimental_taintUniqueValue и experimental_taintObjectReference.
+
+See experimental_taintUniqueValue and experimental_taintObjectReference.
+
+|react-api-experimental_taintUniqueValue|
+|react-api-experimental_taintObjectReference|
+
+Serializable arguments and return values ~
+
+Поскольку клиентский код вызывает функцию сервера по сети, любые принятые
+аргументы должны быть сериализуемыми.
+
+Since client code calls the Server Function over the network, any arguments
+passed will need to be serializable.
+
+Вот поддерживаемые типы аргументов для функции сервера:
+
+Here are supported types for Server Function arguments:
+
+* Примитивные * строка * число * бигинт * неопределённый * нуль * символ,
+только символы, зарегистрированные в глобальном реестре символов через
+`Symbol.for` * Итерабельные, содержащие серийные значения * Струнная *
+массив * Карта * Набор * TypedArray и ArrayBuffer * Дата * FormData
+экземпляры * Простые объекты: созданные с инициализаторами объектов, с
+сериализуемыми свойствами * Функции, являющиеся функциями сервера * Обещания
+
+* Primitives * string * number * bigint * boolean * undefined * null *
+symbol, only symbols registered in the global Symbol registry via
+`Symbol.for` * Iterables containing serializable values * String * Array *
+Map * Set * TypedArray and ArrayBuffer * Date * FormData instances * Plain
+objects: those created with object initializers, with serializable
+properties * Functions that are Server Functions * Promises
+
+Примечательно, что они не поддерживаются: * Элементы React или JSX *
+Функции, включая функции компонентов или любую другую функцию, которая не
+является функцией сервера * Классы * Объекты, которые являются экземплярами
+любого класса (кроме упомянутых встроенных) или объекты с нулевым прототипом
+* Символы, не зарегистрированные глобально, например, `Symbol('my new
+symbol')` * События от обработчиков событий
+
+Notably, these are not supported: * React elements, or JSX * Functions,
+including component functions or any other function that is not a Server
+Function * Classes * Objects that are instances of any class (other than the
+built-ins mentioned) or objects with a null prototype * Symbols not
+registered globally, ex. `Symbol('my new symbol')` * Events from event
+handlers
+
+|react-learn-writing-markup-with-jsx|
+
+Поддерживаемые серийно настраиваемые значения возврата такие же, как и
+серийно настраиваемые реквизиты для пограничного компонента клиента.
+
+Supported serializable return values are the same as serializable props for
+a boundary Client Component.
+
+|react-api-rsc-use-client|
+
+Использование ~
+
+Server Functions in forms ~
+
+Наиболее распространенным вариантом использования функций сервера будут
+вызывать функции, которые мутируют данные. В браузере элемент формы HTML
+является традиционным подходом для пользователя, чтобы представить мутацию.
+С компонентами сервера React React вводит первоклассную поддержку функций
+сервера как действий в формах.
+
+The most common use case of Server Functions will be calling functions that
+mutate data. On the browser, the HTML form element is the traditional
+approach for a user to submit a mutation. With React Server Components,
+React introduces first-class support for Server Functions as Actions in
+forms.
+
+|react-api-form|
+
+Вот форма, которая позволяет пользователю запросить имя пользователя.
+
+Here is a form that allows a user to request a username.
+
+>
+    // App.js
+    
+    async function requestUsername(formData) {
+      'use server';
+      const username = formData.get('username');
+      // ...
+    }
+    
+    export default function App() {
+      return (
+        <form action={requestUsername}>
+          <input type="text" name="username" />
+          <button type="submit">Request</button>
+        </form>
+      );
+    }
+<
+
+В этом примере `requestUsername` является функцией сервера, переданной
+`<form>`. Когда пользователь отправляет эту форму, на серверную функцию
+`requestUsername` поступает сетевой запрос. При вызове функции сервера в
+форме React поставит в качестве первого аргумента к функции сервера нужную
+форму < CodeStep step={1}> FormData </ CodeStep>.
+
+In this example `requestUsername` is a Server Function passed to a `<form>`.
+When a user submits this form, there is a network request to the server
+function `requestUsername`. When calling a Server Function in a form, React
+will supply the form's <CodeStep step={1}>FormData</CodeStep> as the first
+argument to the Server Function.
+
+Передавая функцию сервера в форму `action`, React может постепенно улучшать
+форму. Это означает, что формы могут быть отправлены до загрузки пакета
+JavaScript.
+
+By passing a Server Function to the form `action`, React can progressively
+enhance the form. This means that forms can be submitted before the
+JavaScript bundle is loaded.
+
+Handling return values in forms ~
+
+В форме запроса имени пользователя может быть вероятность того, что имя
+пользователя недоступно. `requestUsername` должен сообщить нам, если он не
+сработает или нет.
+
+In the username request form, there might be the chance that a username is
+not available. `requestUsername` should tell us if it fails or not.
+
+Для обновления UI на основе результатов работы функции сервера, при
+поддержке прогрессивного улучшения, используйте `useActionState`.
+
+To update the UI based on the result of a Server Function while supporting
+progressive enhancement, use `useActionState`.
+
+|react-api-useActionState|
+
+>
+    // requestUsername.js
+    'use server';
+    
+    export default async function requestUsername(prevState, formData) {
+      const username = formData.get('username');
+      if (canRequest(username)) {
+        // ...
+        return 'successful';
+      }
+      return 'failed';
+    }
+<
+
+>
+    // UsernameForm.js
+    'use client';
+    
+    import { useActionState } from 'react';
+    import requestUsername from './requestUsername';
+    
+    function UsernameForm() {
+      const [state, action] = useActionState(requestUsername, null, 'n/a');
+    
+      return (
+        <>
+          <form action={action}>
+            <input type="text" name="username" />
+            <button type="submit">Request</button>
+          </form>
+          <p>Last submission request returned: {state}</p>
+        </>
+      );
+    }
+<
+
+Обратите внимание, что, как и большинство крюков, `useActionState` можно
+назвать только в < CodeStep step={1}>клиентский код </ CodeStep>.
+
+Note that like most Hooks, `useActionState` can only be called in <CodeStep
+step={1}>client code</CodeStep>.
+
+|react-api-rsc-use-client|
+
+Calling a Server Function outside of `<form>` ~
+
+Функции сервера являются открытыми конечными точками сервера и могут быть
+вызваны в любом месте клиентского кода.
+
+Server Functions are exposed server endpoints and can be called anywhere in
+client code.
+
+При использовании функции сервера вне формы вызовите функцию сервера в
+переходе, что позволяет отображать индикатор загрузки, показывать
+оптимистичные обновления состояния и обрабатывать неожиданные ошибки.Формы
+автоматически обернут функции сервера в переходы.
+
+When using a Server Function outside a form, call the Server Function in a
+Transition, which allows you to display a loading indicator, show optimistic
+state updates, and handle unexpected errors. Forms will automatically wrap
+Server Functions in transitions.
+
+|react-api-form|  |react-api-useTransition|  |react-api-useOptimistic|
+
+>
+    import incrementLike from './actions';
+    import { useState, useTransition } from 'react';
+    
+    function LikeButton() {
+      const [isPending, startTransition] = useTransition();
+      const [likeCount, setLikeCount] = useState(0);
+    
+      const onClick = () => {
+        startTransition(async () => {
+          const currentCount = await incrementLike();
+          startTransition(() => {
+            setLikeCount(currentCount);
+          });
+        });
+      };
+    
+      return (
+        <>
+          <p>Total Likes: {likeCount}</p>
+          <button onClick={onClick} disabled={isPending}>Like</button>
+        </>
+      );
+    }
+<
+
+>
+    // actions.js
+    'use server';
+    
+    let likeCount = 0;
+    export default async function incrementLike() {
+      likeCount++;
+      return likeCount;
+    }
+<
+
+Чтобы прочитать значение возврата функции сервера, вам нужно вернуть
+обещание `await`.
+
+To read a Server Function return value, you'll need to `await` the promise
+returned.
+
+vim:tw=78:ft=help:norl:

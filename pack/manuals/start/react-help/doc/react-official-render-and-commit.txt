@@ -1,0 +1,350 @@
+*react-learn-render-and-commit*
+Render and Commit
+
+Официальное руководство React. © Meta Platforms, Inc. и авторы React.
+Адаптация в формате Neovim help. См. |react-coverage|.
+
+|react-help|  |react-api-index|
+
+Прежде чем ваши компоненты будут выведены на экран, их должен отобразить
+React. Понимание этапов этого процесса поможет вам подумать о том, как
+выполняется ваш код, и объяснить его поведение.
+
+Before your components are displayed on screen, they must be rendered by
+React. Understanding the steps in this process will help you think about how
+your code executes and explain its behavior.
+
+* Что означает рендеринг в React * Когда и почему React отображает компонент
+* Шаги, связанные с отображением компонента на экране * Почему рендеринг не
+всегда производит обновление DOM
+
+* What rendering means in React * When and why React renders a component *
+The steps involved in displaying a component on screen * Why rendering does
+not always produce a DOM update
+
+Представьте, что ваши компоненты - повара на кухне, собирающие вкусные блюда
+из ингредиентов. В этом сценарии официант React ставит запросы от клиентов и
+приносит им их заказы. Этот процесс запроса и подачи UI имеет три этапа:
+
+Imagine that your components are cooks in the kitchen, assembling tasty
+dishes from ingredients. In this scenario, React is the waiter who puts in
+requests from customers and brings them their orders. This process of
+requesting and serving UI has three steps:
+
+1. **Бесперебой** рендер (выдача заказа гостя на кухню) 2. **Выдача**
+компонента (подготовка заказа на кухне) 3. **Прием** на DOM (размещение
+заказа на столе)
+
+1. **Triggering** a render (delivering the guest's order to the kitchen) 2.
+**Rendering** the component (preparing the order in the kitchen) 3.
+**Committing** to the DOM (placing the order on the table)
+
+<IllustrationBlock sequential> <Illustration caption="Trigger" alt="React as
+a server in a restaurant, fetching orders from the users and delivering them
+to the Component Kitchen."
+src="/images/docs/illustrations/i_render-and-commit1.png" /> <Illustration
+caption="Render" alt="The Card Chef gives React a fresh Card component."
+src="/images/docs/illustrations/i_render-and-commit2.png" /> <Illustration
+caption="Commit" alt="React delivers the Card to the user at their table."
+src="/images/docs/illustrations/i_render-and-commit3.png" />
+</IllustrationBlock>
+
+Step 1: Trigger a render ~
+
+Есть две причины для компонента, чтобы сделать:
+
+There are two reasons for a component to render:
+
+1.Это начальный рендер компонента. ** 2. Состояние компонента (или одного из
+его предков) ** было обновлено. **
+
+1. It's the component's **initial render.** 2. The component's (or one of
+its ancestors') **state has been updated.**
+
+Initial render ~
+
+Когда ваше приложение запускается, вам нужно запустить начальный рендер.
+Фреймворки и песочницы иногда скрывают этот код, но это делается, вызывая
+`createRoot` с целевым узлом DOM, а затем вызывая его метод `render` с вашим
+компонентом:
+
+When your app starts, you need to trigger the initial render. Frameworks and
+sandboxes sometimes hide this code, but it's done by calling `createRoot`
+with the target DOM node, and then calling its `render` method with your
+component:
+
+|react-api-createRoot|
+
+>
+    import Image from './Image.js';
+    import { createRoot } from 'react-dom/client';
+    
+    const root = createRoot(document.getElementById('root'))
+    root.render(<Image />);
+<
+
+>
+    export default function Image() {
+      return (
+        <img
+          src="http://localhost"
+          alt="'Floralis Genérica' by Eduardo Catalano: a gigantic metallic flower sculpture with reflective petals"
+        />
+      );
+    }
+<
+
+Попробуйте прокомментировать звонок `root.render()` и увидеть, как компонент
+исчезает!
+
+Try commenting out the `root.render()` call and see the component disappear!
+
+Re-renders when state updates ~
+
+После того, как компонент был первоначально визуализирован, вы можете
+запустить дальнейшие рендеры, обновив его состояние с помощью функции `set`.
+Обновление состояния вашего компонента автоматически ставит рендер. (Вы
+можете представить их как гостя ресторана, заказавшего чай, десерт и все
+виды вещей после размещения их первого заказа, в зависимости от состояния их
+жажды или голода.)
+
+Once the component has been initially rendered, you can trigger further
+renders by updating its state with the `set` function. Updating your
+component's state automatically queues a render. (You can imagine these as a
+restaurant guest ordering tea, dessert, and all sorts of things after
+putting in their first order, depending on the state of their thirst or
+hunger.)
+
+|react-api-useState|
+
+<IllustrationBlock sequential> <Illustration caption="State update..."
+alt="React as a server in a restaurant, serving a Card UI to the user,
+represented as a patron with a cursor for their head. The patron expresses
+they want a pink card, not a black one!"
+src="/images/docs/illustrations/i_rerender1.png" /> <Illustration
+caption="...triggers..." alt="React returns to the Component Kitchen and
+tells the Card Chef they need a pink Card."
+src="/images/docs/illustrations/i_rerender2.png" /> <Illustration
+caption="...render!" alt="The Card Chef gives React the pink Card."
+src="/images/docs/illustrations/i_rerender3.png" /> </IllustrationBlock>
+
+Step 2: React renders your components ~
+
+После запуска рендеринга React вызывает ваши компоненты, чтобы выяснить, что
+отображать на экране. ** «Рендеры» - это React, вызывающий ваши компоненты.
+
+After you trigger a render, React calls your components to figure out what
+to display on screen. **"Rendering" is React calling your components.**
+
+*** На начальном рендере ** React вызовет корневой компонент. *** Для
+последующих рендеров ** React вызовет функциональный компонент, обновление
+состояния которого вызвало рендер.
+
+* **On initial render,** React will call the root component. * **For
+subsequent renders,** React will call the function component whose state
+update triggered the render.
+
+Этот процесс рекурсивный: если обновленный компонент возвращает какой-то
+другой компонент, React будет отображать _that_компонента следующим, и если
+этот компонент также возвращает что-то, он будет отображать _that_компонент
+следующим и так далее. Процесс будет продолжаться до тех пор, пока не будет
+больше вложенных компонентов и React точно не знает, что должно отображаться
+на экране.
+
+This process is recursive: if the updated component returns some other
+component, React will render _that_ component next, and if that component
+also returns something, it will render _that_ component next, and so on. The
+process will continue until there are no more nested components and React
+knows exactly what should be displayed on screen.
+
+В следующем примере React несколько раз позвонит `Gallery()` и `Image()`:
+
+In the following example, React will call `Gallery()` and `Image()` several
+times:
+
+>
+    export default function Gallery() {
+      return (
+        <section>
+          <h1>Inspiring Sculptures</h1>
+          <Image />
+          <Image />
+          <Image />
+        </section>
+      );
+    }
+    
+    function Image() {
+      return (
+        <img
+          src="http://localhost"
+          alt="'Floralis Genérica' by Eduardo Catalano: a gigantic metallic flower sculpture with reflective petals"
+        />
+      );
+    }
+<
+
+>
+    import Gallery from './Gallery.js';
+    import { createRoot } from 'react-dom/client';
+    
+    const root = createRoot(document.getElementById('root'))
+    root.render(<Gallery />);
+<
+
+>
+    img { margin: 0 10px 10px 0; }
+<
+
+*** Во время первоначального рендеринга React создаст узлы DOM для
+`<section>`, `<h1>` и трех тегов `<img>`. *** Во время повторного рендеринга
+React рассчитает, какие из их свойств, если таковые имеются, изменились с
+момента предыдущего рендеринга.
+
+* **During the initial render,** React will create the DOM nodes for
+`<section>`, `<h1>`, and three `<img>` tags. * **During a re-render,** React
+will calculate which of their properties, if any, have changed since the
+previous render. It won't do anything with that information until the next
+step, the commit phase.
+
+Рендеры всегда должны быть чистыми расчетами:
+
+Rendering must always be a pure calculation:
+
+|react-learn-keeping-components-pure|
+
+*** При одинаковых входах, одном и том же выходе компонент всегда должен
+возвращать один и тот же JSX. (Когда кто-то заказывает салат с помидорами,
+он не должен получать салат с луком!) ** * Он не должен изменять какие-либо
+объекты или переменные, которые существовали до рендеринга. (Один заказ не
+должен изменять чей-либо другой заказ.)
+
+* **Same inputs, same output.** Given the same inputs, a component should
+always return the same JSX. (When someone orders a salad with tomatoes, they
+should not receive a salad with onions!) * **It minds its own business.** It
+should not change any objects or variables that existed before rendering.
+(One order should not change anyone else's order.)
+
+В противном случае можно столкнуться с запутанными ошибками и
+непредсказуемым поведением по мере роста сложности кодовой базы.При
+разработке в «Строгом режиме» React вызывает функцию каждого компонента
+дважды, что может помочь выявить ошибки, вызванные нечистыми функциями.
+
+Otherwise, you can encounter confusing bugs and unpredictable behavior as
+your codebase grows in complexity. When developing in "Strict Mode", React
+calls each component's function twice, which can help surface mistakes
+caused by impure functions.
+
+Optimizing performance ~
+
+По умолчанию поведение визуализации всех компонентов, вложенных в
+обновленный компонент, не является оптимальным для производительности, если
+обновленный компонент очень высок в дереве. Если вы столкнулись с проблемой
+производительности, есть несколько способов выбора, чтобы решить ее,
+описанных в разделе производительности. * * Не оптимизируйте преждевременно!
+* *
+
+The default behavior of rendering all components nested within the updated
+component is not optimal for performance if the updated component is very
+high in the tree. If you run into a performance issue, there are several
+opt-in ways to solve it described in the Performance section. **Don't
+optimize prematurely!**
+
+Step 3: React commits changes to the DOM ~
+
+После рендеринга (вызова) ваших компонентов React изменит DOM.
+
+After rendering (calling) your components, React will modify the DOM.
+
+** Для первоначального рендеринга ** React будет использовать
+`appendChild()` DOM API, чтобы разместить все узлы DOM, которые он создал на
+экране. * * * Для повторных рендеров React будет применять минимальные
+необходимые операции (рассчитанные при рендеринге!), чтобы DOM
+соответствовал последнему выходу рендеринга.
+
+* **For the initial render,** React will use the `appendChild()` DOM API to
+put all the DOM nodes it has created on screen. * **For re-renders,** React
+will apply the minimal necessary operations (calculated while rendering!) to
+make the DOM match the latest rendering output.
+
+**React меняет узлы DOM только в том случае, если есть разница между
+рендерами.** Например, вот компонент, который переоформляет с различными
+реквизитами, передаваемыми от его родителя каждую секунду. Обратите
+внимание, как вы можете добавить некоторый текст в `<input>`, обновив его
+`value`, но текст не исчезает, когда компонент переоформляет:
+
+**React only changes the DOM nodes if there's a difference between
+renders.** For example, here is a component that re-renders with different
+props passed from its parent every second. Notice how you can add some text
+into the `<input>`, updating its `value`, but the text doesn't disappear
+when the component re-renders:
+
+>
+    export default function Clock({ time }) {
+      return (
+        <>
+          <h1>{time}</h1>
+          <input />
+        </>
+      );
+    }
+<
+
+>
+    import { useState, useEffect } from 'react';
+    import Clock from './Clock.js';
+    
+    function useTime() {
+      const [time, setTime] = useState(() => new Date());
+      useEffect(() => {
+        const id = setInterval(() => {
+          setTime(new Date());
+        }, 1000);
+        return () => clearInterval(id);
+      }, []);
+      return time;
+    }
+    
+    export default function App() {
+      const time = useTime();
+      return (
+        <Clock time={time.toLocaleTimeString()} />
+      );
+    }
+<
+
+Это работает, потому что на этом последнем этапе React обновляет только
+содержимое `<h1>` с новым `time`. Он видит, что `<input>` появляется в JSX в
+том же месте, что и в прошлый раз, поэтому React не касается `<input>` - или
+его `value`! ## Epilogue: Браузерная краска
+
+This works because during this last step, React only updates the content of
+`<h1>` with the new `time`. It sees that the `<input>` appears in the JSX in
+the same place as last time, so React doesn't touch the `<input>`—or its
+`value`! ## Epilogue: Browser paint
+
+После рендеринга и обновления React DOM браузер перекрашивает экран.Хотя
+этот процесс известен как «рендеринг браузера», мы будем называть его
+«рисованием», чтобы избежать путаницы во всех документах.
+
+After rendering is done and React updated the DOM, the browser will repaint
+the screen. Although this process is known as "browser rendering", we'll
+refer to it as "painting" to avoid confusion throughout the docs.
+
+<Illustration alt="Браузерная живопись "натюрморт с карточным элементом"".
+src="/изображения/доки/иллюстрации/i_browser-paint.png"/>
+
+<Illustration alt="A browser painting 'still life with card element'."
+src="/images/docs/illustrations/i_browser-paint.png" />
+
+* Любое обновление экрана в приложении React происходит в три этапа: 1.
+Триггер 2. Рендер 3. Обязательство * Вы можете использовать Строгий режим
+для поиска ошибок в ваших компонентах * React не касается DOM, если
+результат рендеринга такой же, как в прошлый раз
+
+* Any screen update in a React app happens in three steps: 1. Trigger 2.
+Render 3. Commit * You can use Strict Mode to find mistakes in your
+components * React does not touch the DOM if the rendering result is the
+same as last time
+
+vim:tw=78:ft=help:norl:
