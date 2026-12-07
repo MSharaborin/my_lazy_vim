@@ -68,6 +68,22 @@ return {
         opts.picker.sources[name] = src
       end
 
+      local explorer = opts.picker.sources.explorer
+      explorer.win = explorer.win or {}
+      explorer.win.list = explorer.win.list or {}
+      explorer.win.list.keys = explorer.win.list.keys or {}
+      explorer.win.list.keys["<leader>ps"] = "python_source_root"
+      explorer.actions = explorer.actions or {}
+      explorer.actions.python_source_root = {
+        action = function(picker, item)
+          local directory = item and item.dir and item.file or nil
+          if require("config.python_source_roots").toggle(directory, picker:cwd()) then
+            picker:action("explorer_update")
+          end
+        end,
+        desc = "Python: отметить или снять Source Root",
+      }
+
       -- Панель коммита: кнопки к полю ввода и к списку файлов
       local git_status = opts.picker.sources.git_status or {}
       local win = git_status.win or {}

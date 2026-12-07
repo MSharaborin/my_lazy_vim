@@ -1,10 +1,5 @@
--- ── Markdown: переключение режима редактирования/просмотра ──────────────────
--- • <leader>mr — «режим просмотра»: рендерит ВСЮ разметку markdown в буфере
---   как отдельную страницу (заголовки/иконки, чекбоксы, ссылки, таблицы,
---   цитаты, код, латекс и т.д.), прячет номера строк и включает перенос.
---   Повторное нажатие — «режим редактирования» (исходный синтаксис).
--- • <leader>mp — превью в браузере (markdown-preview.nvim).
--- Спеки объединяются с extra `lazyvim.plugins.extras.lang.markdown`.
+-- <leader>mr переключает предпросмотр текущего Markdown-файла в Neovim.
+-- <leader>mp открывает HTML-предпросмотр в браузере.
 
 local M = {}
 
@@ -32,92 +27,75 @@ local function toggle_md_lint()
     M.md_lint_on and vim.log.levels.INFO or vim.log.levels.WARN)
 end
 
--- ── Окно «режима просмотра» ─────────────────────────────────────────────────
-M.saved_win = {} -- bufnr -> сохранённые настройки окна
+-- Окна одного файла могут иметь разные настройки редактирования.
+local reading_layout = {
+  number = false,
+  relativenumber = false,
+  colorcolumn = "",
+  signcolumn = "no",
+  wrap = true,
+  linebreak = true,
+  spell = false,
+}
 
-local function view_on()
-  local win = vim.api.nvim_get_current_win()
-  local buf = vim.api.nvim_get_current_buf()
-  local w = vim.wo[win]
-  M.saved_win[buf] = {
-    number = w.number,
-    relativenumber = w.relativenumber,
-    wrap = w.wrap,
-    conceallevel = w.conceallevel,
-    concealcursor = w.concealcursor,
-    colorcolumn = w.colorcolumn,
-    signcolumn = w.signcolumn,
-  }
-  -- Прячем «лишнее» для вида как у страницы
-  vim.wo[win].nu = false
-  vim.wo[win].rnu = false
-  vim.wo[win].wrap = true
-  vim.wo[win].conceallevel = 3
-  vim.wo[win].concealcursor = ""
-  vim.wo[win].colorcolumn = ""
-  vim.wo[win].signcolumn = "no"
-end
-
-local function view_off()
-  local win = vim.api.nvim_get_current_win()
-  local buf = vim.api.nvim_get_current_buf()
-  local saved = M.saved_win[buf]
-  if not saved then
-    return
+local function set_reading_layout(ctx, reading)
+  local layouts = vim.b[ctx.buf].markdown_edit_layouts or {}
+  -- Новый split наследует уже применённый режим чтения исходного окна.
+  local previous = tostring(vim.fn.win_getid(vim.fn.winnr("#")))
+  local inherited = layouts[previous] or select(2, next(layouts))
+  for _, win in ipairs(vim.fn.win_findbuf(ctx.buf)) do
+    local id = tostring(win)
+    local opts = vim.wo[win][0]
+    local saved = layouts[id]
+    if not saved and (reading or inherited) then
+      local current = {}
+      for name in pairs(reading_layout) do
+        current[name] = opts[name]
+      end
+      saved = vim.deep_equal(current, reading_layout) and inherited or current
+    end
+    if reading and not layouts[id] then
+      layouts[id] = saved
+      for name, value in pairs(reading_layout) do
+        opts[name] = value
+      end
+    elseif not reading and saved then
+      for name, value in pairs(saved) do
+        opts[name] = value
+      end
+      layouts[id] = nil
+    end
   end
-  for k, v in pairs(saved) do
-    vim.wo[win][k] = v
-  end
-  M.saved_win[buf] = nil
-end
-
--- ── Переключение режимов ────────────────────────────────────────────────────
-local function toggle_render()
-  local ok, rm = pcall(require, "render-markdown")
-  if not ok then
-    notify("render-markdown не загружен", vim.log.levels.WARN)
-    return
-  end
-  if rm.get() then
-    rm.disable()
-    view_off()
-    notify("Режим редактирования")
-  else
-    rm.enable()
-    view_on()
-    notify("Режим просмотра")
-  end
+  vim.b[ctx.buf].markdown_edit_layouts = next(layouts) and layouts or nil
 end
 
 return {
   -- Полный рендер markdown в буфере
   {
     "MeanderingProgrammer/render-markdown.nvim",
-    -- Переопределяем часть opts из LazyVim extra, чтобы включить все разметки:
-    -- иконки заголовков, чекбоксы; остальное уже включено по умолчанию
-    -- (ссылки, таблицы, цитаты, списки, код, латекс, callout, html, yaml).
     opts = {
-      -- По умолчанию markdown открывается в режиме редактирования (без рендера).
-      -- «Режим просмотра» включается только по <leader>mr — иначе первое нажатие
-      -- хоткея выключало бы уже включённый рендер (LazyVim включает его сам).
       enabled = false,
       heading = {
-        sign = true,
+        sign = false,
         icons = { "󰲡 ", "󰲣 ", "󰲥 ", "󰲧 ", "󰲩 ", "󰲫 " },
       },
       checkbox = { enabled = true },
-      -- В режиме просмотра рендер остаётся и на строке курсора (как страница),
-      -- raw-синтаксис виден только в «режиме редактирования»
       anti_conceal = { enabled = false },
+      on = {
+        render = function(ctx)
+          set_reading_layout(ctx, true)
+        end,
+        clear = function(ctx)
+          set_reading_layout(ctx, false)
+        end,
+      },
     },
     keys = {
       {
         "<leader>mr",
-        function()
-          toggle_render()
-        end,
+        "<cmd>RenderMarkdown buf_toggle<cr>",
         ft = "markdown",
-        desc = "📖 Просмотр ⇄ редактирование",
+        desc = "Предпросмотр Markdown в Neovim",
       },
       { "<leader>mD", toggle_md_lint, desc = "🚫 Показать / скрыть все MD-ошибки" },
     },

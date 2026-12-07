@@ -1,7 +1,7 @@
 --der>go ── Git: Neogit + Diffview + Conflicts (как в PyCharm) + Gitsigns ────────────
 -- Merge UI:
 --   <leader>gm  — трёхсторонний merge (OURS | RESULT | THEIRS) как в PyCharm
---   <leader>mco / mct / mcb / mc0 — принять свою / чужую / обе / ничью
+--   <leader>gxo / gxt / gxb / gx0 — принять свою / чужую / обе / ничью
 --   ]x / [x     — следующий / предыдущий конфликт
 -- Частичный выбор: visual-выделение + <leader>co / <leader>ct в Diffview
 
@@ -177,7 +177,7 @@ return {
     opts = {
       default_mappings = false,
       default_commands = true,
-      disable_diagnostics = true,
+      disable_diagnostics = false, -- Плагин вызывает удалённую в Neovim 0.12 vim.diagnostic.disable().
       list_opener = "copen",
       highlights = {
         incoming = "DiffAdd",
@@ -185,15 +185,15 @@ return {
       },
     },
     keys = {
-      { "<leader>mco", "<Plug>(git-conflict-ours)", desc = "✅ Конфликт: принять СВОЁ" },
-      { "<leader>mct", "<Plug>(git-conflict-theirs)", desc = "✅ Конфликт: принять ЧУЖОЕ" },
-      { "<leader>mcb", "<Plug>(git-conflict-both)", desc = "✅ Конфликт: принять ОБА" },
-      { "<leader>mc0", "<Plug>(git-conflict-none)", desc = "🗑 Конфликт: ничего" },
+      { "<leader>gxo", "<Plug>(git-conflict-ours)", desc = "✅ Конфликт: принять СВОЁ" },
+      { "<leader>gxt", "<Plug>(git-conflict-theirs)", desc = "✅ Конфликт: принять ЧУЖОЕ" },
+      { "<leader>gxb", "<Plug>(git-conflict-both)", desc = "✅ Конфликт: принять ОБА" },
+      { "<leader>gx0", "<Plug>(git-conflict-none)", desc = "🗑 Конфликт: ничего" },
       { "]x", "<Plug>(git-conflict-next-conflict)", desc = "➡ Следующий конфликт" },
       { "[x", "<Plug>(git-conflict-prev-conflict)", desc = "⬅ Предыдущий конфликт" },
-      { "<leader>mcl", "<cmd>GitConflictListQf<cr>", desc = "📋 Список всех конфликтов" },
+      { "<leader>gxl", "<cmd>GitConflictListQf<cr>", desc = "📋 Список всех конфликтов" },
       {
-        "<leader>mcr",
+        "<leader>gxr",
         function()
           vim.cmd("DiffviewOpen")
           vim.notify(
@@ -210,17 +210,30 @@ return {
       -- Уведомление при открытии файла с конфликтами
       vim.api.nvim_create_autocmd("User", {
         pattern = "GitConflictDetected",
-        callback = function()
+        callback = function(event)
+          if vim.diagnostic.is_enabled({ bufnr = event.buf }) then
+            vim.b[event.buf].git_conflict_restore_diagnostics = true
+            vim.diagnostic.enable(false, { bufnr = event.buf })
+          end
           vim.notify(
             "⚠️ Merge-конфликт!\n"
-              .. "  <Space>mcr  — UI как в PyCharm\n"
-              .. "  <Space>mco  — принять своё\n"
-              .. "  <Space>mct  — принять чужое\n"
-              .. "  <Space>mcb  — принять оба\n"
+              .. "  <Space>gxr  — UI как в PyCharm\n"
+              .. "  <Space>gxo  — принять своё\n"
+              .. "  <Space>gxt  — принять чужое\n"
+              .. "  <Space>gxb  — принять оба\n"
               .. "  ]x / [x     — след./пред. конфликт",
             vim.log.levels.WARN,
             { title = "Git Conflict", timeout = 8000 }
           )
+        end,
+      })
+      vim.api.nvim_create_autocmd("User", {
+        pattern = "GitConflictResolved",
+        callback = function(event)
+          if vim.b[event.buf].git_conflict_restore_diagnostics then
+            vim.b[event.buf].git_conflict_restore_diagnostics = nil
+            vim.diagnostic.enable(true, { bufnr = event.buf })
+          end
         end,
       })
     end,

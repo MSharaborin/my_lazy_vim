@@ -13,6 +13,7 @@ return {
         { "<leader>r", group = "🔄 REPL (Python)", icon = "🔄" },
         { "<leader>R", group = "🦀 Rust", icon = "🦀" },
         { "<leader>g", group = "🌿 Git", icon = "🌿" },
+        { "<leader>gx", group = "Конфликты Git" },
         { "<leader>gh", group = "📝 Git hunk", icon = "📝" },
         { "<leader>D", group = "🗄️  Базы данных", icon = "🗄️" },
         { "<leader>t", group = "🧪 Тесты", icon = "🧪" },

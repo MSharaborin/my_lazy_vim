@@ -221,22 +221,30 @@ return {
       end, { desc = "📋 Логи Docker контейнера" })
 
       -- ── Запуск Python файла ─────────────────────────────────────────────────
-      vim.keymap.set("n", "<leader>pr", function()
-        if vim.bo.filetype ~= "python" then
-          vim.notify("Не Python файл", vim.log.levels.WARN)
-          return
+      local function run_python(python, file, args)
+        local pythonpath = require("config.python_source_roots").pythonpath(file)
+        local cmd = vim.fn.shellescape(python) .. " " .. vim.fn.shellescape(file)
+        if args and args ~= "" then
+          cmd = cmd .. " " .. args
         end
-        vim.cmd("w")
-        local file = vim.fn.expand("%:p")
-        local python = get_python()
         Terminal:new({
-          cmd = python .. " " .. vim.fn.shellescape(file),
+          cmd = cmd,
+          env = pythonpath and { PYTHONPATH = pythonpath } or nil,
           direction = "horizontal",
           close_on_exit = false,
           on_open = function(_)
             vim.cmd("startinsert!")
           end,
         }):toggle()
+      end
+
+      vim.keymap.set("n", "<leader>pr", function()
+        if vim.bo.filetype ~= "python" then
+          vim.notify("Не Python файл", vim.log.levels.WARN)
+          return
+        end
+        vim.cmd("w")
+        run_python(get_python(), vim.fn.expand("%:p"))
       end, { desc = "🚀 Запустить Python файл" })
 
       -- Запуск с аргументами
@@ -249,21 +257,9 @@ return {
         local file = vim.fn.expand("%:p")
         local python = get_python()
         vim.ui.input({ prompt = "Аргументы: " }, function(args)
-          if args == nil then
-            return
+          if args ~= nil then
+            run_python(python, file, args)
           end
-          local cmd = python .. " " .. vim.fn.shellescape(file)
-          if args ~= "" then
-            cmd = cmd .. " " .. args
-          end
-          Terminal:new({
-            cmd = cmd,
-            direction = "horizontal",
-            close_on_exit = false,
-            on_open = function(_)
-              vim.cmd("startinsert!")
-            end,
-          }):toggle()
         end)
       end, { desc = "🚀 Python файл с аргументами" })
 
