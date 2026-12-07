@@ -51,6 +51,19 @@ return {
     },
   },
 
+  {
+    "neovim/nvim-lspconfig",
+    opts = {
+      servers = {
+        pyright = {
+          on_init = function(client)
+            require("config.python_source_roots").configure_pyright(client)
+          end,
+        },
+      },
+    },
+  },
+
   -- ── Ruff: автофикс и импорты ────────────────────────────────────────────────
   {
     "neovim/nvim-lspconfig",
@@ -172,76 +185,66 @@ return {
       },
     },
     opts = function()
-      -- Доп. launch-конфиги после загрузки dap-python (LazyVim python extra)
-      vim.api.nvim_create_autocmd("User", {
-        pattern = "VeryLazy",
-        callback = function()
-          local ok, dap = pcall(require, "dap")
-          if not ok then
-            return
-          end
-          dap.configurations.python = dap.configurations.python or {}
+      local dap = require("dap")
+      dap.configurations.python = dap.configurations.python or {}
 
-          local function has_name(name)
-            for _, cfg in ipairs(dap.configurations.python) do
-              if cfg.name == name then
-                return true
-              end
-            end
-            return false
+      local function has_name(name)
+        for _, cfg in ipairs(dap.configurations.python) do
+          if cfg.name == name then
+            return true
           end
+        end
+        return false
+      end
 
-          if not has_name("🐍 Текущий файл") then
-            table.insert(dap.configurations.python, {
-              type = "python",
-              request = "launch",
-              name = "🐍 Текущий файл",
-              program = "${file}",
-              console = "integratedTerminal",
-              justMyCode = false,
-              cwd = "${workspaceFolder}",
-              pythonPath = resolve_python,
-            })
-          end
+      if not has_name("🐍 Текущий файл") then
+        table.insert(dap.configurations.python, {
+          type = "python",
+          request = "launch",
+          name = "🐍 Текущий файл",
+          program = "${file}",
+          console = "integratedTerminal",
+          justMyCode = false,
+          cwd = "${workspaceFolder}",
+          pythonPath = resolve_python,
+        })
+      end
 
-          if not has_name("🐍 Текущий файл (с аргументами)") then
-            table.insert(dap.configurations.python, {
-              type = "python",
-              request = "launch",
-              name = "🐍 Текущий файл (с аргументами)",
-              program = "${file}",
-              console = "integratedTerminal",
-              justMyCode = false,
-              cwd = "${workspaceFolder}",
-              args = function()
-                local input = vim.fn.input("Аргументы: ")
-                return vim.split(input, " ", { trimempty = true })
-              end,
-              pythonPath = resolve_python,
-            })
-          end
+      if not has_name("🐍 Текущий файл (с аргументами)") then
+        table.insert(dap.configurations.python, {
+          type = "python",
+          request = "launch",
+          name = "🐍 Текущий файл (с аргументами)",
+          program = "${file}",
+          console = "integratedTerminal",
+          justMyCode = false,
+          cwd = "${workspaceFolder}",
+          args = function()
+            local input = vim.fn.input("Аргументы: ")
+            return vim.split(input, " ", { trimempty = true })
+          end,
+          pythonPath = resolve_python,
+        })
+      end
 
-          if not has_name("🐍 Модуль (python -m)") then
-            table.insert(dap.configurations.python, {
-              type = "python",
-              request = "launch",
-              name = "🐍 Модуль (python -m)",
-              module = function()
-                return vim.fn.input("Модуль: ")
-              end,
-              console = "integratedTerminal",
-              justMyCode = false,
-              cwd = "${workspaceFolder}",
-              pythonPath = resolve_python,
-            })
-          end
+      if not has_name("🐍 Модуль (python -m)") then
+        table.insert(dap.configurations.python, {
+          type = "python",
+          request = "launch",
+          name = "🐍 Модуль (python -m)",
+          module = function()
+            return vim.fn.input("Модуль: ")
+          end,
+          console = "integratedTerminal",
+          justMyCode = false,
+          pythonPath = resolve_python,
+        })
+      end
 
-          -- Знаки breakpoints
-          vim.fn.sign_define("DapBreakpoint", { text = "🔴", texthl = "DapBreakpoint" })
-          vim.fn.sign_define("DapBreakpointCondition", { text = "🟡", texthl = "DapBreakpointCondition" })
-          vim.fn.sign_define("DapStopped", { text = "▶ ", texthl = "DapStopped", linehl = "DapStoppedLine" })
-        end,
-      })
+      -- Знаки breakpoints
+      vim.fn.sign_define("DapBreakpoint", { text = "🔴", texthl = "DapBreakpoint" })
+      vim.fn.sign_define("DapBreakpointCondition", { text = "🟡", texthl = "DapBreakpointCondition" })
+      vim.fn.sign_define("DapStopped", { text = "▶ ", texthl = "DapStopped", linehl = "DapStoppedLine" })
     end,
   },
 
@@ -252,6 +255,28 @@ return {
       local mason_debugpy = vim.fn.stdpath("data") .. "/mason/packages/debugpy/venv/bin/python"
       local adapter = vim.fn.executable(mason_debugpy) == 1 and mason_debugpy or resolve_python()
       require("dap-python").setup(adapter)
+
+      local dap = require("dap")
+      local python_adapter = dap.adapters.python
+      dap.adapters.python = function(callback, config)
+        python_adapter(function(resolved)
+          if config.request == "launch" then
+            local enrich_config = resolved.enrich_config
+            resolved.enrich_config = function(launch, on_config)
+              -- dap-python сначала загружает envFile и объединяет его с конфигурацией.
+              enrich_config(launch, function(enriched)
+                local pythonpath = require("config.python_source_roots").dap_pythonpath(enriched)
+                if pythonpath then
+                  enriched.env = vim.tbl_extend("force", enriched.env or {}, { PYTHONPATH = pythonpath })
+                end
+                on_config(enriched)
+              end)
+            end
+          end
+          callback(resolved)
+        end, config)
+      end
+      dap.adapters.debugpy = dap.adapters.python
     end,
   },
 
@@ -290,44 +315,58 @@ return {
       },
       { "<leader>tS", function() require("neotest").run.stop() end, desc = "⏹  Остановить тест" },
     },
-    opts = {
-      adapters = {
+    opts = function(_, opts)
+      opts.adapters = vim.tbl_deep_extend("force", opts.adapters or {}, {
         ["neotest-python"] = {
           dap = { justMyCode = false },
           runner = "pytest",
           python = resolve_python,
-          -- -s: не перехватывать stdout — print() в тестах и коде видны
-          -- сразу в выводе теста (Space to), без секции "Captured stdout"
+          -- -s: выводить print() сразу, без секции "Captured stdout".
           args = { "-s" },
         },
-      },
-      -- После КАЖДОГО завершения запуска теста открывать панель вывода снизу —
-      -- как Test Runner в PyCharm. Раньше открывалось плавающее окно (float):
-      -- копирование из него мышью оставляло visual mode «висеть» в редакторе
-      -- и ломало leader (Space). Панель — обычный сплит, такой проблемы нет.
-      consumers = {
-        auto_output = function(client)
-          local pending = {} -- id позиций текущего запуска -> true
-          client.listeners.run = function(_, root_id)
-            pending[root_id] = true
+      })
+
+      local nio = require("nio")
+      local consumers = require("neotest.consumers")
+      local output_panel = require("neotest.consumers.output_panel")
+      consumers.output_panel = function(client)
+        -- Перехватываем обработчик штатной панели до регистрации событий.
+        local listeners = client.listeners
+        client.listeners = {}
+        local panel = output_panel(client)
+        local append_results = client.listeners.results
+        client.listeners = listeners
+
+        local latest_run
+        local render = nio.control.semaphore()
+        listeners.run = function()
+          -- Neotest отправляет run и итоговый results из одной задачи запуска.
+          latest_run = nio.current_task().parent
+        end
+        listeners.results = function(adapter_id, results, partial)
+          local run = nio.current_task().parent
+          if partial or run ~= latest_run then
+            return
           end
-          client.listeners.results = function(_, results, partial)
-            -- partial = потоковые обновления по ходу теста, ждём финал
-            if partial then
+
+          -- Штатная панель читает файлы асинхронно. Очистка и запись идут вместе.
+          render.with(function()
+            nio.scheduler()
+            if run ~= latest_run then
               return
             end
-            for id in pairs(results) do
-              if pending[id] then
-                vim.schedule(function()
-                  require("neotest").output_panel.open()
-                end)
-                break
-              end
+
+            panel.clear()
+            append_results(adapter_id, results, partial)
+            if run == latest_run then
+              panel.open()
             end
-          end
-        end,
-      },
-    },
+          end)
+        end
+
+        return panel
+      end
+    end,
   },
 
   -- ── Python REPL — префикс <leader>r ────────────────────────────────────────
